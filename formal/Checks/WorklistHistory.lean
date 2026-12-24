@@ -1,15 +1,14 @@
 import Clannad.Generated.Program
 import Clannad.Verify.Explore
 import Clannad.Verify.Worklist
+import Checks.Parallel
 
 namespace Clannad.Verify
 open Generated Solver Lean
 
 set_option compiler.extract_closed false in
-/-- The same cafeteria and combo inputs reach both outcomes of the real
-Koumura clear test. Extract both entries again from their checked histories. -/
-def inventoryProfileTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
-    (runs : Option (Array InputRun) := none) : IO Unit := do
+private def inventoryProfileTestLogs (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
+    (runs : Option (Array InputRun) := none) : IO (Array String) := do
   let p := program
   let catalog ← IO.ofExcept (catalog p sections table)
   let ch := (sections.find? (·.sectionId == "tomoyo")).get!
@@ -40,9 +39,18 @@ def inventoryProfileTest (sections : Array Guide.Section) (table : Guide.Menus) 
       let .ok (cert,_) := edgeFromTrace p catalog ch db src dests[k]! | break
       steps := steps.set! k (cert.history.length+cert.actions.length)
     if steps.all (· > 0) then
-      for k in [:2] do IO.println s!"64-hit G15={k}: {src} → {dests[k]!}, {steps[k]!} checked steps"
-      return
+      let mut logs : Array String := #[]
+      for k in [:2] do
+        logs := logs.push s!"64-hit G15={k}: {src} → {dests[k]!}, {steps[k]!} checked steps"
+      return logs
   throw (IO.userError "no checked opposite 64-hit outcomes for the same tape")
+
+/-- The same cafeteria and combo inputs reach both outcomes of the real
+Koumura clear test. Extract both entries again from their checked histories. -/
+def inventoryProfileTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
+    (runs : Option (Array InputRun) := none) : IO Unit := do
+  for line in ← inventoryProfileTestLogs sections table db runs do
+    IO.println line
 
 private def traceStartTests : IO Unit := do
   let code := Code.branch 5 (.narration 5 0 0) (.flat #[
@@ -129,36 +137,58 @@ private def multiHitReplayCacheTest : IO Unit := do
 `persistentOutcome` task uses `acceptsFrom` and matches `task.accepts` on
 corpus hits (both accepted and rejected candidates). -/
 private def acceptsFromParityTest (sections : Array Guide.Section) (table : Guide.Menus)
-    (db : Corpus) : IO Unit := do
+    (db : Corpus) : IO String := do
   let p := program
   let c ← IO.ofExcept (catalog p sections table)
   let claims ← IO.ofExcept (persistentClaims p sections c)
   let tasks := workItems p sections c claims #[] {}
-  let mut checkedKinds : Std.HashSet String := {}
-  let mut checkedHits := 0
+  let mut candidates : Array (Task × Hit) := #[]
+  let mut offsetsByTrace : Std.HashMap Nat (Std.HashSet Nat) := {}
   for task in tasks do
     let kind := task.key.1
     unless ["badge","choiceRef","includesSkipped","persistentOutcome"].contains kind do continue
-    let some checkFrom := task.acceptsFrom | continue
+    if task.acceptsFrom.isNone then continue
     let hits := task.indexed.map (· db) |>.getD #[]
     let limit := min hits.size 4
     for i in [:limit] do
       let hit := hits[i]!
-      let some run := db.traces[hit.trace]? | continue
-      let history := run.slice 0 hit.start
-      let actions := run.slice hit.start hit.stop
-      let some start := replayStart p run.names history true | continue
-      let some target := replay p start.state actions | continue
-      let fast := checkFrom run.names start actions target
-      let slow := task.accepts ⟨run.names, history, actions, target⟩
-      if fast != slow then
-        throw (IO.userError s!"acceptsFrom mismatch on {kind}:{task.key.2} (trace={hit.trace}, start={hit.start}, stop={hit.stop}): fast={fast}, slow={slow}")
+      if db.traces[hit.trace]?.isSome then
+        candidates := candidates.push (task, hit)
+        let existing := offsetsByTrace[hit.trace]?.getD {}
+        offsetsByTrace := offsetsByTrace.insert hit.trace (existing.insert hit.start)
+  let traceEntries := offsetsByTrace.toArray
+  let traceStarts ← runIndexed traceEntries.size (Array.range traceEntries.size) 4 fun i => do
+    let (traceIdx, offsetSet) := traceEntries[i]!
+    let run := db.traces[traceIdx]!
+    let offsets := offsetSet.toArray.qsort (· < ·)
+    pure (traceIdx, replayTraceStarts p run offsets)
+  let mut startsByTrace : Array (Std.HashMap Nat EdgeStart) := Array.mkArray db.traces.size {}
+  for (traceIdx, starts) in traceStarts do
+    startsByTrace := startsByTrace.set! traceIdx starts
+  let results ← runIndexed candidates.size (Array.range candidates.size) 4 fun i => do
+    let some (task, hit) := candidates[i]? | return none
+    let some checkFrom := task.acceptsFrom | return none
+    let some run := db.traces[hit.trace]? | return none
+    let some start := (startsByTrace[hit.trace]?).bind (·[hit.start]?) | return none
+    let actions := run.slice hit.start hit.stop
+    let some target := replay p start.state actions | return none
+    let history := run.slice 0 hit.start
+    let fast := checkFrom run.names start actions target
+    let slow := task.accepts ⟨run.names, history, actions, target⟩
+    if fast != slow then
+      let kind := task.key.1
+      throw (IO.userError s!"acceptsFrom mismatch on {kind}:{task.key.2} (trace={hit.trace}, start={hit.start}, stop={hit.stop}): fast={fast}, slow={slow}")
+    return some task.key.1
+  let mut checkedKinds : Std.HashSet String := {}
+  let mut checkedHits := 0
+  for item in results do
+    if let some kind := item then
       checkedKinds := checkedKinds.insert kind
       checkedHits := checkedHits + 1
   for required in ["badge","choiceRef","includesSkipped","persistentOutcome"] do
     unless checkedKinds.contains required do
       throw (IO.userError s!"acceptsFromParityTest did not exercise any {required} hits")
-  IO.println s!"Checked acceptsFrom parity across {checkedHits} corpus hits (badge, choiceRef, includesSkipped, persistentOutcome)."
+  return s!"Checked acceptsFrom parity across {checkedHits} corpus hits (badge, choiceRef, includesSkipped, persistentOutcome)."
 
 set_option compiler.extract_closed false in
 /-- Both source histories reach exactly the same menu state. Searching that
@@ -259,15 +289,23 @@ private def fukoMasterExitsTest (sections : Array Guide.Section) (table : Guide.
 
 def worklistHistoryTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
     (runs : Option (Array InputRun) := none) : IO Unit := do
-  fukoMasterExitsTest sections table db
-  traceStartTests
-  sliceCacheTest
-  multiHitReplayCacheTest
-  acceptsFromParityTest sections table db
-  slicedHistoryTest
-  savedProfileTest
-  bridgeRunTest
-  inventoryProfileTest sections table db runs
+  let fukoTask ← IO.asTask (fukoMasterExitsTest sections table db)
+  let parityTask ← IO.asTask (acceptsFromParityTest sections table db)
+  let inventoryTask ← IO.asTask (inventoryProfileTestLogs sections table db runs)
+  let unitTask ← IO.asTask do
+    traceStartTests
+    sliceCacheTest
+    multiHitReplayCacheTest
+    slicedHistoryTest
+    savedProfileTest
+    bridgeRunTest
+  IO.ofExcept (← IO.wait fukoTask)
+  let parityLog ← IO.wait parityTask >>= IO.ofExcept
+  IO.ofExcept (← IO.wait unitTask)
+  let inventoryLogs ← IO.wait inventoryTask >>= IO.ofExcept
+  IO.println parityLog
+  for line in inventoryLogs do
+    IO.println line
 
 /-- Only the final parent condition may withdraw derived siblings. One mapped
 side is not enough; both sides withdraw the v=0 and opposite-polarity searches

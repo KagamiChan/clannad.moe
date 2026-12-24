@@ -602,7 +602,7 @@ def savedSchoolTest (sections : Array Guide.Section) (table : Guide.Menus)
   let some root := (db.atSite dialog).find? (fun path =>
     path.state.regs.read ⟨.f,601⟩ == 0 && path.state.regs.read ⟨.g,56⟩ == 1)
     | throw (IO.userError "missing school save dialog with a different archive")
-  for overwrite in [false,true] do
+  let overwriteTasks ← #[false, true].mapM fun overwrite => IO.asTask do
     let some answer := root.step p (.answer overwrite) | throw (IO.userError "illegal school dialog answer")
     let school := continueFork p answer
     let some entered := school.step p (.enter 1) | throw (IO.userError "After Story entry unavailable")
@@ -620,7 +620,9 @@ def savedSchoolTest (sections : Array Guide.Section) (table : Guide.Menus)
     unless steps > 0 && (options.any fun o => savedVisit p options o g cert) &&
         !(others.any fun o => savedVisit p others o g cert) do
       throw (IO.userError "the other school choice matched the loaded run")
-    IO.println s!"{id}: overwrite={overwrite}, G56={school.state.regs.read ⟨.g,56⟩}, {steps} steps"
+    return s!"{id}: overwrite={overwrite}, G56={school.state.regs.read ⟨.g,56⟩}, {steps} steps"
+  for task in overwriteTasks do
+    IO.println (← IO.wait task >>= IO.ofExcept)
   let lookup := db.atSite
   let mut savedNodes : Array Guide.Node := #[]
   for ch in sections do
@@ -636,29 +638,34 @@ def savedSchoolTest (sections : Array Guide.Section) (table : Guide.Menus)
     | .ok evidence => IO.println s!"{id}: saved choice, {evidence.steps} steps"
     | .error why => failed := failed.push id; IO.println s!"{id}: {why}"
   unless failed.isEmpty do throw (IO.userError s!"missing school evidence: {failed}")
-  for ch in sections.filter (·.sectionId == "after-story") do
-    for n in ch.nodes do
-      if n.choiceRef.isNone then continue
-      let (opts,gs) ← IO.ofExcept (historyAnchors p c n)
-      let verifies := fun g (cert : Certificate) => opts.any fun o =>
-        if usesSchoolSave c n then savedVisit p opts o g cert true
-        else choiceProof p opts o g cert true (excludedOptions c n)
-      let mut skipped := false
-      for g in gs do
-        for seed in lookup g.cursor do
-          let some next := seed.step p .advance | continue
-          if verifies g ⟨seed.state.names,expand seed.moves,[.advance],next.state⟩ then
-            skipped := true
-            break
-        if skipped then break
-      unless skipped == (n.includesSkipped == some true) do
-        throw (IO.userError s!"{n.id}: declared skip disagrees with the school corpus")
-      if skipped then IO.println s!"{n.id}: verified skipped menu"
   let chapters := sections.filter (·.sectionId == "after-story")
-  let missing := missingObserved p c chapters db
-  unless missing.isEmpty do throw (IO.userError s!"missing school successors: {missing.map (·.id)}")
+  let mut choiceNodes : Array Guide.Node := #[]
+  for ch in chapters do
+    for n in ch.nodes do
+      if n.choiceRef.isSome then
+        choiceNodes := choiceNodes.push n
+  let skipLogs ← runIndexed choiceNodes.size (Array.range choiceNodes.size) 4 fun i => do
+    let n := choiceNodes[i]!
+    let (opts,gs) ← IO.ofExcept (historyAnchors p c n)
+    let verifies := fun g (cert : Certificate) => opts.any fun o =>
+      if usesSchoolSave c n then savedVisit p opts o g cert true
+      else choiceProof p opts o g cert true (excludedOptions c n)
+    let mut skipped := false
+    for g in gs do
+      for seed in lookup g.cursor do
+        let some next := seed.step p .advance | continue
+        if verifies g ⟨seed.state.names,expand seed.moves,[.advance],next.state⟩ then
+          skipped := true
+          break
+      if skipped then break
+    unless skipped == (n.includesSkipped == some true) do
+      throw (IO.userError s!"{n.id}: declared skip disagrees with the school corpus")
+    return if skipped then some s!"{n.id}: verified skipped menu" else none
+  for log in skipLogs do
+    if let some line := log then
+      IO.println line
   let chapter := (chapters.find? (·.sectionId == "after-story")).get!
-  let repeatEdges : List (String × String) := [
+  let repeatEdges : Array (String × String) := #[
     ("after_story_0610","after_story_0621"),("after_story_0621","after_story_0623"),
     ("after_story_0623","after_story_0640"),("after_story_1750","after_story_1751"),
     ("after_story_1751","after_story_1753"),("after_story_1753","after_story_1770"),
@@ -666,17 +673,26 @@ def savedSchoolTest (sections : Array Guide.Section) (table : Guide.Menus)
     ("after_story_1813","after_story_1831"),("after_story_1831","after_story_1833"),
     ("after_story_1833","after_story_1850"),("after_story_1250","after_story_1260")
   ]
-  for (src,dst) in repeatEdges do
-    discard <| IO.ofExcept (edgeFromTrace p c chapter db src dst)
-  let removed := Std.HashSet.ofList repeatEdges
+  let missingTask ← IO.asTask do
+    let missing := missingObserved p c chapters db
+    unless missing.isEmpty do throw (IO.userError s!"missing school successors: {missing.map (·.id)}")
+  let removed := Std.HashSet.ofList repeatEdges.toList
   let cut := {chapter with edges := chapter.edges.filter fun e => !removed.contains (e.fromId, e.to)}
-  let detected := Std.HashSet.ofList ((missingObserved p c #[cut] db).toList.map (·.id))
-  for (src,dst) in repeatEdges do
-    let edgeId := src ++ " → " ++ dst
-    unless detected.contains edgeId do
-      throw (IO.userError s!"missing repeat-run successor {edgeId} went undetected")
-
-  yoshinoRepeatTest p c db idx
+  let removedMissingTask ← IO.asTask do
+    let detected := Std.HashSet.ofList ((missingObserved p c #[cut] db).toList.map (·.id))
+    for (src,dst) in repeatEdges do
+      let edgeId := src ++ " → " ++ dst
+      unless detected.contains edgeId do
+        throw (IO.userError s!"missing repeat-run successor {edgeId} went undetected")
+  let yoshinoTask ← IO.asTask (yoshinoRepeatTest p c db idx)
+  let repeatTask ← IO.asTask do
+    discard <| runIndexed repeatEdges.size (Array.range repeatEdges.size) 4 fun i => do
+      let (src,dst) := repeatEdges[i]!
+      discard <| IO.ofExcept (edgeFromTrace p c chapter db src dst)
+  IO.ofExcept (← IO.wait missingTask)
+  IO.ofExcept (← IO.wait repeatTask)
+  IO.ofExcept (← IO.wait removedMissingTask)
+  IO.ofExcept (← IO.wait yoshinoTask)
 
 set_option compiler.extract_closed false in
 def successorTest (sections : Array Guide.Section) (table : Guide.Menus)
