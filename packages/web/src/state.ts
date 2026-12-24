@@ -125,6 +125,11 @@ export const plannerTargetAtom = atomWithStorage<string>(
   '',
   storage<string>((v) => (nodeId(v) || steamAchievementId(v) ? v : '')),
 )
+export const readingBookmarkAtom = atomWithStorage<string>(
+  'clannad:readingBookmark',
+  '',
+  storage<string>((v) => (nodeId(v) ? v : '')),
+)
 export const plannerOverlayAtom = atomWithStorage<boolean>('clannad:plannerOverlay', true, booleanStorage)
 export const plannerHistoryAtom = atomWithStorage<RunHistory>('clannad:plannerHistory', {}, historyStorage)
 export const plannerChecklistAtom = atomWithStorage<string[]>('clannad:plannerChecklist', [], stringListStorage)

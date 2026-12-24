@@ -48,6 +48,7 @@ import {
   plannerOverlayAtom,
   plannerReplayAtom,
   plannerTargetAtom,
+  readingBookmarkAtom,
   progressAtom,
   sidebarCollapsedAtom,
   saveHintsAtom,
@@ -126,6 +127,7 @@ export function Guide({
   const target = useAtomValue(plannerTargetAtom)
   const history = useAtomValue(plannerHistoryAtom)
   const overlay = useAtomValue(plannerOverlayAtom)
+  const [bookmark, setBookmark] = useAtom(readingBookmarkAtom)
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [panel, setPanel] = useAtom(guidePanelAtom)
@@ -623,6 +625,15 @@ export function Guide({
         <SideSheet
           key={focus}
           fallbackFocus={`[data-node="${focus}"] .node-main`}
+          bookmarkAction={
+            kindById?.get(n.id) === 'selection'
+              ? {
+                  label: (bookmark === n.id ? m.ui_bookmark_remove : m.ui_bookmark_set)({}, locale),
+                  pressed: bookmark === n.id,
+                  onToggle: () => setBookmark(bookmark === n.id ? '' : n.id),
+                }
+              : undefined
+          }
           locateAction={{ label: m.ui_detail_locate({}, locale), onLocate: () => setLocateSeq((seq) => seq + 1) }}
           historyNav={{
             backLabel: m.ui_detail_back({}, locale),

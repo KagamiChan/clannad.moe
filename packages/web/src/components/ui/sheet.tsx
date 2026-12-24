@@ -1,6 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as React from 'react'
-import { ChevronLeft, ChevronRight, LocateFixed, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, LocateFixed, Pin, X } from 'lucide-react'
 import { cn, isImeKey } from '@/lib/utils'
 import { Button } from './button'
 
@@ -13,6 +13,7 @@ interface SideSheetProps extends React.HTMLAttributes<HTMLDivElement> {
     onBack?: () => void
     onForward?: () => void
   }
+  bookmarkAction?: { label: string; pressed: boolean; onToggle: () => void }
   locateAction?: { label: string; onLocate: () => void }
   fallbackFocus?: string
   flush?: boolean
@@ -66,6 +67,7 @@ export function SideSheet({
   ref,
   bodyRef,
   historyNav,
+  bookmarkAction,
   locateAction,
   fallbackFocus,
   flush,
@@ -142,6 +144,7 @@ export function SideSheet({
           <span className="h-1 w-10 rounded-full bg-[#c5d3e0]" />
         </div>
         <SheetHeader
+          bookmarkAction={bookmarkAction}
           locateAction={locateAction}
           historyNav={historyNav}
           label={label}
@@ -162,7 +165,7 @@ export function SideSheet({
   )
 }
 
-function SheetHeader({ historyNav, locateAction, label, closeLabel, onClose }: SideSheetProps) {
+function SheetHeader({ historyNav, bookmarkAction, locateAction, label, closeLabel, onClose }: SideSheetProps) {
   const actionClass =
     'shrink-0 h-7 w-7 rounded-lg bg-white/95 p-0 text-muted-foreground shadow-xs hover:text-foreground guide-mobile:h-9 guide-mobile:w-9'
   return (
@@ -193,6 +196,23 @@ function SheetHeader({ historyNav, locateAction, label, closeLabel, onClose }: S
             </Button>
           ))}
         </div>
+      )}
+      {bookmarkAction && (
+        <Button
+          variant="outline"
+          size="icon"
+          className={cn(
+            actionClass,
+            'aria-pressed:border-[var(--accent-sky-border)] aria-pressed:bg-[var(--accent-sky-soft)] aria-pressed:text-[var(--accent-sky-deep)]',
+          )}
+          data-reading-bookmark
+          aria-label={bookmarkAction.label}
+          title={bookmarkAction.label}
+          aria-pressed={bookmarkAction.pressed}
+          onClick={bookmarkAction.onToggle}
+        >
+          <Pin size={15} aria-hidden />
+        </Button>
       )}
       {locateAction && (
         <Button

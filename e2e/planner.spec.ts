@@ -531,6 +531,49 @@ test('target picker loads once and shows ending recipes', async ({ page, guide, 
   expect(bundles.length, 'companion graph is requested exactly once on open').toBe(1)
 })
 
+test('a reading bookmark survives a language and goal change without recording an answer', async ({
+  page,
+  guide,
+  companion,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const id = 'apr18_0290'
+  await guide.gotoChapter('zh', 'public/apr-18', id)
+  const pin = guide.drawer.locator('[data-reading-bookmark]')
+  await expect(pin).toHaveAttribute('aria-pressed', 'false')
+  await pin.press('Enter')
+  await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  await guide.gotoChapter('en', 'misae')
+  await companion.open()
+  const resume = companion.panel.locator('[data-open-bookmark]')
+  await expect(resume).toContainText(nodeIndex('en')[id].text)
+  await companion.pickTarget('kotomi_0950')
+  await expect(companion.active.locator('[data-route-start]')).toBeVisible()
+  const state = () =>
+    page.evaluate(() =>
+      ['plannerHistory', 'progress', 'plannerChecklist', 'plannerTarget'].map((name) =>
+        localStorage.getItem('clannad:' + name),
+      ),
+    )
+  const before = await state()
+  await resume.click()
+  await expect(companion.panel).not.toBeVisible()
+  await expect(guide.drawer).not.toBeVisible()
+  await expect(guide.chartCard(id)).toHaveClass(/focused/)
+  await expect(guide.chartCard(id)).toBeInViewport({ ratio: 1 })
+  await guide.openNode(id)
+  await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  await guide.closeDrawer()
+  await companion.open()
+  await companion.panel.locator('[data-clear-bookmark]').press('Enter')
+  await expect(resume).not.toBeAttached()
+  await expect(companion.panel.locator('[data-import-save]')).toBeFocused()
+  expect(await state()).toEqual(before)
+  await page.reload()
+  await companion.open()
+  await expect(resume).not.toBeAttached()
+})
+
 for (const width of [390, 1280]) {
   test(`reading three decisions and checking a missing option keeps the chart at ${width}px`, async ({
     page,

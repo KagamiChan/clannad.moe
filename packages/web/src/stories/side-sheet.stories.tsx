@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { SideSheet } from '@/components/ui/sheet'
 import { m } from '../i18n'
 import { NodeDetailPanel } from '../node-detail-panel'
+import { displayKinds } from '../presentation'
 import { loadExamples, storyRouter, type Example } from './node-example-loader'
 import { storyLocale } from './story-locale'
 
@@ -20,7 +21,9 @@ export default {
 function SheetDemo({ visits, initialOpen = true }: { visits: Example[]; initialOpen?: boolean }) {
   const [cursor, setCursor] = useState(0)
   const [open, setOpen] = useState(initialOpen)
+  const [bookmark, setBookmark] = useState('')
   const current = visits[cursor]
+  const id = current.node.id
   const locale = { locale: current.lang }
   return (
     <RouterContextProvider router={storyRouter}>
@@ -30,6 +33,15 @@ function SheetDemo({ visits, initialOpen = true }: { visits: Example[]; initialO
         </Button>
         {open && (
           <SideSheet
+            bookmarkAction={
+              displayKinds(current.data).get(id) === 'selection'
+                ? {
+                    label: (bookmark === id ? m.ui_bookmark_remove : m.ui_bookmark_set)({}, locale),
+                    pressed: bookmark === id,
+                    onToggle: () => setBookmark(bookmark === id ? '' : id),
+                  }
+                : undefined
+            }
             locateAction={{ label: m.ui_detail_locate({}, locale), onLocate: () => {} }}
             historyNav={{
               backLabel: m.ui_detail_back({}, locale),

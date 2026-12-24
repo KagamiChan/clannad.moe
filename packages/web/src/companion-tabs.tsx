@@ -9,10 +9,10 @@ import { SideSheetBody } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
-import { ArrowLeft, Check, Compass, FileUp, GraduationCap, ListChecks, Sparkles } from 'lucide-react'
+import { ArrowLeft, Check, Compass, FileUp, GraduationCap, ListChecks, Pin, Sparkles, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { localeSentenceJoin, sectionTitle, m, routeLabel, type Lang } from './i18n'
+import { localeSentenceJoin, localeSeparator, sectionTitle, m, routeLabel, type Lang } from './i18n'
 import { schoolClearLabel } from './school-label'
 import { countSchoolClears } from '@clannad/core/progress'
 import { ProgressTab, saveImportNote } from './progress-panel'
@@ -35,6 +35,7 @@ import {
   plannerReplayAtom,
   plannerTargetAtom,
   progressAtom,
+  readingBookmarkAtom,
   type CompanionTab,
 } from './state'
 
@@ -119,6 +120,8 @@ export function CompanionTabs({
   retry?: () => void
 }) {
   const { progress, update } = tracking
+  const [bookmark, setBookmark] = useAtom(readingBookmarkAtom)
+  const marked = planner.nodeIndex?.get(bookmark)
   const { nodeIndex: index, target, onTarget, history, onHistory, onOverlay } = planner
   const domain = companion?.domain
   const achievement = getSteamAchievement(target)
@@ -167,6 +170,7 @@ export function CompanionTabs({
   }
   const chapterTitle = (section: string) =>
     section.includes('/') ? sectionTitle(lang, section) : routeLabel(lang, section)
+  const markedDate = domain?.plannerData.saveDates[bookmark]
   const schoolLabel = (id: string) =>
     schoolClearLabel(
       id,
@@ -368,6 +372,42 @@ export function CompanionTabs({
               </>
             )}
           </div>
+          {marked && !switching && (
+            <div className="flex items-center rounded-lg border border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)]">
+              <button
+                type="button"
+                data-open-bookmark
+                className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs text-[var(--accent-sky-deep)] hover:underline"
+                onClick={() => {
+                  planner.onViewChart()
+                  planner.onJumpStep(marked.sectionId, bookmark)
+                }}
+              >
+                <Pin size={14} className="shrink-0" aria-hidden />
+                <span className="min-w-0 wrap-anywhere">
+                  <span className="font-semibold">{m.ui_bookmark_return({}, locale)}</span>
+                  {localeSeparator(lang)}
+                  {(markedDate && index?.get(markedDate)?.text) || chapterTitle(marked.sectionId)}
+                  {localeSeparator(lang)}
+                  {marked.text}
+                </span>
+              </button>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-9 shrink-0"
+                data-clear-bookmark
+                title={m.ui_bookmark_remove({}, locale)}
+                aria-label={m.ui_bookmark_remove({}, locale)}
+                onClick={() => {
+                  setBookmark('')
+                  body.current?.querySelector<HTMLElement>('[data-import-save]')?.focus()
+                }}
+              >
+                <X size={14} aria-hidden />
+              </Button>
+            </div>
+          )}
           {retry ? (
             <>
               <Alert variant="destructive" live="assertive">
