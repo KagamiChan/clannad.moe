@@ -13,6 +13,7 @@ def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit 
   for bad in [
     Json.mkObj [("kind",toJson "orbs")],
     Json.mkObj [("kind",toJson "orbs"),("minimum",toJson 1),("maximum",toJson 2)],
+    Json.mkObj [("kind",toJson "atLeast"),("minimum",toJson 1),("items",.arr #[])],
     Json.mkObj [("kind",toJson "atLeast"),("minimum",toJson 0),("items",.arr #[Json.mkObj [("kind",toJson "flag"),("flag",toJson 1)]])],
     Json.mkObj [("kind",toJson "atLeast"),("minimum",toJson 2),("items",.arr #[Json.mkObj [("kind",toJson "flag"),("flag",toJson 1)]])]
   ] do

@@ -557,3 +557,41 @@ test('recoveryQuestions filters accepts by full-run feasibility and clears requi
     }
   }
 })
+
+function schoolObservationPlan(school: History) {
+  const observed = (key: string, value: string | null) => ({
+    kind: 'history' as const,
+    school: true,
+    key,
+    accepts: [value],
+  })
+  const a = 'nagisa_1250'
+  const b = 'nagisa_1280'
+  const graph = fixture([
+    { id: 'X', section: 0, edges: [] },
+    {
+      id: 'after',
+      section: 1,
+      edges: [
+        { to: 'seen', gates: [observed(a, a)] },
+        { to: 'seen', gates: [observed(b, b)] },
+        { to: 'skipped', gates: [observed(a, null), observed(b, null)] },
+      ],
+    },
+    { id: 'seen', section: 1, edges: [{ to: 'end' }] },
+    { id: 'skipped', section: 1, edges: [{ to: 'end' }] },
+    { ...endNode, section: 1 },
+  ])
+  return createPathPlanner({ ...graph, transfers: data.transfers }).plan('end', [], { school })
+}
+
+test('the last School Life gate cannot select an observation incompatible with the transferred run', () => {
+  const plan = schoolObservationPlan({ nagisa_0110: 'nagisa_0120', nagisa_1280: null })
+  assert.deepEqual(plan.path, ['after', 'skipped', 'end'])
+})
+
+test('a recorded absence excludes one arm without blocking equivalent School Life continuations', () => {
+  const plan = schoolObservationPlan({ nagisa_1280: null })
+  assert.equal(plan.status, 'reachable')
+  assert.deepEqual(plan.missing, [])
+})

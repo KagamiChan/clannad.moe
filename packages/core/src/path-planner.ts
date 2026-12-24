@@ -933,7 +933,9 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           )
             continue
           if (knownStart && !join && schoolGates.length && !schoolReachable.has(edge.to)) {
-            nextState = { ...nextState, evidence: state.evidence }
+            if (!schoolRun(nextState.school, nextState.evidence)) continue
+            // Drop only the temporary assumptions when leave added no further evidence.
+            if (nextState.evidence === before.evidence) nextState = { ...nextState, evidence: state.evidence }
           }
           const prevSolved = solvedByDest?.get(edge.to)
           const sameNextState =
@@ -997,7 +999,14 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           const common = result.allowed.filter((n) => branches.every((branch) => branch.allowed.includes(n)))
           const covered = node.edges.every((edge) => {
             if (branches.some((b) => b.edge === edge)) return true
-            const gates = branchHistory(edge).filter(
+            const history = branchHistory(edge)
+            if (
+              history.some(
+                (g) => g.school && state.school[g.key] !== undefined && !g.accepts.includes(state.school[g.key]),
+              )
+            )
+              return true
+            const gates = history.filter(
               (g) => g.school && state.school[g.key] === undefined && !state.evidence['s:' + g.key],
             )
             return (
