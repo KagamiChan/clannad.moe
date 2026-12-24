@@ -10,6 +10,8 @@ import type * as UiCatalogModule from './paraglide/messages/en.js'
 
 import { registerCatalog } from './catalog'
 import { LANG_KEY, type Lang, type LangKey } from '@clannad/core/language'
+import type { GraphNode } from '@clannad/core/types'
+import type { CardKind } from './node-schema'
 export {
   isLang,
   localeParenPair,
@@ -134,24 +136,96 @@ export function routeLabel(lang: Lang, routeId: string): string {
   return coreValue(lang, 'route.' + routeId + '.label', routeId)
 }
 
-// Static references keep every kind message in the compiled catalog while
-// still allowing the chart's dynamic `node.kind` lookup.
-const KIND_MESSAGES = {
-  date: m.ui_kinds_date,
-  selection: m.ui_detail_menu,
-  condition: m.ui_detail_condition,
-  condition_branch: m.ui_condition_branch_of,
-  option: m.ui_kinds_option,
-  event: m.ui_kinds_event,
-  orb: m.ui_kinds_orb,
-  block: m.ui_kinds_block,
-  quit: m.ui_detail_ending,
-  jump: m.ui_kinds_jump,
+type UiKindMessage = (inputs: Record<string, never>, options?: { locale?: Lang }) => string
+
+export type CardKindLegendEntry = {
+  readonly label: UiKindMessage
+  readonly description: UiKindMessage
+  readonly positiveEnding?: boolean
 }
 
-/** Node-kind label used by the chart meta line and the search index. */
-export function kindLabel(lang: Lang, kind: string, returnsToMenu = false): string {
-  if (returnsToMenu) return m.ui_chapter_return({}, { locale: lang })
-  const message = KIND_MESSAGES[kind as keyof typeof KIND_MESSAGES]
-  return message ? message({}, { locale: lang }) : kind
+export type CardKindDefinition = {
+  readonly label: UiKindMessage
+  readonly surface: string
+  readonly iconColor?: string
+  readonly legend: readonly CardKindLegendEntry[]
+}
+
+// Single exhaustive registry of the 8 live semantic card kinds.
+// Static `m.*` references keep every kind message in the compiled catalog.
+export const CARD_KIND_REGISTRY: Record<CardKind, CardKindDefinition> = {
+  date: {
+    label: m.ui_kinds_date,
+    surface: 'border-[#1c3d5c] bg-[linear-gradient(135deg,#28547d_0%,#1d3e5e_100%)] text-[#fcfdff]',
+    iconColor: 'text-[#f3ca6b] mt-0',
+    legend: [{ label: m.ui_kinds_date, description: m.ui_guide_node_date }],
+  },
+  selection: {
+    label: m.ui_detail_menu,
+    surface: 'border-[#b5d4ea] [--strip:#256aa8] bg-[#f4f9fe] text-[var(--ink-primary)]',
+    iconColor: 'text-[#256aa8]',
+    legend: [{ label: m.ui_detail_menu, description: m.ui_guide_node_selection }],
+  },
+  option: {
+    label: m.ui_kinds_option,
+    surface: 'border-[#d4e0ea] [--strip:#4a9a70] bg-white text-[var(--ink-primary)]',
+    legend: [{ label: m.ui_kinds_option, description: m.ui_guide_node_option }],
+  },
+  event: {
+    label: m.ui_kinds_event,
+    surface: 'border-slate-300 bg-slate-50 text-slate-700',
+    legend: [{ label: m.ui_kinds_event, description: m.ui_guide_node_event }],
+  },
+  orb: {
+    label: m.ui_kinds_orb,
+    surface: 'border-[#e6c373] [--strip:#e3a426] bg-[#fff8e5] text-[#754911]',
+    legend: [{ label: m.ui_kinds_orb, description: m.ui_guide_node_orb }],
+  },
+  condition: {
+    label: m.ui_detail_condition,
+    surface: 'border-dashed border-[#ddb054] bg-[#fffcf2] text-[var(--ink-primary)]',
+    iconColor: 'text-[#c07f18]',
+    legend: [{ label: m.ui_detail_condition, description: m.ui_guide_node_condition }],
+  },
+  condition_branch: {
+    label: m.ui_condition_branch_of,
+    surface: 'border-[#e4d5b0] bg-[#fcfaf2] text-[#4d4026]',
+    iconColor: 'text-[#b88930]',
+    legend: [{ label: m.ui_condition_branch_of, description: m.ui_prior_desc }],
+  },
+  quit: {
+    label: m.ui_detail_ending,
+    surface: 'border-[#561f2e] [--strip:#eab062] bg-[linear-gradient(135deg,#7c3548_0%,#602535_100%)] text-[#fffafb]',
+    iconColor: 'text-[#f2be72]',
+    legend: [
+      { label: m.ui_positive_ending, description: m.ui_positive_desc, positiveEnding: true },
+      { label: m.ui_guide_negative, description: m.ui_guide_node_quit, positiveEnding: false },
+    ],
+  },
+}
+
+export const LEGEND_CARD_KINDS: readonly CardKind[] = Object.keys(CARD_KIND_REGISTRY) as CardKind[]
+
+export const SEARCH_CARD_KINDS: readonly CardKind[] = [
+  'selection',
+  'option',
+  'condition',
+  'condition_branch',
+  'event',
+  'orb',
+  'quit',
+  'date',
+]
+
+export const KIND_MESSAGES = Object.fromEntries(
+  LEGEND_CARD_KINDS.map((kind) => [kind, CARD_KIND_REGISTRY[kind].label]),
+) as Record<CardKind, UiKindMessage>
+
+/** Node-kind label used by card pills, chapter reading, and the search filter. */
+export function kindLabel(lang: Lang, kind: CardKind, endingKind?: GraphNode['endingKind']): string {
+  if (kind === 'quit') {
+    if (endingKind === 'good' || endingKind === 'true') return m.ui_positive_ending({}, { locale: lang })
+    if (endingKind === 'bad') return m.ui_guide_negative({}, { locale: lang })
+  }
+  return KIND_MESSAGES[kind]({}, { locale: lang })
 }

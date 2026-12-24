@@ -17,6 +17,7 @@ import {
   EventBadge,
   KeyChoiceBadge,
   PathBadge,
+  ReturnToMenuBadge,
   RouteEffectBadge,
   SkipBadge,
   TrapBadge,
@@ -85,13 +86,13 @@ function NodeDetailHeader({
     <header>
       <div className="flex flex-wrap items-center gap-2">
         <CardKindPill
-          positiveEnding={!!n.endingKind && n.endingKind !== 'bad'}
-          returnsToMenu={facts.returns.length > 0}
+          endingKind={n.endingKind}
           semanticKind={kind}
           kind={visualKind({ semanticKind: kind }, n)}
           lang={lang}
           title={title}
         />
+        {facts.returns.length > 0 && <ReturnToMenuBadge lang={lang} />}
         <small className="drawer-eyebrow text-xs font-medium text-[var(--ink-muted)]">{chapterHeading}</small>
       </div>
       <h2 className="drawer-title mt-1 text-xl leading-snug font-semibold text-[var(--ink-primary)]">{title}</h2>
@@ -261,6 +262,7 @@ function destination(props: Props, id: string, exit: boolean) {
 function sourceLink(props: Props, label: string, ref: NodeRef, condition?: GraphNode) {
   const text = lookup(props, ref.nodeId)
   const { lang, jumpToNode } = props
+  const showTitle = Boolean(condition || text?.text !== props.node.text)
   return (
     <Button
       variant="outline"
@@ -274,12 +276,14 @@ function sourceLink(props: Props, label: string, ref: NodeRef, condition?: Graph
           {localeSeparator(lang)}
           {jumpTargetTitle(ref.sectionId, lang)}
         </span>
-        <span className="mt-1 block text-sm leading-relaxed">
-          <ReferenceToken reference={ref}>
-            {condition && condition.text + ' → '}
-            {text?.text ?? label}
-          </ReferenceToken>
-        </span>
+        {showTitle && (
+          <span className="mt-1 block text-sm leading-relaxed">
+            <ReferenceToken reference={ref}>
+              {condition && condition.text + ' → '}
+              {text?.text ?? label}
+            </ReferenceToken>
+          </span>
+        )}
       </span>
       <ArrowUpRight size={15} className="shrink-0 text-[var(--accent-sky-deep)]" aria-hidden />
     </Button>
@@ -701,8 +705,7 @@ function ConditionBranchDetail({ parent, ...props }: Props & { parent: GraphNode
       {explanation && (
         <Card data-detail-card data-skip-cause className={card}>
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{explanation.heading}</h3>
-          <p>{explanation.lead}</p>
-          <p>{explanation.description}</p>
+          <p>{explanation.summary}</p>
           <ConditionRules lang={props.lang} rules={explanation.rules} />
         </Card>
       )}

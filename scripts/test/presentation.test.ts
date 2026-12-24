@@ -453,10 +453,10 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           }
         }
         if (facts.explanation) {
-          const description = facts.explanation.description
-          assert.ok(description.endsWith(key === 'en' ? ':' : '：'), id)
-          assert.ok(exported.includes(description + '\n\n- '), id)
-          for (const surface of [drawer, html]) assert.ok(surface.includes(description), id)
+          const summary = facts.explanation.summary
+          assert.ok(summary.endsWith(key === 'en' ? ':' : '：'), id)
+          assert.ok(exported.includes(summary + '\n\n- '), id)
+          for (const surface of [drawer, html]) assert.ok(surface.includes(summary), id)
         }
         if (id === 'apr15_0320') {
           const caution = exported.split('**' + ui.ui_caution + '**')[1].split('\n\n')[1]

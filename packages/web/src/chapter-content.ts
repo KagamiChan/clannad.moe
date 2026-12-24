@@ -8,7 +8,6 @@ import {
   kindLabel,
   loadUi,
   localeParenPair,
-  localeSentenceJoin,
   localeSeparator,
   m,
   routeLabel,
@@ -266,7 +265,7 @@ export function buildChapter(
       groups.push({
         kind: 'skip',
         label: explanation.heading,
-        note: localeSentenceJoin(lang, [explanation.lead, explanation.description]),
+        note: explanation.summary,
         items: explanation.rules.map((rule) => ({ parts: ruleParts(rule) })),
       })
     }
@@ -391,7 +390,7 @@ export function buildChapter(
         })
       if (scriptNote)
         groups.push({ kind: 'scriptNote', label: m.ui_script_note({}, locale), items: proseItems(plain(scriptNote)) })
-      const kind = kindLabel(lang, kindById.get(node.id)!, facts.returns.length > 0)
+      const kind = kindLabel(lang, kindById.get(node.id)!, node.endingKind)
       const notes = readingNotes.map((note) =>
         note.segments
           ? { id: note.id, text: note.text, parts: commentParts(note.segments) }

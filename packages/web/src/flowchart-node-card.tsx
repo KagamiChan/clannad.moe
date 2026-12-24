@@ -29,7 +29,7 @@ import { Badge, EndingSafeTagBadge, badgeVariants } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { LightOrbMark } from './brand'
 import { EventIcon } from './icons'
-import { coreValue, kindLabel, localeSeparator, m, type Lang } from './i18n'
+import { CARD_KIND_REGISTRY, LEGEND_CARD_KINDS, coreValue, kindLabel, localeSeparator, m, type Lang } from './i18n'
 import { shortEventLabel, type CardSlots } from './card-slots'
 
 type FlowchartNodeCardData = {
@@ -100,17 +100,9 @@ export function PathBadge({ lang, placement }: { lang: Lang; placement?: 'inline
 
 const criticalSurface = 'border-[#1f6b4b] bg-[#eefaf3]'
 
-const kindSurfaces = {
-  event: 'border-slate-300 bg-slate-50 text-slate-700',
-  orb: 'border-[#e6c373] [--strip:#e3a426] bg-[#fff8e5] text-[#754911]',
-  option: 'border-[#d4e0ea] [--strip:#4a9a70] bg-white text-[var(--ink-primary)]',
-  selection: 'border-[#b5d4ea] [--strip:#256aa8] bg-[#f4f9fe] text-[var(--ink-primary)]',
-  condition: 'border-dashed border-[#ddb054] bg-[#fffcf2] text-[var(--ink-primary)]',
-  condition_branch: 'border-[#e4d5b0] bg-[#fcfaf2] text-[#4d4026]',
-  date: 'border-[#1c3d5c] bg-[linear-gradient(135deg,#28547d_0%,#1d3e5e_100%)] text-[#fcfdff]',
-  quit: 'border-[#561f2e] [--strip:#eab062] bg-[linear-gradient(135deg,#7c3548_0%,#602535_100%)] text-[#fffafb]',
-  jump: 'border-[#cabde2] [--strip:#7b5ea8] bg-[#f8f5fd]',
-}
+const kindSurfaces = Object.fromEntries(
+  LEGEND_CARD_KINDS.map((kind) => [kind, CARD_KIND_REGISTRY[kind].surface]),
+) as Record<CardKind, string>
 
 const nodeCardVariants = cva(
   'node absolute flex select-none w-[224px] cursor-pointer flex-col justify-center gap-[5px] overflow-visible rounded-[10px] border px-3 py-[9px] text-left leading-[1.38] shadow-[var(--shadow-card)] z-[1] transition-[transform,box-shadow,border-color,opacity] duration-150 ease-out hover:shadow-[var(--shadow-card-hover)] hover:z-[2]',
@@ -160,19 +152,19 @@ export function CardKindPill({
   lang,
   kind,
   semanticKind,
-  returnsToMenu,
   iconOnly,
   positiveEnding,
+  endingKind,
 }: {
   lang: Lang
   kind: CardKind
   title: string
-  returnsToMenu?: boolean
   semanticKind?: SemanticNodeKind
   iconOnly?: boolean
   positiveEnding?: boolean
+  endingKind?: GraphNode['endingKind']
 }) {
-  const positive = positiveEnding
+  const positive = positiveEnding ?? (kind === 'quit' && !!endingKind && endingKind !== 'bad')
   if (iconOnly) return <NodeKindIcon kind={kind} positiveEnding={positive} />
   return (
     <Badge
@@ -183,41 +175,26 @@ export function CardKindPill({
       data-card-kind={kind}
       className={cn(kindSurfaces[kind], positive && positiveSurface, 'shrink-0 [&>svg]:mt-0 [&>svg]:size-[13px]')}
     >
-      <NodeKindIcon kind={kind} positiveEnding={positive} returnsToMenu={returnsToMenu} />
-      {kindLabel(lang, kind, returnsToMenu)}
+      <NodeKindIcon kind={kind} positiveEnding={positive} />
+      {kindLabel(lang, kind, endingKind)}
     </Badge>
   )
 }
 
-const KIND_ICON_COLOR: Partial<Record<CardKind, string>> = {
-  selection: 'text-[#256aa8]',
-  condition: 'text-[#c07f18]',
-  condition_branch: 'text-[#b88930]',
-  date: 'text-[#f3ca6b] mt-0',
-  quit: 'text-[#f2be72]',
-}
-
-function NodeKindIcon({
-  kind,
-  positiveEnding,
-  returnsToMenu,
-}: {
-  kind: CardKind
-  positiveEnding?: boolean
-  returnsToMenu?: boolean
-}) {
+function NodeKindIcon({ kind, positiveEnding }: { kind: CardKind; positiveEnding?: boolean }) {
   const props = {
-    className: cn('mt-[3px] shrink-0', kind === 'event' ? 'text-slate-500' : 'opacity-90', KIND_ICON_COLOR[kind]),
+    className: cn(
+      'mt-[3px] shrink-0',
+      kind === 'event' ? 'text-slate-500' : 'opacity-90',
+      CARD_KIND_REGISTRY[kind].iconColor,
+    ),
     size: 13,
     strokeWidth: 2,
     'aria-hidden': true as const,
   }
-  if (returnsToMenu) return <RotateCcw {...props} />
   switch (kind) {
     case 'option':
       return <ChevronRight {...props} strokeWidth={2.2} className="mt-[3px] shrink-0 text-[#307552]" />
-    case 'jump':
-      return <ArrowRight {...props} />
     case 'event':
       return <Sparkles {...props} />
     case 'orb':
@@ -390,6 +367,21 @@ export function TrapBadge({ lang }: { lang: Lang }) {
 
 export function ReplayMark({ placement }: { placement?: 'inline' | 'title' }) {
   return <RotateCcw size={13} className={cn('shrink-0 text-violet-700', placement === 'title' && 'mt-1')} aria-hidden />
+}
+
+export function ReturnToMenuBadge({ lang }: { lang: Lang }) {
+  return (
+    <Badge
+      variant="plain"
+      size="compact"
+      icon="leading"
+      data-return-to-menu=""
+      className="shrink-0 border-violet-200 bg-violet-50 text-violet-900 [&>svg]:mt-0 [&>svg]:size-[13px]"
+    >
+      <ReplayMark />
+      {m.ui_chapter_return({}, { locale: lang })}
+    </Badge>
+  )
 }
 
 export function ProgressMark({ lang, dark }: { lang: Lang; dark?: boolean }) {
