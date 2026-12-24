@@ -620,6 +620,10 @@ private def verifyEventCounterInVM (p : Program) (counterFlag steamFlag : Nat) (
 private def verifySaveEvents (p : Program) (c : Catalog) (saveData : Guide.SaveData)
     (scan : SaveCorpusScan) : Array Finding := Id.run do
   let mut rows : Array Finding := #[]
+  for expectedKey in #["Master", "64HIT"] do
+    unless saveData.bindings.events.any (·.key == expectedKey) do
+      rows := rows.push (finding "saveEvent" expectedKey "ERROR"
+        s!"missing expected save event {expectedKey} in save-bindings.json" none)
   for ev in saveData.bindings.events do
     if !c.nodes.contains ev.target then
       rows := rows.push (finding "saveEvent" ev.key "ERROR" s!"unknown guide target {ev.target}" none)
@@ -669,7 +673,7 @@ private def verifySaveEvents (p : Program) (c : Catalog) (saveData : Guide.SaveD
               s!"no checked run witnessed G[{ctr.flag}] write with {ev.target}" none)
           | some maxVal =>
             if maxVal < Int.ofNat ctr.minimum then
-              rows := rows.push (finding "saveEvent" rowId "ERROR"
+              rows := rows.push (finding "saveEvent" rowId "EVIDENCE_GAP"
                 s!"observed G[{ctr.flag}] max {maxVal} in {ev.target} runs is below declared minimum {ctr.minimum}" none)
             else
               rows := rows.push (finding "saveEvent" rowId "PASS"
@@ -695,6 +699,15 @@ private def verifySaveClears (p : Program) (c : Catalog) (saveData : Guide.SaveD
         s!"verified all {vmUnlock.size} unlock flags match seen0001:{promo.line} After Story promotion" none)
 
   -- 2. Verify counter, spend, and replay metadata entries.
+  unless clears.any (·.kind == .counter) do
+    rows := rows.push (finding "saveClear" "counter" "ERROR"
+      "missing expected counter clear entry in save-bindings.json" none)
+  unless clears.any (·.kind == .spend) do
+    rows := rows.push (finding "saveClear" "spend" "ERROR"
+      "missing expected spend clear entry in save-bindings.json" none)
+  unless clears.any (·.replay == some true) do
+    rows := rows.push (finding "saveClear" "replay" "ERROR"
+      "missing expected replay clear entry in save-bindings.json" none)
   for cl in clears do
     if cl.kind == .counter then
       let rowId := s!"counter/G{cl.flag}"
