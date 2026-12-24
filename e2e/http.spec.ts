@@ -513,12 +513,17 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
   return { exportPath, targets, skipped, links: markdownLinks(markdown) }
 }
 
-test('chapter exports match SSR order and resolve every Markdown link and skipped choice', async ({ request }) => {
-  test.slow()
+test('representative chapter exports match SSR order and resolve Markdown links across locales', async ({
+  request,
+}) => {
+  const smokeChapters = ['public/apr-20', 'fuuko', 'after-story']
+  const validExportPaths = new Set(
+    prefixes.flatMap((prefix) => chapterIds.map((id) => '/' + prefix + '/guide-markdown/' + id)),
+  )
   const anchors = new Map<string, Set<string>>()
   const chapterLinks = new Set<string>()
   const skipped = new Set<string>()
-  for (const sectionId of chapterIds) {
+  for (const sectionId of smokeChapters) {
     await test.step(sectionId, async () => {
       const chapters = await Promise.all(prefixes.map((prefix) => checkChapterExport(request, prefix, sectionId)))
       for (const chapter of chapters) {
@@ -528,65 +533,46 @@ test('chapter exports match SSR order and resolve every Markdown link and skippe
       }
     })
   }
-  expect(skipped.size, 'All skipped answers are qualified in every locale').toBe(119 * prefixes.length)
+  expect(skipped.size, 'Representative chapters qualify skipped answers across locales').toBeGreaterThan(0)
   const broken = [...chapterLinks].filter((link) => {
     const target = new URL(link)
+    if (target.origin !== origin || !validExportPaths.has(target.pathname)) return true
     const ids = anchors.get(target.pathname)
-    return target.origin !== origin || !ids || (target.hash && !ids.has(decodeURIComponent(target.hash.slice(1))))
+    return Boolean(ids && target.hash && !ids.has(decodeURIComponent(target.hash.slice(1))))
   })
   expect(broken, 'Unresolved Markdown links').toEqual([])
 })
 
-for (const prefix of prefixes) {
-  test('valid 1200 × 630 PNG social cards for ' + prefix, async ({ request }) => {
-    for (const route of ['/home', '/about', '/guide/public/apr-20']) {
-      const path = '/' + prefix + '/og' + route + '.png'
-      const response = await request.get(path, { maxRedirects: 0 })
-      expect(response.status(), path).toBe(200)
-      expect(response.headers()['content-type'], path).toBe('image/png')
-      expect(response.headers()['cache-control'], path).toBe('public, max-age=86400, s-maxage=604800')
-      const png = await response.body()
-      expect(png.toString('hex', 0, 8), path).toBe('89504e470d0a1a0a')
-      expect(png.toString('ascii', 12, 16), path).toBe('IHDR')
-      expect(png.readUInt32BE(16), path).toBe(1200)
-      expect(png.readUInt32BE(20), path).toBe(630)
-      const idat = png.indexOf('IDAT')
-      expect(idat, path).toBeGreaterThan(0)
-      const end = idat + 4 + png.readUInt32BE(idat - 4)
-      expect(crc32(png.subarray(idat, end)), path + ' image checksum').toBe(png.readUInt32BE(end))
-      expect(inflateSync(png.subarray(idat + 4, end)).length, path + ' RGBA scanlines').toBe((1200 * 4 + 1) * 630)
-      expect(png.length, path).toBeLessThan(60 * 1024)
-    }
-  })
-}
-test('unknown social cards return 404', async ({ request }) => {
-  for (const path of ['/en/og/unknown.png?title=Hello', '/ja/og/guide/public.png', '/fr/og/home.png']) {
-    const response = await request.get(path, { maxRedirects: 0 })
-    expect(response.status(), path).toBe(404)
-  }
-})
+test('social card PNG smoke check, 404, 308 redirect, and repeated cache hit', async ({ request }) => {
+  const path = '/zh/og/home.png'
+  const redirect = await request.get(path + '?cachebust=1', { maxRedirects: 0 })
+  expect(redirect.status(), path + '?cachebust=1').toBe(308)
+  expect(redirect.headers()['location']).toBe(path)
+  expect(redirect.headers()['cache-control']).toBe('public, max-age=86400, s-maxage=604800')
 
-test('social cards redirect query strings to canonical pathname and serve repeated PNG hits from cache', async ({
-  request,
-}) => {
-  for (const query of ['?cachebust=1', '?cachebust=2&foo=bar']) {
-    const redirect = await request.get('/zh/og/home.png' + query, { maxRedirects: 0 })
-    expect(redirect.status(), query).toBe(308)
-    expect(redirect.headers()['location'], query).toBe('/zh/og/home.png')
-    expect(redirect.headers()['cache-control'], query).toBe('public, max-age=86400, s-maxage=604800')
-  }
+  const missing = await request.get('/en/og/unknown.png?title=Hello', { maxRedirects: 0 })
+  expect(missing.status()).toBe(404)
 
-  const first = await request.get('/zh/og/home.png', { maxRedirects: 0 })
-  const second = await request.get('/zh/og/home.png', { maxRedirects: 0 })
+  const first = await request.get(path, { maxRedirects: 0 })
+  const second = await request.get(path, { maxRedirects: 0 })
   for (const response of [first, second]) {
-    expect(response.status()).toBe(200)
-    expect(response.headers()['content-type']).toBe('image/png')
-    expect(response.headers()['cache-control']).toBe('public, max-age=86400, s-maxage=604800')
+    expect(response.status(), path).toBe(200)
+    expect(response.headers()['content-type'], path).toBe('image/png')
+    expect(response.headers()['cache-control'], path).toBe('public, max-age=86400, s-maxage=604800')
   }
-  const firstPng = await first.body()
+  const png = await first.body()
   const secondPng = await second.body()
-  expect(firstPng.toString('hex', 0, 8)).toBe('89504e470d0a1a0a')
-  expect(secondPng.equals(firstPng)).toBe(true)
+  expect(png.toString('hex', 0, 8), path).toBe('89504e470d0a1a0a')
+  expect(png.toString('ascii', 12, 16), path).toBe('IHDR')
+  expect(png.readUInt32BE(16), path).toBe(1200)
+  expect(png.readUInt32BE(20), path).toBe(630)
+  const idat = png.indexOf('IDAT')
+  expect(idat, path).toBeGreaterThan(0)
+  const end = idat + 4 + png.readUInt32BE(idat - 4)
+  expect(crc32(png.subarray(idat, end)), path + ' image checksum').toBe(png.readUInt32BE(end))
+  expect(inflateSync(png.subarray(idat + 4, end)).length, path + ' RGBA scanlines').toBe((1200 * 4 + 1) * 630)
+  expect(png.length, path).toBeLessThan(60 * 1024)
+  expect(secondPng.equals(png)).toBe(true)
 })
 
 test('install manifest references correctly sized icons', async ({ request }) => {

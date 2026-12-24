@@ -236,7 +236,29 @@ test.describe(() => {
     await expect(companion.orbInput()).toHaveValue('11')
   })
 
-  test('Steam folder, native picker and file drops', async ({ page, guide, companion, tempDir }) => {
+  function sampleGlobalFields() {
+    const fields = new Array<number>(123).fill(0)
+    fields[0] = 11
+    for (const flag of [...AFTER_STORY_CLEAR_FLAGS, 35, 42, 113, 120, 122, 56, 62]) fields[flag] = 1
+    return fields
+  }
+
+  function populateSteamSaves(saves: string) {
+    const fields = sampleGlobalFields()
+    fs.writeFileSync(path.join(saves, 'global.sav'), syntheticGlobal(fields))
+    fs.writeFileSync(path.join(saves, '0000.sav'), syntheticSlot(0, 0, 'seen3415', '４月１５日（周二）'))
+    const recent = syntheticSlot(0, 0, 'seen0420')
+    new DataView(recent.buffer).setInt32(28, 45, true)
+    for (const name of ['0001.sav', '0002.sav', '0003.sav']) fs.writeFileSync(path.join(saves, name), recent)
+    return { fields, recent }
+  }
+
+  test('Steam folder upload validates empty folders, imports saves, jumps to slots, and resets on fresh save', async ({
+    page,
+    guide,
+    companion,
+    tempDir,
+  }) => {
     const dir = path.join(tempDir, 'CLANNAD')
     const saves = path.join(dir, 'savedata_zh')
     fs.mkdirSync(saves, { recursive: true })
@@ -266,14 +288,7 @@ test.describe(() => {
     await expect(page.locator('.save-error')).toBeVisible()
     expect(await companion.readProgress()).toEqual(before)
 
-    const fields = new Array<number>(123).fill(0)
-    fields[0] = 11
-    for (const flag of [...AFTER_STORY_CLEAR_FLAGS, 35, 42, 113, 120, 122, 56, 62]) fields[flag] = 1
-    fs.writeFileSync(path.join(saves, 'global.sav'), syntheticGlobal(fields))
-    fs.writeFileSync(path.join(saves, '0000.sav'), syntheticSlot(0, 0, 'seen3415', '４月１５日（周二）'))
-    const recent = syntheticSlot(0, 0, 'seen0420')
-    new DataView(recent.buffer).setInt32(28, 45, true)
-    for (const name of ['0001.sav', '0002.sav', '0003.sav']) fs.writeFileSync(path.join(saves, name), recent)
+    populateSteamSaves(saves)
     await input.setInputFiles(dir)
     const result = page.locator('.save-result')
     await expect(result.locator('[data-save-school]')).toBeVisible()
@@ -334,7 +349,18 @@ test.describe(() => {
       await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).school),
     ).toBeUndefined()
     expect(!(await companion.readProgress()).includes('after_story_1860')).toBeTruthy()
+  })
 
+  test('native directory picker traverses savedata read-only and ignores cancellation', async ({
+    page,
+    guide,
+    companion,
+  }) => {
+    const fields = sampleGlobalFields()
+    await guide.gotoChapter('zh', 'after-story')
+    await expect(page.locator('.node').first()).toBeVisible()
+    await companion.open('progress')
+    const result = page.locator('.save-result')
     // A native read-only parent selection includes savedata, never unrelated subfolders.
     await page.evaluate(
       (bytes) => {
@@ -381,6 +407,25 @@ test.describe(() => {
     await page.getByRole('button', { name: '选择存档文件夹' }).click()
     await expect(page.locator('.save-error')).toHaveCount(0)
     await expect(result).toHaveText(/CLANNAD/, { useInnerText: true })
+  })
+
+  test('file and folder drag-and-drop import save slots and directories', async ({
+    page,
+    guide,
+    companion,
+    tempDir,
+  }) => {
+    const dir = path.join(tempDir, 'CLANNAD')
+    const saves = path.join(dir, 'savedata_zh')
+    fs.mkdirSync(saves, { recursive: true })
+    fs.writeFileSync(path.join(saves, 'read.sav'), '')
+    fs.writeFileSync(path.join(dir, 'ignore.txt'), 'ignored')
+    const { recent } = populateSteamSaves(saves)
+    await guide.gotoChapter('zh', 'after-story')
+    await expect(page.locator('.node').first()).toBeVisible()
+    await companion.open('progress')
+    const result = page.locator('.save-result')
+    const slots = result.locator('[data-save-slot]')
 
     const synced = await companion.readProgress()
     await companion.panel.evaluate((panel, bytes) => {

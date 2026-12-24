@@ -1,0 +1,571 @@
+import { resolveConditionBasis } from '@clannad/core/condition-formula'
+import { languageFromPrefix } from '@clannad/core/language'
+import { buildOptionAttribution } from '@clannad/core/option-events'
+import type { Section } from '@clannad/core/types'
+import assert from 'node:assert/strict'
+import { afterAll, beforeAll, test } from 'vitest'
+import { renderSurface } from '../../packages/web/presentation-test.ts'
+import { renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
+import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
+import { selectSegmentText } from '../../packages/web/src/comment-template.ts'
+import { liveChoiceNodes, localizeMenus, localizeSection } from '../../packages/web/src/localize-guide.ts'
+import { nodeFacts, presentChapter, projectNodeSemantics } from '../../packages/web/src/presentation.ts'
+import { searchLocales } from '../../packages/web/src/search-types.ts'
+import { commentContext, eventMarks, guide, liveChoices, menuTable, readLocale } from './guide-fixture.ts'
+import { createPresentationFixture, esc, sliceHtml, sliceMd } from './presentation-fixture.ts'
+
+let fixture: Awaited<ReturnType<typeof createPresentationFixture>>
+
+beforeAll(async () => {
+  fixture = await createPresentationFixture()
+})
+
+afterAll(async () => {
+  await fixture.close()
+})
+
+test('unified semantic projection preserves corpus parity across reading and Markdown', async () => {
+  const { ui, nodeIndex, steamMenus, chapters } = await fixture.getLocale('en', false)
+  const counterFlags = new Set(guide.saves.clears.filter((c) => c.kind === 'counter').map((c) => c.flag))
+  const domain = await fixture.mods.loadPlannerDomain()
+  const emptySavePoints = domain.savePointsForGuide(new Set(), nodeIndex, 'en')
+  let endingCount = 0,
+    savePointCount = 0,
+    basisOnlyCount = 0,
+    ruledConditionCount = 0
+  let conditionBranchParentCount = 0,
+    choiceOptionParentCount = 0,
+    contextualEventParentCount = 0
+  let multiStepMenuCount = 0,
+    multiStepGroupCount = 0
+
+  for (const { sectionId, section, content, full: html, output: markdown, cards: rawNodes } of chapters) {
+    const htmlWithSavePoints = renderSurface(fixture.mods.ChapterReading, {
+      chapter: content,
+      savePoints: emptySavePoints,
+      lang: 'en',
+      sectionId,
+      open: true,
+    })
+    const { reading: order, attribution: events } = presentChapter(section, eventMarks)
+    const contentWithSavePoints = fixture.mods.buildChapter(
+      section,
+      order,
+      events,
+      'en',
+      steamMenus,
+      nodeIndex,
+      emptySavePoints,
+    )
+    const markdownWithSavePoints = renderChapterMarkdown(contentWithSavePoints, [])
+
+    // Every chapter reading node renders CardKindPill instead of Badge variant="sky".
+    assert.ok(!html.includes('data-badge-variant="sky"'), sectionId)
+    assert.ok(!html.includes(ui.ui_plan_start_here), sectionId + ' must not render planFromHere in ChapterReading')
+    assert.ok(!markdown.includes(ui.ui_plan_start_here), sectionId + ' must not render planFromHere in Markdown')
+    assert.ok(!html.includes('data-group="savePoint"'), sectionId + ' default ChapterReading must omit save points')
+    assert.ok(
+      !markdown.includes('**' + ui.ui_save_heading + '**'),
+      sectionId + ' static Markdown must omit save points',
+    )
+
+    for (const entry of content.nodes) {
+      const node = rawNodes.get(entry.id)!
+      const nodeHtml = sliceHtml(html, entry.id)
+      const nodeHtmlWithSave = sliceHtml(htmlWithSavePoints, entry.id)
+      const nodeMd = sliceMd(markdown, entry.id)
+      const nodeMdWithSave = sliceMd(markdownWithSavePoints, entry.id)
+      const entryWithSave = contentWithSavePoints.nodes.find((n) => n.id === entry.id)!
+      assert.ok(nodeHtml.includes(`data-card-kind="${entry.cardKind}"`), entry.id)
+      assert.ok(nodeHtml.includes(`data-semantic-kind="${entry.semanticKind}"`), entry.id)
+      assert.ok(!entry.groups.some((group) => group.kind === 'savePoint'), entry.id + ' static content omits savePoint')
+
+      if (entry.semanticKind === 'ending') {
+        endingCount++
+        const safeTag = node.endingMeta?.safeTag
+        assert.ok(safeTag, entry.id + ' missing safeTag')
+        assert.equal(nodeHtml.split(esc(safeTag)).length - 1, 1, entry.id + ' safeTag once in reading')
+        const headerBlock = nodeMd.split('\n\n')[1]
+        const titleHasTag = entry.title.includes(safeTag)
+        assert.equal(Boolean(entry.safeTag), !titleHasTag, entry.id)
+        assert.equal(headerBlock.includes(safeTag), !titleHasTag, entry.id)
+      }
+      if (entryWithSave.groups.some((group) => group.kind === 'savePoint')) {
+        savePointCount++
+        assert.ok(nodeHtmlWithSave.includes('data-group="savePoint"'), entry.id)
+        assert.ok(nodeMdWithSave.includes('**' + ui.ui_save_heading + '**'), entry.id)
+      }
+      if (entry.semanticKind === 'condition') {
+        const hasRules = Boolean(node.formulaRules?.length || node.comment?.rules?.length)
+        const hasHint = Boolean(node.comment?.selectSegments.length)
+        const hasCaution = Boolean(node.comment?.caution)
+        const hasProg = Boolean(node.progressRequirement)
+        const branchIdx = entry.groups.findIndex(
+          (g) => g.label === ui.ui_chapter_branches || g.itemsLabel === ui.ui_chapter_branches,
+        )
+        const basis = resolveConditionBasis(node, counterFlags)
+        if (basis && basis !== 'retired' && !hasRules && !hasHint && !hasProg) {
+          basisOnlyCount++
+          const basisIdx = entry.groups.findIndex((g) => g.kind === 'basis')
+          assert.ok(basisIdx >= 0, entry.id + ' missing conditionBasis group')
+          if (branchIdx >= 0) assert.ok(basisIdx < branchIdx, entry.id + ' basis must precede branches')
+        }
+        if ((hasRules || hasHint || hasCaution) && branchIdx >= 0) {
+          ruledConditionCount++
+          for (const kind of ['require', 'exclude', 'case', 'checklist', 'outcome', 'select', 'caution'] as const) {
+            const idx = entry.groups.findIndex((g) => g.kind === kind)
+            if (idx >= 0) assert.ok(idx < branchIdx, `${entry.id} ${kind} must precede branches`)
+          }
+        }
+      }
+      if (entry.semanticKind === 'condition-branch') {
+        conditionBranchParentCount++
+        assert.ok(entry.parentLink && nodeHtml.includes('data-parent-link=""'), entry.id)
+      }
+      if (entry.semanticKind === 'choice-option') {
+        choiceOptionParentCount++
+        assert.ok(entry.parentLink && nodeHtml.includes('data-parent-link=""'), entry.id)
+        assert.ok(
+          !nodeHtml.includes(ui.ui_parent_menu_notes) && !nodeHtml.includes(ui.ui_parent_menu_other_paths),
+          entry.id,
+        )
+      }
+      if (entry.semanticKind === 'event' && entry.parentLink) {
+        contextualEventParentCount++
+        assert.ok(nodeHtml.includes('data-parent-link=""'), entry.id)
+      }
+      const multiGroups = (node.comment?.optionGroups ?? []).filter((g) => g.choices.length > 1)
+      if (multiGroups.length > 0) {
+        multiStepMenuCount++
+        multiStepGroupCount += multiGroups.length
+        const pathGroups = entry.groups.filter((g) => g.label === ui.ui_choice_path)
+        assert.equal(pathGroups.length, multiGroups.length, entry.id)
+        for (const pg of pathGroups) {
+          assert.ok(
+            pg.items[0].groups?.some((c) => c.label === ui.ui_affected_events),
+            entry.id,
+          )
+        }
+      }
+      const cnIdx = entry.groups.findIndex((g) => g.kind === 'commentNote')
+      if (cnIdx >= 0) {
+        const cn = entry.groups[cnIdx]
+        const hasSummary = Boolean(cn.note || cn.noteParts?.length || cn.items.length > 0)
+        const afterGroups = entry.groups.slice(cnIdx + 1)
+        if (cn.label && !hasSummary) {
+          assert.ok(
+            afterGroups.some(
+              (g) =>
+                g.label === ui.ui_choice_path ||
+                g.label === ui.ui_affected_events ||
+                ['require', 'exclude', 'case', 'checklist', 'outcome', 'select', 'caution'].includes(g.kind ?? ''),
+            ),
+            entry.id + ' must not emit orphan commentNote heading',
+          )
+        }
+        assert.ok(
+          !afterGroups.some(
+            (g) =>
+              g.ordered ||
+              ['source', 'basis', 'savePoint', 'skip'].includes(g.kind ?? '') ||
+              [ui.ui_chapter_branches, ui.ui_chapter_jumps, ui.ui_routes].includes(g.label),
+          ),
+          entry.id + ' must not place gameplay blocks after commentNote',
+        )
+        assert.ok(nodeHtml.includes('data-group="commentNote"'), entry.id + ' missing commentNote in reading')
+        if (cn.label) {
+          assert.ok(nodeHtml.includes('>' + cn.label + '</h3>') && nodeMd.includes('### ' + cn.label), entry.id)
+        }
+      } else {
+        assert.ok(!nodeHtml.includes('<h3 ') && !nodeMd.includes('\n### '), entry.id + ' stray heading')
+      }
+    }
+  }
+  assert.equal(endingCount, 49)
+  assert.equal(savePointCount, 16)
+  assert.equal(basisOnlyCount, 31)
+  assert.ok(ruledConditionCount >= 44)
+  assert.equal(conditionBranchParentCount, 473)
+  assert.equal(choiceOptionParentCount, 652)
+  assert.equal(contextualEventParentCount, 46)
+  assert.equal(multiStepMenuCount, 9)
+  assert.equal(multiStepGroupCount, 10)
+})
+
+test('real-node semantic projection and commentNote ordering', async () => {
+  const { ui, nodeIndex, steamMenus } = await fixture.getLocale('en', false)
+  const groupTags = (entry: ChapterContent['nodes'][number]) =>
+    entry.groups.map((g) => g.kind ?? (g.ordered ? 'menu' : g.label))
+  const entryOf = async (sectionId: string, nodeId: string) =>
+    (await fixture.mods.loadChapter(sectionId, 'en')).content.nodes.find((n) => n.id === nodeId)!
+
+  const nagisa2010 = await entryOf('nagisa', 'nagisa_2010')
+  assert.equal(nagisa2010.positiveEnding, true)
+  assert.equal(nagisa2010.safeTag, 'Festival · Yell')
+  assert.equal(nagisa2010.notes.length, 1)
+  assert.ok(nagisa2010.notes[0].id.endsWith(':guideNote') && nagisa2010.groups[0].note)
+  assert.deepEqual(groupTags(nagisa2010), ['commentNote', 'caution'])
+
+  const as0541 = await entryOf('after-story', 'after_story_0541')
+  assert.equal(as0541.groups[0].kind, 'basis')
+  assert.equal(as0541.groups[0].items[0].parts[0].text, ui.ui_detail_guard)
+  const as0550 = await entryOf('after-story', 'after_story_0550')
+  assert.ok(
+    as0550.groups.findIndex((g) => g.kind === 'caution') <
+      as0550.groups.findIndex((g) => g.label === ui.ui_chapter_branches || g.itemsLabel === ui.ui_chapter_branches),
+  )
+  assert.ok(!as0550.groups.some((g) => g.kind === 'commentNote'))
+  assert.equal(
+    (await entryOf('after-story', 'after_story_0660')).parentLink?.parts[0].target?.nodeId,
+    'after_story_0640',
+  )
+  const afterStory = await fixture.mods.loadChapter('after-story', 'en')
+  const afterStoryMd = renderChapterMarkdown(afterStory.content, [])
+  for (const [id, expected] of [
+    ['after_story_0460', ui.ui_light_orbs + ' ≥ 11'],
+    ['after_story_1620', ui.ui_light_orbs + ' = 13'],
+  ] as const) {
+    const basis = afterStory.content.nodes.find((n) => n.id === id)!.groups.find((g) => g.kind === 'basis')!
+    assert.deepEqual(
+      basis.items.map((row) => row.parts.map((p) => p.text).join('')),
+      [expected],
+      id + ' must emit Light Orbs threshold instead of generic Counter',
+    )
+    const nodeMd = sliceMd(afterStoryMd, id)
+    assert.ok(nodeMd.includes('**' + ui.ui_detail_basis + '**\n\n- ' + expected), id + ' markdown orb threshold')
+    assert.ok(!nodeMd.includes('- ' + ui.ui_detail_counter), id + ' markdown must not emit generic Counter')
+  }
+
+  for (const [sectionId, id] of [
+    ['tomoyo', 'tomoyo_0520'],
+    ['fuuko', 'fuuko_0850'],
+  ] as const) {
+    const { section, content } = await fixture.mods.loadChapter(sectionId, 'en')
+    const rawNode = section.nodes.find((n: Section['nodes'][number]) => n.id === id)!
+    const { attribution } = presentChapter(section, eventMarks)
+    const facts = nodeFacts(section, rawNode, 'en', {
+      attribution,
+      steamMenus,
+      nodeIndex,
+      skipExplanation: () => undefined,
+    })
+    const projection = projectNodeSemantics(section, rawNode, facts, { qualifiedTitle: rawNode.text })
+    assert.equal(projection.conditionBasis.showBasisInChapter, false, id + ' showBasisInChapter')
+    assert.equal(projection.conditionBasis.showOrbInChapter, false, id + ' showOrbInChapter')
+    const entry = content.nodes.find((n) => n.id === id)!
+    assert.equal(
+      entry.groups.some((g) => g.kind === 'basis'),
+      false,
+      id + ' must not emit Condition basis group',
+    )
+    const nodeMd = sliceMd(renderChapterMarkdown(content, []), id)
+    assert.ok(!nodeMd.includes('**' + ui.ui_detail_basis + '**'), id + ' markdown must not emit Condition basis')
+  }
+
+  const apr150110 = await entryOf('public/apr-15', 'apr15_0110')
+  assert.ok(
+    apr150110.groups
+      .find((g) => g.label === ui.ui_choice_path)!
+      .items[0].groups?.some((g) => g.label === ui.ui_affected_events),
+  )
+  assert.deepEqual(groupTags(apr150110), ['menu', 'commentNote', ui.ui_choice_path, 'checklist', 'outcome'])
+  assert.equal(apr150110.groups[1].label, ui.ui_note_label + ' · A girl alone in the courtyard')
+  assert.ok(apr150110.groups[1].noteParts?.length)
+
+  assert.deepEqual(groupTags(await entryOf('public/apr-18', 'apr18_0260')), ['case', 'outcome', ui.ui_chapter_branches])
+  const nagisa0300 = await entryOf('nagisa', 'nagisa_0300')
+  assert.deepEqual(groupTags(nagisa0300), ['menu', 'commentNote', ui.ui_choice_path, ui.ui_choice_path])
+  assert.equal(nagisa0300.groups[1].label, ui.ui_note_label + ' · Deciding where to look')
+  const apr150080 = await entryOf('public/apr-15', 'apr15_0080')
+  assert.deepEqual(groupTags(apr150080), ['menu', 'caution'])
+  assert.equal(apr150080.groups[1].label, ui.ui_caution)
+  const misae0020 = await entryOf('misae', 'misae_0020')
+  assert.deepEqual(groupTags(misae0020), ['menu', 'commentNote', 'case', 'outcome', 'caution'])
+  assert.equal(misae0020.groups[1].label, ui.ui_note_label + ' · Why you like Misae (1–3)')
+  assert.ok(misae0020.groups[1].note)
+  const apr150230 = await entryOf('public/apr-15', 'apr15_0230')
+  assert.deepEqual(groupTags(apr150230), ['source', 'menu', ui.ui_chapter_branches, 'commentNote'])
+  assert.equal(apr150230.groups[3].label, ui.ui_note_label + ' · Conditional branch')
+  assert.ok(apr150230.groups[3].noteParts?.length)
+  const apr200360 = await entryOf('public/apr-20', 'apr20_0360')
+  assert.deepEqual(groupTags(apr200360), [ui.ui_chapter_branches, 'commentNote', 'select'])
+  assert.equal(apr200360.groups[1].label, '')
+  assert.ok(apr200360.groups[1].note)
+  const apr150320Note = (await entryOf('public/apr-15', 'apr15_0320')).groups.find((g) => g.kind === 'commentNote')!
+  assert.ok(apr150320Note.noteParts?.length && apr150320Note.items.length === 2)
+  assert.ok(apr150320Note.items[0].parts.some((p) => Boolean(p.target)))
+  const apr250020 = await entryOf('public/apr-25', 'apr25_0020')
+  assert.equal(apr250020.notes.length, 1)
+  assert.ok(apr250020.notes[0].id.endsWith(':aside:0'))
+  assert.deepEqual(groupTags(apr250020), ['source', 'menu', ui.ui_chapter_branches])
+})
+
+test('live savePoints layering does not mutate cached chapter content', async () => {
+  const { nodeIndex } = await fixture.getLocale('en', false)
+  const domain = await fixture.mods.loadPlannerDomain()
+  const nagisa = await fixture.mods.loadChapter('nagisa', 'en')
+  const cachedBefore = fixture.mods.getCachedChapter('nagisa', 'en')
+  const emptySavePoints = domain.savePointsForGuide(new Set(), nodeIndex, 'en')
+  const clearedAll = new Set(domain.plannerTargets.flatMap((t) => domain.completionKeys(t)))
+  const clearedSavePoints = domain.savePointsForGuide(clearedAll, nodeIndex, 'en')
+  const htmlOff = renderSurface(fixture.mods.ChapterReading, {
+    chapter: nagisa.content,
+    lang: 'en',
+    sectionId: 'nagisa',
+    open: true,
+  })
+  const htmlWithRef = renderSurface(fixture.mods.ChapterReading, {
+    chapter: nagisa.content,
+    savePoints: emptySavePoints,
+    lang: 'en',
+    sectionId: 'nagisa',
+    open: true,
+  })
+  const htmlWithCleared = renderSurface(fixture.mods.ChapterReading, {
+    chapter: nagisa.content,
+    savePoints: clearedSavePoints,
+    lang: 'en',
+    sectionId: 'nagisa',
+    open: true,
+  })
+  assert.ok(
+    !htmlOff.includes('data-group="savePoint"') &&
+      htmlWithRef.includes('data-group="savePoint"') &&
+      !htmlWithCleared.includes('data-group="savePoint"'),
+  )
+  assert.equal(fixture.mods.getCachedChapter('nagisa', 'en'), cachedBefore)
+})
+
+test('Fuko prank menus derive retry outcomes without duplicating them in choice hints across locales', () => {
+  const fuukoNeutral = guide.sections.get('fuuko')!
+  const apr18Neutral = guide.sections.get('public/apr-18')!
+  const gunfightNeutral = guide.sections.get('gunfight')!
+
+  for (const key of searchLocales) {
+    const lang = languageFromPrefix(key)!
+    const context = commentContext(key)
+    const steamMenus = localizeMenus(
+      menuTable,
+      readLocale(key, 'menus.json').values,
+      context.nodeIndex,
+      guide.exits,
+      context.core,
+      key,
+    )
+    const fuuko = localizeSection(fuukoNeutral, readLocale(key, 'sections/fuuko.json').values, {
+      ...context,
+      choices: liveChoiceNodes(menuTable),
+      liveMenuIds: [...liveChoices],
+    })
+    const fuukoAttribution = buildOptionAttribution(fuuko, eventMarks)
+    const factsFor = (section: Section, attribution: ReturnType<typeof buildOptionAttribution>, id: string) =>
+      nodeFacts(
+        section,
+        section.nodes.find((item) => item.id === id)!,
+        lang,
+        {
+          attribution,
+          steamMenus,
+          skipExplanation: () => undefined,
+        },
+      )
+
+    for (const [menuId, unconditionalIds, conditionalIds] of [
+      ['fuuko_0190', ['fuuko_0410', 'fuuko_0420'], ['fuuko_0200', 'fuuko_0210']],
+      ['fuuko_0490', ['fuuko_0510', 'fuuko_0520'], ['fuuko_0500', 'fuuko_0530']],
+    ] as const) {
+      const facts = factsFor(fuuko, fuukoAttribution, menuId)
+      assert.equal(facts.hint, undefined, `${key} ${menuId} should omit redundant choice hint`)
+      const choices = new Map(facts.menus.flatMap((menu) => menu.choices.map((c) => [c.nodeId, c])))
+      for (const optionId of unconditionalIds) {
+        const outcome = choices.get(optionId)?.outcome
+        assert.equal(outcome?.kind, 'retry', `${key} ${menuId} -> ${optionId} should derive unconditional retry`)
+        assert.ok(outcome?.text.trim(), `${key} ${menuId} -> ${optionId} should carry retry outcome text`)
+      }
+      for (const optionId of conditionalIds) {
+        const outcome = choices.get(optionId)?.outcome
+        assert.equal(
+          outcome?.kind,
+          'conditional-retry',
+          `${key} ${menuId} -> ${optionId} should derive conditional retry`,
+        )
+      }
+    }
+
+    const facts0660 = factsFor(fuuko, fuukoAttribution, 'fuuko_0660')
+    const choices0660 = new Map(facts0660.menus.flatMap((menu) => menu.choices.map((c) => [c.nodeId, c])))
+    assert.equal(choices0660.get('fuuko_0700')?.outcome?.kind, 'retry', `${key} fuuko_0700 should derive retry`)
+    assert.ok(choices0660.get('fuuko_0700')?.outcome?.text.trim(), `${key} fuuko_0700 should carry retry text`)
+    assert.equal(choices0660.get('fuuko_0680')?.outcome?.kind, 'conditional-retry')
+    assert.equal(choices0660.get('fuuko_0710')?.outcome?.kind, 'conditional-retry')
+    assert.ok(facts0660.hint, `${key} fuuko_0660 should retain non-derivable April 29 rules`)
+    const hintText = selectSegmentText(facts0660.hint.segments)
+    assert.doesNotMatch(hintText, /\{\d+\}/, `${key} fuuko_0660 hint must resolve all placeholders`)
+    assert.equal(hintText.split('\n').length, 3, `${key} fuuko_0660 hint should keep heading and bullets 2 and 3`)
+    const refNodeIds = facts0660.hint.segments
+      .filter((segment) => segment.kind === 'ref' && segment.ref.kind === 'node')
+      .map((segment) => (segment.kind === 'ref' && segment.ref.kind === 'node' ? segment.ref.nodeId : ''))
+    assert.deepEqual(
+      refNodeIds,
+      ['fuuko_0720', 'fuuko_0630', 'fuuko_0650', 'fuuko_0670', 'fuuko_0690'],
+      `${key} fuuko_0660 hint should link bullets 2 and 3 without referencing fuuko_0700`,
+    )
+
+    for (const [neutral, sectionId, nodeId] of [
+      [apr18Neutral, 'public/apr-18', 'apr18_0420'],
+      [gunfightNeutral, 'gunfight', 'gunfight_0180'],
+    ] as const) {
+      const localized = localizeSection(neutral, readLocale(key, `sections/${sectionId}.json`).values, {
+        ...context,
+        choices: liveChoiceNodes(menuTable),
+        liveMenuIds: [...liveChoices],
+      })
+      const facts = factsFor(localized, buildOptionAttribution(localized, eventMarks), nodeId)
+      assert.ok(facts.hint && selectSegmentText(facts.hint.segments).trim(), `${key} ${nodeId} must retain hint`)
+    }
+  }
+})
+
+test('choice-option replay outcomes render in Direct outcome card before downstream, siblings, and parent notes', async () => {
+  const { ui } = await fixture.getLocale('en', false)
+  const context = commentContext('en')
+  const localizedMenus = localizeMenus(
+    menuTable,
+    readLocale('en', 'menus.json').values,
+    context.nodeIndex,
+    guide.exits,
+    context.core,
+    'en',
+  )
+  const nodeIndex = new Map(Object.entries(context.nodeIndex))
+  const renderNode = (
+    sectionId: string,
+    nodeId: string,
+    extra: { steamMenusLoading?: boolean; planFromHere?: () => void } = {},
+  ) => {
+    const neutral = guide.sections.get(sectionId)!
+    const localized = localizeSection(neutral, readLocale('en', `sections/${sectionId}.json`).values, {
+      choices: liveChoiceNodes(menuTable),
+      liveMenuIds: [...liveChoices],
+    })
+    const node = localized.nodes.find((item) => item.id === nodeId)!
+    const attribution = buildOptionAttribution(localized, eventMarks)
+    return renderSurface(fixture.mods.NodeDetailPanel, {
+      data: localized,
+      node,
+      attribution,
+      steamMenus: extra.steamMenusLoading ? undefined : localizedMenus,
+      steamMenusLoading: extra.steamMenusLoading,
+      nodeIndex,
+      lang: 'en',
+      chapterHeading: localized.title,
+      jumpToNode: () => {},
+      navigateNode: () => {},
+      planFromHere: extra.planFromHere,
+    })
+  }
+
+  // 1. fuuko_0700 (unconditional parentRetry, no continuations): Direct outcome card, no empty footer without planFromHere
+  const fuuko = renderNode('fuuko', 'fuuko_0700')
+  assert.ok(fuuko.includes(ui.ui_option_direct_outcome))
+  assert.ok(
+    fuuko.indexOf('data-source-context=') < fuuko.indexOf('data-option-direct-outcome=') &&
+      fuuko.indexOf('data-option-direct-outcome=') < fuuko.indexOf('data-sibling-options=') &&
+      fuuko.indexOf('data-sibling-options=') < fuuko.indexOf('data-parent-menu-notes='),
+  )
+  assert.ok(fuuko.indexOf('data-retry-target="fuuko_0660"') < fuuko.indexOf('data-sibling-options='))
+  assert.ok(!fuuko.includes('role="none"'), 'fuuko_0700 without planFromHere should omit footer separator')
+  const fuukoWithPlan = renderNode('fuuko', 'fuuko_0700', { planFromHere: () => {} })
+  assert.ok(fuukoWithPlan.includes('data-start-plan=') && fuukoWithPlan.includes('role="none"'))
+
+  // 2. nagisa_0320 (conditional parentRetry + optionPaths + continuation): Direct outcome before downstream, continuation in footer
+  const nagisa = renderNode('nagisa', 'nagisa_0320')
+  assert.ok(
+    nagisa.indexOf('data-source-context=') < nagisa.indexOf('data-option-direct-outcome=') &&
+      nagisa.indexOf('data-option-direct-outcome=') < nagisa.indexOf('data-option-downstream=') &&
+      nagisa.indexOf('data-option-downstream=') < nagisa.indexOf('data-sibling-options=') &&
+      nagisa.indexOf('data-sibling-options=') < nagisa.indexOf('data-parent-menu-notes=') &&
+      nagisa.indexOf('data-parent-menu-notes=') < nagisa.indexOf('data-target="nagisa_0340"'),
+  )
+  assert.ok(nagisa.indexOf('data-retry-target="nagisa_0300"') < nagisa.indexOf('data-option-downstream='))
+
+  // 3. gunfight_0200 (returnsToReducedMenu + continuation): reduced return in Direct outcome card, continuation in footer
+  const gunfight = renderNode('gunfight', 'gunfight_0200')
+  assert.ok(
+    gunfight.indexOf('data-source-context=') < gunfight.indexOf('data-option-direct-outcome=') &&
+      gunfight.indexOf('data-option-direct-outcome=') < gunfight.indexOf('data-sibling-options=') &&
+      gunfight.indexOf('data-sibling-options=') < gunfight.indexOf('data-parent-menu-notes=') &&
+      gunfight.indexOf('data-parent-menu-notes=') < gunfight.indexOf('data-target="gunfight_0220"'),
+  )
+  const gunfightDirectIdx = gunfight.indexOf('data-option-direct-outcome=')
+  const gunfightReturnIdx = gunfight.indexOf('data-target="gunfight_0180"', gunfightDirectIdx)
+  assert.ok(gunfightReturnIdx > gunfightDirectIdx && gunfightReturnIdx < gunfight.indexOf('data-sibling-options='))
+
+  // 4. apr23_1040 (bare retry jump + aside note + continuation): Direct outcome after aside note, continuation in footer
+  const apr23 = renderNode('public/apr-23', 'apr23_1040')
+  assert.ok(
+    apr23.indexOf('data-source-context=') < apr23.indexOf('detail-aside') &&
+      apr23.indexOf('detail-aside') < apr23.indexOf('data-option-direct-outcome=') &&
+      apr23.indexOf('data-option-direct-outcome=') < apr23.indexOf('data-sibling-options=') &&
+      apr23.indexOf('data-sibling-options=') < apr23.indexOf('data-parent-menu-notes=') &&
+      apr23.indexOf('data-parent-menu-notes=') < apr23.indexOf('data-target="apr23_1061"'),
+  )
+  assert.ok(apr23.indexOf('data-retry-target="apr23_1030"') < apr23.indexOf('data-sibling-options='))
+
+  // 5. sunohara_0590 (menuReturn choice-option): Direct outcome before siblings, and omitted while steamMenusLoading
+  const sunohara = renderNode('sunohara', 'sunohara_0590')
+  assert.ok(
+    sunohara.indexOf('data-source-context=') < sunohara.indexOf('data-option-direct-outcome=') &&
+      sunohara.indexOf('data-option-direct-outcome=') < sunohara.indexOf('data-sibling-options='),
+  )
+  const sunoharaLoading = renderNode('sunohara', 'sunohara_0590', { steamMenusLoading: true })
+  assert.ok(
+    !sunoharaLoading.includes('data-option-direct-outcome='),
+    'sunohara_0590 must not render an empty Direct outcome card while waiting for return labels',
+  )
+  assert.ok(
+    !sunoharaLoading.includes('role="none"'),
+    'sunohara_0590 must not render an orphan footer separator while waiting for return labels',
+  )
+
+  // 6. Counterexample: event menuReturn node keeps its replay button in the shell footer
+  const eventReturn = renderNode('sunohara', 'sunohara_0160')
+  assert.ok(!eventReturn.includes('data-option-direct-outcome='))
+  const eventSepIdx = eventReturn.indexOf('role="none"')
+  assert.ok(eventSepIdx >= 0 && eventReturn.indexOf(' replay ', eventSepIdx) > eventSepIdx)
+})
+
+test('localizeMenus renders alternate-prompt outcomes and node availability outcomes and targets', () => {
+  for (const lang of searchLocales) {
+    const period = lang === 'en' ? '.' : '。'
+    const context = commentContext(lang)
+    const { values: menuValues } = readLocale(lang, 'menus.json')
+    const localized = localizeMenus(menuTable, menuValues, context.nodeIndex, guide.exits, context.core, lang)
+
+    // Alternate-prompt outcomes
+    const altSingle = localized.menus.find((m) => m.scriptMenuId === '1427:365')!
+    assert.ok(altSingle.note?.includes(' → ' + menuValues['menu.1427:365.alt.outcome']), lang)
+
+    const altPair = localized.menus.find((m) => m.scriptMenuId === '6428:769')!
+    assert.ok(altPair.note?.includes(' → ' + menuValues['menu.6428:769.alt.misae.outcome']), lang)
+    assert.ok(altPair.note?.includes(' → ' + menuValues['menu.6428:769.alt.skipMisae.outcome']), lang)
+
+    // Node availability outcomes (including Forbidden Route necessary-condition clarification)
+    const apr23_0500 = localized.nodes['apr23_0500']
+    assert.ok(apr23_0500.scriptNote?.endsWith(' → ' + menuValues['node.apr23_0500.availabilityOutcome'] + period), lang)
+    assert.ok(!apr23_0500.scriptNote?.endsWith(' → ' + context.nodeIndex.get('apr23_0510')!.text + period), lang)
+
+    const apr23_0570 = localized.nodes['apr23_0570']
+    assert.ok(apr23_0570.scriptNote?.endsWith(' → ' + menuValues['node.apr23_0570.availabilityOutcome'] + period), lang)
+
+    // Node availability target link
+    const apr20_0120 = localized.nodes['apr20_0120']
+    assert.ok(apr20_0120.scriptNote?.endsWith(' → ' + context.nodeIndex.get('apr20_0210')!.text + period), lang)
+    assert.ok(
+      apr20_0120.scriptNoteSegments?.some(
+        (seg) => seg.kind === 'ref' && seg.ref.kind === 'node' && seg.ref.nodeId === 'apr20_0210',
+      ),
+      lang,
+    )
+  }
+})
