@@ -289,36 +289,59 @@ def badgeFindings (ch : Guide.Section) (proved : Proved) : Array Finding := Id.r
           "every option carries the same route badge" none)
   return rows
 
-/-- Inductive Siglus VM witness for an `OptionGroup` event-contribution claim.
-Proves **event-contribution / conditional-availability compatibility** (not
-standalone full-unlock sufficiency): along a single-run execution of `actions`
-from `(s, m)`, every choice card in `pending` executes in order, and after all
-choices have executed, a canonical target card in `targets` is reached. -/
-inductive OptionGroupRun (p : Program) (c : Catalog) (targets : Array String) :
+/-- Stop at the next input so a later answer cannot supply the claimed
+effect. Failure or fuel exhaustion gives no evidence for either polarity. -/
+private def observeEffect (p : Program) (effect : EventEffect) (start : State)
+    (answer : Nat) : Option Bool := do
+  let mut s ← transition p start (.choose answer)
+  for _ in [:100000] do
+    let some pos := s.cursor | return false
+    let instr ← p.fetch pos
+    match effect with
+    | .increment n =>
+      if s.regs.read ⟨.f,n⟩ == start.regs.read ⟨.f,n⟩ + 1 then return true
+    | .visit scene line =>
+      if pos.scene == scene && instr.line == line then return true
+    if instr.op matches .menu .. | .dialog _ then return false
+    s ← transition p s .advance
+  none
+
+/-- Change only the current answer. The selected branch must produce
+the event-specific outcome and a sibling must produce the opposite. -/
+private def contributes (p : Program) (targets : Array String) (s : State) (a : Action) : Bool := Id.run do
+  let .choose i := a | return false
+  let some pos := s.cursor | return false
+  let some ⟨line, .menu _ opts⟩ := p.fetch pos | return false
+  let some (effect, want) := eventEffect targets pos.scene line i | return false
+  unless observeEffect p effect s i == some want do return false
+  return (List.range opts.size).any fun j =>
+    j != i && observeEffect p effect s j == some (!want)
+
+/-- Ordered replay with a local obligation at each matched step. Graduation
+uses this for guest cards after separately checking inherited choices. -/
+inductive OptionGroupRun (p : Program) (c : Catalog) (targets : Array String)
+    (effect : State → Action → Bool) :
     List String → State → Choices → List Action → State → Prop where
   | hit {dst : String} {s t u : State} {m : Choices} {a : Action} {rest : List Action} :
       dst ∈ targets →
       matchesCard c dst s a m = true →
       transition p s a = some t →
       replay p t rest = some u →
-      OptionGroupRun p c targets [] s m (a :: rest) u
+      OptionGroupRun p c targets effect [] s m (a :: rest) u
   | matchChoice {cid : String} {cids : List String} {s t u : State} {m : Choices}
       {a : Action} {rest : List Action} :
-      matchesCard c cid s a m = true →
+      (matchesCard c cid s a m && effect s a) = true →
       transition p s a = some t →
-      OptionGroupRun p c targets cids t (recordChoice p m s a) rest u →
-      OptionGroupRun p c targets (cid :: cids) s m (a :: rest) u
+      OptionGroupRun p c targets effect cids t (recordChoice p m s a) rest u →
+      OptionGroupRun p c targets effect (cid :: cids) s m (a :: rest) u
   | skip {pending : List String} {s t u : State} {m : Choices}
       {a : Action} {rest : List Action} :
       transition p s a = some t →
-      OptionGroupRun p c targets pending t (recordChoice p m s a) rest u →
-      OptionGroupRun p c targets pending s m (a :: rest) u
+      OptionGroupRun p c targets effect pending t (recordChoice p m s a) rest u →
+      OptionGroupRun p c targets effect pending s m (a :: rest) u
 
-/-- An `OptionGroup` event-contribution witness proves that `choices` has valid
-`+`/`-` style structure, executes in order from a reachable VM state within a
-single run, and is compatible with (reaches/contributes to) a canonical target
-card in `targets`. This intentionally models **event contribution / conditional
-availability**, never standalone full-unlock sufficiency. -/
+/-- Every claimed answer changes an event prerequisite relative to a
+sibling in the same VM state, and the run reaches an event milestone. -/
 def OptionGroupContribution (p : Program) (c : Catalog) (choices : Array Guide.GroupChoice)
     (targets : Array String) (cert : Certificate) : Prop :=
   validGroupStyles choices = true ∧
@@ -327,9 +350,11 @@ def OptionGroupContribution (p : Program) (c : Catalog) (choices : Array Guide.G
   ∃ s m,
     Reachable p {names := cert.names} s ∧
     withHistory p {names := cert.names} {} cert.history = some (s, m) ∧
-    OptionGroupRun p c targets (choices.toList.map (·.choiceRef.nodeId)) s m cert.actions cert.target
+    OptionGroupRun p c targets (contributes p targets)
+      (choices.toList.map (·.choiceRef.nodeId)) s m cert.actions cert.target
 
-def checkOptionGroupRun (p : Program) (c : Catalog) (targets : Array String) :
+def checkOptionGroupRun (p : Program) (c : Catalog) (targets : Array String)
+    (effect : State → Action → Bool) :
     List String → State → Choices → List Action → State → Bool
   | _, _, _, [], _ => false
   | [], s, m, a :: rest, u =>
@@ -339,18 +364,19 @@ def checkOptionGroupRun (p : Program) (c : Catalog) (targets : Array String) :
       if targets.any (fun dst => matchesCard c dst s a m) && replay p t rest == some u then
         true
       else
-        checkOptionGroupRun p c targets [] t (recordChoice p m s a) rest u
+        checkOptionGroupRun p c targets effect [] t (recordChoice p m s a) rest u
   | cid :: cids, s, m, a :: rest, u =>
     match transition p s a with
     | none => false
     | some t =>
-      let nextPending := if matchesCard c cid s a m then cids else cid :: cids
-      checkOptionGroupRun p c targets nextPending t (recordChoice p m s a) rest u
+      let nextPending := if (matchesCard c cid s a m && effect s a) then cids else cid :: cids
+      checkOptionGroupRun p c targets effect nextPending t (recordChoice p m s a) rest u
 
 theorem checkOptionGroupRun_sound {p : Program} {c : Catalog} {targets : Array String}
-    {pending : List String} {s u : State} {m : Choices} {actions : List Action}
-    (h : checkOptionGroupRun p c targets pending s m actions u = true) :
-    OptionGroupRun p c targets pending s m actions u := by
+    {effect : State → Action → Bool} {pending : List String} {s u : State}
+    {m : Choices} {actions : List Action}
+    (h : checkOptionGroupRun p c targets effect pending s m actions u = true) :
+    OptionGroupRun p c targets effect pending s m actions u := by
   induction actions generalizing pending s m with
   | nil => simp [checkOptionGroupRun] at h
   | cons a rest ih =>
@@ -373,10 +399,10 @@ theorem checkOptionGroupRun_sound {p : Program} {c : Catalog} {targets : Array S
       | none => simp [tr] at h
       | some t =>
         simp only [tr] at h
-        by_cases hm : matchesCard c cid s a m = true
+        by_cases hm : (matchesCard c cid s a m && effect s a) = true
         · simp only [hm, ↓reduceIte] at h
           exact .matchChoice hm tr (ih h)
-        · have hmf : matchesCard c cid s a m = false := Bool.eq_false_iff.mpr hm
+        · have hmf : (matchesCard c cid s a m && effect s a) = false := Bool.eq_false_iff.mpr hm
           simp only [hmf, Bool.false_eq_true, ↓reduceIte] at h
           exact .skip tr (ih h)
 
@@ -388,7 +414,8 @@ def checkOptionGroup (p : Program) (c : Catalog) (choices : Array Guide.GroupCho
   match withHistory p {names := cert.names} {} cert.history with
   | none => false
   | some (s, m) =>
-    checkOptionGroupRun p c targets (choices.toList.map (·.choiceRef.nodeId)) s m cert.actions cert.target
+    checkOptionGroupRun p c targets (contributes p targets)
+      (choices.toList.map (·.choiceRef.nodeId)) s m cert.actions cert.target
 
 /-- Cached-prefix variant of `checkOptionGroup` when `start` is already the
 result of `withHistory` on the certificate's history prefix. -/
@@ -398,8 +425,8 @@ def checkOptionGroupFrom (p : Program) (c : Catalog) (choices : Array Guide.Grou
   validGroupStyles choices &&
   validProfile p names &&
   Epoch.sameRun.permits actions &&
-  checkOptionGroupRun p c targets (choices.toList.map (·.choiceRef.nodeId))
-    start.state start.choices actions target
+  checkOptionGroupRun p c targets (contributes p targets)
+    (choices.toList.map (·.choiceRef.nodeId)) start.state start.choices actions target
 
 theorem checkOptionGroup_sound {p : Program} {c : Catalog} {choices : Array Guide.GroupChoice}
     {targets : Array String} {cert : Certificate}
@@ -443,7 +470,8 @@ def graduationTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
     matchesCard c graduationStart start.state .advance start.choices &&
     visits.any (graduationChoices c choices) &&
     guest.flags.all (fun (n,v) => start.state.regs.read ⟨.f,n⟩ == v) &&
-    checkOptionGroupRun p c #[guest.card] required start.state start.choices actions target
+    checkOptionGroupRun p c #[guest.card] (fun _ _ => true) required
+      start.state start.choices actions target
   let accepts := fun (cert : Certificate) =>
     (replayStart p cert.names cert.history false).any fun start =>
       check cert.names start cert.actions cert.target
@@ -502,7 +530,7 @@ def optionGroupFindings (ch : Guide.Section) (proved : Proved) : Array Finding :
           let steps := (proved[("optionGroup", k)]?).map (·.stop)
           rows := rows.push (result "optionGroup" k
             (steps.elim (.error "no checked event-contribution witness") .ok)
-            s!"checked event-contribution compatibility for {evName}")
+            s!"checked event contribution for {evName}")
   return rows
 
 end Clannad.Verify

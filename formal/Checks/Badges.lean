@@ -5,7 +5,7 @@ namespace Clannad.Verify
 open Generated
 
 /-- Rebase a Kotomi certificate on the optional menu in seen4508. Both
-answers rejoin before the ending, so neither can establish an exit. -/
+answers rejoin before the ending without changing affection. -/
 private def stillReaches (p : Program) (c : Catalog) (cert : Certificate) : Bool := Id.run do
   let .ok menu := atLine p 4508 286 | return false
   let .ok goal := atLine p 4800 377 | return false
@@ -24,7 +24,17 @@ private def stillReaches (p : Program) (c : Catalog) (cert : Certificate) : Bool
       let some right := transition p s (.choose (1-i)) | return false
       let some tape := suffixTape p left localCert.actions.tail | return false
       let tape := completeTape p right tape
+      let impression := eventTargets "Impression"
+      -- Deliberately restore an ending-only target. Both replay paths must
+      -- reject the witnessed sequence even when its endpoint matches.
+      let endingOnly := {c with goals := c.goals.insert "kotomi_0650" c.goals["kotomi_0950"]!}
+      let choices : Array Guide.GroupChoice := #[⟨"-", ⟨"kotomi", src⟩⟩]
+      let some prefixState := replayStart p cert.names localCert.history false | return false
       return checkEndpoints p c src "kotomi_0950" localCert &&
+        checkEndpoints p endingOnly src "kotomi_0650" localCert &&
+        !checkOptionGroup p endingOnly choices impression localCert &&
+        !checkOptionGroupFrom p endingOnly choices impression cert.names prefixState
+          localCert.actions cert.target &&
         (runInputs p tape goal 100000 {} left).isSome &&
         (runInputs p tape goal 100000 {} right).isSome &&
         !checkBadgeExit p c dst dst #[src] (routeTargets "kotomi") localCert
@@ -93,7 +103,7 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
     throw (IO.userError "inverted Kotomi badge accepted")
   unless (db.jumps[("kotomi_0700","kotomi_0950")]?.getD #[]).any (fun hit =>
       (extract db program hit).toOption.any (stillReaches program c)) do
-    throw (IO.userError "no rejected exit with a surviving Kotomi ending")
+    throw (IO.userError "expected a surviving Kotomi ending without an exit or affection gain")
   -- OptionGroup event-contribution verification and negative controls.
   let ogTasks := sections.flatMap (optionGroupTasks program c)
   let ogProved ← replayProofs program ogTasks db
@@ -160,6 +170,14 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
       (optionGroupFindings badKotomi badKotomiProved).any (fun f =>
         f.id == "kotomi_0020/0:Impression" && f.status == "EVIDENCE_GAP") do
     throw (IO.userError "incompatible choiceRef in kotomi_0020[0] was accepted")
+  -- This choice reaches the good ending after the affection check has already run.
+  let optional := {kg0 with choices := #[⟨"-", ⟨"kotomi", "kotomi_0760"⟩⟩]}
+  let unchanged := setGroups kotomi "kotomi_0020" #[optional]
+  let optionalTasks := (optionGroupTasks program c unchanged).filter (·.key.2 == "kotomi_0020/0:Impression")
+  let optionalProved ← replayProofs program optionalTasks db
+  unless optionalTasks.size == 1 && (optionGroupFindings unchanged optionalProved).any
+      (fun f => f.id == "kotomi_0020/0:Impression" && f.status == "EVIDENCE_GAP") do
+    throw (IO.userError "kotomi_0760 was credited for reaching the ending without raising affection")
   -- Negative control 4: invalid choice.style sequences (unknown style, single '+', multi ending '+', multi starting '-').
   let ogError := fun ch id => (optionGroupFindings ch ogProved).any fun f => f.id == id && f.status == "ERROR"
   for badStyle in #["?", "+"] do
