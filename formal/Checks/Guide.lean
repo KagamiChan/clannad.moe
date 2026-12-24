@@ -38,6 +38,12 @@ def testHidden (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   unless badQuizRows.any (fun r => r.kind == "hiddenMenu" && r.status != "PASS" &&
       (r.message.splitOn "shrinkingQuiz winning choice mismatch").length > 1) do
     throw (IO.userError "mutated misae_0020 shrinkingQuiz winningChoices passed misaeArmsAt")
+  let swappedEndings := { quiz with goodEnding := quiz.badEnding, badEnding := quiz.goodEnding }
+  let swappedCatalog := { c with nodes := c.nodes.insert "misae_0020" { misaeNode with shrinkingQuiz := some swappedEndings } }
+  let (_,_,swappedRows) ← downstream program (idx.graph program) swappedCatalog sections table idx db false true false
+  unless swappedRows.any (fun r => r.kind == "hiddenMenu" && r.status != "PASS" &&
+      (r.message.splitOn "shrinkingQuiz goodEnding").length > 1) do
+    throw (IO.userError "swapped misae_0020 shrinkingQuiz endings passed misaeArmsAt")
   for (sc,id) in [(6429,"nagisa_1330"),(6729,"nagisa_1360")] do
     let changed := {c with goals := c.goals.erase id}
     let missing := sections.map fun ch => {ch with edges := ch.edges.filter (·.to != id)}

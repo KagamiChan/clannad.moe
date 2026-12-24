@@ -254,7 +254,13 @@ const timings: number[] = []
 for (const lang of LANGS) {
   const core = chunkValues(lang, 'core')
   const index = buildNodeIndex(lang)
-  const context = { choices, core, nodeIndex: new Map(Object.entries(index)), routeText: routeTextResolver(core) }
+  const context = {
+    choices,
+    core,
+    nodeIndex: new Map(Object.entries(index)),
+    routeText: routeTextResolver(core),
+    eventMarks: manifest.assets?.eventMarks,
+  }
   const messages = readJson<Record<string, MessageEntry>>(
     'packages/web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json',
   )

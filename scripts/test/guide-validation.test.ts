@@ -768,6 +768,12 @@ test('checked section resolution rejects conflicting rule and ending declaration
   for (const id of ['misae_0020', 'misae_0040', 'misae_0050', 'misae_0060', 'misae_0080', 'misae_0090', 'misae_0100']) {
     reject(id, { asideNoteIds: [`node.${id}.aside.0`] }, /shrinkingQuiz/)
   }
+  const misaeQuiz = guide.sections.get('misae')!.nodes.find((n) => n.id === 'misae_0020')!.shrinkingQuiz!
+  reject(
+    'misae_0020',
+    { shrinkingQuiz: { ...misaeQuiz, goodEnding: misaeQuiz.badEnding, badEnding: misaeQuiz.goodEnding } },
+    /invalid shrinkingQuiz endings/,
+  )
   reject('apr14_0050', { conditionFormula: { kind: 'flag', flag: 999 } }, /Unknown persistent flag/)
   for (const id of ['nagisa_0980', 'nagisa_1100', 'nagisa_1600'])
     reject(id, { conditionMatch: undefined }, /stage outcome/)

@@ -157,8 +157,17 @@ def checkMisaeShrinkingQuiz (p : Program) (c : Catalog) (table : Guide.Menus)
       throw s!"shrinkingQuiz wrongChoice {wrongId} is not a non-winning option of {quiz.menus[0]!}"
   let some goodNode := c.nodes[quiz.goodEnding]? | throw s!"missing shrinkingQuiz goodEnding {quiz.goodEnding}"
   let some badNode := c.nodes[quiz.badEnding]? | throw s!"missing shrinkingQuiz badEnding {quiz.badEnding}"
-  unless goodNode.kind == "quit" && badNode.kind == "quit" && quiz.goodEnding != quiz.badEnding do
-    throw "invalid shrinkingQuiz endings"
+  let success ← atLine p 7500 7985
+  let badReturn ← atLine p 7500 4351
+  let goodGoals := c.goals[quiz.goodEnding]?.getD #[]
+  let badGoals := c.goals[quiz.badEnding]?.getD #[]
+  unless goodNode.kind == "quit" && !goodGoals.isEmpty && goodGoals.all (·.cursor == success) &&
+      winningArm.suffix.any (·.contains success) do
+    throw s!"shrinkingQuiz goodEnding {quiz.goodEnding} does not match proven success cursor"
+  let losingArms := arms.filter fun arm => (arm.decisions.map Prod.snd).reverse != [0, 0, 0]
+  unless badNode.kind == "quit" && !badGoals.isEmpty && badGoals.all (·.cursor == badReturn) &&
+      !losingArms.isEmpty && losingArms.all (fun arm => arm.suffix.any (·.head? == some badReturn)) do
+    throw s!"shrinkingQuiz badEnding {quiz.badEnding} does not match proven bad return cursor"
 
 def bookArmsAt (p : Program) (root : Path) (arms : ArmReplay := fun start stop marker => walkArms p start stop marker) : R (Array Arm) := do
   let retry ← atLine p 555 20

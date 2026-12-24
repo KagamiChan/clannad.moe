@@ -181,10 +181,23 @@ export function checkNodeSchema(section: NeutralSection, liveMenus: ReadonlySet<
         ),
       `invalid shrinkingQuiz wrongChoices on ${node.id}`,
     )
+    const allWrongOptions = new Set<string>(quizWrongOptions)
+    const lastMenuId = quiz.menus[quiz.menus.length - 1]
+    const lastWinId = quiz.winningChoices[quiz.winningChoices.length - 1]
+    for (const childId of childrenOf(lastMenuId)) {
+      if (childId !== lastWinId && local.get(childId)?.kind === 'option') allWrongOptions.add(childId)
+    }
+    const goodNode = local.get(quiz.goodEnding)
+    const badNode = local.get(quiz.badEnding)
     check(
-      local.get(quiz.goodEnding)?.kind === 'quit' &&
-        local.get(quiz.badEnding)?.kind === 'quit' &&
-        quiz.goodEnding !== quiz.badEnding,
+      goodNode?.kind === 'quit' &&
+        goodNode.endingKind !== 'bad' &&
+        badNode?.kind === 'quit' &&
+        badNode.endingKind === 'bad' &&
+        quiz.goodEnding !== quiz.badEnding &&
+        childrenOf(lastWinId).has(quiz.goodEnding) &&
+        allWrongOptions.size > 0 &&
+        [...allWrongOptions].every((id) => childrenOf(id).has(quiz.badEnding)),
       `invalid shrinkingQuiz endings on ${node.id}`,
     )
   }
