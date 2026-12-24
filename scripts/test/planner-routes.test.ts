@@ -517,10 +517,18 @@ test('manual Fuko endings share a route clear until the last mark is removed', (
   const checked = toggle(initial, 'clear:2')
   assert.deepEqual(toggle(toggle(checked, 'fuuko_1860'), 'fuuko_1860'), checked)
   assert.ok(toggle(setSchoolClears(first, true, sources), 'fuuko_1860').includes('clear:2'))
-  for (const cleared of [true, false]) {
-    const synced = applySaveImport(first, { inspectOnly: false, events: [], clears: [{ flag: 2, cleared }] })
-    assert.equal(toggle(synced, 'fuuko_1860').includes('clear:2'), cleared)
-  }
+  const syncedCleared = applySaveImport(first, { inspectOnly: false, events: [], clears: [{ flag: 2, cleared: true }] })
+  assert.ok(syncedCleared.includes('fuuko_1860') && syncedCleared.includes('clear:2'))
+  assert.equal(syncedCleared.includes('derived:clear:2'), false)
+  assert.ok(toggle(syncedCleared, 'fuuko_1860').includes('clear:2'))
+
+  const syncedUncleared = applySaveImport(first, {
+    inspectOnly: false,
+    events: [],
+    clears: [{ flag: 2, cleared: false }],
+  })
+  assert.deepEqual(syncedUncleared, initial)
+  assert.ok(toggle(syncedUncleared, 'fuuko_1860').includes('clear:2'))
 })
 
 test('64 hits require Koumura and six bonuses, including either reference room visit', () => {
