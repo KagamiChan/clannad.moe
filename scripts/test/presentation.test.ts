@@ -1,4 +1,4 @@
-import { visualKind } from '../../packages/web/src/node-schema.ts'
+import { isReplay, visualKind } from '../../packages/web/src/node-schema.ts'
 import { auditGeometry, crossing } from '../web/geometry.ts'
 import { buildOptionAttribution, hasRemainingCommentBody } from '@clannad/core/option-events'
 import { presentationServer, renderSurface } from '../../packages/web/presentation-test.ts'
@@ -412,10 +412,16 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
             assert.equal(count(drawerText, menu.variantNote.replaceAll("'", '&#x27;')), 1, id)
           }
         }
-        if (node.jumps.some((jump) => jump.kind === 'menuReturn')) {
-          assert.ok(drawer.includes(ui.ui_chapter_return + '</span>'), id)
-        }
         const exported = output.split('<a id="' + id + '"></a>')[1].split('\n## ')[0]
+        const replay = Boolean(isReplay(node))
+        assert.equal(count(header, 'data-return-to-menu=""'), Number(replay), id)
+        assert.equal(count(html, 'data-return-to-menu=""'), Number(replay), id)
+        if (replay) {
+          assert.ok(header.includes(ui.ui_chapter_return + '</span>'), id)
+          assert.ok(html.includes(ui.ui_chapter_return + '</span>'), id)
+        }
+        const metadataLine = exported.trimStart().split('\n')[0]
+        assert.ok(!metadataLine.includes(ui.ui_chapter_return), id)
         const title = node.comment?.title
         if (title && title !== node.text) {
           const heading = ui.ui_note_label + sep + title
