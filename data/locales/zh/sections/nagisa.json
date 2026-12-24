@@ -172,7 +172,7 @@
     "node.nagisa_1270.comment.select": "• 已达成{0}、{1}或{2}。\n• 当前持有至少 1 颗光玉。\n• 此前未为风子许过愿。",
     "node.nagisa_1320.comment.select": "• 已达成{0}、{1}或{2}。\n• 当前持有至少 1 颗光玉。\n• 此前未为风子许过愿。",
     "node.nagisa_1600.comment.select": "• 在{3}或{4}中触发{5}、{6}、{7}、{8}或{9}。\n• 若为{5}，{0}依次显示{2}、{1}。其他队友的选项见{0}。",
-    "node.nagisa_1780.comment.select": "选择{0}，则进入 AFTER STORY 后，可得到早苗的光玉。",
+    "node.nagisa_1780.comment.select": "选择{0}，则进入 AFTER STORY 后，可得到{1}。",
     "node.nagisa_0300.text": "找篮球队友：新楼还是旧楼",
     "node.nagisa_0300.comment.title": "寻找范围的确定",
     "node.nagisa_0300.comment.summary": "",

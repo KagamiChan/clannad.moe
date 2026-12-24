@@ -3257,6 +3257,12 @@
             "sectionId": "nagisa",
             "nodeId": "nagisa_1790",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "after-story",
+            "nodeId": "after_story_0630",
+            "color": "blue"
           }
         ],
         "events": [

@@ -63,7 +63,7 @@
     "node.tomoyo_0510.text": "Dodge",
     "node.tomoyo_0520.text": "Tomoyo’s 64-hit combo",
     "node.tomoyo_0520.comment.summary": "",
-    "node.tomoyo_0520.comment.caution": "Once you kick Sunohara back on the morning of May 11, there are no more choices during the combo. Look for the “Tomoyo’s 64-hit combo” icon on the {0} and {1}. The marked choices affect the hit count. Reaching all 64 hits also requires a prior clear ({2}).",
+    "node.tomoyo_0520.comment.caution": "Once you choose {3} on the morning of May 11, there are no more choices during the combo. Look for the “Tomoyo’s 64-hit combo” icon on the {0} and {1}. The marked choices affect the hit count. Reaching all 64 hits also requires a prior clear ({2}).",
     "node.tomoyo_0520.comment.eventNote": "",
     "node.tomoyo_0840.text": "April 20: Found Misae’s cat",
     "node.tomoyo_0870.text": "Help Misae find her cat",

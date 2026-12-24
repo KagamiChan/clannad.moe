@@ -172,7 +172,7 @@
     "node.nagisa_1270.comment.select": "• {0}、{1}、{2}のいずれかをクリア済み。\n• 光の玉を1個以上所持。\n• まだ風子のために願っていない。",
     "node.nagisa_1320.comment.select": "• {0}、{1}、{2}のいずれかをクリア済み。\n• 光の玉を1個以上所持。\n• まだ風子のために願っていない。",
     "node.nagisa_1600.comment.select": "• {3}か{4}で{5}、{6}、{7}、{8}、{9}のいずれかが発生。\n• {5}の場合、{0}では{2}、{1}の順に表示。他の仲間の選択肢は{0}を参照。",
-    "node.nagisa_1780.comment.select": "{0}を選ぶと、AFTER STORY で早苗の光の玉を入手できる。",
+    "node.nagisa_1780.comment.select": "{0}を選ぶと、AFTER STORY で{1}を入手できる。",
     "node.nagisa_0300.text": "バスケ仲間探し：新校舎か旧校舎か",
     "node.nagisa_0300.comment.title": "捜す場所を決める",
     "node.nagisa_0300.comment.summary": "",

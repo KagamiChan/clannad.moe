@@ -119,7 +119,7 @@
     "node.kotomi_0940.guideNote": "{0}か、深夜に{1}を選ぶとバッドエンド 6へ。",
     "node.kotomi_0950.text": "ことみグッドエンド",
     "node.kotomi_0950.safeTag": "庭・続行",
-    "node.kotomi_0950.guideNote": "庭の手入れを最後まで続けるとことみグッドエンドへ。ことみの光の玉が未獲得なら、ここで入手できる。",
+    "node.kotomi_0950.guideNote": "庭の手入れを最後まで続けるとことみグッドエンドへ。{0}が未獲得なら、ここで入手できる。",
     "node.kotomi_0020.comment.optionNote.0": "ことみの好感度が1上がる",
     "node.kotomi_0250.comment.optionNote.0": "ことみの好感度が1上がる",
     "node.kotomi_0370.comment.optionNote.0": "ことみの好感度が1上がる",

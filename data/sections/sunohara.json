@@ -306,7 +306,15 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.sunohara_0560.safeTag",
-        "guideNoteId": "node.sunohara_0560.guideNote"
+        "guideNoteId": "node.sunohara_0560.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "sunohara",
+            "nodeId": "sunohara_0550",
+            "color": "blue"
+          }
+        ]
       }
     },
     {
@@ -334,7 +342,15 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.sunohara_0570.safeTag",
-        "guideNoteId": "node.sunohara_0570.guideNote"
+        "guideNoteId": "node.sunohara_0570.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "route",
+            "routeId": "sunohara",
+            "effect": "enter",
+            "color": "blue"
+          }
+        ]
       }
     },
     {

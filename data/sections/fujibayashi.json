@@ -1552,6 +1552,12 @@
             "sectionId": "fujibayashi",
             "nodeId": "fujibayashi_0520",
             "color": "red"
+          },
+          {
+            "kind": "node",
+            "sectionId": "fujibayashi",
+            "nodeId": "fujibayashi_0660",
+            "color": "blue"
           }
         ]
       }

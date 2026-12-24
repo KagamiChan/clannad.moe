@@ -119,7 +119,7 @@
     "node.kotomi_0940.guideNote": "Choose {0}, or choose {1} later that night, to reach Kotomi’s Bad Ending 6.",
     "node.kotomi_0950.text": "Kotomi’s Good Ending",
     "node.kotomi_0950.safeTag": "Garden · Continue",
-    "node.kotomi_0950.guideNote": "Finish the garden sequence for Kotomi’s Good Ending, and earn her Light Orb if you haven’t collected it yet.",
+    "node.kotomi_0950.guideNote": "Finish the garden sequence for Kotomi’s Good Ending, and earn {0} if you haven’t collected it yet.",
     "node.kotomi_0020.comment.optionNote.0": "Kotomi’s Affection rises by 1",
     "node.kotomi_0250.comment.optionNote.0": "Kotomi’s Affection rises by 1",
     "node.kotomi_0370.comment.optionNote.0": "Kotomi’s Affection rises by 1",
