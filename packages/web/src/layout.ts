@@ -47,7 +47,7 @@ type TextMeasure = (text: string, fontPx: number, weight: number) => number
 export interface CardContent {
   hasIcon?: boolean
   title: string
-  badges: { label: string; kind: 'enter' | 'exit' | 'untrigger' | 'event' | 'count' }[]
+  badges: { label: string; kind: 'enter' | 'exit' | 'untrigger' | 'event' | 'count' | 'safeTag' }[]
   actions: { label: string }[]
 }
 
@@ -207,7 +207,7 @@ export function measureCardHeight(
   let height = 20 + titleLines * 14 * 1.38
   // Compact badges keep 14px total optical padding (6 + 8), plus icon, gap and borders.
   const pillHeight = (lines: number) => 4 + lines * 11 * 1.35
-  const chrome = { enter: 30, exit: 30, untrigger: 28, event: 33, count: 14 }
+  const chrome = { enter: 30, exit: 30, untrigger: 28, event: 33, count: 14, safeTag: 16 }
   let rowWidth = 0
   let rowHeight = 0
   for (const { label, kind } of content.badges) {

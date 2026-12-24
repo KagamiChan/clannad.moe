@@ -13,7 +13,7 @@ import {
 } from './steam-achievements'
 import { alternativeRecoveryForStep } from './save-points'
 import { Alert, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
+import { Badge, EndingSafeTagBadge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Toggle } from '@/components/ui/toggle'
@@ -316,8 +316,8 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
                         </span>
                         <EndingNote item={item} model={model} />
                         {meta?.safeTag && (
-                          <span className="mt-0.5 block text-[0.72rem] leading-snug text-[var(--ink-muted)]">
-                            {meta.safeTag}
+                          <span className="mt-1 block">
+                            <EndingSafeTagBadge>{meta.safeTag}</EndingSafeTagBadge>
                           </span>
                         )}
                         {disambiguation && (
@@ -804,7 +804,9 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
                 </div>
                 <EndingNote item={chosen} model={model} />
                 {targetMeta?.safeTag && (
-                  <p className="mt-1 mb-0 text-[0.74rem] text-[var(--ink-muted)]">{targetMeta.safeTag}</p>
+                  <p className="mt-1 mb-0">
+                    <EndingSafeTagBadge>{targetMeta.safeTag}</EndingSafeTagBadge>
+                  </p>
                 )}
               </div>
               <Button

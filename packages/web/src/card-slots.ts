@@ -7,6 +7,7 @@ type Badge = { label: string } & (
   | { kind: RouteEffect; skipped?: boolean }
   | { kind: 'event'; mark: string; fullLabel: string }
   | { kind: 'count' }
+  | { kind: 'safeTag' }
 )
 type Action = { label: string } & (
   | { kind: 'note' | 'save' }
@@ -78,6 +79,7 @@ export function cardSlots(
     badges.push({ kind: 'event', mark, fullLabel, label: shortEventLabel(fullLabel) })
   }
   if (events.length > 2) badges.push({ kind: 'count', label: labels.count(events.length - 2) })
+  if (node.endingMeta?.safeTag) badges.push({ kind: 'safeTag', label: node.endingMeta.safeTag })
 
   const actions: Action[] = []
   if (labels.save) actions.push({ kind: 'save', label: labels.ui('ui_save_pill') })
