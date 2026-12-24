@@ -39,7 +39,7 @@ structure Tag where
   sectionId : String
   card : CardSite
   destinations : Array String := #[]
-  deriving Inhabited
+  deriving Repr, DecidableEq, Inhabited
 
 abbrev CardTags := Std.HashMap Cursor (Array Tag)
 
@@ -115,6 +115,20 @@ def Tags.freeRoom (idx : Tags) (pos : Cursor) (room : Nat) : Nat := Id.run do
 
 def Tags.record (idx : Tags) (p : Program) (mem : Choices) (s : State) (a : Action) :=
   if (a matches .choose _) && !s.cursor.any idx.historySites.contains then mem else recordChoice p mem s a
+
+/-- Canonical cache key covering every field of `Tags` that influences corpus indexing
+(`formulaArms`, `formulaAtoms`, `availabilityGuards`, `historySites`, and `sites`).
+`ordered`, `levels`, and `pcs` are derived deterministically from `sites` by `Tags.withSites`. -/
+def Tags.cacheKey (idx : Tags) : String :=
+  let arms := idx.formulaArms.toArray.qsort (· < ·)
+  let atoms := idx.formulaAtoms.toArray.qsort (· < ·)
+  let guards := idx.availabilityGuards.toArray.qsort fun a b =>
+    a.scene < b.scene || (a.scene == b.scene && a.pc < b.pc)
+  let history := idx.historySites.toArray.qsort fun a b =>
+    a.scene < b.scene || (a.scene == b.scene && a.pc < b.pc)
+  let sites := idx.sites.toArray.qsort fun a b =>
+    a.1.scene < b.1.scene || (a.1.scene == b.1.scene && a.1.pc < b.1.pc)
+  reprStr (arms, atoms, guards, history, sites)
 
 def tags (p : Program) (book : Array Guide.Section) (c : Catalog) (table : Guide.Menus := {}) : Tags := Id.run do
   let mut formulaArms : Std.HashSet String := {}
@@ -1006,12 +1020,15 @@ def Corpus.indexTapes (p : Program) (idx : Tags) (tapes : Array Trace) (offset :
     for job in jobs do db := db.mergeTrace (← IO.wait job >>= IO.ofExcept)
   return db
 
-def Corpus.read (p : Program) (index : Tags) (file : System.FilePath) : IO Corpus := do
+def Corpus.parseTapes (file : System.FilePath) : IO (Array Trace) := do
   let json ← IO.ofExcept (Json.parse (← IO.FS.readFile file))
   let tapes ← IO.ofExcept (fromJson? (α := Array Trace) json)
-  let tapes := tapes.map fun t =>
+  return tapes.map fun t =>
     let normalized := t.moves.foldl (fun ms (a,n) => push ms a n) []
     {t with moves := normalized.reverse.toArray}
+
+def Corpus.read (p : Program) (index : Tags) (file : System.FilePath) : IO Corpus := do
+  let tapes ← parseTapes file
   indexTapes p index tapes
 
 def writeTapes (tapes : Array Trace) (file : System.FilePath) : IO Unit := do
