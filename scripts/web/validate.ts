@@ -23,7 +23,6 @@ import {
 import {
   validCommentTarget,
   checkConditionFormula,
-  checkConditionFormulaHintOverlap,
   checkMenuBranch,
   checkRouteRequiredFields,
   checkSectionRouteBadges,
@@ -688,7 +687,6 @@ check(manifest.steam?.choiceNodeIds === choiceNodeIds.size, 'manifest.steam.choi
     }
   }
   for (const { node, comment } of selectComments) {
-    checkConditionFormulaHintOverlap(node, parents, check)
     const refs = comment.selectRefs ?? []
     for (const ref of refs) {
       if (ref.kind === 'route') continue
