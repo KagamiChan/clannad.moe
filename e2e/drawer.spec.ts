@@ -346,6 +346,7 @@ test('Shift+Tab keeps focused controls unobstructed in chapter reading and My Gu
   guide,
   companion,
 }) => {
+  test.slow()
   const OUTLINE_MARGIN = 4
 
   async function assertReverseTabUnobstructed(

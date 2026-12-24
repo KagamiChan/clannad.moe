@@ -540,8 +540,9 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
             (sum, note) => sum + (note.parts?.filter((part) => part.target?.nodeId === to).length ?? 0),
             0,
           )
-          assert.equal(count(html, '#' + to + '"'), 1 + asideLinks, id)
-          assert.equal(count(card, '#' + to + ')'), 1 + asideLinks, id)
+          const parentLinks = entry.parentLink?.parts.filter((part) => part.target?.nodeId === to).length ?? 0
+          assert.equal(count(html, '#' + to + '"'), 1 + asideLinks + parentLinks, id)
+          assert.equal(count(card, '#' + to + ')'), 1 + asideLinks + parentLinks, id)
           assert.equal(count(drawer, 'data-retry-target="' + to + '"'), 1, id)
           for (const edge of section.edges.filter((e) => e.from === id && isDrawnEdge(e))) {
             assert.ok(drawer.includes('data-target="' + edge.to + '"'), id + ' → ' + edge.to)
@@ -1325,6 +1326,8 @@ test('chapter Markdown keeps variants nested and retries attached to their choic
         id: 'example_0010',
         title: 'Decide',
         kind: 'Choice',
+        cardKind: 'selection',
+        semanticKind: 'choice-menu',
         isOption: false,
         notes: [{ id: 'example', text: 'Returns only when the condition is met.' }],
         groups: [
@@ -1859,6 +1862,244 @@ test('canonical retry rules project from jumps onto parentRetry and menus withou
   assert.deepEqual(projected.choices[0].outcome, { kind: 'conditional-retry', text: 'Rule A' })
   assert.equal(projected.choices[1].outcome, undefined)
   assert.deepEqual(projected.choices[2].outcome, { kind: 'exit', text: 'Leave' })
+})
+
+test('unified semantic projection preserves parity across detail, chapter reading, and Markdown', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const { loadChapter, getCachedChapter, buildChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
+  const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
+  const { loadPlannerDomain } = await server.ssrLoadModule('/src/planner-domain.ts')
+  const { loadNodeIndex, loadMenuTable } = await server.ssrLoadModule('/src/data.ts')
+  const { ChapterReading } = await server.ssrLoadModule('/src/chapter-reading.tsx')
+  const { loadUi } = await server.ssrLoadModule('/src/i18n.ts')
+  await loadUi('en')
+  const ui = JSON.parse(fs.readFileSync('packages/web/messages/en.json', 'utf8'))
+  const domain = await loadPlannerDomain()
+  const [nodeIndex, steamMenus] = await Promise.all([loadNodeIndex('en'), loadMenuTable('en')])
+  const emptySavePoints = domain.savePointsForGuide(new Set(), nodeIndex, 'en')
+
+  let endingCount = 0
+  let savePointCount = 0
+  let basisOnlyCount = 0
+  let ruledConditionCount = 0
+  let conditionBranchParentCount = 0
+  let choiceOptionParentCount = 0
+  let contextualEventParentCount = 0
+  let multiStepMenuCount = 0
+  let multiStepGroupCount = 0
+
+  for (const { sectionId } of sections) {
+    const { section, content }: { section: Section; content: ChapterContent } = await loadChapter(sectionId, 'en')
+    const html = renderSurface(ChapterReading, { chapter: content, lang: 'en', sectionId, open: true })
+    const htmlWithSavePoints = renderSurface(ChapterReading, {
+      chapter: content,
+      savePoints: emptySavePoints,
+      lang: 'en',
+      sectionId,
+      open: true,
+    })
+    const { reading: order, attribution: events } = presentChapter(section, eventMarks)
+    const contentWithSavePoints: ChapterContent = buildChapter(
+      section,
+      order,
+      events,
+      'en',
+      steamMenus,
+      nodeIndex,
+      emptySavePoints,
+    )
+    const markdownWithSavePoints = renderChapterMarkdown(contentWithSavePoints, [])
+    const response: Response = await chapterMarkdown('en', sectionId)
+    const markdown = await response.text()
+    const rawNodes = new Map(section.nodes.map((node) => [node.id, node]))
+
+    // Every chapter reading node renders CardKindPill instead of Badge variant="sky".
+    assert.ok(!html.includes('bg-[var(--accent-sky-soft)] text-[var(--accent-sky-deep)]'), sectionId)
+    assert.ok(!html.includes(ui.ui_plan_start_here), sectionId + ' must not render planFromHere in ChapterReading')
+    assert.ok(!markdown.includes(ui.ui_plan_start_here), sectionId + ' must not render planFromHere in Markdown')
+    // Save points default off: static loadChapter, default ChapterReading, and static Markdown omit save points.
+    assert.ok(!html.includes('data-group="savePoint"'), sectionId + ' default ChapterReading must omit save points')
+    assert.ok(
+      !markdown.includes('**' + ui.ui_save_heading + '**'),
+      sectionId + ' static Markdown must omit save points',
+    )
+
+    for (const entry of content.nodes) {
+      const node = rawNodes.get(entry.id)!
+      const nodeHtml = html.split('<li id="' + entry.id + '"')[1].split('<li id="')[0]
+      const nodeHtmlWithSave = htmlWithSavePoints.split('<li id="' + entry.id + '"')[1].split('<li id="')[0]
+      const nodeMd = markdown.split('<a id="' + entry.id + '"></a>')[1].split('\n## ')[0]
+      const nodeMdWithSave = markdownWithSavePoints.split('<a id="' + entry.id + '"></a>')[1].split('\n## ')[0]
+      const entryWithSave = contentWithSavePoints.nodes.find((n) => n.id === entry.id)!
+      assert.ok(nodeHtml.includes(`data-card-kind="${entry.cardKind}"`), entry.id)
+      assert.ok(nodeHtml.includes(`data-semantic-kind="${entry.semanticKind}"`), entry.id)
+      assert.ok(!entry.groups.some((group) => group.kind === 'savePoint'), entry.id + ' static content omits savePoint')
+
+      if (entry.semanticKind === 'ending') {
+        endingCount++
+        const safeTag = node.endingMeta?.safeTag
+        assert.ok(safeTag, entry.id + ' missing safeTag')
+        const escapedTag = safeTag.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;')
+        assert.equal(nodeHtml.split(escapedTag).length - 1, 1, entry.id + ' safeTag once in reading')
+        const headerBlock = nodeMd.split('\n\n')[1]
+        const titleAlreadyHasTag = entry.title.includes(safeTag)
+        assert.equal(Boolean(entry.safeTag), !titleAlreadyHasTag, entry.id)
+        if (titleAlreadyHasTag) {
+          assert.ok(!headerBlock.includes(safeTag), entry.id + ' must not duplicate qualified title safeTag')
+        } else {
+          assert.ok(headerBlock.includes(safeTag), entry.id + ' safeTag in markdown header')
+        }
+      }
+
+      if (entryWithSave.groups.some((group) => group.kind === 'savePoint')) {
+        savePointCount++
+        assert.ok(nodeHtmlWithSave.includes('data-group="savePoint"'), entry.id)
+        assert.ok(nodeMdWithSave.includes('**' + ui.ui_save_heading + '**'), entry.id)
+      }
+
+      if (entry.semanticKind === 'condition') {
+        const hasRules = Boolean(node.formulaRules?.length || node.comment?.rules?.length)
+        const hasHint = Boolean(node.comment?.selectSegments.length)
+        const hasCaution = Boolean(node.comment?.caution)
+        const hasProg = Boolean(node.progressRequirement)
+        if (node.conditionBasis && node.conditionBasis !== 'retired' && !hasRules && !hasHint && !hasProg) {
+          basisOnlyCount++
+          const basisIdx = entry.groups.findIndex((g) => g.kind === 'basis')
+          const branchIdx = entry.groups.findIndex(
+            (g) => g.label === ui.ui_chapter_branches || g.itemsLabel === ui.ui_chapter_branches,
+          )
+          assert.ok(basisIdx >= 0, entry.id + ' missing conditionBasis group')
+          if (branchIdx >= 0) assert.ok(basisIdx < branchIdx, entry.id + ' basis must precede branches')
+        }
+        if (hasRules || hasHint || hasCaution) {
+          const branchIdx = entry.groups.findIndex(
+            (g) => g.label === ui.ui_chapter_branches || g.itemsLabel === ui.ui_chapter_branches,
+          )
+          if (branchIdx >= 0) {
+            ruledConditionCount++
+            for (const kind of ['require', 'exclude', 'case', 'checklist', 'outcome', 'select', 'caution'] as const) {
+              const idx = entry.groups.findIndex((g) => g.kind === kind)
+              if (idx >= 0) assert.ok(idx < branchIdx, `${entry.id} ${kind} must precede branches`)
+            }
+          }
+        }
+      }
+
+      if (entry.semanticKind === 'condition-branch') {
+        conditionBranchParentCount++
+        assert.ok(entry.parentLink, entry.id + ' missing parentLink')
+        assert.ok(nodeHtml.includes('data-parent-link=""'), entry.id)
+      }
+      if (entry.semanticKind === 'choice-option') {
+        choiceOptionParentCount++
+        assert.ok(entry.parentLink, entry.id + ' missing parentLink')
+        assert.ok(nodeHtml.includes('data-parent-link=""'), entry.id)
+        // Counterexample 1: never borrow parent-menu comments onto choice-option in linear reading/markdown.
+        assert.ok(!nodeHtml.includes(ui.ui_parent_menu_notes), entry.id)
+        assert.ok(!nodeHtml.includes(ui.ui_parent_menu_other_paths), entry.id)
+      }
+      if (entry.semanticKind === 'event' && entry.parentLink) {
+        contextualEventParentCount++
+        assert.ok(nodeHtml.includes('data-parent-link=""'), entry.id)
+      }
+
+      const multiGroups = (node.comment?.optionGroups ?? []).filter((g) => g.choices.length > 1)
+      if (multiGroups.length > 0) {
+        multiStepMenuCount++
+        multiStepGroupCount += multiGroups.length
+        const pathGroups = entry.groups.filter((g) => g.label === ui.ui_choice_path)
+        assert.equal(pathGroups.length, multiGroups.length, entry.id)
+        for (const pathGroup of pathGroups) {
+          assert.ok(
+            pathGroup.items[0].groups?.some((child) => child.label === ui.ui_affected_events),
+            entry.id + ' must nest Affected events inside Choice path',
+          )
+        }
+      }
+    }
+  }
+
+  assert.equal(endingCount, 49)
+  assert.equal(savePointCount, 16)
+  assert.equal(basisOnlyCount, 31)
+  assert.ok(ruledConditionCount >= 44)
+  assert.equal(conditionBranchParentCount, 473)
+  assert.equal(choiceOptionParentCount, 652)
+  assert.equal(contextualEventParentCount, 46)
+  assert.equal(multiStepMenuCount, 9)
+  assert.equal(multiStepGroupCount, 10)
+
+  // Real-node checks: nagisa_2010, after_story_0541, after_story_0550, after_story_0660, apr15_0110
+  const nagisa = await loadChapter('nagisa', 'en')
+  const nagisa2010 = nagisa.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'nagisa_2010')!
+  assert.equal(nagisa2010.positiveEnding, true)
+  assert.equal(nagisa2010.safeTag, 'Festival · Yell')
+
+  const afterStory = await loadChapter('after-story', 'en')
+  const as0541 = afterStory.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'after_story_0541')!
+  assert.equal(as0541.groups[0].kind, 'basis')
+  assert.equal(as0541.groups[0].items[0].parts[0].text, ui.ui_detail_guard)
+  const as0550 = afterStory.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'after_story_0550')!
+  assert.ok(
+    as0550.groups.findIndex((g: ChapterContent['nodes'][number]['groups'][number]) => g.kind === 'caution') <
+      as0550.groups.findIndex(
+        (g: ChapterContent['nodes'][number]['groups'][number]) =>
+          g.label === ui.ui_chapter_branches || g.itemsLabel === ui.ui_chapter_branches,
+      ),
+  )
+  const as0660 = afterStory.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'after_story_0660')!
+  assert.equal(as0660.parentLink?.parts[0].target?.nodeId, 'after_story_0640')
+
+  // Counterexample 2: no redundant Light Orbs paragraph on after_story_0460 or after_story_1620.
+  for (const id of ['after_story_0460', 'after_story_1620']) {
+    const entry = afterStory.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === id)!
+    const basisGroup = entry.groups.find((g: ChapterContent['nodes'][number]['groups'][number]) => g.kind === 'basis')!
+    assert.deepEqual(
+      basisGroup.items.map((row: { parts: { text: string }[] }) => row.parts.map((p) => p.text).join('')),
+      [ui.ui_detail_counter],
+      id + ' must not emit redundant Light Orbs requirement paragraph',
+    )
+  }
+
+  // Real-node check: apr15_0110 nests Affected events inside Choice path.
+  const apr15 = await loadChapter('public/apr-15', 'en')
+  const apr150110 = apr15.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'apr15_0110')!
+  const pathGroup = apr150110.groups.find(
+    (g: ChapterContent['nodes'][number]['groups'][number]) => g.label === ui.ui_choice_path,
+  )!
+  assert.ok(pathGroup.items[0].groups?.some((g: { label: string }) => g.label === ui.ui_affected_events))
+
+  // Live savePoints layering updates ChapterReading without mutating or invalidating cached static chapter.
+  const cachedBefore = getCachedChapter('nagisa', 'en')
+  const clearedAll = new Set(
+    domain.plannerTargets.flatMap((t: Parameters<typeof domain.completionKeys>[0]) => domain.completionKeys(t)),
+  )
+  const clearedSavePoints = domain.savePointsForGuide(clearedAll, nodeIndex, 'en')
+  const htmlOff = renderSurface(ChapterReading, {
+    chapter: nagisa.content,
+    lang: 'en',
+    sectionId: 'nagisa',
+    open: true,
+  })
+  const htmlWithRef = renderSurface(ChapterReading, {
+    chapter: nagisa.content,
+    savePoints: emptySavePoints,
+    lang: 'en',
+    sectionId: 'nagisa',
+    open: true,
+  })
+  const htmlWithCleared = renderSurface(ChapterReading, {
+    chapter: nagisa.content,
+    savePoints: clearedSavePoints,
+    lang: 'en',
+    sectionId: 'nagisa',
+    open: true,
+  })
+  assert.ok(!htmlOff.includes('data-group="savePoint"'))
+  assert.ok(htmlWithRef.includes('data-group="savePoint"'))
+  assert.ok(!htmlWithCleared.includes('data-group="savePoint"'))
+  assert.equal(getCachedChapter('nagisa', 'en'), cachedBefore)
 })
 
 test('NodeDetailHeader planner badges, ending safeTag card slots, and path-scoped optionGroups guardrail', async () => {

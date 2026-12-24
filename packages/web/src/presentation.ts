@@ -1,5 +1,5 @@
 import { isDrawnEdge } from '@clannad/core/menu-table'
-import { classifyDetailNode } from '@clannad/core/node-schema'
+import { classifyDetailNode, type SemanticNodeKind } from '@clannad/core/node-schema'
 import { visualKind, type CardKind } from './node-schema.ts'
 import { deduplicateVisibleMenus, menusForNode, type SteamMenu, type SteamMenus } from './localize-guide.ts'
 import { reducedParent } from './card-slots.ts'
@@ -7,6 +7,7 @@ import { buildOptionAttribution, hasRemainingCommentBody, type OptionAttribution
 import { computeLayout, contractHiddenNodes } from './layout.ts'
 import { localeSeparator, type Lang } from '@clannad/core/language'
 import type { ChoiceRef, CommentSelectSegment, GraphNode, Section } from '@clannad/core/types'
+import type { ActiveSavePoint } from './save-points.ts'
 
 export function hasNonCautionCommentBody(
   node: GraphNode,
@@ -273,6 +274,168 @@ export function displayKinds(data: Section) {
     result.set(node.id, visualKind(model, node))
   }
   return result
+}
+
+export type ConditionBasisKey = 'ui_detail_counter' | 'ui_detail_route' | 'ui_detail_aggregate' | 'ui_detail_guard'
+
+export type OrbRequirement = Extract<NonNullable<GraphNode['progressRequirement']>, { kind: 'orbs' }>
+
+export type ParentContextProjection =
+  | {
+      kind: 'choice-option'
+      labelKey: 'ui_detail_menu'
+      target: { sectionId: string; nodeId: string }
+    }
+  | {
+      kind: 'condition-branch'
+      labelKey: 'ui_detail_parent'
+      target: { sectionId: string; nodeId: string }
+    }
+  | {
+      kind: 'event'
+      labelKey: 'ui_condition_branch_of'
+      target: { sectionId: string; nodeId: string }
+      condition?: { sectionId: string; nodeId: string }
+    }
+
+export type SemanticBlockKind =
+  | 'menus'
+  | 'savePoint'
+  | 'source'
+  | 'conditionBasis'
+  | 'explanation'
+  | 'rules'
+  | 'hint'
+  | 'caution'
+  | 'branches'
+  | 'jumps'
+  | 'routes'
+  | 'paths'
+  | 'events'
+  | 'referenced'
+  | 'scriptNote'
+
+export type NodeSemanticProjection = {
+  header: {
+    semanticKind: SemanticNodeKind
+    cardKind: CardKind
+    endingKind?: GraphNode['endingKind']
+    positiveEnding: boolean
+    returnsToMenu: boolean
+    safeTag?: string
+  }
+  parentContext?: ParentContextProjection
+  conditionBasis: {
+    basisKey?: ConditionBasisKey
+    orbRequirement?: OrbRequirement
+    showBasisInChapter: boolean
+    showOrbInChapter: boolean
+  }
+  savePoint?: ActiveSavePoint
+  blocks: SemanticBlockKind[]
+}
+
+const CONDITION_BASIS_KEYS: Record<NonNullable<GraphNode['conditionBasis']>, ConditionBasisKey | undefined> = {
+  counter: 'ui_detail_counter',
+  routeState: 'ui_detail_route',
+  aggregate: 'ui_detail_aggregate',
+  sourceGuard: 'ui_detail_guard',
+  retired: undefined,
+}
+
+export function projectNodeSemantics(
+  section: Section,
+  node: GraphNode,
+  facts: ReturnType<typeof nodeFacts>,
+  options: { qualifiedTitle: string; savePoint?: ActiveSavePoint },
+): NodeSemanticProjection {
+  const { model } = facts
+  const { qualifiedTitle, savePoint } = options
+  const rawSafeTag = node.endingMeta?.safeTag
+  const safeTag = rawSafeTag && !qualifiedTitle.includes(rawSafeTag) ? rawSafeTag : undefined
+  const header: NodeSemanticProjection['header'] = {
+    semanticKind: model.semanticKind,
+    cardKind: visualKind(model, node),
+    endingKind: node.endingKind,
+    positiveEnding: Boolean(node.endingKind && node.endingKind !== 'bad'),
+    returnsToMenu: facts.returns.length > 0,
+    safeTag,
+  }
+
+  let parentContext: ParentContextProjection | undefined
+  if (model.semanticKind === 'choice-option') {
+    parentContext = {
+      kind: 'choice-option',
+      labelKey: 'ui_detail_menu',
+      target: { sectionId: section.sectionId, nodeId: model.parent.id },
+    }
+  } else if (model.semanticKind === 'condition-branch') {
+    parentContext = {
+      kind: 'condition-branch',
+      labelKey: 'ui_detail_parent',
+      target: { sectionId: section.sectionId, nodeId: model.parent.id },
+    }
+  } else if (model.semanticKind === 'event' && model.context) {
+    parentContext = {
+      kind: 'event',
+      labelKey: 'ui_condition_branch_of',
+      target: { sectionId: section.sectionId, nodeId: model.context.id },
+      condition: model.condition ? { sectionId: section.sectionId, nodeId: model.condition.id } : undefined,
+    }
+  }
+
+  const req = node.progressRequirement ?? (node.conditionFormula?.kind === 'orbs' ? node.conditionFormula : undefined)
+  const orbRequirement = req?.kind === 'orbs' ? req : undefined
+  const basisKey = node.conditionBasis ? CONDITION_BASIS_KEYS[node.conditionBasis] : undefined
+  const conditionBasis: NodeSemanticProjection['conditionBasis'] = {
+    basisKey,
+    orbRequirement,
+    showBasisInChapter: Boolean(
+      model.semanticKind === 'condition' &&
+      basisKey &&
+      !facts.rules?.length &&
+      !facts.hint &&
+      !node.progressRequirement,
+    ),
+    showOrbInChapter: Boolean(model.semanticKind === 'condition' && node.progressRequirement?.kind === 'orbs'),
+  }
+
+  const tail: SemanticBlockKind[] = ['jumps', 'routes', 'paths', 'events', 'referenced']
+  const blocks: SemanticBlockKind[] =
+    model.semanticKind === 'condition'
+      ? // Player-centric condition reading order: explain what is checked and why before listing branches.
+        [
+          'source',
+          'conditionBasis',
+          'rules',
+          'hint',
+          'caution',
+          'menus',
+          'explanation',
+          'branches',
+          ...tail,
+          'scriptNote',
+        ]
+      : [
+          'menus',
+          ...(savePoint ? (['savePoint'] as const) : []),
+          'source',
+          'explanation',
+          'branches',
+          ...tail,
+          'rules',
+          'hint',
+          'caution',
+          'scriptNote',
+        ]
+
+  return {
+    header,
+    parentContext,
+    conditionBasis,
+    savePoint,
+    blocks,
+  }
 }
 
 export function chapterTitles(

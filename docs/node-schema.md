@@ -50,7 +50,7 @@ Keep chapter links as section and optional node IDs until rendering. Drawers, ch
 
 ## Flowchart cards and search
 
-Use the shared `CardKind` registry for the chart, drawer pill, legend and search filter. For nodes with menu returns, the drawer header pairs the node's semantic card-kind pill with a separate `Return to menu` badge (`ReplayMark`) while chapter reading and Markdown preserve the semantic kind. The semantic type and chart layout stay unchanged. Jumps are documented as `JumpPill` under Badges and marks rather than as a card type. Use the same type icon, route effects and event badges across surfaces. A card shows its icon and title, compact state marks, badges and actions. **Never render or measure prose on the card face.** Aside notes, summaries, cautions, prompts, event explanations and script notes belong in details. Preserve them in chapter reading and search.
+Use the shared `CardKind` registry for the chart, drawer pill, chapter reading, legend and search filter. For nodes with menu returns, the drawer header and chapter reading pair the node's semantic card-kind pill with a separate `Return to menu` badge (`ReplayMark`) while Markdown preserves the semantic kind. The semantic type and chart layout stay unchanged. Jumps are documented as `JumpPill` under Badges and marks rather than as a card type. Use the same type icon, route effects and event badges across surfaces. A card shows its icon and title, compact state marks, badges and actions. **Never render or measure prose on the card face.** Aside notes, summaries, cautions, prompts, event explanations and script notes belong in details. Preserve them in chapter reading and search.
 
 | Kind | Surface and leading mark | Additional slots |
 | --- | --- | --- |

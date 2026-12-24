@@ -8,7 +8,7 @@ import { DisclosureCard } from '@/components/ui/disclosure'
 import { Separator } from '@/components/ui/separator'
 import { Fragment, useMemo, type ReactNode } from 'react'
 import type { SemanticNodeKind } from '@clannad/core/node-schema'
-import { visualKind, type plannerState } from './node-schema'
+import type { plannerState } from './node-schema'
 import type { OptionAttribution } from '@clannad/core/option-events'
 import { ArrowUpRight } from 'lucide-react'
 import { Badge, EndingSafeTagBadge } from '@/components/ui/badge'
@@ -33,7 +33,14 @@ import {
 } from './comment-body'
 import { qualifyCommentLinks } from './comment-template'
 import { GameMenu, VariantNote } from './game-menu'
-import { chapterTitles, distinctNoteTitle, hasNonCautionCommentBody, nodeFacts } from './presentation'
+import {
+  chapterTitles,
+  distinctNoteTitle,
+  hasNonCautionCommentBody,
+  nodeFacts,
+  projectNodeSemantics,
+  type NodeSemanticProjection,
+} from './presentation'
 import { localeSeparator, m, sectionTitle, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
 import type { GraphNode, Section } from '@clannad/core/types'
@@ -41,7 +48,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import type { SteamMenus } from './data'
 import type { NodeRef } from '@clannad/core/choice-ref'
 
-type Props = PanelProps & { facts: ReturnType<typeof nodeFacts> }
+type Props = PanelProps & {
+  facts: ReturnType<typeof nodeFacts>
+  projection: NodeSemanticProjection
+  qualifiedTitle: string
+}
 type PanelProps = {
   attribution: OptionAttribution
   data: Section
@@ -63,40 +74,25 @@ const action = 'h-auto justify-start py-2 text-left whitespace-normal text-[var(
 
 const card = 'grid gap-3 p-3 text-sm leading-relaxed text-[var(--ink-secondary)] [&>*]:my-0'
 
-function NodeDetailHeader({
-  data,
-  steamMenus,
-  facts,
-  chapterHeading,
-  node: n,
-  lang,
-  kind,
-  planner,
-}: Props & { kind: SemanticNodeKind }) {
-  // Skip context already has its own badge below the heading.
-  const { qualify } = useMemo(
-    () => chapterTitles(data, steamMenus, (date) => m.ui_branch_date({ date }, { locale: lang }), undefined, lang),
-    [data, steamMenus, lang],
-  )
-  const title = qualify(n.id, n.text)
-  const ending = n.endingMeta
-  const showSafeTag = Boolean(ending?.safeTag && !title.includes(ending.safeTag))
+function NodeDetailHeader({ facts, projection, qualifiedTitle: title, chapterHeading, node: n, lang, planner }: Props) {
+  const { semanticKind, cardKind, endingKind, positiveEnding, returnsToMenu, safeTag } = projection.header
   const events = facts.eventMarks
   return (
     <header>
       <div className="flex flex-wrap items-center gap-2">
         <CardKindPill
-          endingKind={n.endingKind}
-          semanticKind={kind}
-          kind={visualKind({ semanticKind: kind }, n)}
+          endingKind={endingKind}
+          positiveEnding={positiveEnding}
+          semanticKind={semanticKind}
+          kind={cardKind}
           lang={lang}
           title={title}
         />
-        {facts.returns.length > 0 && <ReturnToMenuBadge lang={lang} />}
+        {returnsToMenu && <ReturnToMenuBadge lang={lang} />}
         <small className="drawer-eyebrow text-xs font-medium text-[var(--ink-muted)]">{chapterHeading}</small>
       </div>
       <h2 className="drawer-title mt-1 text-xl leading-snug font-semibold text-[var(--ink-primary)]">{title}</h2>
-      {(planner || n.skipBadge || n.routeBadges.length > 0 || events.length > 0 || showSafeTag) && (
+      {(planner || n.skipBadge || n.routeBadges.length > 0 || events.length > 0 || safeTag) && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {planner === 'critical' && <KeyChoiceBadge lang={lang} placement="inline" />}
           {planner === 'path' && <PathBadge lang={lang} placement="inline" />}
@@ -108,7 +104,7 @@ function NodeDetailHeader({
           {events.map((mark) => (
             <EventBadge full key={mark} lang={lang} mark={mark} />
           ))}
-          {showSafeTag && <EndingSafeTagBadge>{ending!.safeTag}</EndingSafeTagBadge>}
+          {safeTag && <EndingSafeTagBadge>{safeTag}</EndingSafeTagBadge>}
         </div>
       )}
     </header>
@@ -141,7 +137,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
 
   return (
     <section className="grid min-w-0 gap-3 wrap-anywhere">
-      <NodeDetailHeader {...props} kind={kind} />
+      <NodeDetailHeader {...props} />
       {kind !== 'choice-option' && <AsideNotes asideNotes={props.facts.asideNotes} lang={lang} />}
       {detailLoadFailed ? (
         <div className="load-error" role="alert">
@@ -486,7 +482,8 @@ function groupDestinationsByPrior(destinations: SaveArmDestination[]): PriorDest
 }
 
 function ChoiceMenuDetail(props: Props) {
-  const { savePoint, lang, jumpToNode } = props
+  const { lang, jumpToNode } = props
+  const savePoint = props.projection.savePoint
   const locale = { locale: lang }
   const sep = localeSeparator(lang)
   const totalDestinations = savePoint?.arms.reduce((sum, arm) => sum + arm.destinations.length, 0) ?? 0
@@ -606,21 +603,20 @@ function ChoiceMenuDetail(props: Props) {
   )
 }
 
-function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: GraphNode }) {
-  const {
-    node: n,
-    data: { sectionId },
-    lang,
-  } = props
+function ChoiceOptionDetail(props: Props) {
+  const { node: n, lang, projection } = props
   const locale = { locale: lang }
   const { borrowed, attributed, parentMenus } = props.facts
   const optionPaths = borrowed?.optionPaths ?? []
   const eventGroups = attributed.filter((group) => group.eventNote)
+  const parentLink = projection.parentContext
   return (
     <>
-      <SourceContextCard>
-        {sourceLink(props, m.ui_detail_menu({}, locale), { sectionId, nodeId: selection.id })}
-      </SourceContextCard>
+      {parentLink && (
+        <SourceContextCard>
+          {sourceLink(props, m[parentLink.labelKey]({}, locale), parentLink.target)}
+        </SourceContextCard>
+      )}
       <AsideNotes asideNotes={props.facts.asideNotes} lang={lang} />
       <DetailNotes {...props} includeEventGroups={false} />
       {(optionPaths.length > 0 || eventGroups.length > 0) && (
@@ -709,19 +705,12 @@ function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: G
 }
 
 function ConditionDetail(props: Props) {
-  const { node, lang, navigateNode } = props
+  const { lang, navigateNode, projection } = props
   const locale = { locale: lang }
-  const req = node.progressRequirement ?? (node.conditionFormula?.kind === 'orbs' ? node.conditionFormula : undefined)
-  const basis = {
-    counter: m.ui_detail_counter,
-    routeState: m.ui_detail_route,
-    aggregate: m.ui_detail_aggregate,
-    sourceGuard: m.ui_detail_guard,
-    retired: undefined,
-  }
-  const category = node.conditionBasis && basis[node.conditionBasis]
+  const { basisKey, orbRequirement: req } = projection.conditionBasis
+  const category = basisKey && m[basisKey]
   const { rules, hint, source, continuations } = props.facts
-  const hasCheckSummary = Boolean(category || req?.kind === 'orbs')
+  const hasCheckSummary = Boolean(category || req)
   const hasFactors = Boolean(source || rules?.length || hint)
   return (
     <>
@@ -729,7 +718,7 @@ function ConditionDetail(props: Props) {
         <div data-condition-check className="grid gap-1.5">
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_detail_basis({}, locale)}</h3>
           {category && <p className="m-0 text-sm text-[var(--ink-secondary)]">{category({}, locale)}</p>}
-          {req?.kind === 'orbs' && (
+          {req && (
             <p className="m-0 font-medium text-[var(--ink-primary)]">
               {m.ui_light_orbs({}, locale)}{' '}
               {'minimum' in req ? '≥ ' + req.minimum : 'maximum' in req ? '≤ ' + req.maximum : '= ' + req.exact}
@@ -777,13 +766,14 @@ function ConditionDetail(props: Props) {
   )
 }
 
-function ConditionBranchDetail({ parent, ...props }: Props & { parent: GraphNode }) {
+function ConditionBranchDetail(props: Props) {
   const locale = { locale: props.lang }
   const { explanation } = props.facts
+  const parentLink = props.projection.parentContext
   return (
     <>
       <SourceContextCard>
-        {sourceLink(props, m.ui_detail_parent({}, locale), { sectionId: props.data.sectionId, nodeId: parent.id })}
+        {parentLink && sourceLink(props, m[parentLink.labelKey]({}, locale), parentLink.target)}
         {conditionSource(props)}
       </SourceContextCard>
       {explanation && (
@@ -802,17 +792,13 @@ function EndingDetail(props: Props) {
   return <DetailNotes {...props} />
 }
 
-function EventDetail({ context, condition, ...props }: Props & { context?: GraphNode; condition?: GraphNode }) {
+function EventDetail({ condition, ...props }: Props & { condition?: GraphNode }) {
+  const parentLink = props.projection.parentContext
   return (
     <>
-      {context && (
+      {parentLink && (
         <SourceContextCard>
-          {sourceLink(
-            props,
-            m.ui_condition_branch_of({}, { locale: props.lang }),
-            { sectionId: props.data.sectionId, nodeId: context.id },
-            condition,
-          )}
+          {sourceLink(props, m[parentLink.labelKey]({}, { locale: props.lang }), parentLink.target, condition)}
         </SourceContextCard>
       )}
       <DetailNotes {...props} />
@@ -821,23 +807,31 @@ function EventDetail({ context, condition, ...props }: Props & { context?: Graph
 }
 
 export function NodeDetailPanel(input: PanelProps) {
-  const facts = nodeFacts(input.data, input.node, input.lang, { ...input, skipExplanation })
+  const { data, steamMenus, lang, node, savePoint } = input
+  // Skip context already has its own badge below the heading.
+  const { qualify } = useMemo(
+    () => chapterTitles(data, steamMenus, (date) => m.ui_branch_date({ date }, { locale: lang }), undefined, lang),
+    [data, steamMenus, lang],
+  )
+  const qualifiedTitle = qualify(node.id, node.text)
+  const facts = nodeFacts(data, node, lang, { ...input, skipExplanation })
+  const projection = projectNodeSemantics(data, node, facts, { qualifiedTitle, savePoint })
   const { model } = facts
-  const props = { ...input, facts }
+  const props = { ...input, facts, projection, qualifiedTitle }
   function detail() {
     switch (model.semanticKind) {
       case 'choice-menu':
         return <ChoiceMenuDetail {...props} />
       case 'choice-option':
-        return <ChoiceOptionDetail {...props} parent={model.parent} />
+        return <ChoiceOptionDetail {...props} />
       case 'condition':
         return <ConditionDetail {...props} />
       case 'condition-branch':
-        return <ConditionBranchDetail {...props} parent={model.parent} />
+        return <ConditionBranchDetail {...props} />
       case 'ending':
         return <EndingDetail {...props} />
       case 'event':
-        return <EventDetail {...props} context={model.context} condition={model.condition} />
+        return <EventDetail {...props} condition={model.condition} />
     }
   }
   return (

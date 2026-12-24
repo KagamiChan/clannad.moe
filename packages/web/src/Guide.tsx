@@ -573,6 +573,7 @@ export function Guide({
           lang={lang}
           sectionId={sectionId}
           chapter={data ? (chapter ?? null) : undefined}
+          savePoints={savePoints}
           switchPanel={switchPanel}
           jumpToNode={(section, id) => {
             readingOpener.current = id

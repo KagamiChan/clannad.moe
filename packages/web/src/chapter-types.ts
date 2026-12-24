@@ -1,14 +1,17 @@
-import type { CommentRule } from '@clannad/core/types'
+import type { SemanticNodeKind } from '@clannad/core/node-schema'
+import type { CommentRule, GraphNode } from '@clannad/core/types'
 import type { Lang } from '@clannad/core/language'
+import type { CardKind } from './node-schema'
 
 type ChapterTarget = { sectionId: string; nodeId?: string }
 export type ChapterPart = { text: string; target?: ChapterTarget }
 export type ChapterNote = { id: string; text: string; parts?: ChapterPart[]; bullets?: ChapterItem[] }
+export type ChapterParentLink = { label: string; parts: ChapterPart[] }
 export type ChapterItem = { id?: string; parts: ChapterPart[]; groups?: ChapterGroup[] }
 export type ChapterGroup = {
   label: string
   labelParts?: ChapterPart[]
-  kind?: CommentRule['kind'] | 'select' | 'caution' | 'scriptNote' | 'source' | 'skip'
+  kind?: CommentRule['kind'] | 'select' | 'caution' | 'scriptNote' | 'source' | 'skip' | 'basis' | 'savePoint'
   note?: string
   annotation?: string
   annotationParts?: ChapterPart[]
@@ -24,8 +27,15 @@ export type ChapterContent = {
   nodes: {
     id: string
     kind: string
+    cardKind: CardKind
+    semanticKind: SemanticNodeKind
+    endingKind?: GraphNode['endingKind']
+    positiveEnding?: boolean
+    returnsToMenu?: boolean
+    safeTag?: string
     isOption: boolean
     title: string
+    parentLink?: ChapterParentLink
     noteHeading?: string
     notes: ChapterNote[]
     groups: ChapterGroup[]

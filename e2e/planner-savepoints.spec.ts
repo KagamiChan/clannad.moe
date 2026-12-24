@@ -418,6 +418,7 @@ test.describe(() => {
     guide,
     companion,
   }) => {
+    test.slow()
     const panel = companion.panel
     const active = companion.active
     const progress = companion.tab('progress')

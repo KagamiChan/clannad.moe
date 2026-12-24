@@ -6,6 +6,7 @@ import { useAtom, useSetAtom } from 'jotai'
 import { ArrowLeft, Target, X } from 'lucide-react'
 import { ChapterReading } from './chapter-reading'
 import type { ChapterContent } from './chapter-types'
+import type { ActiveSavePoints } from './save-points'
 import { sectionTitle, m, type Lang } from './i18n'
 import { RouteIcon } from './icons'
 import { sectionExists, sectionLink } from './manifest'
@@ -20,6 +21,7 @@ export function ChapterHeader({
   route,
   sectionId,
   chapter,
+  savePoints,
   switchPanel,
   jumpToNode,
   overlayTitle,
@@ -31,6 +33,7 @@ export function ChapterHeader({
   route?: string
   sectionId: string
   chapter?: ChapterContent | null
+  savePoints?: ActiveSavePoints
   switchPanel: (next: Panel) => void
   jumpToNode: (section: string, id: string) => void
   overlayTitle?: string
@@ -94,6 +97,7 @@ export function ChapterHeader({
               lang={lang}
               sectionId={sectionId}
               chapter={chapter}
+              savePoints={savePoints}
               open={panel === 'reading'}
               onJump={jumpToNode}
               onToggle={(open) => {
