@@ -27,7 +27,7 @@
       ],
       "scope": { "sectionId": "fuuko", "only": "history" },
       "expected": "rejected",
-      "expectedStage": "lean-verify"
+      "expectedStage": "validate"
     },
     {
       "id": "condition-basis-kotomi-0650-counter-to-source-guard",

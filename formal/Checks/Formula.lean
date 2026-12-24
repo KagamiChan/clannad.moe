@@ -21,7 +21,7 @@ def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit 
       throw (IO.userError s!"accepted malformed formula {bad.compress}")
   let c ← IO.ofExcept (catalog program book table)
   let nodes := (book.flatMap (·.nodes)).filter (·.conditionFormula.isSome)
-  unless nodes.size == 58 do throw (IO.userError s!"unexpected formula count {nodes.size}")
+  unless nodes.size == 59 do throw (IO.userError s!"unexpected formula count {nodes.size}")
   for n in nodes do
     let #[row] := formulaFindings program c n db | throw (IO.userError s!"missing formula {n.id}")
     unless row.status == "PASS" do throw (IO.userError s!"{n.id}: {row.message}")
@@ -80,7 +80,7 @@ def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit 
     | throw (IO.userError "unexpected Kotomi threshold formula")
   reject "kotomi_0650" (.atLeast 5 points)
   reject "kotomi_0650" (.atLeast 7 points)
-  for id in ["nagisa_0980","nagisa_1100","nagisa_1600"] do
+  for id in ["fuuko_1660","nagisa_0980","nagisa_1100","nagisa_1600"] do
     let some f := c.nodes[id]!.conditionFormula | throw (IO.userError id)
     reject id (.not f)
   IO.println s!"{nodes.size} condition formulas: both outcomes replayed, all corpus guards agree, mutations rejected."
