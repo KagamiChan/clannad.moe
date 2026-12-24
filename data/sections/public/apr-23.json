@@ -3148,45 +3148,6 @@
         }
       ],
       "conditionBasis": "sourceGuard",
-      "comment": {
-        "summaryId": "node.apr23_1061.comment.summary",
-        "cautionId": "node.apr23_1061.comment.caution",
-        "eventNoteId": "node.apr23_1061.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": [],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0050"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0070"
-          },
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          }
-        ],
-        "selectId": "node.apr23_1061.comment.select"
-      },
       "conditionFormula": {
         "kind": "picked",
         "ref": {

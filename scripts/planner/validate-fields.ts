@@ -1,7 +1,7 @@
-import { formulaBranches } from '@clannad/core/condition-formula'
+import { formulaBranches, formulaRefs, isDisplayableFormula } from '@clannad/core/condition-formula'
 import { z } from 'zod'
 import { classifyDetailNode, nodeSchemas } from '@clannad/core/node-schema'
-import type { ConditionFormula, Edge, NeutralSection, NeutralNode } from '@clannad/core/types'
+import type { ChoiceRef, ConditionFormula, Edge, NeutralSection, NeutralNode } from '@clannad/core/types'
 
 export type Check = (condition: unknown, message: string) => void
 
@@ -137,6 +137,50 @@ export function checkConditionFormula(
     }
   }
   visit(formula)
+}
+
+function displayedFormulaRefs(formula: ConditionFormula): ChoiceRef[] {
+  if (formula.kind === 'any' && formula.contextChoice) {
+    const match = formula.items.find((item) => item.kind === 'picked' && item.ref.nodeId === formula.contextChoice)
+    return match ? displayedFormulaRefs(match) : formulaRefs(formula)
+  }
+  switch (formula.kind) {
+    case 'picked':
+    case 'observed':
+      return [formula.ref]
+    case 'flag':
+    case 'orbs':
+      return []
+    case 'not':
+      return displayedFormulaRefs(formula.expr)
+    case 'all':
+    case 'any':
+    case 'atLeast':
+      return formula.items.flatMap(displayedFormulaRefs)
+  }
+}
+
+export function checkConditionFormulaHintOverlap(
+  node: Pick<NeutralNode, 'id' | 'kind' | 'conditionFormula' | 'comment'>,
+  parents: ReadonlyMap<string, string>,
+  check: Check,
+): void {
+  if (node.kind !== 'condition' || !node.conditionFormula || !node.comment?.selectId) return
+  if (!isDisplayableFormula(node.conditionFormula, !!node.comment.rules?.length)) return
+  const nodeRefs = (node.comment.selectRefs ?? []).filter(
+    (ref): ref is Extract<typeof ref, { kind: 'node' }> => ref.kind === 'node',
+  )
+  if (nodeRefs.length === 0) return
+  const covered = new Set<string>()
+  for (const ref of displayedFormulaRefs(node.conditionFormula)) {
+    covered.add(ref.nodeId)
+    const parentId = parents.get(ref.nodeId)
+    if (parentId) covered.add(parentId)
+  }
+  check(
+    nodeRefs.some((ref) => !covered.has(ref.nodeId)),
+    `condition ${node.id} comment.select mirrors displayable conditionFormula without distinct non-formula targets`,
+  )
 }
 
 export function validCommentTarget(kind: string): boolean {

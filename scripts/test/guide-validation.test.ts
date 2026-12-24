@@ -17,7 +17,7 @@ import {
 import { generateGraph } from '../planner/generate-planner.ts'
 import { checkSkipCauses } from '../web/validate-skip-causes.ts'
 import { countSchoolClears, visitedCount } from '@clannad/core/progress'
-import { boundMenus, type MenuTable } from '@clannad/core/menu-table'
+import { boundMenus, choiceParents, type MenuTable } from '@clannad/core/menu-table'
 import type { NeutralNode, NeutralSection } from '@clannad/core/types'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -26,7 +26,12 @@ import { resolveNodeLabel } from '@clannad/core/choice-ref'
 import { parseSelectTemplate, selectSegmentText } from '../../packages/web/src/comment-template.ts'
 import { routeTextResolver } from '@clannad/core/node-labels'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
-import { schemas, checkRouteRequiredFields, type RouteFields } from '../planner/validate-fields.ts'
+import {
+  schemas,
+  checkConditionFormulaHintOverlap,
+  checkRouteRequiredFields,
+  type RouteFields,
+} from '../planner/validate-fields.ts'
 import { guide, collect, menuTable, buildNodeIndex, sections, rejectGuide } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
 
@@ -759,4 +764,70 @@ test('save markers require planner visit evidence and the physical options of on
       }
   for (const step of plan.choices) delete step.fork
   assert.equal(render((id) => id).size, 0)
+})
+
+test('displayable condition formulas reject formula-mirroring comment.select hints while allowing counterexamples', () => {
+  const parents = choiceParents(menuTable)
+  const makeComment = (selectRefs: NonNullable<NeutralNode['comment']>['selectRefs']) => ({
+    summaryId: 'summary',
+    cautionId: 'caution',
+    eventNoteId: 'eventNote',
+    selectId: 'select',
+    selectRefs,
+    optionGroups: [],
+  })
+
+  // Synthetic displayable condition whose selectRefs only mirror the formula option and its parent menu.
+  const mirroringSingle: Pick<NeutralNode, 'id' | 'kind' | 'conditionFormula' | 'comment'> = {
+    id: 'apr21_0521',
+    kind: 'condition',
+    conditionFormula: {
+      kind: 'not',
+      expr: { kind: 'picked', ref: { sectionId: 'public/apr-20', nodeId: 'apr20_0220' } },
+    },
+    comment: makeComment([
+      { kind: 'node', sectionId: 'public/apr-20', nodeId: 'apr20_0210' },
+      { kind: 'node', sectionId: 'public/apr-20', nodeId: 'apr20_0220' },
+    ]),
+  }
+  const singleFailures = collect((check) => checkConditionFormulaHintOverlap(mirroringSingle, parents, check))
+  assert.equal(singleFailures.length, 1)
+  assert.match(singleFailures[0], /apr21_0521.*mirrors displayable conditionFormula/)
+
+  // Even with route refs, mirroring only the formula option + parent menu without distinct node targets fails.
+  const mirroringWithRoutes: Pick<NeutralNode, 'id' | 'kind' | 'conditionFormula' | 'comment'> = {
+    id: 'apr23_1061',
+    kind: 'condition',
+    conditionFormula: { kind: 'picked', ref: { sectionId: 'public/apr-21', nodeId: 'apr21_0070' } },
+    comment: makeComment([
+      { kind: 'node', sectionId: 'public/apr-21', nodeId: 'apr21_0050' },
+      { kind: 'node', sectionId: 'public/apr-21', nodeId: 'apr21_0070' },
+      { kind: 'route', routeId: 'nagisa', effect: 'enter' },
+      { kind: 'route', routeId: 'fuuko', effect: 'enter' },
+    ]),
+  }
+  const routeFailures = collect((check) => checkConditionFormulaHintOverlap(mirroringWithRoutes, parents, check))
+  assert.equal(routeFailures.length, 1)
+  assert.match(routeFailures[0], /apr23_1061.*mirrors displayable conditionFormula/)
+
+  // All real condition nodes in the corpus—including the 7 counterexamples and 3 trimmed partial duplicates—must pass.
+  for (const id of [
+    'apr18_0770',
+    'after_story_1540',
+    'apr24_0490',
+    'nagisa_1270',
+    'nagisa_1320',
+    'sunohara_0180',
+    'sunohara_0210',
+    'nagisa_1600',
+    'nagisa_0390',
+    'fuuko_0820',
+  ]) {
+    const node = guide.nodeIndex.get(id)!.node
+    assert.deepEqual(
+      collect((check) => checkConditionFormulaHintOverlap(node, parents, check)),
+      [],
+      id,
+    )
+  }
 })

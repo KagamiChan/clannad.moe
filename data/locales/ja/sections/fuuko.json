@@ -111,7 +111,7 @@
     "node.fuuko_0820.comment.summary": "",
     "node.fuuko_0820.comment.caution": "",
     "node.fuuko_0820.comment.eventNote": "",
-    "node.fuuko_0820.comment.select": "• 4月29日の{6}で{7}を選ぶ。{0}、{1}、{2}、{3}の4種類すべてが Master になると、「風子使い」の称号が手に入る。\n• 4月27日の{8}で{9}を選んでおく。\n• 風子使いになったら、4月30日の{4}で{5}を選ぶ。隠しいたずらが発生し、風子マスターになれる。",
+    "node.fuuko_0820.comment.select": "上記4種類のいたずらがすべて Master になると、「風子使い」の称号が手に入る。上記をすべて満たすと、4月30日の隠しいたずらが発生し、「風子マスター」になれる。",
     "node.fuuko_0830.text": "はい",
     "node.fuuko_0840.text": "いいえ",
     "node.fuuko_0850.text": "「風子マスター」達成",

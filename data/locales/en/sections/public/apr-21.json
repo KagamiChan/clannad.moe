@@ -86,10 +86,6 @@
     "node.apr21_0373.text": "No",
     "node.apr21_0521.text": "Did not help Yoshino on April 20",
     "node.apr21_0522.text": "Yes",
-    "node.apr21_0523.text": "No",
-    "node.apr21_0521.comment.summary": "",
-    "node.apr21_0521.comment.caution": "",
-    "node.apr21_0521.comment.eventNote": "",
-    "node.apr21_0521.comment.select": "You did not choose {1} at {0} on April 20. This includes skipping the menu."
+    "node.apr21_0523.text": "No"
   }
 }
