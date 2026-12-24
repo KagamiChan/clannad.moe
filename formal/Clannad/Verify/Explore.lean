@@ -81,6 +81,17 @@ private def buildForkTape (used sequence : Array Action) (usedLen : Nat) (alt : 
     changed := changed.push sequence[j]!
   return changed
 
+@[noinline] private def pushInputForks (input : List Action) (chosen : Action)
+    (state : Thunk State) (moves : Moves) (played : InputTape) (memory : Choices)
+    (previous : Std.HashMap String String) (runTape : InputTape) (pos : Cursor)
+    (used sequence : Array Action) (choices : Array InputRun) : Array InputRun := Id.run do
+  let mut choices := choices
+  for alt in input do
+    if alt == chosen then continue
+    let changed := buildForkTape used sequence used.size alt
+    choices := choices.push { start := ⟨⟨state.get, moves⟩, played, memory, previous⟩, tape := runTape.insert pos changed }
+  return choices
+
 def scanInputs (p : Program) (graph : Graph) (idx : Tags) (run : InputRun)
     (coverage : InputCoverage) (forks : Bool) (firstUnrecorded := false)
     (stopBefore : Option Observation := none) (trackCoverage : Bool := true) :
@@ -162,11 +173,7 @@ def scanInputs (p : Program) (graph : Graph) (idx : Tags) (run : InputRun)
               let choices :=
                 if forks || (firstUnrecorded && recorded.isNone && choices.isEmpty) then
                   let used := played[n.pos]?.getD #[]
-                  input.foldl (fun choices alt =>
-                    if alt == action then choices
-                    else
-                      let changed := buildForkTape used sequence usedLen alt
-                      choices.push {start := ⟨⟨state.get,path.moves⟩,played,memory,previous⟩, tape := run.tape.insert n.pos changed}) choices
+                  pushInputForks input action state path.moves played memory previous run.tape n.pos used sequence choices
                 else choices
               let loops := loops.insert n.pos ((state,action)::visited)
               let played := played.alter n.pos fun arr? => some ((arr?.getD #[]).push action)
@@ -221,56 +228,96 @@ structure Profiles where
   seen : Std.HashSet (NameMode × Moves × List (Cursor × Action) × Option Store × Bool) := {}
   deriving Inhabited
 
+@[noinline] private def recordInputStarts (names : NameMode) (starts : Array InputPrefix)
+    (tape : InputTape) (key : List (Cursor × Action)) (saved : Option Store) (loaded : Bool)
+    (runs : Array InputRun)
+    (unique : Std.HashSet (NameMode × Moves × List (Cursor × Action) × Option Store × Bool)) :
+    Array InputRun × Std.HashSet (NameMode × Moves × List (Cursor × Action) × Option Store × Bool) := Id.run do
+  let mut runs := runs
+  let mut unique := unique
+  for start in starts do
+    let k := (names, start.path.moves, key, saved, loaded)
+    unless unique.contains k do
+      unique := unique.insert k
+      runs := runs.push ⟨start, tape, saved, loaded⟩
+  return (runs, unique)
+
+private structure InputRunTraceState where
+  path : Path
+  mem : Choices := {}
+  starts : Array InputPrefix := #[]
+  tape : InputTape := {}
+  key : List (Cursor × Action) := []
+  saved : Option Store := none
+  loaded : Bool := false
+  i : Nat := 0
+  runs : Array InputRun := #[]
+  unique : Std.HashSet (NameMode × Moves × List (Cursor × Action) × Option Store × Bool) := {}
+
+@[noinline] private def inputRunsAdvanceRun (p : Program) (idx : Tags) (names : NameMode)
+    (size : Nat) (a : Action) (count : Nat) (st : InputRunTraceState) : InputRunTraceState := Id.run do
+  let mut st := st
+  let mut remaining := count
+  while remaining > 0 do
+    let room := if a == .advance then (st.path.state.cursor.map (p.narrationRoom ·)).getD 0 else 0
+    let n := min remaining room
+    let next : Path ← if n > 0 then pure ⟨st.path.state.afterNarrations st.path.state.cursor.get! n,push st.path.moves a n⟩
+      else
+        let some next := st.path.step p a | break
+        pure next
+    let mem := idx.record p st.mem st.path.state a
+    let mut starts := st.starts
+    let mut tape := st.tape
+    let mut key := st.key
+    let mut saved := st.saved
+    let mut loaded := st.loaded
+    if a matches .enter _ then
+      starts := #[⟨next,{},mem,{}⟩]
+      if !st.path.moves.isEmpty then
+        if let some blank := ({state := {names}} : Path).step p a then starts := starts.push ⟨blank,{},{},{}⟩
+      tape := {}
+      key := []
+      saved := none
+      loaded := false
+    if let some pos := st.path.state.cursor then
+      if a == .advance then
+        if schoolTransfer p pos true then saved := some (savedValues p pos next.state.regs)
+        if schoolTransfer p pos false then loaded := true
+    if (a matches .choose _ | .answer _) then
+      if let some pc := st.path.state.cursor then
+        tape := tape.insert pc ((tape[pc]?.getD #[]).push a)
+        key := (pc,a)::key
+    let steps := max 1 n
+    remaining := remaining-steps
+    let i := st.i + steps
+    let mut runs := st.runs
+    let mut unique := st.unique
+    if next.state.cursor.isNone || i == size then
+      let (r', u') := recordInputStarts names starts tape key saved loaded runs unique
+      runs := r'
+      unique := u'
+      starts := #[]
+    st := ⟨next, mem, starts, tape, key, saved, loaded, i, runs, unique⟩
+  return st
+
+@[noinline] private def inputRunsTrace (p : Program) (idx : Tags) (trace : Trace)
+    (runs : Array InputRun)
+    (unique : Std.HashSet (NameMode × Moves × List (Cursor × Action) × Option Store × Bool)) :
+    Array InputRun × Std.HashSet (NameMode × Moves × List (Cursor × Action) × Option Store × Bool) := Id.run do
+  let size := trace.moves.foldl (fun n r => n+r.2) 0
+  let mut st : InputRunTraceState := { path := {state := {names := trace.names}}, runs, unique }
+  for (a,count) in trace.moves do
+    st := inputRunsAdvanceRun p idx trace.names size a count st
+  return (st.runs, st.unique)
+
 def inputRuns (p : Program) (idx : Tags) (traces : Array Trace)
     (previous : Profiles := {}) : Profiles := Id.run do
   let mut runs := previous.runs
   let mut unique := previous.seen
   for trace in traces do
-    let mut path : Path := {state := {names := trace.names}}
-    let mut mem : Choices := {}
-    let mut starts : Array InputPrefix := #[]
-    let mut tape : InputTape := {}
-    let mut key := []
-    let mut saved := none
-    let mut loaded := false
-    let size := trace.moves.foldl (fun n r => n+r.2) 0
-    let mut i := 0
-    for (a,count) in trace.moves do
-      let mut remaining := count
-      while remaining > 0 do
-        let room := if a == .advance then (path.state.cursor.map (p.narrationRoom ·)).getD 0 else 0
-        let n := min remaining room
-        let next : Path ← if n > 0 then pure ⟨path.state.afterNarrations path.state.cursor.get! n,push path.moves a n⟩
-          else
-            let some next := path.step p a | break
-            pure next
-        mem := idx.record p mem path.state a
-        if a matches .enter _ then
-          starts := #[⟨next,{},mem,{}⟩]
-          if !path.moves.isEmpty then
-            if let some blank := ({state := {names := trace.names}} : Path).step p a then starts := starts.push ⟨blank,{},{},{}⟩
-          tape := {}
-          key := []
-          saved := none
-          loaded := false
-        if let some pos := path.state.cursor then
-          if a == .advance then
-            if schoolTransfer p pos true then saved := some (savedValues p pos next.state.regs)
-            if schoolTransfer p pos false then loaded := true
-        if (a matches .choose _ | .answer _) then
-          if let some pc := path.state.cursor then
-            tape := tape.insert pc ((tape[pc]?.getD #[]).push a)
-            key := (pc,a)::key
-        path := next
-        let steps := max 1 n
-        remaining := remaining-steps
-        i := i+steps
-        if path.state.cursor.isNone || i == size then
-          for start in starts do
-            unless unique.contains (trace.names,start.path.moves,key,saved,loaded) do
-              unique := unique.insert (trace.names,start.path.moves,key,saved,loaded)
-              runs := runs.push ⟨start,tape,saved,loaded⟩
-          starts := #[]
+    let (r', u') := inputRunsTrace p idx trace runs unique
+    runs := r'
+    unique := u'
   return ⟨runs,unique⟩
 
 /-- Equal title inventories can restore different choices from the school save. -/
@@ -326,11 +373,11 @@ private def indexPathBatch (p : Program) (idx : Tags) (done_ : Corpus → Bool)
 
 private def expandBatchSize : Nat := 16
 
-/-- Process a bounded wave of queued profiles in parallel, then commit novel features,
-queued continuations, and indexed traces strictly in original `(profileIndex, forkIndex)` order. -/
-private def expandBatch (p : Program) (idx : Tags) (graph : Graph) (done_ : Corpus → Bool)
-    (entries : Array (InputRun × InputPrefix)) (coverage : InputCoverage) (db : Corpus) :
-    IO (InputCoverage × Corpus × Array (InputRun × InputPrefix) × Bool) := do
+private abbrev ScanOutcome := InputPrefix × InputCoverage × Array InputRun
+
+@[noinline] private def runBatchForkTrials (p : Program) (idx : Tags) (graph : Graph)
+    (entries : Array (InputRun × InputPrefix)) :
+    IO (Array (Array InputRun) × Array (Array ScanOutcome)) := do
   -- `scanInputs` never branches on `coverage`, so fork discovery runs in parallel with `{}`.
   let forkJobs ← entries.mapM fun (run,_) =>
     IO.asTask (IO.lazyPure fun _ => (scanInputs p graph idx run {} true (trackCoverage := false)).2.2)
@@ -338,67 +385,90 @@ private def expandBatch (p : Program) (idx : Tags) (graph : Graph) (done_ : Corp
   for job in forkJobs do
     allForks := allForks.push (← IO.wait job >>= IO.ofExcept)
   -- Pool fork trial scans across all profiles in the batch.
-  let mut allTrialJobs : Array (Array (_root_.Task (Except IO.Error (InputPrefix × InputCoverage × Array InputRun)))) :=
+  let mut allTrialJobs : Array (Array (_root_.Task (Except IO.Error ScanOutcome))) :=
     Array.mkEmpty entries.size
   for forks in allForks do
     let jobs ← forks.mapM fun fork =>
       IO.asTask (IO.lazyPure fun _ => scanInputs p graph idx fork {} false true)
     allTrialJobs := allTrialJobs.push jobs
-  let mut allTrialResults : Array (Array (InputPrefix × InputCoverage × Array InputRun)) :=
-    Array.mkEmpty entries.size
+  let mut allTrialResults : Array (Array ScanOutcome) := Array.mkEmpty entries.size
   for jobs in allTrialJobs do
     let mut results := Array.mkEmpty jobs.size
     for job in jobs do
       results := results.push (← IO.wait job >>= IO.ofExcept)
     allTrialResults := allTrialResults.push results
-  -- Forks with no novel feature against the batch-initial coverage will always need
-  -- their unrecorded candidates evaluated; launch all of them in parallel across the batch.
-  let mut preJobs : Std.HashMap (Nat × Nat) (Array (_root_.Task (Except IO.Error (InputPrefix × InputCoverage × Array InputRun)))) := {}
-  for pIdx in [:entries.size] do
+  return (allForks, allTrialResults)
+
+@[noinline] private def launchPreUnrecordedJobs (p : Program) (idx : Tags) (graph : Graph)
+    (coverage : InputCoverage) (allTrialResults : Array (Array ScanOutcome)) :
+    IO (Std.HashMap (Nat × Nat) (Array (_root_.Task (Except IO.Error ScanOutcome)))) := do
+  let mut preJobs : Std.HashMap (Nat × Nat) (Array (_root_.Task (Except IO.Error ScanOutcome))) := {}
+  for pIdx in [:allTrialResults.size] do
     let trialResults := allTrialResults[pIdx]!
     for fIdx in [:trialResults.size] do
-      let (_,features,unrecorded) := trialResults[fIdx]!
+      let (_, features, unrecorded) := trialResults[fIdx]!
       if !unrecorded.isEmpty && !hasNovelFeature coverage features then
         let jobs ← unrecorded.mapM fun cand => IO.asTask (IO.lazyPure fun _ => scanInputs p graph idx cand {} false)
-        preJobs := preJobs.insert (pIdx,fIdx) jobs
+        preJobs := preJobs.insert (pIdx, fIdx) jobs
+  return preJobs
+
+@[noinline] private def recordProductiveRun (start endPath : InputPrefix) (candidate : InputRun)
+    (pendingPaths : Array Path) (added : Array (InputRun × InputPrefix)) :
+    Array Path × Array (InputRun × InputPrefix) :=
+  let tape := endPath.played.fold (fun tape pos used =>
+    let prior := tape[pos]?.getD #[]
+    tape.insert pos (used ++ prior.extract used.size prior.size)) candidate.tape
+  (pendingPaths.push endPath.path, added.push ({ start := start, tape }, start))
+
+@[noinline] private def commitBatchResults (p : Program) (idx : Tags) (graph : Graph)
+    (entries : Array (InputRun × InputPrefix)) (allForks : Array (Array InputRun))
+    (allTrialResults : Array (Array ScanOutcome))
+    (preJobs : Std.HashMap (Nat × Nat) (Array (_root_.Task (Except IO.Error ScanOutcome))))
+    (coverage : InputCoverage) :
+    IO (InputCoverage × Array Path × Array (InputRun × InputPrefix)) := do
   let mut coverage := coverage
   let mut pendingPaths : Array Path := #[]
   let mut added : Array (InputRun × InputPrefix) := #[]
-  let recordProductive := fun (start : InputPrefix) (endPath : InputPrefix) (candidate : InputRun)
-      (pendingPaths : Array Path) (added : Array (InputRun × InputPrefix)) =>
-    let tape := endPath.played.fold (fun tape pos used =>
-      let prior := tape[pos]?.getD #[]
-      tape.insert pos (used ++ prior.extract used.size prior.size)) candidate.tape
-    (pendingPaths.push endPath.path, added.push ({start := start,tape},start))
   for pIdx in [:entries.size] do
-    let (_,start) := entries[pIdx]!
+    let (_, start) := entries[pIdx]!
     let forks := allForks[pIdx]!
     let trialResults := allTrialResults[pIdx]!
     for fIdx in [:forks.size] do
       let fork := forks[fIdx]!
       -- Changing an input can expose a decision absent from the original run.
       -- Try its legal arms before discarding an otherwise familiar continuation.
-      let (stop,features,unrecorded) := trialResults[fIdx]!
-      let (productive,next) := mergeNovel coverage features
+      let (stop, features, unrecorded) := trialResults[fIdx]!
+      let (productive, next) := mergeNovel coverage features
       if productive then
         coverage := next
-        let (p',a') := recordProductive start stop fork pendingPaths added
+        let (p', a') := recordProductiveRun start stop fork pendingPaths added
         pendingPaths := p'
         added := a'
       else if !unrecorded.isEmpty then
-        let jobs ← match preJobs[(pIdx,fIdx)]? with
+        let jobs ← match preJobs[(pIdx, fIdx)]? with
           | some jobs => pure jobs
           | none => unrecorded.mapM fun cand => IO.asTask (IO.lazyPure fun _ => scanInputs p graph idx cand {} false)
-        for (candidate,job) in unrecorded.zip jobs do
-          let (endPath,candFeatures,_) ← IO.wait job >>= IO.ofExcept
-          let (novel,seen) := mergeNovel coverage candFeatures
+        for (candidate, job) in unrecorded.zip jobs do
+          let (endPath, candFeatures, _) ← IO.wait job >>= IO.ofExcept
+          let (novel, seen) := mergeNovel coverage candFeatures
           if novel then
             coverage := seen
-            let (p',a') := recordProductive start endPath candidate pendingPaths added
+            let (p', a') := recordProductiveRun start endPath candidate pendingPaths added
             pendingPaths := p'
             added := a'
-  let (db,stopped) ← indexPathBatch p idx done_ db pendingPaths
-  return (coverage,db,added,stopped)
+  return (coverage, pendingPaths, added)
+
+/-- Process a bounded wave of queued profiles in parallel, then commit novel features,
+queued continuations, and indexed traces strictly in original `(profileIndex, forkIndex)` order. -/
+private def expandBatch (p : Program) (idx : Tags) (graph : Graph) (done_ : Corpus → Bool)
+    (entries : Array (InputRun × InputPrefix)) (coverage : InputCoverage) (db : Corpus) :
+    IO (InputCoverage × Corpus × Array (InputRun × InputPrefix) × Bool) := do
+  let (allForks, allTrialResults) ← runBatchForkTrials p idx graph entries
+  let preJobs ← launchPreUnrecordedJobs p idx graph coverage allTrialResults
+  let (coverage, pendingPaths, added) ←
+    commitBatchResults p idx graph entries allForks allTrialResults preJobs coverage
+  let (db, stopped) ← indexPathBatch p idx done_ db pendingPaths
+  return (coverage, db, added, stopped)
 
 @[noinline] private def expandStep (p : Program) (idx : Tags) (graph : Graph) (done_ : Corpus → Bool)
     (head : Nat) (queue : Array (InputRun × InputPrefix)) (coverage : InputCoverage) (db : Corpus) :
@@ -520,31 +590,33 @@ def neighboringInputs (p : Program) (idx : Tags) (g : Graph) (db : Corpus)
     result := added
   return result
 
+@[noinline] private def tryTransferPlan (p : Program) (g : Graph) (initial : InputRun)
+    (plan : List Observation) (accept : Path → Nat → Bool) : Option Path := Id.run do
+  let mut run := initial
+  let mut cut := none
+  for goal in plan do
+    let (stop, _, _) := scanInputs p g {} run {} false false (some goal) (trackCoverage := false)
+    let a := goal.action.getD .advance
+    unless goal.matches stop.path.state a do return none
+    let some path := stop.path.step p a | return none
+    if cut.isNone then cut := some (stop.path.moves.foldl (fun k x => k + x.2) 0)
+    let played := if a matches .choose _ | .answer _ then
+      stop.played.alter goal.cursor fun arr? => some ((arr?.getD #[]).push a)
+      else stop.played
+    run := { run with start := { stop with path, played } }
+  if cut.any (accept run.start.path) then some run.start.path else none
+
 /-- Reuse external inputs from a run visiting a mapped site. A different
 reachable title can change the guards along the run or enable a repeat award. -/
 def transferPlans (p : Program) (g : Graph) (db : Corpus)
     (plans : List (List Observation)) (accept : Path → Nat → Bool) : Option Path := Id.run do
-  let donors := planInputs p {} db (plans.flatten.map (·.cursor)) fun entry run => (entry,run.tape.toList)
+  let donors := planInputs p {} db (plans.flatten.map (·.cursor)) fun entry run => (entry, run.tape.toList)
   for donor in donors do
     for title in db.titles do
       let some initial := fromTitle p title {} donor | continue
       for plan in plans do
-        let mut run := initial
-        let mut cut := none
-        let mut complete := true
-        for goal in plan do
-          let (stop,_,_) := scanInputs p g {} run {} false false (some goal) (trackCoverage := false)
-          let a := goal.action.getD .advance
-          unless goal.matches stop.path.state a do
-            complete := false
-            break
-          let some path := stop.path.step p a | complete := false; break
-          if cut.isNone then cut := some (stop.path.moves.foldl (fun k x => k+x.2) 0)
-          let played := if a matches .choose _ | .answer _ then
-            stop.played.alter goal.cursor fun arr? => some ((arr?.getD #[]).push a)
-            else stop.played
-          run := {run with start := {stop with path,played}}
-        if complete && cut.any (accept run.start.path) then return some run.start.path
+        if let some found := tryTransferPlan p g initial plan accept then
+          return some found
   return none
 
 private structure TitleGroup where
@@ -823,27 +895,67 @@ private def titleCounters (tests : Array Expr) : Array (Slot × Int) := Id.run d
 /-- Reuse input profiles at observed guarded menus, then compose actual save
 producers and consumers. Choose the longest observed consumer tape to retain
 downstream decisions while the ordinary fork worklist explores its alternatives. -/
+@[noinline] private def findMenuGoalPath (p : Program) (idx : Tags) (graph : Graph)
+    (titleHistories : Array (Path × Choices)) (profiles : Array InputRun)
+    (goal : Observation) (action : Action) : Option Path := Id.run do
+  for (title, mem) in titleHistories do
+    unless goal.scope.all (fun (e, b) => (e.eval title.state.regs != 0) == b) do continue
+    for donor in profiles do
+      unless donor.tape.contains goal.cursor do continue
+      let some run := fromTitle p title mem donor | continue
+      let (stop, _, _) := scanInputs p graph idx run {} false false (some goal) (trackCoverage := false)
+      unless goal.matches stop.path.state action do continue
+      let some next := stop.path.step p action | continue
+      return some next
+  return none
+
+@[noinline] private def collectArchiveStarts (p : Program) (idx : Tags) (graph : Graph)
+    (profiles : Array InputRun) (consumer : InputRun) (base : Path) (mem : Choices) : Array InputRun := Id.run do
+  let mut archives : Std.HashSet Store := {}
+  let mut starts := #[]
+  for donor in profiles do
+    let some archive := donor.saved | continue
+    if archives.contains archive then continue
+    let some run := fromTitle p base mem donor | continue
+    let (endSchool, _, _) := scanInputs p graph idx run {} false (trackCoverage := false)
+    unless endSchool.path.state.cursor.isNone && archive.all (fun (r, v) => endSchool.path.state.regs.read r == v) do continue
+    let some schoolMem := titleHistory p endSchool.path | continue
+    let some story := fromTitle p endSchool.path schoolMem consumer | continue
+    archives := archives.insert archive
+    starts := starts.push story
+  return starts
+
+@[noinline] private def collectFreshConsumerRuns (p : Program) (db : Corpus)
+    (consumer : InputRun) (predicates : Array Expr) (counters : Array (Slot × Int))
+    (consumed : Std.HashSet (List Int × Nat × Bool)) :
+    Array InputRun × Std.HashSet (List Int × Nat × Bool) := Id.run do
+  let mut consumed := consumed
+  let mut fresh := #[]
+  for title in db.titles do
+    let (.enter i, _) :: _ := consumer.start.path.moves | continue
+    unless (title.step p (.enter i)).isSome do continue
+    let counts := counters.toList.map fun (k, upper) => min (upper + 1) (title.state.regs.read k)
+    let mut novel := false
+    for i in [:predicates.size] do
+      let feature := (counts, i, predicates[i]!.eval title.state.regs != 0)
+      unless consumed.contains feature do
+        novel := true
+        consumed := consumed.insert feature
+    unless novel do continue
+    let some mem := titleHistory p title | continue
+    if let some run := fromTitle p title mem consumer then fresh := fresh.push run
+  return (fresh, consumed)
+
 private def crossEntryInputs (p : Program) (idx : Tags) (graph : Graph) (initial : Corpus)
     (profiles : Array InputRun) (atMenus : Array Observation) : IO Corpus := do
   let mut db := initial
   let titleHistories := initial.titles.filterMap fun title =>
-    (titleHistory p title).map fun mem => (title,mem)
+    (titleHistory p title).map fun mem => (title, mem)
   for goal in atMenus do
     let action := goal.action.getD .advance
     if (db.atSite goal.cursor).any (fun path => goal.matches path.state action) then continue
-    let mut found := false
-    for (title,mem) in titleHistories do
-      unless goal.scope.all (fun (e,b) => (e.eval title.state.regs != 0) == b) do continue
-      for donor in profiles do
-        unless donor.tape.contains goal.cursor do continue
-        let some run := fromTitle p title mem donor | continue
-        let (stop,_,_) := scanInputs p graph idx run {} false false (some goal) (trackCoverage := false)
-        unless goal.matches stop.path.state action do continue
-        let some next := stop.path.step p action | continue
-        db ← IO.ofExcept (db.add p idx next)
-        found := true
-        break
-      if found then break
+    if let some next := findMenuGoalPath p idx graph titleHistories profiles goal action then
+      db ← IO.ofExcept (db.add p idx next)
   let mut loads : Std.HashMap Cursor InputRun := {}
   for run in profiles do
     let some pos := run.start.path.state.cursor | continue
@@ -851,41 +963,18 @@ private def crossEntryInputs (p : Program) (idx : Tags) (graph : Graph) (initial
       loads := loads.insert pos run
   let predicates := titlePredicates graph
   let counters := titleCounters predicates
-  for (_,consumer) in loads do
+  for (_, consumer) in loads do
     let some base := titleBefore p consumer | continue
     let some mem := titleHistory p base | continue
-    let mut archives : Std.HashSet Store := {}
-    let mut starts := #[]
-    for donor in profiles do
-      let some archive := donor.saved | continue
-      if archives.contains archive then continue
-      let some run := fromTitle p base mem donor | continue
-      let (endSchool,_,_) := scanInputs p graph idx run {} false (trackCoverage := false)
-      unless endSchool.path.state.cursor.isNone && archive.all (fun (r,v) => endSchool.path.state.regs.read r == v) do continue
-      let some schoolMem := titleHistory p endSchool.path | continue
-      let some story := fromTitle p endSchool.path schoolMem consumer | continue
-      archives := archives.insert archive
-      starts := starts.push story
+    let starts := collectArchiveStarts p idx graph profiles consumer base mem
     -- Replay on newly witnessed outcomes of source tests over persistent registers. A
     -- fresh predicate outcome after another award can enable the next ending.
     let mut consumed : Std.HashSet (List Int × Nat × Bool) := {}
     let mut first := true
     repeat
-      let mut fresh := #[]
-      for title in db.titles do
-        let (.enter i,_) :: _ := consumer.start.path.moves | continue
-        unless (title.step p (.enter i)).isSome do continue
-        let counts := counters.toList.map fun (k,upper) => min (upper+1) (title.state.regs.read k)
-        let mut novel := false
-        for i in [:predicates.size] do
-          let feature := (counts,i,predicates[i]!.eval title.state.regs != 0)
-          unless consumed.contains feature do
-            novel := true
-            consumed := consumed.insert feature
-        unless novel do continue
-        let some mem := titleHistory p title | continue
-        if let some run := fromTitle p title mem consumer then fresh := fresh.push run
-      if first then fresh := starts ++ fresh
+      let (fresh0, nextConsumed) := collectFreshConsumerRuns p db consumer predicates counters consumed
+      consumed := nextConsumed
+      let fresh := if first then starts ++ fresh0 else fresh0
       first := false
       if fresh.isEmpty then break
       db ← expandRuns p idx graph db fresh (fun _ => false)

@@ -428,6 +428,32 @@ def endingEntry (s : State) (entry : Option State) (a : Action) : Option State :
   if a matches .enter _ | .interrupt then none
   else if s.cursor == some ⟨444,0⟩ then some s else entry
 
+@[noinline] private def stepTraceStart (p : Program) (s : FastState) (mem : Choices)
+    (entry : Option State) (inputs : List (Cursor × Action)) (a : Action) :
+    Option (FastState × Choices × Option State × List (Cursor × Action)) :=
+  let next? := match s.cursor with
+    | some pos => (p.fetch pos).bind fun ins => s.execute p pos ins.op a
+    | none => match a with | .enter i => s.enter p i | _ => none
+  match next? with
+  | none => none
+  | some next =>
+    let entry' :=
+      if a matches .enter _ | .interrupt then none
+      else if s.cursor == some ⟨444,0⟩ then some s.toState
+      else entry
+    let (mem', inputs') := match a, s.cursor with
+      | .enter _, _ => ({saved := mem.saved}, [])
+      | .choose i, some pos => ({mem with current := (s.toState, i) :: mem.current}, (pos, a) :: inputs)
+      | .answer _, some pos => (mem, (pos, a) :: inputs)
+      | .advance, some pos =>
+        let m :=
+          if schoolTransfer p pos true then {mem with saved := some mem.current}
+          else if schoolTransfer p pos false then {mem with loaded := mem.saved}
+          else mem
+        (m, inputs)
+      | _, _ => (mem, inputs)
+    some (next, mem', entry', inputs')
+
 /-- Replay sorted prefix boundaries in one pass using `Solver.FastState`,
 materializing `State` only when recording requested prefix offsets,
 `endingEntry`, or choice states. -/
@@ -457,27 +483,11 @@ def replayTraceStarts (p : Program) (tape : Trace) (offsets : Array Nat) :
             used := used + n
             offset := offset + n
             continue
-      let some next := (match s.cursor with
-        | some pos => (p.fetch pos).bind fun ins => s.execute p pos ins.op a
-        | none => match a with | .enter i => s.enter p i | _ => none) | return out
-      if a matches .enter _ | .interrupt then
-        entry := none
-      else if s.cursor == some ⟨444,0⟩ then
-        entry := some s.toState
-      match a, s.cursor with
-      | .enter _, _ =>
-        mem := {saved := mem.saved}
-        inputs := []
-      | .choose i, some pos =>
-        mem := {mem with current := (s.toState, i) :: mem.current}
-        inputs := (pos, a) :: inputs
-      | .answer _, some pos =>
-        inputs := (pos, a) :: inputs
-      | .advance, some pos =>
-        if schoolTransfer p pos true then mem := {mem with saved := some mem.current}
-        else if schoolTransfer p pos false then mem := {mem with loaded := mem.saved}
-      | _, _ => pure ()
+      let some (next, mem', entry', inputs') := stepTraceStart p s mem entry inputs a | return out
       s := next
+      mem := mem'
+      entry := entry'
+      inputs := inputs'
       used := used + 1
       offset := offset + 1
     out := out.insert target ⟨s.toState,mem,entry,inputs⟩
@@ -509,140 +519,287 @@ def buildPrefixCache (p : Program) (db : Corpus)
   let jobs ← launchPrefixCache p db needed
   joinPrefixCache db.traces.size jobs
 
+private structure IndexCtx where
+  db : Corpus
+  departures : Std.HashMap String (List (String × Nat × Nat)) := {}
+  last : Std.HashMap String (Array String × Nat) := {}
+  rows : Array ReplayEvent := #[]
+  events : FormulaEvents := {}
+  mem : Choices := {}
+  features : Std.HashSet TraceFeature := {}
+  previous : Std.HashMap String String := {}
+  dirty : Bool := false
+
+@[noinline] private def indexEnterStep (ctx : IndexCtx) (current : FastPath) : IndexCtx :=
+  let ⟨db, _, _, rows, _, mem, features, _, dirty⟩ := ctx
+  let st := current.state.toState
+  ⟨db.addTitle ⟨st, current.moves⟩, {}, {}, rows.push (.enter st.regs),
+    { regs := st.regs.filter (·.1.bank == .g) }, mem, features, {}, dirty⟩
+
+@[noinline] private def indexDirtyInterrupt (p : Program) (ctx : IndexCtx) (s : FastState)
+    (pos : Cursor) (moves : Moves) : IndexCtx :=
+  match p.fetch pos with
+  | some ins =>
+    match s.execute p pos ins.op .interrupt with
+    | some restartState =>
+      let ⟨db, departures, last, rows, events, mem, features, previous, _⟩ := ctx
+      ⟨db.addTitle ⟨restartState.toState, push moves .interrupt⟩,
+        departures, last, rows, events, mem, features, previous, false⟩
+    | none => ctx
+  | none => ctx
+
+@[noinline] private def advanceMenuPendingNarration (p : Program) (ctx : IndexCtx)
+    (pend : PendingOutcome) (pos : Cursor) (after : FastState) (n trace : Nat) :
+    IndexCtx × Option PendingOutcome :=
+  let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
+  let ins := p.fetch pos
+  let advanced := pend.advanced || reachedPostMenu pend pos ins
+  let recent := pushRecent pend.recent (pos.scene, (ins.map (·.line)).getD 0)
+  if after.cursor == some pend.menu then
+    (⟨addMenuOutcome db pend .retry (pend.steps + n) recent trace,
+      departures, last, rows, events, mem, features, previous, dirty⟩, none)
+  else
+    (⟨db, departures, last, rows, events, mem, features, previous, dirty⟩,
+      some { pend with advanced, steps := pend.steps + n, recent })
+
+@[noinline] private def matchSiteCards (byPC : Tags) (pos : Cursor) (s : FastState)
+    (a : Action) (mem : Choices) : Array Tag × Array (Array Tag) := Id.run do
+  let mut stepHits : Array Tag := #[]
+  let mut levelHits : Array (Array Tag) := #[]
+  for (_, levelCards) in byPC.levels[pos]?.getD #[] do
+    let mut matched : Array Tag := #[]
+    for t in levelCards do
+      if t.card.matchesFast s a mem then
+        matched := matched.push t
+        stepHits := stepHits.push t
+    if !matched.isEmpty then
+      levelHits := levelHits.push matched
+  return (stepHits, levelHits)
+
+@[noinline] private def recordStepHits (byPC : Tags) (ctx : IndexCtx) (pos : Cursor)
+    (stepHits : Array Tag) (levelHits : Array (Array Tag)) (state : Thunk State)
+    (i trace : Nat) : IndexCtx := Id.run do
+  let ⟨db0, departures0, last, rows, events0, mem, features0, previous0, dirty⟩ := ctx
+  let mut db := db0
+  let mut departures := departures0
+  let mut events := events0
+  let mut features := features0
+  let mut previous := previous0
+  for tag in stepHits do
+    features := features.insert (.successor (previous[tag.sectionId]?.getD "") tag.card.id)
+    previous := previous.insert tag.sectionId tag.card.id
+  -- Take the strict prefix before any simultaneous card at the same stage.
+  -- State-based checkpoint deduplication must never discard a formula occurrence.
+  for levelCards in levelHits do
+    for t in levelCards do
+      if byPC.formulaArms.contains t.card.id then
+        let row : FormulaHit :=
+          ⟨⟨i, i + 1, trace⟩, pos, t.card.site.branch.map (·.2), { events with regs := state.get.regs.filter (·.1.bank == .g) }⟩
+        db := { db with formulaHits := db.formulaHits.alter t.card.id fun hs => some ((hs.getD #[]).push row) }
+    for t in levelCards do
+      if byPC.formulaAtoms.contains t.card.id then events := events.record t.card
+  for t in stepHits do
+    if (t.card.site.action matches some (.choose _)) && !db.optionCards.contains t.card.id then
+      db := { db with optionCards := db.optionCards.insert t.card.id ⟨i, i + 1, trace⟩ }
+    for dst in t.destinations do
+      let prev := (departures[dst]?.getD []).filter (·.1 != t.card.id)
+      departures := departures.insert dst ((t.card.id, i, t.card.site.order) :: prev)
+  for t in stepHits do
+    for (src, start, level) in departures[t.card.id]?.getD [] do
+      if start < i || level < t.card.site.order ||
+          t.sectionId != (stepHits.find? (·.card.id == src)).get!.sectionId then
+        db := { db with jumps := db.jumps.alter (src, t.card.id) (fun hs =>
+          some ((hs.getD #[]).push ⟨start, i + 1, trace⟩)) }
+  return ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩
+
+@[noinline] private def recordCheckpoint (db : Corpus) (pos : Cursor) (cards : Array Tag)
+    (s : FastState) (state : Thunk State) (moves : Moves) (mem : Choices) (i trace : Nat) : Corpus :=
+  let visit : Hit := ⟨i, i + 1, trace⟩
+  let points := db.pool[pos]?.getD #[]
+  let origins := originsAt cards mem
+  let keyHash := mixHash s.stateHash (hash origins)
+  let bucket := db.checkpoints[keyHash]?.getD #[]
+  if bucket.any (fun (st', orig') => orig' == origins && s.eqState st') then
+    db
+  else
+    let st := state.get
+    let point : Checkpoint := ⟨⟨st, moves⟩, mem, visit, origins⟩
+    { db with
+      checkpoints := db.checkpoints.insert keyHash (bucket.push (st, origins))
+      pool := db.pool.insert pos (points.push point)
+      newPoints := db.newPoints.push (pos, point) }
+
+@[noinline] private def recordChoiceVisit (db : Corpus) (pos : Cursor) (n : Nat)
+    (lastMessage previousMessage : Option Cursor) (state : Thunk State) (i trace : Nat) : Corpus :=
+  let db := match lastMessage with
+    | some source =>
+      let visit : PromptVisit := ⟨source, previousMessage, state.get.regs, ⟨i, i + 1, trace⟩⟩
+      { db with promptVisits := db.promptVisits.alter pos fun vs => some ((vs.getD #[]).push visit) }
+    | none => db
+  { db with choiceHits := db.choiceHits.insertIfNew (pos, n) ⟨i, i + 1, trace⟩ }
+
+@[noinline] private def recordLevelHits (ctx : IndexCtx) (levelHits : Array (Array Tag))
+    (i trace : Nat) : IndexCtx := Id.run do
+  let ⟨db0, departures, last0, rows0, events, mem, features, previous, dirty⟩ := ctx
+  let mut db := db0
+  let mut rows := rows0
+  let mut last := last0
+  for groupHits in levelHits do
+    let mut groups : Std.HashMap String (Array String) := {}
+    for t in groupHits do
+      let ids := groups[t.sectionId]?.getD #[]
+      unless ids.contains t.card.id do groups := groups.insert t.sectionId (ids.push t.card.id)
+    for (ch, ids) in groups do
+      rows := rows.push (.cards ch ids i)
+      if let some (sources, startIndex) := last[ch]? then
+        if let #[src] := sources then
+          if let #[dst] := ids then
+            let edges := db.edges[ch]?.getD {}
+            let edgeHits := (edges[(src, dst)]?.getD #[]).push ⟨startIndex, i + 1, trace⟩
+            db := { db with edges := db.edges.insert ch (edges.insert (src, dst) edgeHits) }
+      last := last.insert ch (ids, i)
+  return ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩
+
+@[noinline] private def indexCursorSite (byPC : Tags) (ctx : IndexCtx) (s : FastState)
+    (state : Thunk State) (pos : Cursor) (a : Action) (moves : Moves)
+    (previousMessage lastMessage : Option Cursor) (i trace : Nat) : IndexCtx × Array Tag :=
+  let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
+  let rows := if a matches .choose _ | .answer _ then rows.push (.input pos a) else rows
+  let cards := byPC.sites[pos]?.getD #[]
+  let (stepHits, levelHits) :=
+    if cards.isEmpty then (#[], #[]) else matchSiteCards byPC pos s a mem
+  let ctx : IndexCtx := ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩
+  let ctx := if stepHits.isEmpty then ctx else recordStepHits byPC ctx pos stepHits levelHits state i trace
+  let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
+  let isMenu := a matches .choose _
+  let db := if isMenu || (a matches .answer _) || byPC.sites.contains pos then
+    recordCheckpoint db pos cards s state moves mem i trace
+    else db
+  let db := match a with
+    | .choose n => recordChoiceVisit db pos n lastMessage previousMessage state i trace
+    | _ => db
+  let ctx : IndexCtx := ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩
+  let ctx := if levelHits.isEmpty then ctx else recordLevelHits ctx levelHits i trace
+  (ctx, stepHits)
+
+@[noinline] private def advanceMenuPendingStep (p : Program) (ctx : IndexCtx)
+    (pend : PendingOutcome) (s nextState : FastState) (ins : Option Instr)
+    (a : Action) (trace : Nat) : IndexCtx × Option PendingOutcome :=
+  if a != .advance then
+    -- A later choice/answer/interrupt is a different input. Discard this
+    -- candidate before any boundary test can book it as the outcome.
+    (ctx, none)
+  else if nextState.cursor.isNone then
+    (ctx, none)
+  else
+    let advanced := pend.advanced ||
+      (match s.cursor with
+       | some c => reachedPostMenu pend c ins
+       | none => false)
+    let steps := pend.steps + 1
+    let recent := pushRecent pend.recent
+      (match s.cursor with
+       | some c => (c.scene, (p.fetch c).map (·.line) |>.getD 0)
+       | none => (0, 0))
+    if nextState.cursor == some pend.menu then
+      let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
+      (⟨addMenuOutcome db pend .retry steps recent trace,
+        departures, last, rows, events, mem, features, previous, dirty⟩, none)
+    else if ins.any (fun i => i.op == .ret) && nextState.stack.length < pend.depth then
+      let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
+      let db := if nextState.cursor == pend.caller && nextState.stack == pend.tail then
+          addMenuOutcome db pend (if advanced then .advance else .exit) steps recent trace
+        else db
+      (⟨db, departures, last, rows, events, mem, features, previous, dirty⟩, none)
+    else
+      (ctx, some { pend with advanced, steps, recent })
+
+@[noinline] private def recordPostStepEffects (p : Program) (ctx : IndexCtx)
+    (s nextState : FastState) (pos : Cursor) (ins : Option Instr) (a : Action)
+    (stepHits : Array Tag) (i trace : Nat) : IndexCtx := Id.run do
+  let ⟨db0, departures, last, rows0, events, mem0, features0, previous, dirty0⟩ := ctx
+  let mut db := db0
+  let mut rows := rows0
+  let mut mem := mem0
+  let mut features := features0
+  let mut dirty := dirty0
+  let feature := ins.bind fun ins => traceFeatureAt ins.op s.regs.eval a
+  if let some value := feature then features := features.insert (.branch pos value)
+  if a == .advance then
+    if schoolTransfer p pos true then
+      rows := rows.push (.transfer true)
+      mem := { mem with saved := some mem.current }
+    if schoolTransfer p pos false then
+      rows := rows.push (.transfer false)
+      mem := { mem with loaded := mem.saved }
+  if let some (.set slot _) := ins.map Instr.op then
+    if a == .advance && slot.bank == .g then
+      rows := rows.push (.global slot.index (nextState.regs.read slot))
+    if slot.bank == .g && s.regs.read slot != nextState.regs.read slot then
+      dirty := true
+      let hit : Hit := ⟨i, i + 1, trace⟩
+      unless db.writes.contains pos do db := { db with writes := db.writes.insert pos hit }
+      if let some tag := stepHits[0]? then
+        unless db.mappedWrites.contains pos do
+          db := { db with mappedWrites := db.mappedWrites.insert pos (tag.card.id, hit) }
+      else
+        features := features.insert (.unmappedWrite pos slot (s.regs.read slot) (nextState.regs.read slot))
+  return ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩
+
+@[noinline] private def recordHistoryChoice (ctx : IndexCtx) (s : FastState) (n : Nat) : IndexCtx :=
+  let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
+  ⟨db, departures, last, rows, events, { mem with current := (s.toState, n) :: mem.current }, features, previous, dirty⟩
+
+@[noinline] private def resetHistoryOnEnter (ctx : IndexCtx) : IndexCtx :=
+  let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
+  ⟨db, departures, last, rows, events, { saved := mem.saved }, features, previous, dirty⟩
+
 /-- Index the actual ordered observations of a replay. Title entry starts a new
 run. The checker replays each reported interval with the chapter's own card set. -/
 def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
     (expected : Option State := none) (trace := db.traces.size) : R Corpus := Id.run do
   unless validProfile p tape.names do return .error s!"invalid name profile in trace {trace}"
-  let mut db : Corpus := {db with traces := db.traces.push tape}
-  let mut departures : Std.HashMap String (List (String × Nat × Nat)) := {}
-  let mut last : Std.HashMap String (Array String × Nat) := {}
-  let mut current : FastPath := {state := FastState.empty p.sceneTable.slotTable tape.names, moves := []}
-  let mut rows : Array ReplayEvent := #[]
-  let mut events : FormulaEvents := {}
-  let mut mem : Choices := {}
-  let mut features : Std.HashSet TraceFeature := {}
-  let mut previous : Std.HashMap String String := {}
-  let mut dirty := false
+  let mut ctx : IndexCtx := { db := { db with traces := db.traces.push tape } }
+  let mut current : FastPath := { state := FastState.empty p.sceneTable.slotTable tape.names, moves := [] }
   let mut previousMessage : Option Cursor := none
   let mut lastMessage : Option Cursor := none
   let mut menuPending : Option PendingOutcome := none
   let mut i := 0
-  for (a,count) in tape.moves do
+  for (a, count) in tape.moves do
     let mut remaining := count
     while remaining > 0 do
       let s := current.state
       if a matches .enter _ then
         previousMessage := none
         lastMessage := none
-        let st := s.toState
-        rows := rows.push (.enter st.regs)
-        events := { regs := st.regs.filter (·.1.bank == .g) }
-        last := {}
-        previous := {}
-        departures := {}
-        db := db.addTitle ⟨st,current.moves⟩
+        ctx := indexEnterStep ctx current
       if let some pos := s.cursor then
         -- Only a persistent write can change the next title during a run.
-        if dirty then
-          if let some ins := p.fetch pos then
-            if let some restartState := s.execute p pos ins.op .interrupt then
-              db := db.addTitle ⟨restartState.toState,push current.moves .interrupt⟩
-              dirty := false
+        if ctx.dirty then
+          ctx := indexDirtyInterrupt p ctx s pos current.moves
         if a == .advance then
           let room := min remaining (p.narrationRoom pos)
           if room > 0 then
             let n := byPC.freeRoom pos room
             if n > 0 then
-              previousMessage := if n == 1 then lastMessage else some ⟨pos.scene,pos.pc+n-2⟩
-              lastMessage := some ⟨pos.scene,pos.pc+n-1⟩
-              let after : FastState := {s with cursor := some ⟨pos.scene,pos.pc+n⟩}
+              previousMessage := if n == 1 then lastMessage else some ⟨pos.scene, pos.pc + n - 2⟩
+              lastMessage := some ⟨pos.scene, pos.pc + n - 1⟩
+              let after : FastState := { s with cursor := some ⟨pos.scene, pos.pc + n⟩ }
               if let some pend := menuPending then
-                let advanced := pend.advanced || reachedPostMenu pend pos (p.fetch pos)
-                let recent := pushRecent pend.recent
-                  (pos.scene,(p.fetch pos).map (·.line) |>.getD 0)
-                if after.cursor == some pend.menu then
-                  db := addMenuOutcome db pend .retry (pend.steps+n) recent trace
-                  menuPending := none
-                else
-                  menuPending := some {pend with advanced, steps := pend.steps+n, recent}
-              current := ⟨after,push current.moves .advance n⟩
-              i := i+n
-              remaining := remaining-n
+                let (nextCtx, nextPend) := advanceMenuPendingNarration p ctx pend pos after n trace
+                ctx := nextCtx
+                menuPending := nextPend
+              current := ⟨after, push current.moves .advance n⟩
+              i := i + n
+              remaining := remaining - n
               continue
-      let state := Thunk.mk fun _ => s.toState
       let mut stepHits : Array Tag := #[]
       if let some pos := s.cursor then
-        if a matches .choose _ | .answer _ then rows := rows.push (.input pos a)
-        let cards := byPC.sites[pos]?.getD #[]
-        let mut levelHits : Array (Array Tag) := #[]
-        if !cards.isEmpty then
-          for (_,levelCards) in byPC.levels[pos]?.getD #[] do
-            let mut matched : Array Tag := #[]
-            for t in levelCards do
-              if t.card.matchesFast s a mem then
-                matched := matched.push t
-                stepHits := stepHits.push t
-            if !matched.isEmpty then
-              levelHits := levelHits.push matched
-        for tag in stepHits do
-          features := features.insert (.successor (previous[tag.sectionId]?.getD "") tag.card.id)
-          previous := previous.insert tag.sectionId tag.card.id
-        if !stepHits.isEmpty then
-          -- Take the strict prefix before any simultaneous card at the same stage.
-          -- State-based checkpoint deduplication must never discard a formula occurrence.
-          for levelCards in levelHits do
-            for t in levelCards do
-              if byPC.formulaArms.contains t.card.id then
-                let row : FormulaHit :=
-                  ⟨⟨i,i+1,trace⟩,pos,t.card.site.branch.map (·.2),{events with regs := state.get.regs.filter (·.1.bank == .g)}⟩
-                db := {db with formulaHits := db.formulaHits.alter t.card.id fun hs => some ((hs.getD #[]).push row)}
-            for t in levelCards do
-              if byPC.formulaAtoms.contains t.card.id then events := events.record t.card
-          for t in stepHits do
-            if (t.card.site.action matches some (.choose _)) && !db.optionCards.contains t.card.id then
-              db := {db with optionCards := db.optionCards.insert t.card.id ⟨i,i+1,trace⟩}
-            for dst in t.destinations do
-              let prev := (departures[dst]?.getD []).filter (·.1 != t.card.id)
-              departures := departures.insert dst ((t.card.id,i,t.card.site.order)::prev)
-          for t in stepHits do
-            for (src,start,level) in departures[t.card.id]?.getD [] do
-              if start < i || level < t.card.site.order || t.sectionId != (stepHits.find? (·.card.id == src)).get!.sectionId then
-                db := {db with jumps := db.jumps.alter (src,t.card.id) (fun hs =>
-                  some ((hs.getD #[]).push ⟨start,i+1,trace⟩))}
-        let isMenu := a matches .choose _
-        if isMenu || (a matches .answer _) || byPC.sites.contains pos then
-          let visit : Hit := ⟨i,i+1,trace⟩
-          let points := db.pool[pos]?.getD #[]
-          let origins := originsAt cards mem
-          let keyHash := mixHash s.stateHash (hash origins)
-          let bucket := db.checkpoints[keyHash]?.getD #[]
-          unless bucket.any (fun (st',orig') => orig' == origins && s.eqState st') do
-            let st := state.get
-            let point : Checkpoint := ⟨⟨st,current.moves⟩,mem,visit,origins⟩
-            db := {db with
-              checkpoints := db.checkpoints.insert keyHash (bucket.push (st,origins))
-              pool := db.pool.insert pos (points.push point)
-              newPoints := db.newPoints.push (pos,point)}
-        if let .choose n := a then
-          if let some source := lastMessage then
-            let visit : PromptVisit := ⟨source,previousMessage,state.get.regs,⟨i,i+1,trace⟩⟩
-            db := {db with promptVisits := db.promptVisits.alter pos fun vs => some ((vs.getD #[]).push visit)}
-          db := {db with choiceHits := db.choiceHits.insertIfNew (pos,n) ⟨i,i+1,trace⟩}
-        for groupHits in levelHits do
-          let mut groups : Std.HashMap String (Array String) := {}
-          for t in groupHits do
-            let ids := groups[t.sectionId]?.getD #[]
-            unless ids.contains t.card.id do groups := groups.insert t.sectionId (ids.push t.card.id)
-          for (ch,ids) in groups do
-            rows := rows.push (.cards ch ids i)
-            if let some (sources,startIndex) := last[ch]? then
-              if let #[src] := sources then
-                if let #[dst] := ids then
-                  let edges := db.edges[ch]?.getD {}
-                  let edgeHits := (edges[(src,dst)]?.getD #[]).push ⟨startIndex,i+1,trace⟩
-                  db := {db with edges := db.edges.insert ch (edges.insert (src,dst) edgeHits)}
-            last := last.insert ch (ids,i)
+        if (a matches .choose _ | .answer _) || byPC.sites.contains pos then
+          let state := Thunk.mk fun _ => s.toState
+          let (nextCtx, hits) := indexCursorSite byPC ctx s state pos a current.moves previousMessage lastMessage i trace
+          ctx := nextCtx
+          stepHits := hits
       let ins := s.cursor.bind (p.fetch ·)
       if let some pos := s.cursor then
         if a == .advance && (ins.map Instr.op matches some (.nar (some _))) then
@@ -653,67 +810,39 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
         | none => match a with | .enter idx => s.enter p idx | _ => none
       let some nextState := next | return .error s!"illegal action at trace {trace} step {i}"
       if let some pend := menuPending then
-        if a != .advance then
-          -- A later choice/answer/interrupt is a different input. Discard this
-          -- candidate before any boundary test can book it as the outcome.
-          menuPending := none
-        else if nextState.cursor.isNone then
-          menuPending := none
-        else
-          let advanced := pend.advanced ||
-            (match s.cursor with
-             | some c => reachedPostMenu pend c ins
-             | none => false)
-          let steps := pend.steps+1
-          let recent := pushRecent pend.recent
-            (match s.cursor with
-             | some c => (c.scene,(p.fetch c).map (·.line) |>.getD 0)
-             | none => (0,0))
-          if nextState.cursor == some pend.menu then
-            db := addMenuOutcome db pend .retry steps recent trace
-            menuPending := none
-          else if ins.any (fun i => i.op == .ret) && nextState.stack.length < pend.depth then
-            if nextState.cursor == pend.caller && nextState.stack == pend.tail then
-              db := addMenuOutcome db pend (if advanced then .advance else .exit) steps recent trace
-            menuPending := none
-          else
-            menuPending := some {pend with advanced, steps, recent}
+        let (nextCtx, nextPend) := advanceMenuPendingStep p ctx pend s nextState ins a trace
+        ctx := nextCtx
+        menuPending := nextPend
       if let .choose n := a then
         if let some pos := s.cursor then
           menuPending := some
-            ⟨pos,n,menuDispatchEnd? p pos,s.stack.length,s.stack.head?,s.stack.tail,
-              false,0,⟨i,i+1,trace⟩,#[]⟩
-      let t : FastPath := ⟨nextState,push current.moves a⟩
+            ⟨pos, n, menuDispatchEnd? p pos, s.stack.length, s.stack.head?, s.stack.tail,
+              false, 0, ⟨i, i + 1, trace⟩, #[]⟩
+      current := ⟨nextState, push current.moves a⟩
       if let some pos := s.cursor then
-        let feature := ins.bind fun i => traceFeatureAt i.op s.regs.eval a
-        if let some value := feature then features := features.insert (.branch pos value)
-        if a == .advance then
-          if schoolTransfer p pos true then rows := rows.push (.transfer true)
-          if schoolTransfer p pos false then rows := rows.push (.transfer false)
-        if let some (.set slot _) := ins.map Instr.op then
-          if a == .advance && slot.bank == .g then
-            rows := rows.push (.global slot.index (nextState.regs.read slot))
-          if slot.bank == .g && s.regs.read slot != nextState.regs.read slot then
-            dirty := true
-            let hit : Hit := ⟨i,i+1,trace⟩
-            unless db.writes.contains pos do db := {db with writes := db.writes.insert pos hit}
-            if let some tag := stepHits[0]? then
-              unless db.mappedWrites.contains pos do
-                db := {db with mappedWrites := db.mappedWrites.insert pos (tag.card.id,hit)}
-            else
-              features := features.insert (.unmappedWrite pos slot (s.regs.read slot) (nextState.regs.read slot))
-      let historyState : State :=
-        if (a matches .choose _) && s.cursor.any byPC.historySites.contains then state.get
-        else {cursor := s.cursor}
-      mem := byPC.record p mem historyState a
-      current := t
-      i := i+1
-      remaining := remaining-1
+        let needsPost :=
+          (a matches .choose _ | .answer _) ||
+          (match ins.map Instr.op with
+           | some (.test _ _) | some (.set _ _) => true
+           | _ => false) ||
+          (a == .advance && (schoolTransfer p pos true || schoolTransfer p pos false))
+        if needsPost then
+          ctx := recordPostStepEffects p ctx s nextState pos ins a stepHits i trace
+      match a with
+      | .enter _ => ctx := resetHistoryOnEnter ctx
+      | .choose n =>
+        if s.cursor.any byPC.historySites.contains then
+          ctx := recordHistoryChoice ctx s n
+      | _ => pure ()
+      i := i + 1
+      remaining := remaining - 1
   let finalState := current.state.toState
   unless expected.all (· == finalState) do return .error "corpus endpoint disagrees with replay"
+  let ⟨db0, _, _, rows, _, _, features, _, _⟩ := ctx
+  let mut db := db0
   if finalState.cursor.isNone then
-    db := db.addTitle ⟨finalState,current.moves⟩
-  return .ok {db with observations := db.observations.push rows, features := db.features.push features}
+    db := db.addTitle ⟨finalState, current.moves⟩
+  return .ok { db with observations := db.observations.push rows, features := db.features.push features }
 
 def Corpus.add (db : Corpus) (p : Program) (byPC : Tags) (path : Path) : R Corpus :=
   db.indexTrace p byPC (.ofPath path) (some path.state)
@@ -728,43 +857,68 @@ def extract (db : Corpus) (p : Program) (h : Hit) : R Certificate := do
 private def keepFirst {α β : Type} [BEq α] [Hashable α] (old incoming : Std.HashMap α β) :=
   incoming.fold (fun out k v => if out.contains k then out else out.insert k v) old
 
-/-- Each local trace already uses its final trace number. Append observations in
-file order, keeping the earliest checkpoint and witness for first-hit indexes. -/
-def Corpus.mergeTrace (db part : Corpus) : Corpus := Id.run do
-  let mut edges := db.edges
-  for (ch,entries) in part.edges do
-    let merged := entries.fold (fun m k hs => m.insert k ((m[k]?.getD #[]) ++ hs)) (edges[ch]?.getD {})
+@[noinline] private def appendMapArray {α β : Type} [BEq α] [Hashable α]
+    (old incoming : Std.HashMap α (Array β)) : Std.HashMap α (Array β) :=
+  incoming.fold (fun m k hs => m.insert k ((m[k]?.getD #[]) ++ hs)) old
+
+@[noinline] private def mergeEdges
+    (old incoming : Std.HashMap String (Std.HashMap (String × String) (Array Hit))) :
+    Std.HashMap String (Std.HashMap (String × String) (Array Hit)) := Id.run do
+  let mut edges := old
+  for (ch, entries) in incoming do
+    let merged := appendMapArray (edges[ch]?.getD {}) entries
     edges := edges.insert ch merged
-  let mut pool := db.pool
-  let mut keys := db.checkpoints
-  let mut points := db.newPoints
-  for (pos,point) in part.newPoints do
-    let key := (point.path.state,point.origins)
+  return edges
+
+@[noinline] private def mergeCheckpoints
+    (pool : Std.HashMap Cursor (Array Checkpoint))
+    (keys : Std.HashMap UInt64 (Array (State × List (Option (Cursor × Nat)))))
+    (points : Array (Cursor × Checkpoint))
+    (incoming : Array (Cursor × Checkpoint)) :
+    Std.HashMap Cursor (Array Checkpoint) ×
+      Std.HashMap UInt64 (Array (State × List (Option (Cursor × Nat)))) ×
+      Array (Cursor × Checkpoint) := Id.run do
+  let mut pool := pool
+  let mut keys := keys
+  let mut points := points
+  for (pos, point) in incoming do
+    let key := (point.path.state, point.origins)
     let keyHash := mixHash point.path.state.stateHash (hash point.origins)
     let bucket := keys[keyHash]?.getD #[]
     unless bucket.contains key do
       keys := keys.insert keyHash (bucket.push key)
       pool := pool.insert pos ((pool[pos]?.getD #[]).push point)
-      points := points.push (pos,point)
-  let mut titles := db.titles
-  let mut titleSet := db.titleSet
-  for t in part.titles do
+      points := points.push (pos, point)
+  return (pool, keys, points)
+
+@[noinline] private def mergeTitles (titles : Array Path) (titleSet : Std.HashSet State)
+    (incoming : Array Path) : Array Path × Std.HashSet State := Id.run do
+  let mut titles := titles
+  let mut titleSet := titleSet
+  for t in incoming do
     unless titleSet.contains t.state do
       titleSet := titleSet.insert t.state
       titles := titles.push t
-  return {
-    formulaHits := part.formulaHits.fold (fun m k hs => m.insert k ((m[k]?.getD #[]) ++ hs)) db.formulaHits
+  return (titles, titleSet)
+
+/-- Each local trace already uses its final trace number. Append observations in
+file order, keeping the earliest checkpoint and witness for first-hit indexes. -/
+def Corpus.mergeTrace (db part : Corpus) : Corpus :=
+  let edges := mergeEdges db.edges part.edges
+  let (pool, keys, points) := mergeCheckpoints db.pool db.checkpoints db.newPoints part.newPoints
+  let (titles, titleSet) := mergeTitles db.titles db.titleSet part.titles
+  {
+    formulaHits := appendMapArray db.formulaHits part.formulaHits
     features := db.features ++ part.features
     traces := db.traces ++ part.traces
     observations := db.observations ++ part.observations
     newPoints := points
     checkpoints := keys
     pool, edges, titles, titleSet
-    promptVisits := part.promptVisits.fold (fun m k vs => m.insert k ((m[k]?.getD #[]) ++ vs)) db.promptVisits
+    promptVisits := appendMapArray db.promptVisits part.promptVisits
     choiceHits := keepFirst db.choiceHits part.choiceHits
-    menuOutcomes := part.menuOutcomes.fold (fun m k hs =>
-      m.insert k ((m[k]?.getD #[]) ++ hs)) db.menuOutcomes
-    jumps := part.jumps.fold (fun m k hs => m.insert k ((m[k]?.getD #[]) ++ hs)) db.jumps
+    menuOutcomes := appendMapArray db.menuOutcomes part.menuOutcomes
+    jumps := appendMapArray db.jumps part.jumps
     optionCards := keepFirst db.optionCards part.optionCards
     writes := keepFirst db.writes part.writes
     mappedWrites := keepFirst db.mappedWrites part.mappedWrites }

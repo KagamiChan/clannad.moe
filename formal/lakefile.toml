@@ -11,6 +11,13 @@ linter.unusedVariables = true
 [[lean_lib]]
 name = "Clannad"
 
+# Cold orchestration, guide-parsing, and reporting modules do not need -O3.
+# Keep hot verifier modules (Corpus, Worklist, Explore, Solver, PlannerHot) at -O3.
+[[lean_lib]]
+name = "ClannadCold"
+roots = ["Clannad.Report", "Clannad.Verify.Menus", "Clannad.Guide", "Clannad.GuideHistory", "Clannad.Verify.Planner"]
+moreLeancArgs = ["-O0"]
+
 # Large constant initializers dominate native compilation. Optimize the engine normally.
 [[lean_lib]]
 name = "GeneratedData"

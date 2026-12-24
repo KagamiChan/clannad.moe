@@ -1,0 +1,110 @@
+import Clannad.Verify.Corpus
+
+namespace Clannad.Verify.Planner
+
+inductive Reached where
+  | hit (detail : String)
+  | excluded (detail : String)
+  | unknown
+  deriving Inhabited
+
+def fastTransition (p : Program) (s : Solver.FastState) (a : Action) : Option Solver.FastState :=
+  match s.cursor with
+  | some pos => (p.fetch pos).bind fun ins => s.execute p pos ins.op a
+  | none => match a with | .enter i => s.enter p i | _ => none
+
+structure PreparedCardSites where
+  sites : Array CardSite := #[]
+  byCursor : Std.HashMap Cursor (Array CardSite) := {}
+  historyCursors : Std.HashSet Cursor := {}
+  hasHistory : Bool := false
+  deriving Inhabited
+
+def prepareCardSites (sites : Array CardSite) : PreparedCardSites := Id.run do
+  let mut byCursor : Std.HashMap Cursor (Array CardSite) := {}
+  let mut historyCursors : Std.HashSet Cursor := {}
+  for site in sites do
+    byCursor := byCursor.alter site.site.cursor fun arr => some ((arr.getD #[]).push site)
+    for opts in site.excludedChoices do
+      for o in opts do historyCursors := historyCursors.insert o.cursor
+    if let some opts := site.prior then
+      for o in opts do historyCursors := historyCursors.insert o.cursor
+  return ⟨sites, byCursor, historyCursors, !historyCursors.isEmpty⟩
+
+def recordChoiceFast (p : Program) (historyCursors : Std.HashSet Cursor) (mem : Choices)
+    (s : Solver.FastState) (a : Action) : Choices :=
+  match a, s.cursor with
+  | .enter _, _ => {saved := mem.saved}
+  | .choose i, some pos =>
+    if historyCursors.contains pos then
+      {mem with current := (s.toState, i) :: mem.current}
+    else mem
+  | .advance, some pos =>
+    if schoolTransfer p pos true then {mem with saved := some mem.current}
+    else if schoolTransfer p pos false then {mem with loaded := mem.saved}
+    else mem
+  | _, _ => mem
+
+def runArm (p : Program) (pt : Checkpoint) (a : Action) (targetSites : PreparedCardSites)
+    (award : Option Guide.ClearAward) (tape : InputTape) (fixedOnly := false) : Reached := Id.run do
+  if targetSites.sites.isEmpty then return .unknown
+  let start := pt.path.state
+  let startFast := Solver.FastState.ofState start p.sceneTable.slotTable
+  let some chosen := fastTransition p startFast a | return .unknown
+  let mut s := chosen
+  let mut mem := if targetSites.hasHistory then recordChoice p pt.memory start a else pt.memory
+  let mut counts : VisitCounts := {}
+  let mut fixed := true
+  for _ in [:100000] do
+    let some pos := s.cursor | return if fixed then .excluded "returned to title without target" else .unknown
+    let room := p.narrationRoom pos
+    if room > 0 then
+      let n := targetSites.sites.foldl (fun n site =>
+        let q := site.site.cursor
+        if q.scene == pos.scene && q.pc ≥ pos.pc then min n (q.pc-pos.pc) else n) room
+      if n > 0 then
+        s := {s with cursor := some ⟨pos.scene, pos.pc + n⟩}
+        continue
+    let some (action,next) := inputAt p tape counts pos | return .unknown
+    if action != .advance then
+      if fixedOnly then return .unknown
+      fixed := false
+    let some t := fastTransition p s action | return .unknown
+    if let some atPos := targetSites.byCursor[pos]? then
+      if atPos.any (·.matchesFast s action mem) then
+        let delta := t.regs.read ⟨.g,0⟩ - s.regs.read ⟨.g,0⟩
+        if award.any (fun op => startFast.regs.read ⟨.g,op.flag⟩ != 0 ||
+            t.regs.read ⟨.g,op.flag⟩ != 1 || delta != 1) then return .unknown
+        return .hit s!"{reprStr a} → {scriptKey pos.scene (p.fetch pos).get!.line}, orb delta {delta}"
+    if targetSites.hasHistory then
+      mem := recordChoiceFast p targetSites.historyCursors mem s action
+    counts := next
+    s := t
+  return .unknown
+
+/-- Generate legal School Life prefixes from suggested choices. A hint
+cannot inject state. Only the VM determines which menus actually appear. -/
+def guided (p : Program) (c : Catalog) (choices : Array String) : Solver.Path := Id.run do
+  let mut options : Std.HashMap Cursor (Array Observation) := {}
+  for id in choices do
+    for o in c.goals[id]?.getD #[] do
+      if o.action.isSome then options := options.insert o.cursor ((options[o.cursor]?.getD #[]).push o)
+  let some startState := (Solver.FastState.empty p.sceneTable.slotTable).enter p 0 | return {}
+  let mut path : Solver.FastPath := ⟨startState, Solver.push [] (.enter 0)⟩
+  let mut counts : VisitCounts := {}
+  for _ in [:30000] do
+    let some pos := path.state.cursor | break
+    let n := p.narrationRoom pos
+    if n > 0 then
+      path := ⟨{path.state with cursor := some ⟨pos.scene, pos.pc + n⟩}, Solver.push path.moves .advance n⟩
+      continue
+    let some (fallback,next) := inputAt p {} counts pos | break
+    let opts := (options[pos]?.getD #[]).filter fun o => path.state.matches o o.action.get!
+    let i := counts[pos]?.getD 0
+    let a := (opts[i]?.bind (·.action)).getD fallback
+    let some nextState := fastTransition p path.state a | break
+    path := ⟨nextState, Solver.push path.moves a⟩
+    counts := next
+  return path.toPath
+
+end Clannad.Verify.Planner

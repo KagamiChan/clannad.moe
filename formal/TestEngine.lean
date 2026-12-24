@@ -10,6 +10,7 @@ import Checks.GraphEvidence
 import Checks.Display
 import Checks.Segment
 import Checks.DenseVM
+import Checks.WorklistHistory
 import Lean.Data.Json.Elab
 
 open Clannad Clannad.Generated
