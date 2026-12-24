@@ -179,22 +179,55 @@ export function generateGraph(guide = loadGuide()) {
     (test: Predicate): Predicate =>
     (matches) =>
       test(!matches)
+  function mergeGates(left: Gate[], right: Gate[]): Gate[] | null {
+    const out = [...left]
+    for (const gate of right) {
+      if (gate.kind !== 'history') {
+        out.push(gate)
+        continue
+      }
+      const i = out.findIndex((g) => g.kind === 'history' && g.key === gate.key && !!g.school === !!gate.school)
+      const previous = out[i]
+      if (!previous || previous.kind !== 'history') {
+        out.push(gate)
+        continue
+      }
+      const accepts = previous.accepts.filter((v) => gate.accepts.includes(v))
+      if (!accepts.length) return null
+      out[i] = { ...previous, accepts }
+    }
+    return out
+  }
+  function combinations<T>(items: T[], k: number, start = 0): T[][] {
+    if (k === 0) return [[]]
+    const out: T[][] = []
+    for (let i = start; i <= items.length - k; i++) {
+      for (const rest of combinations(items, k - 1, i + 1)) out.push([items[i], ...rest])
+    }
+    return out
+  }
   const all =
     (...tests: Predicate[]): Predicate =>
     (matches) =>
       matches
         ? tests.reduce<Gate[][]>(
-            (paths, test) => paths.flatMap((path) => test(true).map((gates) => [...path, ...gates])),
+            (paths, test) =>
+              paths.flatMap((path) =>
+                test(true).flatMap((gates) => {
+                  const merged = mergeGates(path, gates)
+                  return merged ? [merged] : []
+                }),
+              ),
             [[]],
           )
         : tests.flatMap((test) => test(false))
   const any = (...tests: Predicate[]) => not(all(...tests.map(not)))
-  function choose<T>(items: T[], k: number): T[][] {
-    if (k === 0) return [[]]
-    if (k > items.length) return []
-    const [head, ...tail] = items
-    return [...choose(tail, k - 1).map((rest) => [head, ...rest]), ...choose(tail, k)]
-  }
+  const atLeast =
+    (minimum: number, ...tests: Predicate[]): Predicate =>
+    (matches) =>
+      matches
+        ? combinations(tests, minimum).flatMap((subset) => all(...subset)(true))
+        : combinations(tests.map(not), tests.length - minimum + 1).flatMap((subset) => all(...subset)(true))
 
   function compileFormula(node: SourceNode, formula: ConditionFormula): Predicate {
     switch (formula.kind) {
@@ -212,13 +245,8 @@ export function generateGraph(guide = loadGuide()) {
         return all(...formula.items.map((item) => compileFormula(node, item)))
       case 'any':
         return any(...formula.items.map((item) => compileFormula(node, item)))
-      case 'atLeast': {
-        const items = formula.items.map((item) => compileFormula(node, item))
-        return (matches) =>
-          matches
-            ? choose(items, formula.minimum).flatMap((subset) => all(...subset)(true))
-            : choose(items, items.length - formula.minimum + 1).flatMap((subset) => all(...subset.map(not))(true))
-      }
+      case 'atLeast':
+        return atLeast(formula.minimum, ...formula.items.map((item) => compileFormula(node, item)))
     }
   }
 
@@ -249,14 +277,34 @@ export function generateGraph(guide = loadGuide()) {
       target.routes = all(...tests)(true).map((path) => (flag ? [clear(flag), ...path] : path))
       continue
     }
-    const pranks = rule.rounds
+    const formula = sourceNodes.get(rule.condition)!.conditionFormula!
+    if (formula.kind !== 'all') throw Error('Expected all formula at ' + rule.condition)
+    const groups = formula.items.filter(
+      (item): item is Extract<ConditionFormula, { kind: 'atLeast' }> => item.kind === 'atLeast',
+    )
+    const columns = groups.map((group) =>
+      group.items.map((item) => {
+        if (item.kind !== 'picked') throw Error('Expected picked skill choice at ' + rule.condition)
+        return refId(item.ref)
+      }),
+    )
+    const roundKeys: string[] = []
+    for (const column of columns) {
+      for (const id of column) {
+        const key = choices.get(id)![0]
+        if (!roundKeys.includes(key)) roundKeys.push(key)
+      }
+    }
+    const pranks: (string | null)[][] = roundKeys.map((key) =>
+      columns.map((column) => column.find((id) => choices.get(id)![0] === key) ?? null),
+    )
     // Earlier panels record the option that advanced the day. A third
     // attempt at the same skill returns to the panel without raising it.
     for (const [day, row] of pranks.entries()) {
       for (const [column, choice] of row.entries()) {
         if (!choice) continue
         const earlier = pranks.slice(0, day).flatMap((row) => (row[column] ? [picked(row[column])] : []))
-        if (earlier.length < 2) continue
+        if (earlier.length < groups[column].minimum) continue
         // At most one hit means every other day must have missed.
         maxed.set(choice, (matches) =>
           matches
@@ -268,16 +316,21 @@ export function generateGraph(guide = loadGuide()) {
     function schedules(levels: number[], day = 0): HistoryGate[][] {
       if (day === pranks.length) return [[]]
       return pranks[day].flatMap((choice, index) => {
-        if (!choice || levels[index] === 2) return []
+        if (!choice || levels[index] === groups[index].minimum) return []
         const next = [...levels]
         next[index]++
         const gate = history(sourceNodes.get(choice)!, choice, false)
         return schedules(next, day + 1).map((rest) => [gate, ...rest])
       })
     }
-    const required = rule.required.map((id) => history(sourceNodes.get(id)!, id, false))
+    const required = formula.items
+      .filter((item): item is Extract<ConditionFormula, { kind: 'picked' }> => item.kind === 'picked')
+      .map((item) => {
+        const id = refId(item.ref)
+        return history(sourceNodes.get(id)!, id, false)
+      })
     const excluded = (rule.exclude ?? []).flatMap((id) => not(picked(id))(true)[0])
-    target.routes = schedules([0, 0, 0, 0]).map((schedule) => [...required, ...schedule, ...excluded])
+    target.routes = schedules(groups.map(() => 0)).map((schedule) => [...required, ...schedule, ...excluded])
   }
 
   const searchReturns = new Map<string, string>()
@@ -391,7 +444,6 @@ export function generateGraph(guide = loadGuide()) {
       }
       const out: PlannerNode = { id: node.id, section: sectionOf.get(node.id)!, edges }
       if (node.returnsToReducedMenu) out.returnsToReducedMenu = true
-      if (node.priorRun) for (const edge of edges) edge.prior = true
       // Direct scene requests do not add endings to the public catalog.
       if (dayReturns.has(node.id) || node.sideTarget) out.sideTarget = true
       if (node.dateRole && node.dateRole !== 'exit') out.date = true

@@ -454,7 +454,7 @@ function replayChecklist(id: string, omit?: string) {
 test('every displayed checklist survives every unlisted choice from its root', () => {
   assert.equal(data.targets.length, 79)
   for (const { id } of data.targets) replayChecklist(id)
-  assert.throws(() => replayChecklist('fuuko_0850', 'fuuko_0260'), /missing event prerequisites/)
+  assert.throws(() => replayChecklist('fuuko_0850', 'fuuko_0260'), /fuuko_0850 contradicts fuuko_0820/)
   assert.throws(() => replayChecklist('tomoyo_0520', 'tomoyo_0060'), /missing event prerequisites/)
   assert.throws(() => replayChecklist('misae_0140', 'misae_0020'), /dead end at misae_0150/)
 })

@@ -154,8 +154,7 @@ export function nodeSchemas(zod: typeof z) {
       .discriminatedUnion('kind', [
         z.strictObject({
           kind: z.literal('skills'),
-          rounds: z.array(z.array(id.nullable()).max(4)).length(8),
-          required: z.array(id).min(1),
+          condition: id,
           exclude: z.array(id).min(1).optional(),
         }),
         z.strictObject({
@@ -187,7 +186,6 @@ export function nodeSchemas(zod: typeof z) {
       .optional(),
     repeatObservation: id.optional(),
     requiresVisit: id.optional(),
-    priorRun: z.literal(true).optional(),
     ...guard,
     conditionRef: ref.optional(),
     conditionFormula: formula.optional(),

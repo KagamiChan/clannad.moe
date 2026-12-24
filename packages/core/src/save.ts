@@ -59,10 +59,29 @@ const steamFlag = (id: string) => catalog.find((a) => a.targetId === id)!.flag
 // Nagisa's Good Ending writes these answers at seen6514.ss:725–738.
 function schoolAnswers(g: number[]) {
   const { requires, records } = bindings.school
-  if (g[requires] !== 1 || records.some((r) => r.answers.some((a) => a.flags.some((i) => g[i] !== 0 && g[i] !== 1))))
+  const validFlag = (i: number) => g[i] === 0 || g[i] === 1
+  if (
+    g[requires] !== 1 ||
+    records.some((r) =>
+      r.answers.some((a) => {
+        const extra = a as { require?: number[]; absent?: number[] }
+        return ![...a.flags, ...(extra.require ?? []), ...(extra.absent ?? [])].every(validFlag)
+      }),
+    )
+  )
     return
   return Object.fromEntries(
-    records.map((r) => [r.question, r.answers.find((a) => a.flags.some((i) => g[i]))?.value ?? r.fallback]),
+    records.map((r) => [
+      r.question,
+      r.answers.find((a) => {
+        const extra = a as { require?: number[]; absent?: number[] }
+        return (
+          a.flags.some((i) => g[i]) &&
+          (extra.require ?? []).every((i) => g[i]) &&
+          (extra.absent ?? []).every((i) => !g[i])
+        )
+      })?.value ?? r.fallback,
+    ]),
   )
 }
 

@@ -85,6 +85,7 @@
     "badge.mei.label": "Mei",
     "formula.and": " and ",
     "formula.or": " or ",
+    "formula.atLeast": "At least {minimum} of: ",
     "formula.skipped": " (another option or skipped menu)",
     "formula.exclude": "Did not choose ",
     "formula.revisit": " was chosen earlier in this search. You returned without a teammate after taking the first-visit branch · ",

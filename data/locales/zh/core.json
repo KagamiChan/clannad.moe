@@ -85,6 +85,7 @@
     "badge.mei.label": "芽衣",
     "formula.and": " 且 ",
     "formula.or": " 或 ",
+    "formula.atLeast": "以下至少满足 {minimum} 项：",
     "formula.skipped": "（选其他项或未触发均满足）",
     "formula.exclude": "未选 ",
     "formula.revisit": "：本轮找队友时已选过此处，未招到队友就返回了。首次到访时走的是：",

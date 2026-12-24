@@ -3,8 +3,8 @@ import Clannad.Verify.Task
 namespace Clannad.Verify
 
 def evalFormula (events : FormulaEvents) : Guide.ConditionFormula → Bool
-  | .picked r => events.picked.contains r.nodeId
-  | .observed r => events.observed.contains r.nodeId
+  | .picked r => events.current.picked.contains r.nodeId || events.loaded.picked.contains r.nodeId
+  | .observed r => events.current.observed.contains r.nodeId || events.loaded.observed.contains r.nodeId
   | .flag flag => events.regs.read ⟨.g, flag⟩ != 0
   | .orbs min max exact =>
     let n := events.regs.read ⟨.g, 0⟩
@@ -49,9 +49,13 @@ def formulaHistory (p : Program) (c : Catalog) (f : Guide.ConditionFormula)
   let mut mem : Choices := {}
   let mut s : State := {names}
   for a in actions do
-    if a matches .enter _ then events := { regs := s.regs.filter (·.1.bank == .g) }
+    if a matches .enter _ then events := events.onEnter
     for card in cards do
       if card.matches s a mem then events := events.record card
+    if a == .advance then
+      if let some pos := s.cursor then
+        if schoolTransfer p pos true then events := events.transfer true
+        if schoolTransfer p pos false then events := events.transfer false
     mem := recordChoice p mem s a
     s ← transition p s a
   for card in cards do

@@ -241,7 +241,7 @@ export function localizeSection(
       const nodeText = label(node)
       let formulaRules: GraphNode['formulaRules']
       const formula = node.conditionFormula
-      if (formula && isDisplayableFormula(formula) && context.lang && context.nodeIndex) {
+      if (formula && isDisplayableFormula(formula, !!node.comment?.rules) && context.lang && context.nodeIndex) {
         const { yes, no } = formulaBranches(section, node.id)
         // A self-reference records the first visit, before returning to the search menu.
         let previousVisit: CommentSelectSegment[] | undefined

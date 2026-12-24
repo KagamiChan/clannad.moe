@@ -43,6 +43,8 @@ structure Node where
 
 structure Answer where
   flags : Array Nat
+  require : Option (Array Nat) := none
+  absent : Option (Array Nat) := none
   value : String
   deriving FromJson, Inhabited
 
@@ -148,7 +150,10 @@ def transfer (g : Export) (s : Frame) (out : Results) : Results := Id.run do
   let mut out := out
   let mut decoded : History := {}
   for r in g.school.records do
-    let a := r.answers.find? fun a => a.flags.any fun i => s.g i != 0
+    let a := r.answers.find? fun a =>
+      (a.flags.any fun i => s.g i != 0) &&
+      ((a.require.getD #[]).all fun i => s.g i != 0) &&
+      ((a.absent.getD #[]).all fun i => s.g i == 0)
     let value := (a.map (·.value)).orElse fun _ => r.fallback
     if let some v := value then decoded := decoded.insert r.question v
     -- A zero bit can represent both absence and the fallback option.
@@ -678,7 +683,6 @@ structure PreparedCorpus where
   picks : Picks
   idx : Tags
   forks : Std.HashMap String (Array String)
-  boundary : Std.HashSet String
   shared : Std.HashSet String
   exits : Std.HashSet String
   baseExpected : Results
@@ -689,12 +693,11 @@ structure PreparedCorpus where
 
 private def prepareSkeleton (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
     (baseIdx : Option Tags := none) :
-    Picks × Tags × Std.HashMap String (Array String) × Std.HashSet String × Std.HashSet String ×
+    Picks × Tags × Std.HashMap String (Array String) × Std.HashSet String ×
       Std.HashSet String × Results × Array (Guide.Section × Guide.ClearAward) × Array Guide.ClearAward := Id.run do
   let picks := answers table
   let idx := baseIdx.getD (tags p book c)
   let mut forks : Std.HashMap String (Array String) := {}
-  let mut boundary : Std.HashSet String := {}
   let mut shared : Std.HashSet String := {}
   let mut exits : Std.HashSet String := {}
   let mut baseExpected : Results := {}
@@ -722,18 +725,15 @@ private def prepareSkeleton (p : Program) (c : Catalog) (book : Array Guide.Sect
       let arms := (ch.edges.filter (·.fromId == n.id)).map (·.to)
       if arms.isEmpty then continue
       forks := forks.insert n.id arms
-      if n.priorRun == some true || (n.conditionBasis == some .aggregate &&
-          n.conditionFormula.isNone && n.persistentGuard.isNone) then
-        boundary := boundary.insert n.id
       for arm in arms do baseExpected := expect baseExpected (n.id ++ "/" ++ arm)
-  return (picks,idx,forks,boundary,shared,exits,baseExpected,awardPairs,clearAwards)
+  return (picks,idx,forks,shared,exits,baseExpected,awardPairs,clearAwards)
 
 def prepareWithSuggestions (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) (baseSuggestions : BaseSuggestions) (baseIdx : Option Tags := none) : PreparedCorpus :=
-  let (picks,idx,forks,boundary,shared,exits,baseExpected,awardPairs,clearAwards) :=
+  let (picks,idx,forks,shared,exits,baseExpected,awardPairs,clearAwards) :=
     prepareSkeleton p c book table baseIdx
   let awards := awardPairs.map fun (ch,a) => prepareAward p c idx db ch a
-  ⟨p,c,book,table,db,picks,idx,forks,boundary,shared,exits,baseExpected,awards,clearAwards,baseSuggestions⟩
+  ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,awards,clearAwards,baseSuggestions⟩
 
 def preparePure (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) (baseIdx : Option Tags := none) : PreparedCorpus :=
@@ -741,7 +741,7 @@ def preparePure (p : Program) (c : Catalog) (book : Array Guide.Section) (table 
 
 def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) (baseIdx : Option Tags := none) : IO PreparedCorpus := do
-  let (picks,idx,forks,boundary,shared,exits,baseExpected,awardPairs,clearAwards) :=
+  let (picks,idx,forks,shared,exits,baseExpected,awardPairs,clearAwards) :=
     prepareSkeleton p c book table baseIdx
   let suggestionTasks ← launchPrepareSuggestions db
   let awardTasks ← awardPairs.mapM fun (ch,a) =>
@@ -750,7 +750,7 @@ def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Gu
   for task in awardTasks do
     awards := awards.push (← IO.wait task >>= IO.ofExcept)
   let baseSuggestions ← joinPrepareSuggestions suggestionTasks
-  return ⟨p,c,book,table,db,picks,idx,forks,boundary,shared,exits,baseExpected,awards,clearAwards,baseSuggestions⟩
+  return ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,awards,clearAwards,baseSuggestions⟩
 
 @[noinline] private def evalCardsRow (prep : PreparedCorpus) (nodes : Nodes)
     (flags : List Nat) (endings : Std.HashMap String Nat)
@@ -763,7 +763,6 @@ def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Gu
   let c := prep.catalog
   let picks := prep.picks
   let forks := prep.forks
-  let boundary := prep.boundary
   let shared := prep.shared
   let exits := prep.exits
   let mut s := s0
@@ -777,9 +776,8 @@ def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Gu
     let actual := ids.filter arms.contains
     if let #[dst] := actual then
       let choices := enabled nodes before src
-      let abstracted := boundary.contains src
       let menu := exits.contains src || (shared.contains src && !picks.contains src)
-      let ok := if menu || abstracted then choices.contains dst else choices == [dst]
+      let ok := if menu then choices.contains dst else choices == [dst]
       if let some ref := c.nodes[src]?.bind (·.conditionRef) then
         if let #[edge] := c.chapters[ch]!.edges.filter (·.fromId == dst) then
           forced := forced.insert edge.to ref.nodeId
@@ -789,7 +787,7 @@ def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Gu
         out := record out ("exit/" ++ src) (ok && s.current[src]? == some src)
           s!"VM trace {trace} step {step}, direct exit to {dst}"
       out := record out (src ++ "/" ++ dst) ok
-        s!"VM trace {trace} step {step}, enabled {choices}, boundary={abstracted}"
+        s!"VM trace {trace} step {step}, enabled {choices}"
   for id in ids do
     if forks.contains id then last := last.insert ch (id, s)
     if endings.contains id then reached := reached.insert id
@@ -1029,10 +1027,10 @@ structure ComparePhase2 where
 hints, and observation chunks). All `IO.wait` calls stay on the main thread. -/
 def launchComparePhase1 (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section)
     (table : Guide.Menus) (db : Corpus) (baseIdx : Option Tags := none) : IO ComparePhase1 := do
-  let (picks,idx,forks,boundary,shared,exits,baseExpected,awardPairs,clearAwards) :=
+  let (picks,idx,forks,shared,exits,baseExpected,awardPairs,clearAwards) :=
     prepareSkeleton p c book table baseIdx
   let stubPrep : PreparedCorpus :=
-    ⟨p,c,book,table,db,picks,idx,forks,boundary,shared,exits,baseExpected,#[],clearAwards,{}⟩
+    ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,#[],clearAwards,{}⟩
   let (nodes,flags,endings,resumesByStart,baseOut) := observationContext stubPrep g
   let claims := associations g
   let suggestionTasks ← if claims.isEmpty then pure #[] else launchPrepareSuggestions db

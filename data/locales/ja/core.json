@@ -85,6 +85,7 @@
     "badge.mei.label": "芽衣",
     "formula.and": " かつ ",
     "formula.or": " または ",
+    "formula.atLeast": "以下のうち{minimum}つ以上：",
     "formula.skipped": "を選んでいない（別の選択または未発生）",
     "formula.exclude": "",
     "formula.revisit": "：今回の仲間探しですでに選び、仲間を決めずに戻ってきた。初回の分岐は：",

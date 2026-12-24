@@ -3586,7 +3586,25 @@
         ],
         "selectId": "node.after_story_1540.comment.select"
       },
-      "priorRun": true
+      "conditionFormula": {
+        "kind": "any",
+        "items": [
+          {
+            "kind": "observed",
+            "ref": {
+              "sectionId": "nagisa",
+              "nodeId": "nagisa_1250"
+            }
+          },
+          {
+            "kind": "observed",
+            "ref": {
+              "sectionId": "nagisa",
+              "nodeId": "nagisa_1280"
+            }
+          }
+        ]
+      }
     },
     {
       "id": "after_story_1550",
