@@ -391,7 +391,7 @@ export function buildChapter(
         })
       if (scriptNote)
         groups.push({ kind: 'scriptNote', label: m.ui_script_note({}, locale), items: proseItems(plain(scriptNote)) })
-      const kind = kindLabel(lang, kindById.get(node.id)!, facts.returns.length > 0)
+      const kind = kindLabel(lang, kindById.get(node.id)!, node.endingKind)
       const notes = readingNotes.map((note) => {
         const parts = note.segments ? commentParts(note.segments) : undefined
         const hasBullets = /(?:^|\n)[•●▪][ \t]+/.test(note.text)
