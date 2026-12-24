@@ -252,6 +252,7 @@ function destination(props: Props, id: string, exit: boolean) {
 function sourceLink(props: Props, label: string, ref: NodeRef, condition?: GraphNode) {
   const text = lookup(props, ref.nodeId)
   const { lang, jumpToNode } = props
+  const showTitle = Boolean(condition || text?.text !== props.node.text)
   return (
     <Button
       variant="outline"
@@ -265,12 +266,14 @@ function sourceLink(props: Props, label: string, ref: NodeRef, condition?: Graph
           {localeSeparator(lang)}
           {jumpTargetTitle(ref.sectionId, lang)}
         </span>
-        <span className="mt-1 block text-sm leading-relaxed">
-          <ReferenceToken reference={ref}>
-            {condition && condition.text + ' → '}
-            {text?.text ?? label}
-          </ReferenceToken>
-        </span>
+        {showTitle && (
+          <span className="mt-1 block text-sm leading-relaxed">
+            <ReferenceToken reference={ref}>
+              {condition && condition.text + ' → '}
+              {text?.text ?? label}
+            </ReferenceToken>
+          </span>
+        )}
       </span>
       <ArrowUpRight size={15} className="shrink-0 text-[var(--accent-sky-deep)]" aria-hidden />
     </Button>
@@ -692,8 +695,7 @@ function ConditionBranchDetail({ parent, ...props }: Props & { parent: GraphNode
       {explanation && (
         <Card data-detail-card data-skip-cause className={card}>
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{explanation.heading}</h3>
-          <p>{explanation.lead}</p>
-          <p>{explanation.description}</p>
+          <p>{explanation.summary}</p>
           <ConditionRules lang={props.lang} rules={explanation.rules} />
         </Card>
       )}

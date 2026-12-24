@@ -114,8 +114,7 @@ type FactContext = {
     | {
         source: ChoiceRef
         heading: string
-        lead: string
-        description: string
+        summary: string
         rules: NonNullable<NonNullable<GraphNode['comment']>['rules']>
       }
     | undefined

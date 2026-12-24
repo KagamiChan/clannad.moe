@@ -8,7 +8,6 @@ import {
   kindLabel,
   loadUi,
   localeParenPair,
-  localeSentenceJoin,
   localeSeparator,
   m,
   routeLabel,
@@ -266,7 +265,7 @@ export function buildChapter(
       groups.push({
         kind: 'skip',
         label: explanation.heading,
-        note: localeSentenceJoin(lang, [explanation.lead, explanation.description]),
+        note: explanation.summary,
         items: explanation.rules.map((rule) => ({ parts: ruleParts(rule) })),
       })
     }
