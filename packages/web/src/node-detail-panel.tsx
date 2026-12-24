@@ -5,10 +5,10 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
-import { useMemo, type ReactNode } from 'react'
+import { Fragment, useMemo, type ReactNode } from 'react'
 import type { SemanticNodeKind } from '@clannad/core/node-schema'
 import { visualKind } from './node-schema'
-import { hasRemainingCommentBody, type OptionAttribution } from '@clannad/core/option-events'
+import type { OptionAttribution } from '@clannad/core/option-events'
 import { ArrowUpRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { CardKindPill, EventBadge, RouteEffectBadge, SkipBadge } from './flowchart-node-card'
@@ -22,7 +22,7 @@ import {
 } from './comment-body'
 import { qualifyCommentLinks } from './comment-template'
 import { GameMenu, VariantNote } from './game-menu'
-import { chapterTitles, distinctNoteTitle, nodeFacts } from './presentation'
+import { chapterTitles, distinctNoteTitle, hasNonCautionCommentBody, nodeFacts } from './presentation'
 import { localeParens, localeSeparator, m, sectionTitle, type Lang } from './i18n'
 import { jumpTargetTitle } from './manifest'
 import type { GraphNode, Section } from '@clannad/core/types'
@@ -107,7 +107,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
   const { lang, data, detailLoadFailed, steamMenusLoading, planFromHere, jumpToNode, navigateNode } = props
   const locale = { locale: lang }
   const { sectionId } = data
-  const { reduced, notes, asideNotes, parentRetry, returnLabels, jumps, returns, continuations } = props.facts
+  const { reduced, parentRetry, returnLabels, jumps, returns, continuations } = props.facts
   const waitingReturnLabels = steamMenusLoading && returns.length > 0
   const visibleJumps = jumps.filter(
     (jump) =>
@@ -119,14 +119,6 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
   return (
     <section className="grid min-w-0 gap-3 wrap-anywhere">
       <NodeDetailHeader {...props} kind={kind} />
-      {asideNotes.map(({ id, text, segments }) => (
-        <p
-          key={id}
-          className="detail-aside rounded-lg bg-[var(--accent-sky-soft)] px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-[var(--accent-sky-deep)]"
-        >
-          {segments ? <CommentSegments segments={segments} lang={lang} /> : text}
-        </p>
-      ))}
       {detailLoadFailed ? (
         <div className="load-error" role="alert">
           {m.ui_detail_load_failed({}, locale)}
@@ -143,18 +135,6 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
           </div>
         )
       )}
-      {notes.map((note) => (
-        <Alert key={note.id} variant="info" className="ending-note-box text-sm">
-          {note.segments ? (
-            <CommentSegments
-              segments={qualifyCommentLinks(note.segments, (id) => sectionTitle(lang, id), lang)}
-              lang={lang}
-            />
-          ) : (
-            note.text
-          )}
-        </Alert>
-      ))}
       {children}
       {(visibleJumps.length > 0 || parentRetry || reduced || planFromHere) && (
         <div className="grid gap-2">
@@ -281,6 +261,14 @@ function conditionSource(props: Props) {
   return source && sourceLink(props, m[source.kind]({}, { locale: props.lang }), source.target)
 }
 
+function SourceContextCard({ children }: { children: ReactNode }) {
+  return (
+    <Card data-detail-card data-source-context className={card}>
+      {children}
+    </Card>
+  )
+}
+
 function NoteSection({
   node,
   lang,
@@ -292,32 +280,121 @@ function NoteSection({
 }) {
   const comment = node.comment
   const title = distinctNoteTitle(node)
-  if (!comment || !hasRemainingCommentBody(node, paths, parent)) return null
+  if (!comment || !hasNonCautionCommentBody(node, paths, parent)) return null
   return (
-    <Card data-detail-card data-note className={card}>
+    <section data-note className="grid gap-2">
       <h3 className="font-semibold text-[var(--accent-sky-deep)]">
         {m.ui_note_label({}, { locale: lang })}
         {title && localeSeparator(lang) + title}
       </h3>
-      <CommentBody headerEvents={!parent} comment={comment} lang={lang} optionGroups={paths} />
-    </Card>
+      <CommentBody hideCaution headerEvents={!parent} comment={comment} lang={lang} optionGroups={paths} />
+    </section>
   )
 }
 
-function Notes(props: Props) {
+function DetailNotes(props: Props) {
   const { lang, facts } = props
-  const { paths, scriptNote: script, attributed } = facts
+  const locale = { locale: lang }
+  const { paths, scriptNote: script, attributed, asideNotes, notes, caution, borrowed } = facts
   const groups = attributed.filter((group) => group.eventNote)
+  const cautions: { id: string; text: string; segments?: NonNullable<typeof caution>['segments'] }[] = []
+  if (borrowed?.node.comment?.caution) {
+    cautions.push({
+      id: borrowed.node.id + ':caution',
+      text: borrowed.node.comment.caution,
+      segments: borrowed.node.comment.cautionSegments,
+    })
+  }
+  if (caution) {
+    cautions.push({
+      id: props.node.id + ':caution',
+      text: caution.text,
+      segments: caution.segments,
+    })
+  }
+
+  const infoBlocks: { key: string; content: ReactNode }[] = []
+  for (const aside of asideNotes) {
+    infoBlocks.push({
+      key: aside.id,
+      content: (
+        <p className="detail-aside text-sm leading-relaxed whitespace-pre-line text-[var(--ink-secondary)]">
+          {aside.segments ? <CommentSegments segments={aside.segments} lang={lang} /> : aside.text}
+        </p>
+      ),
+    })
+  }
+  for (const note of notes) {
+    infoBlocks.push({
+      key: note.id,
+      content: (
+        <p className="ending-note-box m-0 text-sm leading-relaxed text-[var(--ink-primary)]">
+          {note.segments ? (
+            <CommentSegments
+              segments={qualifyCommentLinks(note.segments, (id) => sectionTitle(lang, id), lang)}
+              lang={lang}
+            />
+          ) : (
+            note.text
+          )}
+        </p>
+      ),
+    })
+  }
+  if (borrowed && hasNonCautionCommentBody(borrowed.node, borrowed.paths, true)) {
+    infoBlocks.push({
+      key: borrowed.node.id + ':borrowed-note',
+      content: <NoteSection {...borrowed} parent lang={lang} />,
+    })
+  }
+  if (hasNonCautionCommentBody(facts.supplement, paths, false)) {
+    infoBlocks.push({
+      key: props.node.id + ':note',
+      content: <NoteSection {...props} node={facts.supplement} paths={paths} />,
+    })
+  }
+  if (groups.length > 0) {
+    infoBlocks.push({
+      key: props.node.id + ':events',
+      content: <OptionEventSection embedded groups={groups} lang={lang} />,
+    })
+  }
+  if (script) {
+    infoBlocks.push({
+      key: props.node.id + ':script',
+      content: (
+        <section className="grid gap-1.5">
+          <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_script_note({}, locale)}</h3>
+          <p className="script-note m-0 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{script}</p>
+        </section>
+      ),
+    })
+  }
+
   return (
     <>
-      <NoteSection {...props} node={facts.supplement} paths={paths} />
-      {groups.length > 0 && (
-        <Card data-detail-card className={card}>
-          <OptionEventSection groups={groups} lang={lang} />
+      {cautions.length > 0 && (
+        <Card data-detail-card data-note-tier="emphasis" data-caution variant="warm" className="grid gap-2 p-3 text-sm">
+          <h3 className="font-semibold text-amber-900">{m.ui_caution({}, locale)}</h3>
+          {cautions.map((item, index) => (
+            <Fragment key={item.id}>
+              {index > 0 && <Separator className="bg-[var(--accent-gold-border)]/70" />}
+              <p className="m-0 whitespace-pre-line text-[0.88rem] leading-[1.6] text-[#4e3f22]">
+                {item.segments ? <CommentSegments segments={item.segments} lang={lang} /> : <span>{item.text}</span>}
+              </p>
+            </Fragment>
+          ))}
         </Card>
       )}
-      {script && (
-        <p className="script-note text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{script}</p>
+      {infoBlocks.length > 0 && (
+        <Card data-detail-card data-note-tier="info" className={card}>
+          {infoBlocks.map((block, index) => (
+            <Fragment key={block.key}>
+              {index > 0 && <Separator />}
+              {block.content}
+            </Fragment>
+          ))}
+        </Card>
       )}
     </>
   )
@@ -388,7 +465,13 @@ function ChoiceMenuDetail(props: Props) {
     <>
       <MenuList {...props} />
       {savePoint && (
-        <Card data-detail-card data-save-point={savePoint.scope} variant="warm" className="grid gap-2 p-3 text-sm">
+        <Card
+          data-detail-card
+          data-note-tier="emphasis"
+          data-save-point={savePoint.scope}
+          variant="warm"
+          className="grid gap-2 p-3 text-sm"
+        >
           <h3 className="font-semibold text-amber-900">{m.ui_save_heading({}, locale)}</h3>
           <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
             {(savePoint.replay
@@ -434,7 +517,7 @@ function ChoiceMenuDetail(props: Props) {
           )}
         </Card>
       )}
-      <Notes {...props} />
+      <DetailNotes {...props} />
     </>
   )
 }
@@ -446,10 +529,9 @@ function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: G
     lang,
   } = props
   const locale = { locale: lang }
-  const { borrowed } = props.facts
   return (
     <>
-      <Card data-detail-card className={card}>
+      <SourceContextCard>
         {sourceLink(props, m.ui_detail_menu({}, locale), { sectionId, nodeId: selection.id })}
         {props.facts.parentMenus.map((menu, index) => (
           <div key={menu.scriptMenuId + ':' + index}>
@@ -482,16 +564,15 @@ function ChoiceOptionDetail({ parent: selection, ...props }: Props & { parent: G
             </ol>
           </div>
         ))}
-      </Card>
-      {borrowed && <NoteSection {...borrowed} parent lang={lang} />}
+      </SourceContextCard>
       <MenuList {...props} referenced />
-      <Notes {...props} />
+      <DetailNotes {...props} />
     </>
   )
 }
 
 function ConditionDetail(props: Props) {
-  const { node, lang } = props
+  const { node, lang, navigateNode } = props
   const locale = { locale: lang }
   const req = node.progressRequirement
   const basis = {
@@ -502,24 +583,59 @@ function ConditionDetail(props: Props) {
     retired: undefined,
   }
   const category = node.conditionBasis && basis[node.conditionBasis]
-  const { rules, hint } = props.facts
+  const { rules, hint, source, continuations } = props.facts
+  const hasCheckSummary = Boolean(category || req?.kind === 'orbs')
+  const hasFactors = Boolean(source || rules?.length || hint)
   return (
     <>
       <Card data-detail-card className={card} data-condition-basis>
-        <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_detail_basis({}, locale)}</h3>
-        {conditionSource(props)}
-        {req?.kind === 'orbs' && (
-          <p>
-            {m.ui_light_orbs({}, locale)}{' '}
-            {'minimum' in req ? '≥ ' + req.minimum : 'maximum' in req ? '≤ ' + req.maximum : '= ' + req.exact}
-          </p>
+        <div data-condition-check className="grid gap-1.5">
+          <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_detail_basis({}, locale)}</h3>
+          {category && <p className="m-0 text-sm text-[var(--ink-secondary)]">{category({}, locale)}</p>}
+          {req?.kind === 'orbs' && (
+            <p className="m-0 font-medium text-[var(--ink-primary)]">
+              {m.ui_light_orbs({}, locale)}{' '}
+              {'minimum' in req ? '≥ ' + req.minimum : 'maximum' in req ? '≤ ' + req.maximum : '= ' + req.exact}
+            </p>
+          )}
+        </div>
+        {hasFactors && (
+          <>
+            {hasCheckSummary && <Separator />}
+            <div data-condition-factors className="grid gap-2.5">
+              {conditionSource(props)}
+              {rules && <ConditionRules rules={rules} lang={lang} />}
+              {hint && <ChoiceHint segments={hint.segments} lang={lang} />}
+            </div>
+          </>
         )}
-        {!rules && !hint && !req && category && <p>{category({}, locale)}</p>}
-        {rules && <ConditionRules rules={rules} lang={lang} />}
-        {hint && <ChoiceHint segments={hint.segments} lang={lang} />}
-        <MenuList {...props} />
       </Card>
-      <Notes {...props} />
+      {continuations.length > 0 && (
+        <Card data-detail-card data-condition-outcomes className={card}>
+          <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_chapter_branches({}, locale)}</h3>
+          <div className="grid gap-2">
+            {continuations.map((target) => {
+              const label = lookup(props, target.nodeId)?.text ?? target.nodeId
+              return (
+                <Button
+                  key={target.nodeId}
+                  variant="outline"
+                  data-target={target.nodeId}
+                  onClick={() => navigateNode(target.nodeId)}
+                  className="h-auto w-full justify-between bg-[var(--bg-sidebar)] px-3 py-2 text-left whitespace-normal"
+                >
+                  <span className="min-w-0 text-sm leading-relaxed">
+                    <ReferenceToken reference={target}>{label}</ReferenceToken>
+                  </span>
+                  <ArrowUpRight size={15} className="shrink-0 text-[var(--accent-sky-deep)]" aria-hidden />
+                </Button>
+              )
+            })}
+          </div>
+        </Card>
+      )}
+      <MenuList {...props} />
+      <DetailNotes {...props} />
     </>
   )
 }
@@ -529,8 +645,10 @@ function ConditionBranchDetail({ parent, ...props }: Props & { parent: GraphNode
   const { explanation } = props.facts
   return (
     <>
-      {sourceLink(props, m.ui_detail_parent({}, locale), { sectionId: props.data.sectionId, nodeId: parent.id })}
-      {conditionSource(props)}
+      <SourceContextCard>
+        {sourceLink(props, m.ui_detail_parent({}, locale), { sectionId: props.data.sectionId, nodeId: parent.id })}
+        {conditionSource(props)}
+      </SourceContextCard>
       {explanation && (
         <Card data-detail-card data-skip-cause className={card}>
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{explanation.heading}</h3>
@@ -539,26 +657,29 @@ function ConditionBranchDetail({ parent, ...props }: Props & { parent: GraphNode
           <ConditionRules lang={props.lang} rules={explanation.rules} />
         </Card>
       )}
-      <Notes {...props} />
+      <DetailNotes {...props} />
     </>
   )
 }
 
 function EndingDetail(props: Props) {
-  return <Notes {...props} />
+  return <DetailNotes {...props} />
 }
 
 function EventDetail({ context, condition, ...props }: Props & { context?: GraphNode; condition?: GraphNode }) {
   return (
     <>
-      {context &&
-        sourceLink(
-          props,
-          m.ui_condition_branch_of({}, { locale: props.lang }),
-          { sectionId: props.data.sectionId, nodeId: context.id },
-          condition,
-        )}
-      <Notes {...props} />
+      {context && (
+        <SourceContextCard>
+          {sourceLink(
+            props,
+            m.ui_condition_branch_of({}, { locale: props.lang }),
+            { sectionId: props.data.sectionId, nodeId: context.id },
+            condition,
+          )}
+        </SourceContextCard>
+      )}
+      <DetailNotes {...props} />
     </>
   )
 }

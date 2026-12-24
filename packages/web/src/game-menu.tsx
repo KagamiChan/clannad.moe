@@ -190,10 +190,10 @@ export function GameMenu({
   if (mode === 'referenced') {
     return (
       <section
-        className="game-menu referenced mt-5 rounded-xl border border-dashed border-[#c3b5dd] bg-[#faf7ff] px-3 py-2.5"
+        className="game-menu referenced rounded-xl border border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-3 py-2.5"
         aria-label={m.ui_referenced_menu_title({}, { locale: lang })}
       >
-        <h3 className="mb-1.5 flex flex-wrap items-baseline gap-1.5 text-[0.84rem] font-semibold tracking-[0.02em] text-[#5e4687]">
+        <h3 className="mb-1.5 flex flex-wrap items-baseline gap-1.5 text-[0.84rem] font-semibold tracking-[0.02em] text-[var(--accent-sky-deep)]">
           {m.ui_referenced_menu_title({}, { locale: lang })}
         </h3>
         {menus.map((menu, i) => renderMenu(menu, 'referenced', i))}
@@ -209,8 +209,8 @@ export function GameMenu({
         </section>
       )}
       {historical.length > 0 && (
-        <details className="game-menu historical mt-3.5 rounded-xl border border-[#e7d4a2] bg-[#fffcf2] px-3 py-2.5">
-          <summary className="cursor-pointer text-[0.84rem] font-semibold text-[#7a5414]">
+        <details className="game-menu historical rounded-xl border border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-3 py-2.5">
+          <summary className="cursor-pointer text-[0.84rem] font-semibold text-[var(--accent-sky-deep)]">
             {m.ui_historical_menu_title({}, { locale: lang })}
           </summary>
           <div className="mt-2">{historical.map((menu, i) => renderMenu(menu, 'historical', i))}</div>

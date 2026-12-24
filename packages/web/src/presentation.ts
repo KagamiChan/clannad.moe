@@ -1,12 +1,65 @@
 import { isDrawnEdge } from '@clannad/core/menu-table'
 import { classifyDetailNode } from '@clannad/core/node-schema'
 import { visualKind, type CardKind } from './node-schema.ts'
-import { deduplicateVisibleMenus, menusForNode, type SteamMenus } from './localize-guide.ts'
+import { deduplicateVisibleMenus, menuHasVisibleDetails, menusForNode, type SteamMenus } from './localize-guide.ts'
 import { reducedParent } from './card-slots.ts'
-import { buildOptionAttribution, type OptionAttribution } from '@clannad/core/option-events'
+import { buildOptionAttribution, hasRemainingCommentBody, type OptionAttribution } from '@clannad/core/option-events'
 import { computeLayout, contractHiddenNodes } from './layout.ts'
 import { localeSeparator, type Lang } from '@clannad/core/language'
 import type { ChoiceRef, CommentSelectSegment, GraphNode, Section } from '@clannad/core/types'
+
+export type SectionOwnership = 'menu' | 'option' | 'path' | 'condition' | 'branch' | 'event' | 'ending'
+export type SectionPurpose =
+  | 'context'
+  | 'decision'
+  | 'check'
+  | 'factors'
+  | 'outcome'
+  | 'warning'
+  | 'guidance'
+  | 'reference'
+export type SectionScope =
+  | 'current-node'
+  | 'parent-menu'
+  | 'condition-evaluation'
+  | 'branch-path'
+  | 'cross-route'
+  | 'playthrough'
+export type SectionPriority = 'primary' | 'emphasis' | 'secondary' | 'collapsible'
+export type SectionFactSource = 'derived' | 'editorial' | 'hybrid'
+
+export type DetailSectionId =
+  | 'live-menu'
+  | 'parent-context'
+  | 'source-context'
+  | 'condition-check'
+  | 'condition-factors'
+  | 'condition-outcomes'
+  | 'skip-cause'
+  | 'referenced-menus'
+  | 'historical-menus'
+  | 'save-point'
+  | 'caution'
+  | 'info-notes'
+
+export type DetailSectionProjection = {
+  id: DetailSectionId
+  ownership: SectionOwnership
+  purpose: SectionPurpose
+  scope: SectionScope
+  priority: SectionPriority
+  factSource: SectionFactSource
+}
+
+export function hasNonCautionCommentBody(
+  node: GraphNode,
+  pathGroups: NonNullable<GraphNode['comment']>['optionGroups'],
+  includeMarks = false,
+): boolean {
+  const comment = node.comment
+  if (!comment) return false
+  return hasRemainingCommentBody({ ...node, comment: { ...comment, caution: '' } }, pathGroups, includeMarks)
+}
 
 export function distinctNoteTitle(node: GraphNode) {
   const title = node.comment?.title
@@ -136,7 +189,11 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     model.semanticKind === 'condition' && comment
       ? { ...node, comment: { ...comment, rules: undefined, selectSegments: [] } }
       : node
-  return {
+  const rules = (node.formulaRules ?? comment?.rules)?.map((rule, i) => ({ ...rule, id: node.id + ':rule:' + i }))
+  const hint = owned?.comment.selectSegments.length
+    ? { id: owned.id + ':hint', segments: owned.comment.selectSegments }
+    : undefined
+  const baseFacts = {
     model,
     source,
     explanation,
@@ -161,11 +218,337 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     caution,
     scriptNote: detail?.scriptNote,
     events: comment && !comment.optionGroups.length ? [...attributed, comment] : attributed,
-    hint: owned?.comment.selectSegments.length
-      ? { id: owned.id + ':hint', segments: owned.comment.selectSegments }
-      : undefined,
-    rules: (node.formulaRules ?? comment?.rules)?.map((rule, i) => ({ ...rule, id: node.id + ':rule:' + i })),
+    hint,
+    rules,
   }
+  return {
+    ...baseFacts,
+    sections: detailSections(baseFacts),
+  }
+}
+
+export type DetailSectionInput = {
+  model: ReturnType<typeof classifyDetailNode>
+  source?: { id: string; target: ChoiceRef; kind: string }
+  explanation?: ReturnType<FactContext['skipExplanation']>
+  menus: SteamMenus['menus']
+  refs?: string[]
+  referenced: SteamMenus['menus']
+  continuations: { sectionId: string; nodeId: string }[]
+  paths: NonNullable<GraphNode['comment']>['optionGroups']
+  attributed: NonNullable<GraphNode['comment']>['optionGroups']
+  borrowed?: { node: GraphNode; paths: NonNullable<GraphNode['comment']>['optionGroups'] }
+  supplement: GraphNode
+  asideNotes: NoteFact[]
+  notes: NoteFact[]
+  caution?: { text: string; segments?: CommentSelectSegment[] }
+  scriptNote?: string | null
+  hint?: { id: string; segments: CommentSelectSegment[] }
+  rules?: (NonNullable<NonNullable<GraphNode['comment']>['rules']>[number] & { id: string })[]
+}
+
+export function detailSections(
+  facts: DetailSectionInput,
+  options?: { hasSavePoint?: boolean },
+): DetailSectionProjection[] {
+  const {
+    model,
+    source,
+    explanation,
+    menus,
+    refs,
+    referenced,
+    continuations,
+    paths,
+    attributed,
+    borrowed,
+    supplement,
+    asideNotes,
+    notes,
+    caution,
+    scriptNote,
+    hint,
+    rules,
+  } = facts
+
+  const hasLiveMenu = menus.some((menu) => menu.role === 'live-choice' && menuHasVisibleDetails(menu))
+  const hasHistoricalMenu = menus.some((menu) => menu.role !== 'live-choice' && menuHasVisibleDetails(menu))
+  const hasReferencedMenu = referenced.length > 0 || Boolean(refs?.length)
+  const hasBorrowedCaution = Boolean(borrowed?.node.comment?.caution)
+  const hasCaution = Boolean(caution || hasBorrowedCaution)
+  const hasInfoNotes =
+    asideNotes.length > 0 ||
+    notes.length > 0 ||
+    Boolean(borrowed && hasNonCautionCommentBody(borrowed.node, borrowed.paths, true)) ||
+    hasNonCautionCommentBody(supplement, paths, false) ||
+    attributed.some((group) => Boolean(group.eventNote)) ||
+    Boolean(scriptNote)
+
+  const infoFactSource: SectionFactSource =
+    (asideNotes.length > 0 || notes.length > 0 || Boolean(scriptNote)) &&
+    (hasNonCautionCommentBody(supplement, paths, false) || Boolean(borrowed))
+      ? 'hybrid'
+      : attributed.some((group) => Boolean(group.eventNote))
+        ? 'derived'
+        : 'editorial'
+
+  const sections: DetailSectionProjection[] = []
+
+  switch (model.semanticKind) {
+    case 'choice-menu':
+      if (hasLiveMenu) {
+        sections.push({
+          id: 'live-menu',
+          ownership: 'menu',
+          purpose: 'decision',
+          scope: 'current-node',
+          priority: 'primary',
+          factSource: 'derived',
+        })
+      }
+      if (hasHistoricalMenu) {
+        sections.push({
+          id: 'historical-menus',
+          ownership: 'menu',
+          purpose: 'reference',
+          scope: 'playthrough',
+          priority: 'collapsible',
+          factSource: 'derived',
+        })
+      }
+      if (options?.hasSavePoint) {
+        sections.push({
+          id: 'save-point',
+          ownership: 'menu',
+          purpose: 'warning',
+          scope: 'cross-route',
+          priority: 'emphasis',
+          factSource: 'derived',
+        })
+      }
+      if (hasCaution) {
+        sections.push({
+          id: 'caution',
+          ownership: 'menu',
+          purpose: 'warning',
+          scope: 'current-node',
+          priority: 'emphasis',
+          factSource: 'editorial',
+        })
+      }
+      if (hasInfoNotes) {
+        sections.push({
+          id: 'info-notes',
+          ownership: 'menu',
+          purpose: 'guidance',
+          scope: 'current-node',
+          priority: 'secondary',
+          factSource: infoFactSource,
+        })
+      }
+      break
+
+    case 'choice-option':
+      sections.push({
+        id: 'parent-context',
+        ownership: 'option',
+        purpose: 'context',
+        scope: 'parent-menu',
+        priority: 'primary',
+        factSource: 'derived',
+      })
+      if (hasReferencedMenu) {
+        sections.push({
+          id: 'referenced-menus',
+          ownership: 'option',
+          purpose: 'reference',
+          scope: 'branch-path',
+          priority: 'secondary',
+          factSource: 'derived',
+        })
+      }
+      if (hasCaution) {
+        sections.push({
+          id: 'caution',
+          ownership: caution ? 'option' : 'menu',
+          purpose: 'warning',
+          scope: caution ? 'current-node' : 'parent-menu',
+          priority: 'emphasis',
+          factSource: 'editorial',
+        })
+      }
+      if (hasInfoNotes) {
+        sections.push({
+          id: 'info-notes',
+          ownership: 'option',
+          purpose: 'guidance',
+          scope: 'current-node',
+          priority: 'secondary',
+          factSource: infoFactSource,
+        })
+      }
+      break
+
+    case 'condition':
+      sections.push({
+        id: 'condition-check',
+        ownership: 'condition',
+        purpose: 'check',
+        scope: 'condition-evaluation',
+        priority: 'primary',
+        factSource: 'derived',
+      })
+      if (source || rules?.length || hint) {
+        sections.push({
+          id: 'condition-factors',
+          ownership: 'condition',
+          purpose: 'factors',
+          scope: 'condition-evaluation',
+          priority: 'primary',
+          factSource: hint ? (source || rules?.length ? 'hybrid' : 'editorial') : 'derived',
+        })
+      }
+      if (continuations.length > 0) {
+        sections.push({
+          id: 'condition-outcomes',
+          ownership: 'condition',
+          purpose: 'outcome',
+          scope: 'condition-evaluation',
+          priority: 'primary',
+          factSource: 'derived',
+        })
+      }
+      if (hasHistoricalMenu) {
+        sections.push({
+          id: 'historical-menus',
+          ownership: 'condition',
+          purpose: 'reference',
+          scope: 'playthrough',
+          priority: 'collapsible',
+          factSource: 'derived',
+        })
+      }
+      if (hasCaution) {
+        sections.push({
+          id: 'caution',
+          ownership: 'condition',
+          purpose: 'warning',
+          scope: 'playthrough',
+          priority: 'emphasis',
+          factSource: 'editorial',
+        })
+      }
+      if (hasInfoNotes) {
+        sections.push({
+          id: 'info-notes',
+          ownership: 'condition',
+          purpose: 'guidance',
+          scope: 'condition-evaluation',
+          priority: 'secondary',
+          factSource: infoFactSource,
+        })
+      }
+      break
+
+    case 'condition-branch':
+      sections.push({
+        id: 'source-context',
+        ownership: 'branch',
+        purpose: 'context',
+        scope: 'condition-evaluation',
+        priority: 'primary',
+        factSource: 'derived',
+      })
+      if (explanation) {
+        sections.push({
+          id: 'skip-cause',
+          ownership: 'branch',
+          purpose: 'factors',
+          scope: 'branch-path',
+          priority: 'primary',
+          factSource: 'derived',
+        })
+      }
+      if (hasCaution) {
+        sections.push({
+          id: 'caution',
+          ownership: 'branch',
+          purpose: 'warning',
+          scope: 'branch-path',
+          priority: 'emphasis',
+          factSource: 'editorial',
+        })
+      }
+      if (hasInfoNotes) {
+        sections.push({
+          id: 'info-notes',
+          ownership: 'branch',
+          purpose: 'guidance',
+          scope: 'branch-path',
+          priority: 'secondary',
+          factSource: infoFactSource,
+        })
+      }
+      break
+
+    case 'event':
+      if (model.context) {
+        sections.push({
+          id: 'source-context',
+          ownership: 'event',
+          purpose: 'context',
+          scope: 'branch-path',
+          priority: 'primary',
+          factSource: 'derived',
+        })
+      }
+      if (hasCaution) {
+        sections.push({
+          id: 'caution',
+          ownership: 'event',
+          purpose: 'warning',
+          scope: 'current-node',
+          priority: 'emphasis',
+          factSource: 'editorial',
+        })
+      }
+      if (hasInfoNotes) {
+        sections.push({
+          id: 'info-notes',
+          ownership: 'event',
+          purpose: 'guidance',
+          scope: 'current-node',
+          priority: 'secondary',
+          factSource: infoFactSource,
+        })
+      }
+      break
+
+    case 'ending':
+      if (hasCaution) {
+        sections.push({
+          id: 'caution',
+          ownership: 'ending',
+          purpose: 'warning',
+          scope: 'playthrough',
+          priority: 'emphasis',
+          factSource: 'editorial',
+        })
+      }
+      if (hasInfoNotes) {
+        sections.push({
+          id: 'info-notes',
+          ownership: 'ending',
+          purpose: 'guidance',
+          scope: 'current-node',
+          priority: 'secondary',
+          factSource: infoFactSource,
+        })
+      }
+      break
+  }
+
+  return sections
 }
 
 export function displayKinds(data: Section) {
