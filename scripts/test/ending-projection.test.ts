@@ -91,7 +91,66 @@ describe('ending summary projection', () => {
       if (lang === 'en') {
         const wishFormatted = formatEndingSummary(byId.get('nagisa_1330')!, lang, indexMap, core)
         assert.ok(!wishFormatted.text.includes('1 Light Orbs'), wishFormatted.text)
+        assert.ok(wishFormatted.text.includes('Fuko’s True Ending'), wishFormatted.text)
+        assert.ok(wishFormatted.text.includes('Fuko’s Good Ending 1'), wishFormatted.text)
+        assert.ok(wishFormatted.text.includes('Fuko’s Good Ending 2'), wishFormatted.text)
       }
+    }
+  })
+
+  test('omits non-global boundary orb gate from Ushio Ending and formats orbsNotExact accurately', () => {
+    const ushio = byId.get('after_story_1860')!
+    assert.ok(
+      !ushio.gates.some((g) => g.kind === 'orbs'),
+      'after_story_1860 must not claim an unconditional orbs requirement when replay reaches it with 13 orbs',
+    )
+    assert.equal(ushio.replayBranchFlag, planner.replayClear)
+
+    for (const lang of ['zh', 'en', 'ja'] as LangKey[]) {
+      const core = guide.chunkValues(lang, 'core')
+      const indexMap = new Map(Object.entries(guide.buildNodeIndex(lang)))
+      const formatted = formatEndingSummary(ushio, lang, indexMap, core)
+      const requiresPrefix = core['endingSummary.requires'].split('{')[0]
+      assert.ok(
+        !formatted.text.includes(requiresPrefix),
+        `${lang}:after_story_1860 should not have a global Requires clause: ${formatted.text}`,
+      )
+
+      const syntheticNotExact = formatEndingSummary(
+        {
+          id: 'after_story_1860',
+          sectionId: 'after-story',
+          endingKind: 'ending',
+          gates: [{ kind: 'orbs', exact: 13, matches: false }],
+          conditionCards: [],
+          awards: [],
+        },
+        lang,
+        indexMap,
+        core,
+      )
+      if (lang === 'en') assert.ok(syntheticNotExact.text.includes('not exactly 13 Light Orbs'), syntheticNotExact.text)
+      if (lang === 'zh') assert.ok(syntheticNotExact.text.includes('并非恰好 13 颗'), syntheticNotExact.text)
+      if (lang === 'ja') assert.ok(syntheticNotExact.text.includes('ちょうど13個ではない'), syntheticNotExact.text)
+    }
+  })
+
+  test('renders shared clearTargets alternatives and dominating route choices', () => {
+    for (const wishId of ['nagisa_1330', 'nagisa_1360']) {
+      const wish = byId.get(wishId)!
+      const clearGate = wish.gates.find((g) => g.kind === 'clear' && g.flag === 2)
+      assert.ok(clearGate && clearGate.kind === 'clear')
+      assert.deepEqual(clearGate.targetIds, ['fuuko_1700', 'fuuko_1860', 'fuuko_1870'])
+    }
+
+    for (const endingId of ['kappei_0250', 'kappei_0270']) {
+      const summary = byId.get(endingId)!
+      assert.ok(
+        summary.gates.some(
+          (g) => g.kind === 'choice' && g.menuId === 'kappei_0180' && g.choiceIds.includes('kappei_0200'),
+        ),
+        `${endingId} must include dominating choice kappei_0180 -> kappei_0200`,
+      )
     }
   })
 })

@@ -63,7 +63,7 @@ export type EndingSummaryGate =
   | { kind: 'choice'; menuId: string; choiceIds: (string | null)[]; school?: boolean }
   | { kind: 'observed'; nodeId: string; present: boolean; school?: boolean }
   | { kind: 'orbs'; minimum?: number; maximum?: number; exact?: number; matches: boolean }
-  | { kind: 'clear'; flag: number; targetId: string; matches: boolean }
+  | { kind: 'clear'; flag: number; targetIds: string[]; matches: boolean }
 
 export type EndingSummaryAward = {
   cardId: string

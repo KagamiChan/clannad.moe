@@ -126,7 +126,30 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
           "endingSummary/after_story_0590", .endingSummary),
         ({g with endingSummaries := g.endingSummaries.map fun s =>
           if s.id == "nagisa_2010" then {s with awards := #[]} else s},
-          "endingSummary/nagisa_2010", .endingSummary)
+          "endingSummary/nagisa_2010", .endingSummary),
+        -- Reject fake choice gate using existing nodes not on paths to target
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "kappei_0270" then
+            {s with gates := s.gates.push {kind := "choice", menuId := some "kappei_0180", choiceIds := some #[some "kappei_0190"]}}
+          else s},
+          "endingSummary/kappei_0270", .endingSummary),
+        -- Reject non-global boundary orbs gate on Ushio Ending (replay path has 13 orbs)
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_1860" then
+            {s with gates := s.gates.push {kind := "orbs", exact := some 13, «matches» := some false}}
+          else s},
+          "endingSummary/after_story_1860", .endingSummary),
+        -- Reject incomplete clearTargets on shared clear flag 2
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "nagisa_1330" then
+            {s with gates := s.gates.map fun gt =>
+              if gt.kind == "clear" && gt.flag == some 2 then {gt with targetIds := some #["fuuko_1700"]} else gt}
+          else s},
+          "endingSummary/nagisa_1330", .endingSummary),
+        -- Reject conditionCard that exists in the same section but is not on any path to target
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "kotomi_0890" then {s with conditionCards := s.conditionCards.push "kotomi_0650"} else s},
+          "endingSummary/kotomi_0890", .endingSummary)
       ]
       let mutationTasks ← mutations.mapM fun (candidate,id,scope) =>
         IO.asTask (rejectMsg candidate id scope)

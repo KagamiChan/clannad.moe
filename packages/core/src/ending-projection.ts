@@ -37,7 +37,7 @@ function gateKey(gate: EndingSummaryGate): string {
     case 'orbs':
       return `orbs:${gate.minimum ?? ''}:${gate.maximum ?? ''}:${gate.exact ?? ''}:${gate.matches ? '1' : '0'}`
     case 'clear':
-      return `clear:${gate.flag}:${gate.matches ? '1' : '0'}`
+      return `clear:${gate.flag}:${gate.matches ? '1' : '0'}:${gate.targetIds.join(',')}`
   }
 }
 
@@ -71,9 +71,11 @@ function toSummaryGate(gate: Gate, graph: PlannerGraph, menuIds: ReadonlySet<str
     }
   }
   if (gate.kind === 'clear') {
-    const targetId = graph.clears[gate.flag]
-    if (!targetId) return undefined
-    return { kind: 'clear', flag: gate.flag, targetId, matches: gate.matches }
+    const targets = graph.clearTargets?.[gate.flag]
+    const primary = graph.clears[gate.flag]
+    const targetIds = targets?.length ? [...targets] : primary ? [primary] : []
+    if (!targetIds.length) return undefined
+    return { kind: 'clear', flag: gate.flag, targetIds, matches: gate.matches }
   }
   return undefined
 }
@@ -169,8 +171,11 @@ export function projectEndingSummaries(
     }
   }
 
-  // Find nodes in section S that dominate targetId (every path from section entries to targetId passes through them).
-  function sectionDominators(targetId: string, secIdx: number): Set<string> {
+  // Find nodes in section S that can reach targetId and those that dominate targetId from section entries.
+  function sectionReachAndDominators(
+    targetId: string,
+    secIdx: number,
+  ): { canReachTarget: Set<string>; doms: Set<string> } {
     const canReachTarget = new Set<string>([targetId])
     const revQ = [targetId]
     while (revQ.length) {
@@ -184,7 +189,7 @@ export function projectEndingSummaries(
       }
     }
     const entries = (sectionEntries.get(secIdx) ?? []).filter((id) => canReachTarget.has(id))
-    if (!entries.length) return new Set([targetId])
+    if (!entries.length) return { canReachTarget, doms: new Set([targetId]) }
     const doms = new Set<string>([targetId])
     for (const candidate of canReachTarget) {
       if (candidate === targetId) continue
@@ -212,7 +217,7 @@ export function projectEndingSummaries(
       }
       if (!reached) doms.add(candidate)
     }
-    return doms
+    return { canReachTarget, doms }
   }
 
   const summaries: EndingSummaryProjection[] = []
@@ -280,17 +285,16 @@ export function projectEndingSummaries(
       }
     }
 
-    const doms = sectionDominators(id, secIdx)
+    const { canReachTarget, doms } = sectionReachAndDominators(id, secIdx)
     let replayBranchFlag: number | undefined
     const hasReplayClearGate = (gates: readonly Gate[] | undefined) =>
       gates?.some((g) => g.kind === 'clear' && g.flag === graph.replayClear) ?? false
     if (
-      boundary.some((b) => hasReplayClearGate(b.edge.gates) || hasReplayClearGate(nodeMap.get(b.to)?.gates)) ||
-      [...doms].some((nid) => {
+      [...canReachTarget].some((nid) => {
         const pn = nodeMap.get(nid)
         return (
           hasReplayClearGate(pn?.gates) ||
-          (pn?.edges.some((e) => (doms.has(e.to) || basin.has(e.to)) && hasReplayClearGate(e.gates)) ?? false)
+          (pn?.edges.some((e) => canReachTarget.has(e.to) && hasReplayClearGate(e.gates)) ?? false)
         )
       })
     ) {
@@ -315,7 +319,8 @@ export function projectEndingSummaries(
       return false
     }
 
-    // 5a. Persistent gates from dominating section nodes/edges (excluding section entry unlock gates) and boundary edges.
+    // 5a. Unconditional persistent gates: from dominating section nodes/edges (excluding section entry unlock gates)
+    //     and boundary persistent gates that hold on EVERY boundary edge entering the basin.
     const entriesForSection = new Set(sectionEntries.get(secIdx) ?? [])
     for (const domId of [...doms].sort()) {
       const pn = nodeMap.get(domId)
@@ -327,8 +332,8 @@ export function projectEndingSummaries(
           addGate(toSummaryGate(g, graph, menuIds), persistentGates)
         }
       }
-      // If a dominating node has a single edge into another dominating node (or basin), collect its persistent gates.
-      const domEdges = pn.edges.filter((e) => doms.has(e.to) || basin.has(e.to))
+      // If a dominating node has a single edge into canReachTarget, every path to targetId traverses that edge.
+      const domEdges = pn.edges.filter((e) => canReachTarget.has(e.to))
       if (domEdges.length === 1) {
         for (const g of domEdges[0].gates ?? []) {
           if (g.kind === 'history') continue
@@ -337,11 +342,21 @@ export function projectEndingSummaries(
         }
       }
     }
-    for (const b of boundary) {
-      for (const g of [...(b.edge.gates ?? []), ...(nodeMap.get(b.to)?.gates ?? [])]) {
-        if (g.kind === 'history') continue
-        if (g.kind === 'clear' && shouldSkipClearGate(g.flag, g.matches)) continue
-        addGate(toSummaryGate(g, graph, menuIds), persistentGates)
+    if (boundary.length > 0) {
+      const boundaryPersistentMaps = boundary.map((b) => {
+        const map = new Map<string, EndingSummaryGate>()
+        for (const g of [...(b.edge.gates ?? []), ...(nodeMap.get(b.to)?.gates ?? [])]) {
+          if (g.kind === 'history') continue
+          if (g.kind === 'clear' && shouldSkipClearGate(g.flag, g.matches)) continue
+          const sg = toSummaryGate(g, graph, menuIds)
+          if (sg) map.set(gateKey(sg), sg)
+        }
+        return map
+      })
+      for (const [key, gate] of boundaryPersistentMaps[0]) {
+        if (boundaryPersistentMaps.every((gateMap) => gateMap.has(key))) {
+          addGate(gate, persistentGates)
+        }
       }
     }
 
@@ -390,9 +405,10 @@ export function projectEndingSummaries(
     }
     const conditionCards = [...conditionCardSet].sort().slice(0, MAX_CONDITION_CARDS)
 
-    // 5c. Minimal decisive choice / observation gates from boundary edges.
-    // Group direct boundary picks by menuId to avoid listing 6 separate gates for one route's wrong answers.
+    // 5c. Minimal decisive choice / observation gates from dominating section picks and boundary edges.
+    // Group picks by menuId to avoid listing 6 separate gates for one route's wrong answers.
     const choicesByMenu = new Map<string, { school: boolean; choiceIds: Set<string | null> }>()
+    const dominatingChoiceKeys = new Set<string>()
     const otherHistoryGates: EndingSummaryGate[] = []
     const recordChoice = (menuId: string, accepts: (string | null)[], school = false) => {
       const key = `${menuId}:${school ? '1' : '0'}`
@@ -402,6 +418,14 @@ export function projectEndingSummaries(
         choicesByMenu.set(key, entry)
       }
       for (const c of accepts) entry.choiceIds.add(c)
+    }
+
+    for (const domId of [...doms].sort()) {
+      const pn = nodeMap.get(domId)
+      if (pn?.pick) {
+        recordChoice(pn.pick[0], [pn.pick[1]], false)
+        dominatingChoiceKeys.add(`${pn.pick[0]}:0`)
+      }
     }
 
     for (const b of boundary) {
@@ -424,7 +448,12 @@ export function projectEndingSummaries(
     }
 
     const choiceGates: EndingSummaryGate[] = []
-    for (const [key, entry] of [...choicesByMenu.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const sortedChoices = [...choicesByMenu.entries()].sort((a, b) => {
+      const aDom = dominatingChoiceKeys.has(a[0]) ? 0 : 1
+      const bDom = dominatingChoiceKeys.has(b[0]) ? 0 : 1
+      return aDom - bDom || a[0].localeCompare(b[0])
+    })
+    for (const [key, entry] of sortedChoices) {
       const menuId = key.slice(0, key.lastIndexOf(':'))
       const choiceIds = [...entry.choiceIds].sort((a, b) => (a ?? '').localeCompare(b ?? ''))
       // Skip vacuous gates that accept every option + null.
@@ -466,7 +495,7 @@ export function endingSummaryNodeRefs(summary: EndingSummaryProjection): string[
     } else if (gate.kind === 'observed') {
       ids.add(gate.nodeId)
     } else if (gate.kind === 'clear') {
-      ids.add(gate.targetId)
+      for (const tid of gate.targetIds) ids.add(tid)
     }
   }
   for (const cardId of summary.conditionCards) ids.add(cardId)
@@ -562,7 +591,11 @@ export function formatEndingSummary(
       }
     } else if (gate.kind === 'clear') {
       const key = gate.matches ? 'endingSummary.clearRequired' : 'endingSummary.clearAbsent'
-      persistentParts.push(renderTemplate(core[key], { target: [nodeRef(gate.targetId)] }))
+      const targetList = joinSegments(
+        gate.targetIds.map((tid) => [nodeRef(tid)]),
+        orSep,
+      )
+      persistentParts.push(renderTemplate(core[key], { target: targetList }))
     }
   }
   if (persistentParts.length) {

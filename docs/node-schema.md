@@ -21,7 +21,7 @@ These counts cover 1,933 nodes in 24 chapters. The 120 event options include 46 
 
 Every node requires `id`, `kind`, `textId`, `clicks` (box and line), `jumps`, `routeBadges` and `asideNoteIds`. Empty arrays are valid. Common optional fields are `asideRefs`, `endingMeta`, `boardId`, `visibility`, `comment`, `scriptPoints`, `scriptScopes`, and planner target metadata (`eventMark`, `eventTarget`, `sideTarget`, `targetRule`). The table lists **all additional fields**. Every unlisted field is forbidden, including raw localized strings. The classifier supplies `semanticKind` and the validator supplies the live binding flag. Neither belongs in JSON.
 
-Bind `endingMeta` to the owning section's localized `node.<id>.*` strings. Each entry requires `safeTagId` for the short Companion subtitle and `guideNoteId` for the full guidance. Metadata does not determine semantic kind.
+Bind `endingMeta` to the owning section's localized `node.<id>.safeTag` string via `safeTagId` for the short Companion subtitle. Full ending summaries and their structured references are derived from the verified `PlannerGraph` and formatted with `endingSummary.*` templates in `data/locales/{zh,en,ja}/core.json`; handwritten `node.<id>.guideNote` strings and `guideNoteRefs` are forbidden. Metadata does not determine semantic kind.
 
 | Kind | Required in addition to common fields | Optional | Forbidden |
 | --- | --- | --- | --- |
