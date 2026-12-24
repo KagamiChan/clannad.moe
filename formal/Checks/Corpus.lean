@@ -329,6 +329,9 @@ def checkBatchThreeCorrectness : IO Unit := do
   reject ["--save-corpus","b","--corpus","a"]
   unless (parseOptions ["--save-corpus","b"]).toOption.any (·.saveCorpus == some (System.FilePath.mk "b")) do
     throw (IO.userError "--save-corpus was not parsed")
+  unless (parseOptions ["--data","/tmp/d","--planner-graph","/tmp/p.json","--only","planner"]).toOption.any
+      (fun o => o.dataDir == System.FilePath.mk "/tmp/d" && o.plannerGraph == some (System.FilePath.mk "/tmp/p.json") && o.only == some .planner) do
+    throw (IO.userError "--data / --planner-graph / --only planner were not parsed")
   IO.FS.withTempDir fun dir => do
     let existing := dir / "same.json"
     let original := "{\"untouched\":true}\n"

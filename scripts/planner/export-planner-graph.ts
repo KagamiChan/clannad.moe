@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { resolve, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createPathPlanner } from '@clannad/core/path-planner'
 import type { History } from '@clannad/core/planner-transition'
 import { plannerClearKey, setOrbCount } from '@clannad/core/progress-keys'
@@ -80,7 +80,24 @@ export function buildPlannerExport(guide = loadGuide()) {
 const selfUrl = new URL(import.meta.url)
 selfUrl.search = ''
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(selfUrl)) {
-  const output = process.argv[2]
-  if (!output) throw Error('Usage: node scripts/planner/export-planner-graph.ts OUTPUT')
-  writeFileSync(output, JSON.stringify(buildPlannerExport()) + '\n')
+  const args = process.argv.slice(2)
+  let output: string | undefined
+  let dataDir: string | undefined
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === '--data') {
+      const value = args[++i]
+      if (!value) throw Error('Usage: node scripts/planner/export-planner-graph.ts [--data DIR] OUTPUT')
+      dataDir = value
+      continue
+    }
+    if (!output && !arg.startsWith('-')) {
+      output = arg
+      continue
+    }
+    throw Error(`Unknown argument: ${arg}`)
+  }
+  if (!output) throw Error('Usage: node scripts/planner/export-planner-graph.ts [--data DIR] OUTPUT')
+  const guide = dataDir ? loadGuide(pathToFileURL(resolve(dataDir) + sep)) : loadGuide()
+  writeFileSync(output, JSON.stringify(buildPlannerExport(guide)) + '\n')
 }

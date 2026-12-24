@@ -9,6 +9,7 @@ import { checkSkipCauses } from './validate-skip-causes.ts'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { CANONICAL, languages as LANGS, loadGuide } from '../planner/guide-loader.ts'
 import type { Manifest, NeutralComment, NeutralNode } from '@clannad/core/types'
 import {
@@ -119,7 +120,23 @@ const EXPECTED_DATES: Record<string, string[]> = {
 // ---------------------------------------------------------------------------
 // Load
 // ---------------------------------------------------------------------------
-const guide = loadGuide()
+function parseDataUrl(argv: string[]): URL | undefined {
+  let dataDir: string | undefined
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    if (arg === '--data') {
+      const value = argv[++i]
+      if (!value) throw new Error('Usage: node scripts/web/validate.ts [--data DIR]')
+      dataDir = value
+      continue
+    }
+    throw new Error(`Unknown argument: ${arg}`)
+  }
+  return dataDir ? pathToFileURL(path.resolve(dataDir) + path.sep) : undefined
+}
+
+const dataUrl = parseDataUrl(process.argv.slice(2))
+const guide = loadGuide(dataUrl)
 const { sections, nodeIndex, menuTable, chunkValues, buildNodeIndex } = guide
 const manifest: ValidateManifest = guide.manifest
 const eventMarks: string[] = manifest.assets?.eventMarks ?? []

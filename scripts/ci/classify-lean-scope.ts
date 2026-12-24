@@ -16,6 +16,7 @@ export const VERIFICATION_INPUT_PATTERNS: readonly string[] = [
   'tools/*.py',
   'packages/core/**',
   'scripts/planner/**',
+  'scripts/verify/**',
   'scripts/ci/classify-lean-scope.ts',
   'data/manifest.json',
   'data/menus.json',
@@ -165,6 +166,7 @@ export function classifyVerificationFile(rawFile: string): VerificationDomain {
   if (
     file.startsWith('packages/core/') ||
     file.startsWith('scripts/planner/') ||
+    file.startsWith('scripts/verify/') ||
     CLANNAD_PACKAGE_FILES.has(file) ||
     CLANNAD_ROOT_DATA_FILES.has(file) ||
     matchesGlob(file, 'data/sections/**/*.json') ||

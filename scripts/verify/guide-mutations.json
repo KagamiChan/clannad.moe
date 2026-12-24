@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "mutations": [
+    {
+      "id": "condition-formula-after-story-0621-wrong-flag",
+      "family": "conditionFormula",
+      "description": "Change after_story_0621 conditionFormula from !G[8] to !G[7], claiming the wrong Light Orb flag guards the branch.",
+      "file": "sections/after-story.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/65/id", "value": "after_story_0621" },
+        { "op": "test", "path": "/nodes/65/conditionFormula/expr/flag", "value": 8 },
+        { "op": "replace", "path": "/nodes/65/conditionFormula/expr/flag", "value": 7 }
+      ],
+      "scope": { "sectionId": "after-story", "only": "history" },
+      "expected": "rejected"
+    },
+    {
+      "id": "condition-basis-kotomi-0650-counter-to-source-guard",
+      "family": "conditionBasis",
+      "description": "Mutate kotomi_0650 conditionBasis from counter to sourceGuard without changing conditionFormula.",
+      "file": "sections/kotomi.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/67/id", "value": "kotomi_0650" },
+        { "op": "test", "path": "/nodes/67/conditionBasis", "value": "counter" },
+        { "op": "replace", "path": "/nodes/67/conditionBasis", "value": "sourceGuard" }
+      ],
+      "scope": { "sectionId": "kotomi", "only": "history" },
+      "expected": "known-gap"
+    },
+    {
+      "id": "option-groups-kotomi-0020-invert-style",
+      "family": "optionGroups",
+      "description": "Flip kotomi_0020 optionGroups[0].choices[0].style from '-' to '+', claiming the option adds rather than drops the event.",
+      "file": "sections/kotomi.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/1/id", "value": "kotomi_0020" },
+        { "op": "test", "path": "/nodes/1/comment/optionGroups/0/choices/0/style", "value": "-" },
+        { "op": "replace", "path": "/nodes/1/comment/optionGroups/0/choices/0/style", "value": "+" }
+      ],
+      "scope": { "sectionId": "kotomi", "only": "badges" },
+      "expected": "rejected"
+    },
+    {
+      "id": "skip-causes-apr15-0140-wrong-choice",
+      "family": "skipCauses",
+      "description": "Point apr15_0140 skip cause to sibling choice apr15_0130 instead of apr15_0120.",
+      "file": "skip-causes.json",
+      "patches": [
+        { "op": "test", "path": "/causes/apr15_0140/expr/items/0/ref/nodeId", "value": "apr15_0120" },
+        { "op": "replace", "path": "/causes/apr15_0140/expr/items/0/ref/nodeId", "value": "apr15_0130" }
+      ],
+      "scope": { "sectionId": "public/apr-15", "only": "history" },
+      "expected": "rejected"
+    },
+    {
+      "id": "save-bindings-swap-after-story-and-gunfight-flags",
+      "family": "save-bindings.json",
+      "description": "Swap both flag bindings ([35] and [42]) between after_story_1860 and gunfight_0760 in data/save-bindings.json.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/targets/0/id", "value": "after_story_1860" },
+        { "op": "test", "path": "/targets/0/both/0", "value": 35 },
+        { "op": "test", "path": "/targets/1/id", "value": "gunfight_0760" },
+        { "op": "test", "path": "/targets/1/both/0", "value": 42 },
+        { "op": "replace", "path": "/targets/0/both/0", "value": 42 },
+        { "op": "replace", "path": "/targets/1/both/0", "value": 35 }
+      ],
+      "scope": { "only": "planner" },
+      "expected": "known-gap"
+    },
+    {
+      "id": "steam-achievements-swap-fuko-and-kotomi-targets",
+      "family": "steam-achievements.json",
+      "description": "Swap targetId between ACH_FUKO (fuuko_1700) and ACH_KOTOMI (kotomi_0950) in data/steam-achievements.json.",
+      "file": "steam-achievements.json",
+      "patches": [
+        { "op": "test", "path": "/3/id", "value": "ACH_FUKO" },
+        { "op": "test", "path": "/3/targetId", "value": "fuuko_1700" },
+        { "op": "test", "path": "/4/id", "value": "ACH_KOTOMI" },
+        { "op": "test", "path": "/4/targetId", "value": "kotomi_0950" },
+        { "op": "replace", "path": "/3/targetId", "value": "kotomi_0950" },
+        { "op": "replace", "path": "/4/targetId", "value": "fuuko_1700" }
+      ],
+      "scope": { "only": "planner" },
+      "expected": "known-gap"
+    },
+    {
+      "id": "target-rule-tomoyo-0520-wrong-clear-flag",
+      "family": "targetRule",
+      "description": "Change tomoyo_0520 targetRule.clear from 15 to 14, claiming the wrong clear flag enables the 64HIT combo event.",
+      "file": "sections/tomoyo.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/51/id", "value": "tomoyo_0520" },
+        { "op": "test", "path": "/nodes/51/targetRule/clear", "value": 15 },
+        { "op": "replace", "path": "/nodes/51/targetRule/clear", "value": 14 }
+      ],
+      "scope": { "only": "planner" },
+      "expected": "known-gap"
+    },
+    {
+      "id": "comment-rules-fuuko-1600-wrong-kind",
+      "family": "comment.rules",
+      "description": "Change fuuko_1600 comment.rules[0].kind from 'require' to 'case', misclassifying a prerequisite rule.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/159/id", "value": "fuuko_1600" },
+        { "op": "test", "path": "/nodes/159/comment/rules/0/kind", "value": "require" },
+        { "op": "replace", "path": "/nodes/159/comment/rules/0/kind", "value": "case" }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "history" },
+      "expected": "known-gap"
+    },
+    {
+      "id": "ending-meta-guide-note-after-story-0590-wrong-ref",
+      "family": "endingMeta.guideNote",
+      "description": "Point after_story_0590 endingMeta.guideNoteRefs[0] to after_story_0390 instead of after_story_0460.",
+      "file": "sections/after-story.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/61/id", "value": "after_story_0590" },
+        { "op": "test", "path": "/nodes/61/endingMeta/guideNoteRefs/0/nodeId", "value": "after_story_0460" },
+        { "op": "replace", "path": "/nodes/61/endingMeta/guideNoteRefs/0/nodeId", "value": "after_story_0390" }
+      ],
+      "scope": { "sectionId": "after-story", "only": "history" },
+      "expected": "known-gap"
+    }
+  ]
+}
