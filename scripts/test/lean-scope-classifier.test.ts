@@ -188,6 +188,10 @@ test('verify-lean.yml trigger patterns and scope step stay in sync with classify
   const { workflow, patterns } = readWorkflowInputs()
   assert.deepEqual(patterns, [...VERIFICATION_INPUT_PATTERNS])
   assert.match(workflow, /run:\s*node scripts\/ci\/classify-lean-scope\.ts/)
+  assert.match(
+    workflow,
+    /concurrency:\n(?:\s*#[^\n]*\n)*\s*group:[^\n]*github\.event_name == 'push' && github\.run_id[^\n]*\n\s*cancel-in-progress:\s*\$\{\{\s*github\.event_name == 'pull_request'\s*\}\}/,
+  )
   assert.doesNotMatch(workflow, /^\s*-\s*data\/\*\.json\s*$/m)
   assert.doesNotMatch(workflow, /^\s*-\s*data\/locales\/\*\*\/\*\.json\s*$/m)
 })
