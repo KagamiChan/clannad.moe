@@ -16,7 +16,7 @@ export function nodeSchemas(zod: typeof z) {
   const comment = z.strictObject({
     titleId: id.optional(),
     summaryId: id,
-    cautionId: id,
+    cautionId: id.optional(),
     eventNoteId: id.optional(),
     selectId: id.optional(),
     events: flags.optional(),
@@ -38,7 +38,7 @@ export function nodeSchemas(zod: typeof z) {
       z.strictObject({
         choices: z.array(z.strictObject({ style: z.enum(['+', '-']), choiceRef: ref })).min(1),
         events: flags,
-        eventNoteId: id,
+        eventNoteId: id.optional(),
       }),
     ),
   })
@@ -240,6 +240,13 @@ export function nodeSchemas(zod: typeof z) {
   const ending = { endingKind, presentation: id.optional(), terminal: z.boolean().optional() }
   const persistent = { persistentPoints: z.array(point).optional() }
   const dateRole = z.enum(['entry', 'exit', 'milestone'])
+  const shrinkingQuiz = z.strictObject({
+    menus: z.tuple([id, id, id]),
+    winningChoices: z.tuple([id, id, id]),
+    wrongChoices: z.tuple([id, id]),
+    goodEnding: id,
+    badEnding: id,
+  })
   const canonicalGuard = (n: { persistentGuard?: { kind: string }; conditionMatch?: unknown }) =>
     n.persistentGuard?.kind !== 'flag' || !n.conditionMatch
   const node = z
@@ -252,6 +259,7 @@ export function nodeSchemas(zod: typeof z) {
       ...persistent,
       endingKind: endingKind.optional(),
       searchRooms: ids.optional(),
+      shrinkingQuiz: shrinkingQuiz.optional(),
       kind: z.enum(['selection', 'option', 'condition', 'quit', 'date']),
       dateRole: dateRole.optional(),
       progressRequirement: z.union([orbRequirement, eventRequirement]).optional(),
@@ -301,13 +309,19 @@ export function nodeSchemas(zod: typeof z) {
   })
   const base = { ...common, live: z.literal(false) }
   const semantic = z.discriminatedUnion('semanticKind', [
-    z.strictObject({
-      ...common,
-      searchRooms: ids.optional(),
-      semanticKind: z.literal('choice-menu'),
-      kind: z.literal('selection'),
-      live: z.literal(true),
-    }),
+    z
+      .strictObject({
+        ...common,
+        searchRooms: ids.optional(),
+        shrinkingQuiz: shrinkingQuiz.optional(),
+        semanticKind: z.literal('choice-menu'),
+        kind: z.literal('selection'),
+        live: z.literal(true),
+      })
+      .refine(
+        (n) => !n.shrinkingQuiz || (!n.comment?.rules && !n.comment?.cautionId && !n.asideNoteIds.length),
+        'shrinkingQuiz conflicts with manual rules, caution, or asides',
+      ),
     z
       .strictObject({ ...base, ...option, semanticKind: z.literal('choice-option'), kind: z.literal('option') })
       .refine((n) => !n.returnsToReducedMenu || !n.jumps.some((j) => j.kind === 'menuReturn'), 'Duplicate menu return'),
@@ -328,8 +342,7 @@ export function nodeSchemas(zod: typeof z) {
       )
       .refine(canonicalGuard, 'Redundant branch mapping for flag guard')
       .refine(
-        (n) =>
-          !n.conditionFormula || !isDisplayableFormula(n.conditionFormula, !!n.comment?.rules) || !n.comment?.rules,
+        (n) => !n.conditionFormula || !isDisplayableFormula(n.conditionFormula) || !n.comment?.rules,
         'Formula and manual rules conflict',
       ),
     z

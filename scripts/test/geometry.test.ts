@@ -243,11 +243,18 @@ function verifyLayout(
   return problems
 }
 
+const eventMarks = manifest.assets?.eventMarks ?? []
 const langContexts = Object.fromEntries(
   LANGS.map((lang) => {
     const core = chunkValues(lang, 'core')
     const index = buildNodeIndex(lang)
-    const context = { choices, core, nodeIndex: new Map(Object.entries(index)), routeText: routeTextResolver(core) }
+    const context = {
+      choices,
+      core,
+      nodeIndex: new Map(Object.entries(index)),
+      routeText: routeTextResolver(core),
+      eventMarks: manifest.assets?.eventMarks,
+    }
     const messages = readJson<Record<string, MessageEntry>>(
       'packages/web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json',
     )
@@ -262,12 +269,12 @@ const langContexts = Object.fromEntries(
       core: Record<string, string>
       nodeIndex: Map<string, ReturnType<typeof buildNodeIndex>[string]>
       routeText: ReturnType<typeof routeTextResolver>
+      eventMarks?: readonly string[]
     }
     messages: Record<string, MessageEntry>
   }
 >
 
-const eventMarks = manifest.assets?.eventMarks ?? []
 const preparedSections = new Map<
   string,
   {
