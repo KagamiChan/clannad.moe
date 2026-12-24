@@ -10,6 +10,7 @@ import {
   historyLabel,
   presentChapter,
   nodeFacts,
+  projectNodeSemantics,
   retryRuleFor,
   sourceKind,
 } from '../../packages/web/src/presentation.ts'
@@ -2115,15 +2116,51 @@ test('unified semantic projection preserves parity across detail, chapter readin
   const as0660 = afterStory.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'after_story_0660')!
   assert.equal(as0660.parentLink?.parts[0].target?.nodeId, 'after_story_0640')
 
-  // Counterexample 2: no redundant Light Orbs paragraph on after_story_0460 or after_story_1620.
-  for (const id of ['after_story_0460', 'after_story_1620']) {
+  // Light Orb condition nodes surface their numeric thresholds instead of generic Counter in chapter reading and markdown.
+  const afterStoryMd = renderChapterMarkdown(afterStory.content, [])
+  for (const [id, expected] of [
+    ['after_story_0460', ui.ui_light_orbs + ' ≥ 11'],
+    ['after_story_1620', ui.ui_light_orbs + ' = 13'],
+  ] as const) {
     const entry = afterStory.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === id)!
     const basisGroup = entry.groups.find((g: ChapterContent['nodes'][number]['groups'][number]) => g.kind === 'basis')!
     assert.deepEqual(
       basisGroup.items.map((row: { parts: { text: string }[] }) => row.parts.map((p) => p.text).join('')),
-      [ui.ui_detail_counter],
-      id + ' must not emit redundant Light Orbs requirement paragraph',
+      [expected],
+      id + ' must emit Light Orbs threshold instead of generic Counter',
     )
+    const nodeMd = afterStoryMd.split('<a id="' + id + '"></a>')[1].split('\n## ')[0]
+    assert.ok(nodeMd.includes('**' + ui.ui_detail_basis + '**\n\n- ' + expected), id + ' markdown orb threshold')
+    assert.ok(!nodeMd.includes('- ' + ui.ui_detail_counter), id + ' markdown must not emit generic Counter')
+  }
+
+  // Event nodes with progressRequirement keep showBasisInChapter/showOrbInChapter false and emit no Condition basis group.
+  for (const [sectionId, id] of [
+    ['tomoyo', 'tomoyo_0520'],
+    ['fuuko', 'fuuko_0850'],
+  ] as const) {
+    const { section, content } = await loadChapter(sectionId, 'en')
+    const rawNode = section.nodes.find((n: Section['nodes'][number]) => n.id === id)!
+    const { attribution } = presentChapter(section, eventMarks)
+    const facts = nodeFacts(section, rawNode, 'en', {
+      attribution,
+      steamMenus,
+      nodeIndex,
+      skipExplanation: () => undefined,
+    })
+    const projection = projectNodeSemantics(section, rawNode, facts, { qualifiedTitle: rawNode.title })
+    assert.equal(projection.conditionBasis.showBasisInChapter, false, id + ' showBasisInChapter')
+    assert.equal(projection.conditionBasis.showOrbInChapter, false, id + ' showOrbInChapter')
+    const entry = content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === id)!
+    assert.equal(
+      entry.groups.some((g: ChapterContent['nodes'][number]['groups'][number]) => g.kind === 'basis'),
+      false,
+      id + ' must not emit Condition basis group',
+    )
+    const nodeMd = renderChapterMarkdown(content, [])
+      .split('<a id="' + id + '"></a>')[1]
+      .split('\n## ')[0]
+    assert.ok(!nodeMd.includes('**' + ui.ui_detail_basis + '**'), id + ' markdown must not emit Condition basis')
   }
 
   // Real-node check: apr15_0110 nests Affected events inside Choice path.
