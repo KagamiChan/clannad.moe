@@ -40,7 +40,7 @@ import { boundMenus, isDrawnEdge, uncardedExit } from '@clannad/core/menu-table'
 import type { NeutralSection, Section } from '@clannad/core/types'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { test, onTestFinished } from 'vitest'
+import { afterAll, beforeAll, onTestFinished, test } from 'vitest'
 import { parseSelectTemplate, qualifyCommentLinks, selectSegmentText } from '../../packages/web/src/comment-template.ts'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
 import {
@@ -53,6 +53,16 @@ import {
   sections,
   commentContext,
 } from './guide-fixture.ts'
+
+let sharedServer: Awaited<ReturnType<typeof presentationServer>>
+
+beforeAll(async () => {
+  sharedServer = await presentationServer()
+})
+
+afterAll(async () => {
+  await sharedServer?.close()
+})
 
 test('route entries qualify dates and chapter transitions distinguish destinations', () => {
   const bareDate = /^(?:\d{1,2}月\d{1,2}日|[A-Za-z]+ \d{1,2})$/
@@ -157,8 +167,7 @@ test('uncarded exits use the unique unbound successor and reject ambiguity', () 
 
 test('a standalone single-choice path renders only the linked choice text', async () => {
   // The drawer normally moves single-choice events to the option card before rendering CommentBody.
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { loadUi } = await server.ssrLoadModule('/src/i18n.ts')
   const { loadChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
   const { CommentBody } = await server.ssrLoadModule('/src/comment-body.tsx')
@@ -173,8 +182,7 @@ test('a standalone single-choice path renders only the linked choice text', asyn
 })
 
 test('drawer, cached reading and full Markdown agree on node facts in every locale', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
   const { loadChapter, getCachedChapter, buildChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
   const { loadNodeIndex, loadMenuTable, loadSteamMenus, sliceNodeIndex } = await server.ssrLoadModule('/src/data.ts')
@@ -493,6 +501,65 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
             [0, 1, 0],
           )
         }
+        if (id === 'apr15_0080') {
+          assert.equal(facts.hasCommentNoteBody, false, id)
+          assert.equal(facts.noteHeading, undefined, id)
+          assert.ok(!groups.some((g) => g.kind === 'commentNote'), id)
+          assert.ok(html.includes(ui.ui_caution) && exported.includes('**' + ui.ui_caution + '**'), id)
+        }
+        if (id === 'nagisa_0290' || id === 'nagisa_0300') {
+          assert.equal(facts.hasCommentNoteBody, true, id)
+          assert.ok(facts.noteHeading, id)
+          assert.ok(drawer.includes('data-note='), id)
+        }
+        if (drawer.includes('data-note-tier="info"')) {
+          const infoStart = drawer.indexOf('data-note-tier="info"')
+          const openEnd = drawer.indexOf('>', infoStart)
+          let depth = 1
+          let infoEnd = -1
+          const divTag = /<\/?div\b[^>]*>/g
+          divTag.lastIndex = openEnd + 1
+          for (let match = divTag.exec(drawer); match; match = divTag.exec(drawer)) {
+            if (match[0].startsWith('</')) depth--
+            else if (!match[0].endsWith('/>')) depth++
+            if (depth === 0) {
+              infoEnd = match.index
+              break
+            }
+          }
+          assert.ok(infoEnd > openEnd, id + ' info card closing tag found')
+          const infoInner = drawer.slice(openEnd + 1, infoEnd)
+          assert.ok(!infoInner.includes('data-detail-card'), id + ' must not nest detail cards inside info card')
+          assert.ok(!infoInner.includes('data-caution'), id + ' must not nest caution card inside info card')
+        }
+        if (facts.model.semanticKind === 'condition' && facts.caution && facts.continuations.length > 0) {
+          assert.deepEqual(
+            drawer.match(/data-condition-basis|data-caution|data-condition-outcomes/g),
+            ['data-condition-basis', 'data-caution', 'data-condition-outcomes'],
+            id,
+          )
+        }
+        if (['apr14_0080', 'misae_0020', 'nagisa_2010'].includes(id)) {
+          assert.ok(drawer.includes('data-note-tier="info"'), id)
+          assert.ok(drawer.includes('data-note-tier="emphasis"') && drawer.includes('data-caution'), id)
+        }
+        if (
+          ['apr14_0090', 'apr14_0100', 'apr15_0090', 'apr15_0100', 'misae_0030', 'misae_0040', 'misae_0050'].includes(
+            id,
+          )
+        ) {
+          assert.equal(facts.borrowed?.hasDisclosure, true, id)
+          assert.equal(facts.borrowed?.hasCaution, true, id)
+          const disclosureIdx = drawer.indexOf('data-parent-menu-notes=')
+          assert.ok(disclosureIdx > -1, id)
+          const detailsTag = drawer.slice(
+            drawer.lastIndexOf('<details', disclosureIdx),
+            drawer.indexOf('>', disclosureIdx) + 1,
+          )
+          assert.ok(!/\bopen\b/.test(detailsTag), id + ' parent menu caution must remain collapsed')
+          const summaryBlock = drawer.slice(disclosureIdx).split('</summary>')[0]
+          assert.ok(summaryBlock.includes(ui.ui_caution), id)
+        }
         if (id === 'apr15_0120' || id === 'apr15_0130') {
           assert.equal(facts.borrowed?.hasCaution, false, id)
           const summaryBlock = drawer.split('data-parent-menu-notes=')[1].split('</summary>')[0]
@@ -589,6 +656,21 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           guide.nodeIndex.get(parent.id)!.node.comment?.selectId
         assert.equal(count(drawer, ui.ui_choice_hint), hint + Number(!!borrowed), id)
         if (facts.model.semanticKind === 'choice-option') {
+          const hasReplayOutcomes = Boolean(
+            facts.parentRetry || facts.reduced || facts.jumps.some((jump) => jump.kind !== 'transition'),
+          )
+          assert.equal(drawer.includes('data-option-direct-outcome='), hasReplayOutcomes, id)
+          if (hasReplayOutcomes) {
+            const directIdx = drawer.indexOf('data-option-direct-outcome=')
+            const sourceIdx = drawer.indexOf('data-source-context=')
+            if (sourceIdx >= 0) assert.ok(directIdx > sourceIdx, `${id}: direct outcome after parent link`)
+            const asideIdx = drawer.lastIndexOf('detail-aside')
+            if (asideIdx >= 0) assert.ok(directIdx > asideIdx, `${id}: direct outcome after aside notes`)
+            for (const marker of ['data-option-downstream=', 'data-sibling-options=', 'data-parent-menu-notes=']) {
+              const markerIdx = drawer.indexOf(marker)
+              if (markerIdx >= 0) assert.ok(directIdx < markerIdx, `${id}: direct outcome before ${marker}`)
+            }
+          }
           const parentNotes = facts.borrowed
           assert.equal(drawer.includes('data-parent-menu-notes='), Boolean(parentNotes?.hasDisclosure), id)
           if (parentNotes) {
@@ -628,6 +710,11 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
               assert.fail(`expected parent menu caution badge on ${id} from ${parentNotes.node.id}`)
             }
           }
+        } else {
+          assert.ok(
+            !drawer.includes('data-option-direct-outcome='),
+            `${id}: non-choice-option omits direct outcome card`,
+          )
         }
         assert.deepEqual(
           entry.notes.filter((n) => !n.id.endsWith(':guideNote')).map((n) => n.text),
@@ -1103,8 +1190,7 @@ test('layout contracts a hidden chain and preserves visible branches', () => {
 })
 
 test('Markdown pairs local answers with their fork in each language', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
   for (const [prefix, warning] of [
     ['zh', '剧透警告'],
@@ -1161,8 +1247,7 @@ test('shared locale punctuation helpers match locale typography rules', () => {
 })
 
 test('SEO head builders use the locale separator in document and social titles', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { editorialHead, chapterHead, introHead } = await server.ssrLoadModule('/src/seo.ts')
   const { loadCore, loadUi, m, routeLabel } = await server.ssrLoadModule('/src/i18n.ts')
   const { loadChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
@@ -1212,8 +1297,7 @@ test('SEO head builders use the locale separator in document and social titles',
 })
 
 test('chapterHead BreadcrumbList preserves localized route names without duplicating them', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { chapterHead } = await server.ssrLoadModule('/src/seo.ts')
   const { loadCore, loadUi, routeLabel } = await server.ssrLoadModule('/src/i18n.ts')
   const { loadChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
@@ -1264,8 +1348,7 @@ test('chapterHead BreadcrumbList preserves localized route names without duplica
 })
 
 test('chapter Markdown headers and 404 responses are localized per locale', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { chapterMarkdown, negotiateChapter } = await server.ssrLoadModule('/src/chapter-http.server.ts')
   const englishHeaderTokens = [
     'Spoiler warning:',
@@ -1418,8 +1501,7 @@ test('brand dango mark and favicon stay lineless, flat, and geometrically synced
 })
 
 test('SSR guide loader includes chapter content and slices the node index only for deep links', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { loadGuideRoute } = await server.ssrLoadModule('/src/routes/$lang/guide/-guide-page.tsx')
 
   const chapterOnly = await loadGuideRoute('en', 'nagisa', undefined, '')
@@ -1599,13 +1681,12 @@ test('shortEventLabel, cardSlots, and EventBadge shorten compound event labels a
     }
   }
 
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
-  const { loadCore } = await server.ssrLoadModule('/src/i18n.ts')
+  const server = sharedServer
+  const { loadCore, loadUi } = await server.ssrLoadModule('/src/i18n.ts')
   const { EventBadge } = await server.ssrLoadModule('/src/flowchart-node-card.tsx')
   for (const key of searchLocales) {
     const lang = languageFromPrefix(key)!
-    await loadCore(lang)
+    await Promise.all([loadUi(lang), loadCore(lang)])
     const { values } = readLocale(key, 'core.json')
     for (const mark of ['Spell', 'Baseball'] as const) {
       const fullLabel = values['event.' + mark + '.label']
@@ -1700,8 +1781,7 @@ test('chapterTitles skips condition branches, falls back on duplicate safeTag, a
 })
 
 test('English count messages use singular and plural MF2 forms', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { loadUi, m } = await server.ssrLoadModule('/src/i18n.ts')
   await loadUi('en')
   const locale = { locale: 'en' as const }
@@ -1717,8 +1797,9 @@ test('English count messages use singular and plural MF2 forms', async () => {
 })
 
 test('savePointsForGuide localizes event requirement keys and falls back when absent', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
+  const i18nMod = await server.moduleGraph.getModuleByUrl('/src/i18n.ts')
+  if (i18nMod) server.moduleGraph.invalidateModule(i18nMod)
   const { loadUi, loadCore } = await server.ssrLoadModule('/src/i18n.ts')
   const { loadPlannerDomain } = await server.ssrLoadModule('/src/planner-domain.ts')
   const { pathPlanner, plannerData, savePointsForGuide } = await loadPlannerDomain()
@@ -1774,8 +1855,7 @@ test('savePointsForGuide localizes event requirement keys and falls back when ab
 })
 
 test('clearRequirementLabel and savePointsForGuide format multi-ending clears across locales', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { loadUi } = await server.ssrLoadModule('/src/i18n.ts')
   const { loadPlannerDomain } = await server.ssrLoadModule('/src/planner-domain.ts')
   const { clearLabelTarget, clearRequirementLabel, pathPlanner, plannerData, plannerTargets, savePointsForGuide } =
@@ -1887,8 +1967,7 @@ test('canonical retry rules project from jumps onto parentRetry and menus withou
 })
 
 test('unified semantic projection preserves parity across detail, chapter reading, and Markdown', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { loadChapter, getCachedChapter, buildChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
   const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
   const { loadPlannerDomain } = await server.ssrLoadModule('/src/planner-domain.ts')
@@ -2184,11 +2263,8 @@ test('unified semantic projection preserves parity across detail, chapter readin
   assert.equal(nagisa0300.groups[1].label, ui.ui_note_label + ' · Deciding where to look')
 
   const apr150080 = apr15.content.nodes.find((n: ChapterContent['nodes'][number]) => n.id === 'apr15_0080')!
-  assert.deepEqual(groupTags(apr150080), ['menu', 'commentNote', 'caution'])
-  assert.equal(
-    apr150080.groups[1].label,
-    ui.ui_note_label + ' · Library: A strange girl invites you to share her lunch',
-  )
+  assert.deepEqual(groupTags(apr150080), ['menu', 'caution'])
+  assert.equal(apr150080.groups[1].label, ui.ui_caution)
 
   assert.deepEqual(groupTags(apr150110), ['menu', 'commentNote', ui.ui_choice_path, 'checklist', 'outcome'])
   assert.equal(apr150110.groups[1].label, ui.ui_note_label + ' · A girl alone in the courtyard')
@@ -2268,8 +2344,7 @@ test('unified semantic projection preserves parity across detail, chapter readin
 })
 
 test('NodeDetailHeader planner badges, ending safeTag card slots, and path-scoped optionGroups guardrail', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const ui = JSON.parse(fs.readFileSync('packages/web/messages/en.json', 'utf8')) as Record<string, string>
   const [{ NodeDetailPanel }, { FlowchartNodeCard }, { loadUi }] = await Promise.all([
     server.ssrLoadModule('/src/node-detail-panel.tsx'),
@@ -2359,4 +2434,120 @@ test('NodeDetailHeader planner badges, ending safeTag card slots, and path-scope
     assert.ok(facts.paths.length > 0, `${nodeId} should have path-scoped optionGroups`)
     assert.deepEqual(facts.eventMarks, [], `${nodeId} must omit menu-header eventMarks`)
   }
+})
+
+test('choice-option replay outcomes render in Direct outcome card before downstream, siblings, and parent notes', async () => {
+  const server = await presentationServer()
+  onTestFinished(() => server.close())
+  const ui = JSON.parse(fs.readFileSync('packages/web/messages/en.json', 'utf8')) as Record<string, string>
+  const [{ NodeDetailPanel }, { loadUi }] = await Promise.all([
+    server.ssrLoadModule('/src/node-detail-panel.tsx'),
+    server.ssrLoadModule('/src/i18n.ts'),
+  ])
+  await loadUi('en')
+
+  const context = commentContext('en')
+  const localizedMenus = localizeMenus(
+    menuTable,
+    readLocale('en', 'menus.json').values,
+    context.nodeIndex,
+    guide.exits,
+    context.core,
+  )
+  const nodeIndex = new Map(Object.entries(context.nodeIndex))
+  const renderNode = (
+    sectionId: string,
+    nodeId: string,
+    extra: { steamMenusLoading?: boolean; planFromHere?: () => void } = {},
+  ) => {
+    const neutral = guide.sections.get(sectionId)!
+    const localized = localizeSection(neutral, readLocale('en', `sections/${sectionId}.json`).values, {
+      choices: liveChoiceNodes(menuTable),
+      liveMenuIds: [...liveChoices],
+    })
+    const node = localized.nodes.find((item) => item.id === nodeId)!
+    const attribution = buildOptionAttribution(localized, eventMarks)
+    return renderSurface(NodeDetailPanel, {
+      data: localized,
+      node,
+      attribution,
+      steamMenus: extra.steamMenusLoading ? undefined : localizedMenus,
+      steamMenusLoading: extra.steamMenusLoading,
+      nodeIndex,
+      lang: 'en',
+      chapterHeading: localized.title,
+      jumpToNode: () => {},
+      navigateNode: () => {},
+      planFromHere: extra.planFromHere,
+    })
+  }
+
+  // 1. fuuko_0410 (unconditional parentRetry, no continuations): Direct outcome card, no empty footer without planFromHere
+  const fuuko = renderNode('fuuko', 'fuuko_0410')
+  assert.ok(fuuko.includes(ui.ui_option_direct_outcome))
+  assert.ok(
+    fuuko.indexOf('data-source-context=') < fuuko.indexOf('data-option-direct-outcome=') &&
+      fuuko.indexOf('data-option-direct-outcome=') < fuuko.indexOf('data-sibling-options=') &&
+      fuuko.indexOf('data-sibling-options=') < fuuko.indexOf('data-parent-menu-notes='),
+  )
+  assert.ok(fuuko.indexOf('data-retry-target="fuuko_0190"') < fuuko.indexOf('data-sibling-options='))
+  assert.ok(!fuuko.includes('role="none"'), 'fuuko_0410 without planFromHere should omit footer separator')
+  const fuukoWithPlan = renderNode('fuuko', 'fuuko_0410', { planFromHere: () => {} })
+  assert.ok(fuukoWithPlan.includes('data-start-plan=') && fuukoWithPlan.includes('role="none"'))
+
+  // 2. nagisa_0320 (conditional parentRetry + optionPaths + continuation): Direct outcome before downstream, continuation in footer
+  const nagisa = renderNode('nagisa', 'nagisa_0320')
+  assert.ok(
+    nagisa.indexOf('data-source-context=') < nagisa.indexOf('data-option-direct-outcome=') &&
+      nagisa.indexOf('data-option-direct-outcome=') < nagisa.indexOf('data-option-downstream=') &&
+      nagisa.indexOf('data-option-downstream=') < nagisa.indexOf('data-sibling-options=') &&
+      nagisa.indexOf('data-sibling-options=') < nagisa.indexOf('data-parent-menu-notes=') &&
+      nagisa.indexOf('data-parent-menu-notes=') < nagisa.indexOf('data-target="nagisa_0340"'),
+  )
+  assert.ok(nagisa.indexOf('data-retry-target="nagisa_0300"') < nagisa.indexOf('data-option-downstream='))
+
+  // 3. gunfight_0200 (returnsToReducedMenu + continuation): reduced return in Direct outcome card, continuation in footer
+  const gunfight = renderNode('gunfight', 'gunfight_0200')
+  assert.ok(
+    gunfight.indexOf('data-source-context=') < gunfight.indexOf('data-option-direct-outcome=') &&
+      gunfight.indexOf('data-option-direct-outcome=') < gunfight.indexOf('data-sibling-options=') &&
+      gunfight.indexOf('data-sibling-options=') < gunfight.indexOf('data-parent-menu-notes=') &&
+      gunfight.indexOf('data-parent-menu-notes=') < gunfight.indexOf('data-target="gunfight_0220"'),
+  )
+  const gunfightDirectIdx = gunfight.indexOf('data-option-direct-outcome=')
+  const gunfightReturnIdx = gunfight.indexOf('data-target="gunfight_0180"', gunfightDirectIdx)
+  assert.ok(gunfightReturnIdx > gunfightDirectIdx && gunfightReturnIdx < gunfight.indexOf('data-sibling-options='))
+
+  // 4. apr23_1040 (bare retry jump + aside note + continuation): Direct outcome after aside note, continuation in footer
+  const apr23 = renderNode('public/apr-23', 'apr23_1040')
+  assert.ok(
+    apr23.indexOf('data-source-context=') < apr23.indexOf('detail-aside') &&
+      apr23.indexOf('detail-aside') < apr23.indexOf('data-option-direct-outcome=') &&
+      apr23.indexOf('data-option-direct-outcome=') < apr23.indexOf('data-sibling-options=') &&
+      apr23.indexOf('data-sibling-options=') < apr23.indexOf('data-parent-menu-notes=') &&
+      apr23.indexOf('data-parent-menu-notes=') < apr23.indexOf('data-target="apr23_1061"'),
+  )
+  assert.ok(apr23.indexOf('data-retry-target="apr23_1030"') < apr23.indexOf('data-sibling-options='))
+
+  // 5. sunohara_0590 (menuReturn choice-option): Direct outcome before siblings, and omitted while steamMenusLoading
+  const sunohara = renderNode('sunohara', 'sunohara_0590')
+  assert.ok(
+    sunohara.indexOf('data-source-context=') < sunohara.indexOf('data-option-direct-outcome=') &&
+      sunohara.indexOf('data-option-direct-outcome=') < sunohara.indexOf('data-sibling-options='),
+  )
+  const sunoharaLoading = renderNode('sunohara', 'sunohara_0590', { steamMenusLoading: true })
+  assert.ok(
+    !sunoharaLoading.includes('data-option-direct-outcome='),
+    'sunohara_0590 must not render an empty Direct outcome card while waiting for return labels',
+  )
+  assert.ok(
+    !sunoharaLoading.includes('role="none"'),
+    'sunohara_0590 must not render an orphan footer separator while waiting for return labels',
+  )
+
+  // 6. Counterexample: event menuReturn node keeps its replay button in the shell footer
+  const eventReturn = renderNode('sunohara', 'sunohara_0160')
+  assert.ok(!eventReturn.includes('data-option-direct-outcome='))
+  const eventSepIdx = eventReturn.indexOf('role="none"')
+  assert.ok(eventSepIdx >= 0 && eventReturn.indexOf(' replay ', eventSepIdx) > eventSepIdx)
 })
