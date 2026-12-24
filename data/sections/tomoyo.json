@@ -1301,7 +1301,6 @@
           "line": 1771
         }
       ],
-      "conditionBasis": "sourceGuard",
       "conditionFormula": {
         "kind": "not",
         "expr": {
@@ -1383,7 +1382,6 @@
           "line": 2666
         }
       ],
-      "conditionBasis": "sourceGuard",
       "conditionFormula": {
         "kind": "not",
         "expr": {

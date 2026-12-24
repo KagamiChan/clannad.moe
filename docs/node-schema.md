@@ -27,7 +27,7 @@ Bind `endingMeta` to the owning section's localized `node.<id>.*` strings. Each 
 | --- | --- | --- | --- |
 | Choice menu | Live binding | `searchRooms` | All type-specific fields |
 | Choice option | Sole live menu parent | `returnsToReducedMenu`, `retryAfter`, `requiresClause` | All other type-specific fields and live ownership |
-| Condition | Exactly one of `conditionRef`, `conditionBasis` | `conditionFormula`, `unlessChoice`, `persistentGuard`, `conditionMatch`, `requiresVisit`, `repeatObservation` | Branch, retry, date, persistence and ending fields, `progressRequirement`, live ownership |
+| Condition | At least one of `conditionRef`, `conditionFormula`, `conditionBasis` (`conditionBasis` forbidden alongside `conditionRef` or `conditionFormula`) | `unlessChoice`, `persistentGuard`, `conditionMatch`, `requiresVisit`, `repeatObservation` | Branch, retry, date, persistence and ending fields, `progressRequirement`, live ownership |
 | Condition branch | Sole condition parent | `choiceRef`, `includesSkipped` (true with a choice reference), `skippedOnly`, `unlessChoice` | Condition reference, basis, formula, progress, retry, date, persistence and ending fields, live ownership |
 | Ending | No outgoing edges and `endingKind` (good, true, bad or ending) | `terminal`, `presentation`, `persistentPoints` | All other type-specific fields and live ownership |
 | Event | `dateRole` for dates only (entry, milestone or exit) | `persistentPoints`, event `progressRequirement` | Condition, branch, retry and ending fields, orb requirement, live ownership |
@@ -90,7 +90,7 @@ The eyebrow contains only the type pill and chapter. Follow it with the title an
 | Component | Body in reading order | Exclusions |
 | --- | --- | --- |
 | `ChoiceMenuDetail` | Prompt quote, numbered choices with extra, exit, retry or conditional retry tags and outcomes, variants, comment and event notes | No duplicate type heading or same-section live destination buttons. Cross-chapter destinations and distinct variant links remain available. |
-| `ChoiceOptionDetail` | Parent menu link, aside notes, option and script notes, downstream impact, referenced menus, numbered sibling choices with the current choice highlighted, collapsed parent menu notes | Omit the disclosure when no parent notes or other paths remain. Do not repeat the prompt. |
+| `ChoiceOptionDetail` | Parent menu link, aside notes, option and script notes, direct retry and return outcomes, downstream impact, referenced menus, numbered sibling choices with the current choice highlighted, collapsed parent menu notes | Omit the disclosure when no parent notes or other paths remain. Do not repeat the prompt. |
 | `ConditionDetail` | One Condition basis card for a source, formula, progress threshold, structured rules, selection guidance or basis category. Include applicable history here. Place a condition's own Caution card between the basis card and the separate outcomes card when branches are available, and keep non-caution supplementary notes after outcomes. | No repeated source or separate competing basis headings. Formulas work without manual comments. |
 | `ConditionBranchDetail` | Parent condition link, one source if available, skip cause if applicable, then notes and effects | Prefer the specific choice over the parent menu. Use the formula source when neither reference is present. |
 | `EndingDetail` | Short tag in the header, guide note, optional comment and effects | Show the guide note once. |
