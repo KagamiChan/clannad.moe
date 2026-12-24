@@ -1066,13 +1066,16 @@ test('answer drawers identify the histories for each applicable menu', async ({ 
 
 test('gamebook retry prompts identify the menu return', async ({ guide }) => {
   const pill = guide.drawer.locator('header [data-card-kind="event"]')
+  const returnBadge = guide.drawer.locator('header [data-return-to-menu]')
   await guide.gotoChapter('en', 'public/apr-20', 'apr20_0810')
   await expect(pill).toHaveText('Story Event')
+  await expect(returnBadge).toHaveCount(0)
   const eventHeight = (await pill.boundingBox())!.height
   await guide.gotoChapter('en', 'public/apr-20', 'apr20_0410')
-  await expect(pill).toHaveText('Return to menu')
-  expect(await pill.locator('svg.lucide-rotate-ccw').boundingBox()).toMatchObject({ width: 13, height: 13 })
-  expect((await pill.boundingBox())!.height).toBe(eventHeight)
+  await expect(pill).toHaveText('Story Event')
+  await expect(returnBadge).toHaveText('Return to menu')
+  expect(await returnBadge.locator('svg.lucide-rotate-ccw').boundingBox()).toMatchObject({ width: 13, height: 13 })
+  expect((await returnBadge.boundingBox())!.height).toBe(eventHeight)
 })
 
 test('scroll updates only minimap viewport and hover re-renders only edges', async ({ page, guide }) => {

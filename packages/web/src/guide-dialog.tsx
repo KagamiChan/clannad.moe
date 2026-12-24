@@ -1,4 +1,3 @@
-import { cardKinds } from './node-schema'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
@@ -24,7 +23,7 @@ import {
 import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { shortEventLabel } from './card-slots'
 import { EventIcon } from './icons'
-import { coreValue, LANG_KEY, m, type Lang } from './i18n'
+import { CARD_KIND_REGISTRY, LEGEND_CARD_KINDS, coreValue, LANG_KEY, m, type Lang } from './i18n'
 import { manifest, sectionLink } from './manifest'
 
 const preview = {
@@ -92,30 +91,21 @@ function CardExample({ lang }: { lang: Lang }) {
 
 function CardTypes({ lang }: { lang: Lang }) {
   const locale = { locale: lang }
-  const types = [
-    ['date', m.ui_kinds_date, m.ui_guide_node_date],
-    [cardKinds['choice-menu'], m.ui_detail_menu, m.ui_guide_node_selection],
-    [cardKinds['choice-option'], m.ui_kinds_option, m.ui_guide_node_option],
-    [cardKinds.event, m.ui_kinds_event, m.ui_guide_node_event],
-    ['orb', m.ui_kinds_orb, m.ui_guide_node_orb],
-    [cardKinds.condition, m.ui_detail_condition, m.ui_guide_node_condition],
-    [cardKinds['condition-branch'], m.ui_condition_branch_of, m.ui_prior_desc],
-    ['jump', m.ui_kinds_jump, m.ui_jump_desc],
-    [cardKinds.ending, m.ui_positive_ending, m.ui_positive_desc, true],
-    [cardKinds.ending, m.ui_guide_negative, m.ui_guide_node_quit, false],
-  ] as const
+  const types = LEGEND_CARD_KINDS.flatMap((kind) =>
+    CARD_KIND_REGISTRY[kind].legend.map((entry) => ({ kind, ...entry })),
+  )
   return (
     <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-      {types.map(([kind, name, description, positiveEnding]) => (
-        <div key={name({}, locale)} className="min-w-0">
+      {types.map(({ kind, label, description, positiveEnding }) => (
+        <div key={label({}, locale)} className="min-w-0">
           <dt>
-            <span className="sr-only">{name({}, locale)}</span>
+            <span className="sr-only">{label({}, locale)}</span>
             <div inert>
               <FlowchartNodeCard
                 {...preview}
                 lang={lang}
                 kind={kind}
-                slots={{ ...emptySlots, title: name({}, locale) }}
+                slots={{ ...emptySlots, title: label({}, locale) }}
                 positiveEnding={positiveEnding}
               />
             </div>

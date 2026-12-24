@@ -20,7 +20,7 @@ export const cardKinds = {
   event: 'event',
 } as const satisfies Record<SemanticNodeKind, string>
 
-export type CardKind = (typeof cardKinds)[SemanticNodeKind] | 'date' | 'orb' | 'jump'
+export type CardKind = (typeof cardKinds)[SemanticNodeKind] | 'date' | 'orb'
 
 export function visualKind(
   model: { semanticKind: SemanticNodeKind },
