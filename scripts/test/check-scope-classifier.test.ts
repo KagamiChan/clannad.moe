@@ -142,8 +142,10 @@ test('check.yml wires scope gate, non-web-checks, build-once dist artifact, brow
   assert.equal(generateMatches.length, 1, 'check.yml should run generate-guide.ts exactly once')
 
   const checkBundleIndex = workflow.indexOf('node scripts/web/check-bundle.ts')
-  const httpE2eIndex = workflow.indexOf('pnpm test:e2e --project=http')
-  assert.ok(checkBundleIndex > 0 && httpE2eIndex > checkBundleIndex, 'http E2E must run after check-bundle.ts')
+  const uploadDistIndex = workflow.indexOf('name: Upload web dist')
+  assert.ok(checkBundleIndex > 0 && uploadDistIndex > checkBundleIndex, 'web-dist must upload after check-bundle.ts')
+  assert.doesNotMatch(workflow, /--project=http\b/)
+  assert.doesNotMatch(workflow, /name:\s*playwright-results-http\b/)
 
   assert.match(workflow, /name:\s*web-dist/)
   assert.match(workflow, /packages\/web\/dist/)
@@ -153,12 +155,16 @@ test('check.yml wires scope gate, non-web-checks, build-once dist artifact, brow
   assert.match(workflow, /retention-days:\s*1/)
   assert.match(workflow, /needs:\s*\[scope,\s*lint-build\]/)
   assert.match(workflow, /shard:\s*\['1\/3',\s*'2\/3',\s*'3\/3'\]/)
-  assert.match(
-    workflow,
-    /run:\s*pnpm test:e2e --project=browser --project=chart --project=save --shard=\$\{\{\s*matrix\.shard\s*\}\}/,
-  )
+  assert.match(workflow, /for project in http browser chart save; do/)
+  assert.match(workflow, /--project="\$\{project\}"/)
+  assert.match(workflow, /--shard=\$\{\{\s*matrix\.shard\s*\}\}/)
+  assert.match(workflow, /--reporter=dot,blob/)
+  assert.match(workflow, /--output="test-results\/\$\{project\}"/)
+  assert.match(workflow, /playwright merge-reports --reporter=html blob-report/)
   assert.match(workflow, /path:\s*~\/\.cache\/ms-playwright/)
-  assert.match(workflow, /run:\s*pnpm exec playwright install-deps chromium/)
+  assert.match(workflow, /ldd "\$CHROME_BIN"/)
+  assert.match(workflow, /grep -q "not found"/)
+  assert.match(workflow, /pnpm exec playwright install-deps chromium/)
   assert.match(workflow, /run:\s*pnpm exec playwright install --with-deps chromium/)
   assert.match(workflow, /needs:\s*\[scope,\s*lint-build,\s*unit-test,\s*e2e,\s*non-web-checks\]/)
 

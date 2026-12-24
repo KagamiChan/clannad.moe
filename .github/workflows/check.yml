@@ -49,7 +49,6 @@ jobs:
       - run: pnpm --filter web exec vite build
       - run: node scripts/web/check-bundle.ts
       - run: pnpm typecheck
-      - run: pnpm test:e2e --project=http
       - name: Upload web dist
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -60,15 +59,6 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: playwright-results-http
-          path: |
-            test-results/
-            playwright-report/
-          if-no-files-found: ignore
-          retention-days: 7
 
   unit-test:
     needs: [scope]
@@ -120,10 +110,47 @@ jobs:
       - name: Install Playwright Chromium
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium
-      - name: Install Playwright system dependencies
+      - name: Install Playwright system dependencies if missing
         if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: pnpm exec playwright install-deps chromium
-      - run: pnpm test:e2e --project=browser --project=chart --project=save --shard=${{ matrix.shard }}
+        run: |
+          needs_deps=0
+          CHROME_BIN=$(node -p "require('@playwright/test').chromium.executablePath()")
+          if [ -z "$CHROME_BIN" ] || [ ! -x "$CHROME_BIN" ]; then
+            echo "Chromium binary missing at '$CHROME_BIN'; running install-deps."
+            needs_deps=1
+          elif ! ldd_out=$(ldd "$CHROME_BIN" 2>&1) || printf '%s\n' "$ldd_out" | grep -q "not found"; then
+            echo "Missing shared libraries for $CHROME_BIN; running install-deps."
+            needs_deps=1
+          fi
+          if [ "$needs_deps" -eq 0 ]; then
+            HEADLESS_BIN=$(find -L "$HOME/.cache/ms-playwright" -maxdepth 4 -type f \( -name 'chrome-headless-shell' -o -name 'headless_shell' \) -print -quit)
+            if [ -n "$HEADLESS_BIN" ] && [ -x "$HEADLESS_BIN" ]; then
+              if ! ldd_out=$(ldd "$HEADLESS_BIN" 2>&1) || printf '%s\n' "$ldd_out" | grep -q "not found"; then
+                echo "Missing shared libraries for $HEADLESS_BIN; running install-deps."
+                needs_deps=1
+              fi
+            fi
+          fi
+          if [ "$needs_deps" -eq 1 ]; then
+            pnpm exec playwright install-deps chromium
+          else
+            echo "All Chromium shared libraries present; skipping playwright install-deps."
+          fi
+      - name: Run sharded E2E projects
+        run: |
+          status=0
+          for project in http browser chart save; do
+            PLAYWRIGHT_BLOB_OUTPUT_FILE="blob-report/${project}.zip" \
+              pnpm test:e2e \
+                --project="${project}" \
+                --shard=${{ matrix.shard }} \
+                --reporter=dot,blob \
+                --output="test-results/${project}" || status=1
+          done
+          if [ "$status" -ne 0 ] && compgen -G "blob-report/*.zip" >/dev/null; then
+            PLAYWRIGHT_HTML_OPEN=never pnpm exec playwright merge-reports --reporter=html blob-report
+          fi
+          exit "$status"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
