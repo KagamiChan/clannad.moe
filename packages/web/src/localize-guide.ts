@@ -416,14 +416,12 @@ function deriveEndingExclusionAsides(
       ex.excludedTargets.map((ref) => [nodeSegmentFor(ref, context)]),
       listSep,
     )
-    const reachableSep = ex.dependsOn ? (core['hint.orSep'] ?? listSep) : listSep
     const reachableSegs = ex.reachableTargets.length
       ? joinSegmentLists(
           ex.reachableTargets.map((ref) => [nodeSegmentFor(ref, context)]),
-          reachableSep,
+          listSep,
         )
       : undefined
-    const dependsOnSeg = ex.dependsOn ? nodeSegmentFor(ex.dependsOn, context) : undefined
     let segments: CommentSelectSegment[] | undefined
     if (ex.choiceId) {
       const choiceNode = byId.get(ex.choiceId)
@@ -432,20 +430,13 @@ function deriveEndingExclusionAsides(
         ref: { kind: 'node', sectionId: section.sectionId, nodeId: ex.choiceId },
         text: choiceNode ? label(choiceNode) : ex.choiceId,
       }
-      const tmpl =
-        reachableSegs && dependsOnSeg
-          ? core['hint.endingExclusion.choiceDependsOn']
-          : reachableSegs
-            ? core['hint.endingExclusion.choice']
-            : core['hint.endingExclusion.choiceOnly']
+      const tmpl = reachableSegs ? core['hint.endingExclusion.choice'] : core['hint.endingExclusion.choiceOnly']
       if (tmpl) {
         segments = renderTemplateSegments(
           tmpl,
-          reachableSegs && dependsOnSeg
-            ? [choiceSeg, routeSeg ?? [], excludedSegs, reachableSegs, dependsOnSeg]
-            : reachableSegs
-              ? [choiceSeg, routeSeg ?? [], excludedSegs, reachableSegs]
-              : [choiceSeg, routeSeg ?? [], excludedSegs],
+          reachableSegs
+            ? [choiceSeg, routeSeg ?? [], excludedSegs, reachableSegs]
+            : [choiceSeg, routeSeg ?? [], excludedSegs],
         )
       }
     } else {

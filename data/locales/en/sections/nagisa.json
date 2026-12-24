@@ -271,6 +271,7 @@
     "node.nagisa_2010.comment.summary": "Before you unlock AFTER STORY, reaching this ending automatically saves your School Life choices.",
     "node.nagisa_2010.comment.caution": "After you unlock AFTER STORY, the game asks whether to save after the credits each time you reach this ending. Choose Yes (left) to overwrite the School Life choices inherited by AFTER STORY with this run’s choices, or No (right) to keep the previous ones.",
     "node.nagisa_2010.comment.eventNote": "",
+    "aside.lastShot": "With any teammate, passing ends {0}. If you met the condition {2}, you reach {3}; otherwise you get {1}. Taking the shot yourself keeps {0} open and rules out {3}.",
     "node.nagisa_0320.retry": "If you have searched both the empty classrooms and the reference room, you return to this menu"
   }
 }

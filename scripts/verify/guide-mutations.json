@@ -200,6 +200,24 @@
       "scope": { "sectionId": "nagisa", "only": "badges" },
       "expected": "rejected",
       "expectedStage": "lean-verify"
+    },
+    {
+      "id": "ending-exclusion-apr20-0170-unrelated-reachable-target",
+      "family": "endingExclusions",
+      "description": "Replace a reachableTargets entry on no-choiceId apr20_0170 with kotomi_0950 (reached only by an unrelated run) while leaving excludedTargets intact.",
+      "file": "sections/public/apr-20.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/16/id", "value": "apr20_0170" },
+        { "op": "test", "path": "/nodes/16/endingExclusions/0/reachableTargets/0/nodeId", "value": "kappei_0250" },
+        {
+          "op": "replace",
+          "path": "/nodes/16/endingExclusions/0/reachableTargets/0",
+          "value": { "sectionId": "kotomi", "nodeId": "kotomi_0950" }
+        }
+      ],
+      "scope": { "sectionId": "public/apr-20", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
     }
   ]
 }

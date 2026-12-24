@@ -705,11 +705,19 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
           }
         }
         if (node.endingExclusions?.length) {
+          const hasMultiTargetBranch = node.endingExclusions.some((ex) => ex.reachableTargets.length > 1)
           if (!node.comment?.selectId) {
-            check(
-              node.asideNoteIds.length === 0,
-              `node ${node.id} derives ending-exclusion notes from endingExclusions and must not carry manual asideNoteIds`,
-            )
+            if (hasMultiTargetBranch && node.asideNoteIds.length > 0) {
+              check(
+                (node.asideRefs?.length ?? 0) > 0,
+                `node ${node.id} overrides multi-target endingExclusions with manual asideNoteIds and must bind structured asideRefs`,
+              )
+            } else {
+              check(
+                node.asideNoteIds.length === 0,
+                `node ${node.id} derives ending-exclusion notes from endingExclusions and must not carry manual asideNoteIds`,
+              )
+            }
           }
           for (const ex of node.endingExclusions) {
             if (ex.choiceId) {
@@ -728,17 +736,6 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
               check(
                 !!target && target.sectionId === reach.sectionId,
                 `node ${node.id} endingExclusion reachableTarget missing: ${reach.sectionId}/${reach.nodeId}`,
-              )
-            }
-            if (ex.dependsOn) {
-              const dep = nodeIndex.get(ex.dependsOn.nodeId)
-              check(
-                !!dep && dep.sectionId === ex.dependsOn.sectionId && dep.node.kind === 'condition',
-                `node ${node.id} endingExclusion dependsOn must reference a condition node: ${ex.dependsOn.sectionId}/${ex.dependsOn.nodeId}`,
-              )
-              check(
-                ex.reachableTargets.length >= 2,
-                `node ${node.id} endingExclusion dependsOn requires at least two reachableTargets`,
               )
             }
           }

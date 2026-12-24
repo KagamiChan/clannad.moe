@@ -591,7 +591,46 @@
           "key": "kappei"
         }
       ],
-      "asideNoteIds": [],
+      "asideNoteIds": [
+        "aside.kappeiGoodEnding"
+      ],
+      "asideRefs": [
+        {
+          "kind": "route",
+          "routeId": "kappei",
+          "effect": "enter"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0270"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0250"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0260"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0180"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0200"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0190"
+        }
+      ],
       "endingExclusions": [
         {
           "route": "kappei",
@@ -642,7 +681,46 @@
           "key": "kappei"
         }
       ],
-      "asideNoteIds": [],
+      "asideNoteIds": [
+        "aside.kappeiGoodEnding"
+      ],
+      "asideRefs": [
+        {
+          "kind": "route",
+          "routeId": "kappei",
+          "effect": "enter"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0270"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0250"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0260"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0180"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0200"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0190"
+        }
+      ],
       "endingExclusions": [
         {
           "route": "kappei",
@@ -739,7 +817,46 @@
           "key": "kappei"
         }
       ],
-      "asideNoteIds": [],
+      "asideNoteIds": [
+        "aside.kappeiGoodEnding"
+      ],
+      "asideRefs": [
+        {
+          "kind": "route",
+          "routeId": "kappei",
+          "effect": "enter"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0270"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0250"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0260"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0180"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0200"
+        },
+        {
+          "kind": "node",
+          "sectionId": "kappei",
+          "nodeId": "kappei_0190"
+        }
+      ],
       "endingExclusions": [
         {
           "route": "kappei",

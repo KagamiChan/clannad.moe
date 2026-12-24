@@ -2579,8 +2579,32 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [],
+      "asideNoteIds": [
+        "aside.lastShot"
+      ],
       "eventMark": "Basketball",
+      "asideRefs": [
+        {
+          "kind": "route",
+          "routeId": "nagisa",
+          "effect": "enter"
+        },
+        {
+          "kind": "node",
+          "sectionId": "nagisa",
+          "nodeId": "nagisa_1700"
+        },
+        {
+          "kind": "node",
+          "sectionId": "nagisa",
+          "nodeId": "nagisa_1660"
+        },
+        {
+          "kind": "node",
+          "sectionId": "nagisa",
+          "nodeId": "nagisa_1710"
+        }
+      ],
       "endingExclusions": [
         {
           "choiceId": "nagisa_1640",
@@ -2600,11 +2624,7 @@
               "sectionId": "nagisa",
               "nodeId": "nagisa_1710"
             }
-          ],
-          "dependsOn": {
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1660"
-          }
+          ]
         },
         {
           "choiceId": "nagisa_1650",
