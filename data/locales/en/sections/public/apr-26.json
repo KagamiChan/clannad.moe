@@ -30,7 +30,7 @@
     "node.apr26_0220.safeTag": "Apr 26 · Boys at the hallway corner",
     "node.apr26_0220.guideNote": "Choose {0} at {4} on April 18. On April 24, choose {1} if {5} appears. On April 26, choose {2} at {6}. You miss {3} and reach Nagisa’s Bad Ending.",
     "node.apr26_0110.comment.select": "• {0} commits you to {2}, which later splits between Nagisa and Koumura.\n• {1} commits you to {3} and rules out {4}. For {5}, call out to Fuko in the hallway at least once. Your only chances are April 23 and 24.",
-    "node.apr26_0130.comment.select": "On April 18, choose {3} at {2}. On April 24, choose {1} at “{0}” if that menu appears. You can also reach this point if that menu never appears. Choose {4} here to enter {5}. You can still reach {8} or {9}. The other choice leads to {7} on {6}.",
+    "node.apr26_0130.comment.select": "On April 18, choose {3} at {2}. On April 24, choose {1} at {0} if that menu appears. You can also reach this point if that menu never appears. Choose {4} here to enter {5}. You can still reach {8} or {9}. The other choice leads to {7} on {6}.",
     "node.apr26_0011.text": "On Nagisa’s route",
     "node.apr26_0012.text": "Yes",
     "node.apr26_0013.text": "No",
