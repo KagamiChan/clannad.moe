@@ -221,17 +221,23 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   }))
   const owned = comment && { id: node.id + ':comment', comment }
   const readingNotes = [...asideNotes, ...notes]
-  if (owned?.comment.summary)
-    readingNotes.push({
-      id: owned.id + ':summary',
-      text: owned.comment.summary,
-      segments: owned.comment.summarySegments,
-    })
+  const commentSummary: NoteFact | undefined = owned?.comment.summary
+    ? {
+        id: owned.id + ':summary',
+        text: owned.comment.summary,
+        segments: owned.comment.summarySegments,
+      }
+    : undefined
   const caution = comment?.caution ? { text: comment.caution, segments: comment.cautionSegments } : undefined
   const supplement =
     model.semanticKind === 'condition' && comment
       ? { ...node, comment: { ...comment, rules: undefined, selectSegments: [] } }
       : node
+  const hasCommentNoteBody =
+    model.semanticKind === 'condition'
+      ? hasNonCautionCommentBody(supplement, paths, false)
+      : hasRemainingCommentBody(node, paths, false)
+  const noteHeading = hasCommentNoteBody ? distinctNoteTitle(node) : undefined
   const rules = (node.formulaRules ?? comment?.rules)?.map((rule, i) => ({ ...rule, id: node.id + ':rule:' + i }))
   const hint = owned?.comment.selectSegments.length
     ? { id: owned.id + ':hint', segments: owned.comment.selectSegments }
@@ -258,6 +264,8 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     asideNotes,
     notes,
     readingNotes,
+    commentSummary,
+    noteHeading,
     caution,
     scriptNote: detail?.scriptNote,
     events: comment && !comment.optionGroups.length ? [...attributed, comment] : attributed,
@@ -310,6 +318,7 @@ export type SemanticBlockKind =
   | 'branches'
   | 'jumps'
   | 'routes'
+  | 'commentNote'
   | 'paths'
   | 'events'
   | 'referenced'
@@ -400,7 +409,7 @@ export function projectNodeSemantics(
     showOrbInChapter: Boolean(model.semanticKind === 'condition' && node.progressRequirement?.kind === 'orbs'),
   }
 
-  const tail: SemanticBlockKind[] = ['jumps', 'routes', 'paths', 'events', 'referenced']
+  const tail: SemanticBlockKind[] = ['jumps', 'routes', 'commentNote', 'paths', 'events', 'referenced']
   const blocks: SemanticBlockKind[] =
     model.semanticKind === 'condition'
       ? // Player-centric condition reading order: explain what is checked and why before listing branches.

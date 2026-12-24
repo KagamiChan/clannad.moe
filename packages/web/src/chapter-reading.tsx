@@ -19,26 +19,38 @@ type RenderPart = (part: ChapterPart, index: number) => React.ReactNode
 
 function Group({ group, renderPart }: { group: ChapterGroup; renderPart: RenderPart }) {
   const List = group.ordered ? 'ol' : 'ul'
+  const isCommentNote = group.kind === 'commentNote'
   return (
     <div className="my-2" data-group={group.kind}>
-      {group.label && <p className="font-medium">{group.labelParts?.map(renderPart) ?? group.label}</p>}
-      {group.note && <p>{group.note}</p>}
+      {group.label &&
+        (isCommentNote ? (
+          <h3 className="mt-2 font-semibold">{group.label}</h3>
+        ) : (
+          <p className="font-medium">{group.labelParts?.map(renderPart) ?? group.label}</p>
+        ))}
+      {(group.noteParts?.length || group.note) && (
+        <p className={isCommentNote ? 'my-2 whitespace-pre-line' : undefined}>
+          {group.noteParts ? group.noteParts.map(renderPart) : group.note}
+        </p>
+      )}
       {group.annotation && (
         <p>
           <em>{group.annotationParts?.map(renderPart) ?? group.annotation}</em>
         </p>
       )}
       {group.itemsLabel && <p className="font-medium">{group.itemsLabel}</p>}
-      <List className={group.ordered ? 'list-decimal pl-6' : 'list-disc pl-6'}>
-        {group.items.map(({ parts, groups }, index) => (
-          <li key={index}>
-            {parts.map(renderPart)}
-            {groups?.map((child, childIndex) => (
-              <Group key={childIndex} group={child} renderPart={renderPart} />
-            ))}
-          </li>
-        ))}
-      </List>
+      {group.items.length > 0 && (
+        <List className={group.ordered ? 'list-decimal pl-6' : 'list-disc pl-6'}>
+          {group.items.map(({ parts, groups }, index) => (
+            <li key={index}>
+              {parts.map(renderPart)}
+              {groups?.map((child, childIndex) => (
+                <Group key={childIndex} group={child} renderPart={renderPart} />
+              ))}
+            </li>
+          ))}
+        </List>
+      )}
     </div>
   )
 }
@@ -257,7 +269,6 @@ export function ChapterReading({
                         {node.parentLink.parts.map(renderPart)}
                       </p>
                     )}
-                    {node.noteHeading && <h3 className="mt-2 font-semibold">{node.noteHeading}</h3>}
                     {node.notes.map((note) => (
                       <Fragment key={note.id}>
                         {(!note.parts || note.parts.length > 0) && (

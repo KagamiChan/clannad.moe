@@ -1,11 +1,11 @@
 import { skipExplanation } from './skip-explanation'
 import { qualifyCommentLinks } from './comment-template'
 import {
-  distinctNoteTitle,
   chapterTitles,
   nodeFacts,
   presentChapter,
   projectNodeSemantics,
+  type NoteFact,
   type NodeSemanticProjection,
 } from './presentation'
 import type { ChapterContent, ChapterGroup, ChapterItem, ChapterParentLink, ChapterPart } from './chapter-types'
@@ -300,6 +300,17 @@ export function buildChapter(
     untrigger: m.ui_badge_untrigger_desc,
   }
 
+  function formatNote(note: NoteFact) {
+    const parts = note.segments ? commentParts(note.segments) : undefined
+    const hasBullets = /(?:^|\n)[•●▪][ \t]+/.test(note.text)
+    if (!hasBullets) return parts ? { id: note.id, text: note.text, parts } : { id: note.id, text: note.text }
+    const items = proseItems(parts ?? plain(note.text))
+    const startsWithBullet = /^[•●▪][ \t]+/.test(note.text)
+    return startsWithBullet
+      ? { id: note.id, text: note.text, parts: [], bullets: items }
+      : { id: note.id, text: note.text, parts: items[0].parts, bullets: items.slice(1) }
+  }
+
   function groupsFor(
     node: GraphNode,
     facts: ReturnType<typeof nodeFacts>,
@@ -471,6 +482,25 @@ export function buildChapter(
           }
           break
         }
+        case 'commentNote': {
+          const { noteHeading, commentSummary } = facts
+          if (!noteHeading && !commentSummary) break
+          const label = noteHeading ? m.ui_note_label({}, locale) + sep + noteHeading : ''
+          if (!commentSummary) {
+            groups.push({ kind: 'commentNote', label, items: [] })
+            break
+          }
+          const formatted = formatNote(commentSummary)
+          const hasLead = !formatted.parts || formatted.parts.length > 0
+          groups.push({
+            kind: 'commentNote',
+            label,
+            note: hasLead && !formatted.parts ? formatted.text : undefined,
+            noteParts: hasLead && formatted.parts ? formatted.parts : undefined,
+            items: formatted.bullets ?? [],
+          })
+          break
+        }
         case 'paths':
           for (const optionGroup of facts.paths) {
             const parts: ChapterPart[] = []
@@ -509,7 +539,7 @@ export function buildChapter(
       }
     }
 
-    return groups.filter((group) => group.items.length > 0)
+    return groups.filter((group) => group.items.length > 0 || group.kind === 'commentNote')
   }
 
   return {
@@ -528,19 +558,9 @@ export function buildChapter(
       const savePoint =
         activeSavePointForMenu(savePoints, node.id) ?? savePoints?.returns.find((entry) => entry.menu === node.id)
       const projection = projectNodeSemantics(section, node, facts, { qualifiedTitle, savePoint })
-      const title = distinctNoteTitle(node)
       const groups = groupsFor(node, facts, projection)
       const kind = kindLabel(lang, kindById.get(node.id)!, projection.header.endingKind)
-      const notes = facts.readingNotes.map((note) => {
-        const parts = note.segments ? commentParts(note.segments) : undefined
-        const hasBullets = /(?:^|\n)[•●▪][ \t]+/.test(note.text)
-        if (!hasBullets) return parts ? { id: note.id, text: note.text, parts } : { id: note.id, text: note.text }
-        const items = proseItems(parts ?? plain(note.text))
-        const startsWithBullet = /^[•●▪][ \t]+/.test(note.text)
-        return startsWithBullet
-          ? { id: note.id, text: note.text, parts: [], bullets: items }
-          : { id: note.id, text: note.text, parts: items[0].parts, bullets: items.slice(1) }
-      })
+      const notes = facts.readingNotes.map(formatNote)
       const parentLink: ChapterParentLink | undefined = projection.parentContext
         ? {
             label: m[projection.parentContext.labelKey]({}, locale),
@@ -566,7 +586,6 @@ export function buildChapter(
         safeTag: projection.header.safeTag,
         isOption: node.kind === 'option',
         parentLink,
-        noteHeading: title && m.ui_note_label({}, locale) + sep + title,
         notes,
         groups,
       }

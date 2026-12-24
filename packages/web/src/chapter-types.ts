@@ -11,8 +11,18 @@ export type ChapterItem = { id?: string; parts: ChapterPart[]; groups?: ChapterG
 export type ChapterGroup = {
   label: string
   labelParts?: ChapterPart[]
-  kind?: CommentRule['kind'] | 'select' | 'caution' | 'scriptNote' | 'source' | 'skip' | 'basis' | 'savePoint'
+  kind?:
+    | CommentRule['kind']
+    | 'select'
+    | 'caution'
+    | 'scriptNote'
+    | 'source'
+    | 'skip'
+    | 'basis'
+    | 'savePoint'
+    | 'commentNote'
   note?: string
+  noteParts?: ChapterPart[]
   annotation?: string
   annotationParts?: ChapterPart[]
   itemsLabel?: string
@@ -36,7 +46,6 @@ export type ChapterContent = {
     isOption: boolean
     title: string
     parentLink?: ChapterParentLink
-    noteHeading?: string
     notes: ChapterNote[]
     groups: ChapterGroup[]
   }[]
