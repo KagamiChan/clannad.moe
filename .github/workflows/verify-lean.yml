@@ -16,6 +16,7 @@ on:
       - data/steam-achievements.json
       - data/sections/**/*.json
       - data/locales/*/menus.json
+      - data/locales/*/sections/**/*.json
       - data/steam/*/*.json
       - .github/workflows/verify-lean.yml
   pull_request:

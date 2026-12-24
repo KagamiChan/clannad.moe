@@ -174,8 +174,9 @@ private def menuDeclarationTest (sections : Array Guide.Section) (physical : Gui
   let wrongTarget := mutateRetry fun j => {j with target := {j.target with nodeId := "fuuko_0490"}}
   if (← (loadMenuOutcomes "../data/locales" wrongTarget physical).toBaseIO).isOk then
     throw (IO.userError "a retry targeting a different menu was accepted")
-  unless rows.all (fun r => r.status != "ERROR") do
-    throw (IO.userError "the current reviewed locale vocabulary produced a menu outcome error")
+  -- Without a corpus every valid declaration must still lack a witness.
+  unless rows.all (fun r => r.status == "EVIDENCE_GAP") do
+    throw (IO.userError "expected only missing witnesses for the reviewed menu declarations")
   let expectDirect (name expected : String) (changed : Guide.Menus) :
       IO Unit := do
     match (menuOutcomeFindings program changed {} locale languages).find? keyOf with
@@ -286,6 +287,9 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
         (keyOf f || (f.id == "source-inventory" && has f.message "1006:52"))) do
       throw (IO.userError s!"{name} was accepted")
   let live ← verifyBookWithCorpus program sections table opts db
+  for row in live.results do
+    if row.kind == "menuOutcome" && row.status != "PASS" then
+      throw (IO.userError s!"{row.status} {row.id}: {row.message}")
   unless status live == some "PASS" do
     throw (IO.userError "the continue option has no recorded exit witness")
   IO.FS.withTempDir fun dir => do
@@ -406,6 +410,21 @@ private def menuVMContradictionTest : IO Unit := do
   let (status,message,_) := judgeOutcome "retry" #[exitRow]
   unless status == "ERROR" && (message.splitOn "declared retry").length > 1 do
     throw (IO.userError "the VM exit contradiction was not reported")
+
+private def menuArrivalTest : IO Unit := do
+  let menu := Op.menu ⟨.f,0⟩ #[⟨2,some 1⟩]
+  for bridge in [Code.flat #[⟨3,.go 2⟩], Code.narration 1 3 1] do
+    let scene := Scene.mk 1 #[] (.branch 1 (.flat #[⟨1,menu⟩])
+      (.branch 1 bridge (.flat #[⟨4,menu⟩,⟨5,.go 0⟩])))
+    let p := Program.mk [scene] #[⟨1,1,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+    let db ← indexOne p ⟨.steamDefault,#[(.enter 0,1),(.choose 0,1),(.advance,1),
+      (.choose 0,1),(.advance,1)]⟩
+    let rows := optionContinuations db ⟨1,0⟩ 0
+    unless rows.size == 1 && rows.all (fun r => r.shape == .advance && r.steps == 1) do
+      throw (IO.userError "arrival at another menu must finish the first option before the next input")
+    let (status,_,_) := judgeOutcome "conditional-retry" rows
+    unless status == "EVIDENCE_GAP" do
+      throw (IO.userError "a later choice supplied a spurious retry witness")
 
 private def menuTraceOrderTest : IO Unit := do
   let p := auditMenuProgram
@@ -875,6 +894,7 @@ def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) 
   menuCrossCallScanTest
   menuActualScanTest
   menuVMContradictionTest
+  menuArrivalTest
   menuTraceOrderTest
   persistentOrderTest
   savedExclusionTest

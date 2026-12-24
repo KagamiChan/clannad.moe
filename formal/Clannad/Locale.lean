@@ -48,7 +48,7 @@ private def reviewedVariants : Array ReviewedVariant := #[
   ⟨"Leaves the menu (quit)","いたずらをやめる","离开菜单（略去）","exit"⟩,
   ⟨"Advance / level up","進行／レベルアップ","前进/升级","advance"⟩,
   ⟨"Special prank (bread)","特殊な悪戯（パン）","特殊恶作剧（面包）","advance"⟩,
-  ⟨"If you have searched both the empty classrooms and the reference room, returns to this menu",
+  ⟨"If you have searched both the empty classrooms and the reference room, you return to this menu",
     "空き教室と資料室を両方調べてあると、このメニューに戻る",
     "空教室和资料室都找过时，返回本菜单重新选区域","conditional-retry"⟩]
 

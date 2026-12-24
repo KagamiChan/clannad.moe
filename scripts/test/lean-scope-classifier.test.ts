@@ -192,12 +192,9 @@ test('verify-lean.yml trigger patterns and scope step stay in sync with classify
   assert.doesNotMatch(workflow, /^\s*-\s*data\/locales\/\*\*\/\*\.json\s*$/m)
 })
 
-test('pure copy PR #551 diff does not match verification-inputs', () => {
+test('unrelated copy and UI changes do not match verification-inputs', () => {
   const { patterns } = readWorkflowInputs()
-  const pr551Files = [
-    'data/locales/zh/sections/public/apr-14.json',
-    'data/locales/en/sections/public/apr-14.json',
-    'data/locales/ja/sections/nagisa.json',
+  const unrelatedFiles = [
     'data/locales/en/catalog.json',
     'data/locales/zh/core.json',
     'data/locales/ja/manual.json',
@@ -209,7 +206,7 @@ test('pure copy PR #551 diff does not match verification-inputs', () => {
     'scripts/test/guide-validation.test.ts',
     'scripts/web/validate.ts',
   ]
-  for (const file of pr551Files) {
+  for (const file of unrelatedFiles) {
     assert.equal(
       patterns.some((pattern) => matchesGlob(file, pattern)),
       false,
@@ -275,6 +272,9 @@ test('CLANNAD-only paths route to run-clannad=true and run-steam=false', () => {
     'data/locales/zh/menus.json',
     'data/locales/en/menus.json',
     'data/locales/ja/menus.json',
+    'data/locales/zh/sections/public/apr-14.json',
+    'data/locales/en/sections/public/apr-14.json',
+    'data/locales/ja/sections/nagisa.json',
     'formal/Clannad/Report.lean',
     'formal/Clannad/Verify/Planner.lean',
     'formal/Compiler/Emit.lean',
