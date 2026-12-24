@@ -123,6 +123,43 @@ def misaeArmsAt (p : Program) (root : Path) (arms : ArmReplay := fun start stop 
   unless words.size == 27 do throw "missing three-menu sequence"
   return runs
 
+def checkMisaeShrinkingQuiz (p : Program) (c : Catalog) (table : Guide.Menus)
+    (arms : Array Arm) : R Unit := do
+  let some owner := c.nodes["misae_0020"]?
+    | throw "missing misae_0020 for shrinkingQuiz verification"
+  let some quiz := owner.shrinkingQuiz
+    | throw "misae_0020 is missing shrinkingQuiz declaration"
+  unless quiz.menus.size == 3 && quiz.winningChoices.size == 3 && quiz.wrongChoices.size == 2 do
+    throw "misae_0020 shrinkingQuiz must declare 3 menus, 3 winningChoices, and 2 wrongChoices"
+  let some winningArm := arms.find? fun arm => (arm.decisions.map Prod.snd).reverse == [0, 0, 0]
+    | throw "missing [0,0,0] winning arm for shrinkingQuiz"
+  let steps := winningArm.decisions.reverse.toArray
+  unless steps.size == 3 do throw "winning shrinkingQuiz arm did not record 3 menu decisions"
+  for i in [0:3] do
+    let menuId := quiz.menus[i]!
+    let winId := quiz.winningChoices[i]!
+    let (cursor, choiceIdx) := steps[i]!
+    let some binding := table.bindings.find? (fun m => m.role == "live-choice" && m.parentId == menuId)
+      | throw s!"missing live-choice menu binding for shrinkingQuiz menu {menuId}"
+    let sc ← sceneId binding.scene
+    let expectedCursor ← atLine p sc binding.menuLine
+    unless expectedCursor == cursor do
+      throw s!"shrinkingQuiz menu {menuId} cursor mismatch"
+    let some choice := binding.choices.find? (fun opt => opt.index == choiceIdx)
+      | throw s!"shrinkingQuiz menu {menuId} missing choice index {choiceIdx}"
+    unless choice.nodeId == some winId do
+      throw s!"shrinkingQuiz winning choice mismatch at {menuId}: expected {choice.nodeId.getD "<none>"}, got {winId}"
+  let some firstBinding := table.bindings.find? (fun m => m.role == "live-choice" && m.parentId == quiz.menus[0]!)
+    | throw "missing first shrinkingQuiz menu binding"
+  for wrongId in quiz.wrongChoices do
+    unless wrongId != quiz.winningChoices[0]! &&
+        firstBinding.choices.any (fun opt => opt.nodeId == some wrongId) do
+      throw s!"shrinkingQuiz wrongChoice {wrongId} is not a non-winning option of {quiz.menus[0]!}"
+  let some goodNode := c.nodes[quiz.goodEnding]? | throw s!"missing shrinkingQuiz goodEnding {quiz.goodEnding}"
+  let some badNode := c.nodes[quiz.badEnding]? | throw s!"missing shrinkingQuiz badEnding {quiz.badEnding}"
+  unless goodNode.kind == "quit" && badNode.kind == "quit" && quiz.goodEnding != quiz.badEnding do
+    throw "invalid shrinkingQuiz endings"
+
 def bookArmsAt (p : Program) (root : Path) (arms : ArmReplay := fun start stop marker => walkArms p start stop marker) : R (Array Arm) := do
   let retry ← atLine p 555 20
   let some caller := root.state.stack.head? | throw "gamebook has no return continuation"

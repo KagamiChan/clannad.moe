@@ -30,6 +30,14 @@ def testHidden (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let (_,_,items) ← downstream program (idx.graph program) c sections table idx db false true true
   for item in items do
     unless item.status == "PASS" do throw (IO.userError s!"{item.id}: {item.message}")
+  let some misaeNode := c.nodes["misae_0020"]? | throw (IO.userError "missing misae_0020")
+  let some quiz := misaeNode.shrinkingQuiz | throw (IO.userError "missing misae_0020 shrinkingQuiz")
+  let badQuiz := { quiz with winningChoices := quiz.winningChoices.set! 0 "misae_0040" }
+  let badCatalog := { c with nodes := c.nodes.insert "misae_0020" { misaeNode with shrinkingQuiz := some badQuiz } }
+  let (_,_,badQuizRows) ← downstream program (idx.graph program) badCatalog sections table idx db false true false
+  unless badQuizRows.any (fun r => r.kind == "hiddenMenu" && r.status != "PASS" &&
+      (r.message.splitOn "shrinkingQuiz winning choice mismatch").length > 1) do
+    throw (IO.userError "mutated misae_0020 shrinkingQuiz winningChoices passed misaeArmsAt")
   for (sc,id) in [(6429,"nagisa_1330"),(6729,"nagisa_1360")] do
     let changed := {c with goals := c.goals.erase id}
     let missing := sections.map fun ch => {ch with edges := ch.edges.filter (·.to != id)}

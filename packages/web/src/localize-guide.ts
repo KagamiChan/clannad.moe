@@ -3,6 +3,7 @@ export { routeTextResolver }
 import { skipBadgeKind } from '@clannad/core/skip-causes'
 import type { LangKey } from '@clannad/core/language'
 import { formulaBranches, formatConditionFormula, isDisplayableFormula } from '@clannad/core/condition-formula'
+import { deriveOptionEventNote } from '@clannad/core/option-events'
 import { boundMenus, type BoundMenu, type MenuTable } from '@clannad/core/menu-table'
 import type {
   CommentSelectRef,
@@ -154,6 +155,7 @@ type CommentContext = {
   routeText?: (routeId: string) => string
   core?: Readonly<Record<string, string>>
   lang?: LangKey
+  eventMarks?: readonly string[]
 }
 
 function selectRefText(ref: CommentSelectRef, context: CommentContext): string {
@@ -179,7 +181,7 @@ export function localizeComment(
     return { eventNote, eventNoteSegments: optionalSegments(eventNote) }
   }
   const summary = text(values, comment.summaryId)
-  const caution = text(values, comment.cautionId)
+  const caution = comment.cautionId ? text(values, comment.cautionId) : ''
   return {
     title: resolveCommentTitle(values, comment, nodeText),
     summary,
@@ -204,7 +206,12 @@ export function localizeComment(
         ref: choice.choiceRef,
       })),
       events: group.events,
-      ...eventNote(group.eventNoteId),
+      ...(group.eventNoteId
+        ? eventNote(group.eventNoteId)
+        : {
+            eventNote: deriveOptionEventNote(group.events, context.core, context.eventMarks),
+            eventNoteSegments: undefined,
+          }),
     })),
   }
 }
@@ -233,6 +240,73 @@ export function localizeSection(
       text: label(node),
     }
   }
+  const quizAsides = new Map<string, string[]>()
+  const quizOwners = new Map<
+    string,
+    {
+      rules: NonNullable<NonNullable<GraphNode['comment']>['rules']>
+      caution: string
+      cautionSegments?: CommentSelectSegment[]
+    }
+  >()
+  for (const owner of section.nodes) {
+    const quiz = owner.shrinkingQuiz
+    if (!quiz) continue
+    const ref = (nodeId: string): CommentSelectRef => ({ kind: 'node', sectionId: section.sectionId, nodeId })
+    const refs: CommentSelectRef[] = [
+      ref(quiz.winningChoices[0]),
+      ref(quiz.wrongChoices[1]),
+      ref(quiz.wrongChoices[0]),
+      ref(quiz.winningChoices[1]),
+      ref(quiz.winningChoices[2]),
+      ref(quiz.menus[1]),
+      ref(quiz.menus[2]),
+      ref(quiz.goodEnding),
+      ref(quiz.badEnding),
+    ]
+    const resolveQuizRef = (item: CommentSelectRef) => {
+      if (item.kind === 'node') {
+        const local = nodes.get(item.nodeId)
+        return (local ? label(local) : undefined) ?? selectRefText(item, context)
+      }
+      return selectRefText(item, context)
+    }
+    const parseQuizTemplate = (key: string) => {
+      const template = text(core, key)
+      return template ? parseSelectTemplate(template, refs, resolveQuizRef) : []
+    }
+    const rules: NonNullable<NonNullable<GraphNode['comment']>['rules']> = (
+      [
+        { kind: 'case', segments: parseQuizTemplate('shrinkingQuiz.rule.pool') },
+        { kind: 'case', segments: parseQuizTemplate('shrinkingQuiz.rule.shrink') },
+        { kind: 'outcome', segments: parseQuizTemplate('shrinkingQuiz.rule.outcome') },
+      ] as const
+    ).filter((rule) => rule.segments.length > 0)
+    const cautionTemplate = text(core, 'shrinkingQuiz.caution')
+    const cautionSegments = cautionTemplate ? parseSelectTemplate(cautionTemplate, refs, resolveQuizRef) : undefined
+    const caution = cautionSegments ? selectSegmentText(cautionSegments) : ''
+    quizOwners.set(owner.id, { rules, caution, cautionSegments })
+    const followupAside = text(core, 'shrinkingQuiz.aside.followup')
+    if (followupAside) {
+      for (const menuId of quiz.menus.slice(1)) {
+        quizAsides.set(menuId, [...(quizAsides.get(menuId) ?? []), followupAside])
+      }
+    }
+    const wrongAside = text(core, 'shrinkingQuiz.aside.wrong')
+    if (wrongAside) {
+      for (let i = 0; i < quiz.menus.length - 1; i++) {
+        const menuId = quiz.menus[i]
+        const winnerId = quiz.winningChoices[i]
+        for (const edge of section.edges) {
+          if (edge.from !== menuId || edge.to === winnerId) continue
+          const child = nodes.get(edge.to)
+          if (child?.kind === 'option') {
+            quizAsides.set(child.id, [...(quizAsides.get(child.id) ?? []), wrongAside])
+          }
+        }
+      }
+    }
+  }
   return {
     liveMenuIds: context.liveMenuIds,
     sectionId: section.sectionId,
@@ -244,7 +318,7 @@ export function localizeSection(
       const nodeText = label(node)
       let formulaRules: GraphNode['formulaRules']
       const formula = node.conditionFormula
-      if (formula && isDisplayableFormula(formula, !!node.comment?.rules) && context.lang && context.nodeIndex) {
+      if (formula && isDisplayableFormula(formula) && context.lang && context.nodeIndex) {
         const { yes, no } = formulaBranches(section, node.id)
         // A self-reference records the first visit, before returning to the search menu.
         let previousVisit: CommentSelectSegment[] | undefined
@@ -267,19 +341,33 @@ export function localizeSection(
           },
         })
       }
-      const { endingMeta, asideRefs, jumps, ...base } = node
-      const asideEntries = node.asideNoteIds
-        .map((id) => text(values, id))
-        .filter(Boolean)
-        .map((raw) => {
-          if (!/\{\d+\}/.test(raw)) return { text: raw, segments: undefined }
-          const segments = parseSelectTemplate(raw, asideRefs ?? [], (ref) => selectRefText(ref, context))
-          return { text: selectSegmentText(segments), segments }
-        })
+      const { endingMeta, asideRefs, jumps, shrinkingQuiz: _, ...base } = node
+      const asideEntries = [
+        ...node.asideNoteIds
+          .map((id) => text(values, id))
+          .filter(Boolean)
+          .map((raw) => {
+            if (!/\{\d+\}/.test(raw)) return { text: raw, segments: undefined }
+            const segments = parseSelectTemplate(raw, asideRefs ?? [], (ref) => selectRefText(ref, context))
+            return { text: selectSegmentText(segments), segments }
+          }),
+        ...(quizAsides.get(node.id) ?? []).map((raw) => ({ text: raw, segments: undefined })),
+      ]
       const asideNotes = asideEntries.map((entry) => entry.text)
       const asideNoteSegments = asideEntries.some((entry) => entry.segments)
         ? asideEntries.map((entry) => entry.segments)
         : undefined
+      const localizedComment = localizeComment(node.comment, values, context, nodeText)
+      const derivedQuiz = quizOwners.get(node.id)
+      const comment =
+        derivedQuiz && localizedComment
+          ? {
+              ...localizedComment,
+              rules: derivedQuiz.rules.length ? derivedQuiz.rules : localizedComment.rules,
+              caution: derivedQuiz.caution || localizedComment.caution,
+              cautionSegments: derivedQuiz.cautionSegments ?? localizedComment.cautionSegments,
+            }
+          : localizedComment
       return {
         ...base,
         jumps: jumps.map(({ retry, ...jump }) =>
@@ -302,7 +390,7 @@ export function localizeSection(
             key: badge.key,
             label: text(core, 'badge.' + badge.key + '.label'),
           })),
-        comment: localizeComment(node.comment, values, context, nodeText),
+        comment,
       }
     }),
     edges: section.edges,
