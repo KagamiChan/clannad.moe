@@ -170,6 +170,18 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
       (optionGroupFindings badKotomi badKotomiProved).any (fun f =>
         f.id == "kotomi_0020/0:Impression" && f.status == "EVIDENCE_GAP") do
     throw (IO.userError "incompatible choiceRef in kotomi_0020[0] was accepted")
+  -- A genuine Impression witness for another menu must not transfer to this card.
+  let borrowed := {kg0 with choices := #[⟨"-", ⟨"kotomi", "kotomi_0270"⟩⟩]}
+  let wrongCard := setGroups kotomi "kotomi_0020" #[borrowed]
+  let donor ← IO.ofExcept (extract db program ogProved[("optionGroup", "kotomi_0250/0:Impression")]!)
+  let some task := (optionGroupTasks program c wrongCard).find? (·.key.2 == "kotomi_0020/0:Impression")
+    | throw (IO.userError "missing wrong-card Impression task")
+  let some cached := task.acceptsFrom | throw (IO.userError "missing cached Impression checker")
+  let some donorStart := replayStart program donor.names donor.history false
+    | throw (IO.userError "missing Impression history")
+  unless checkOptionGroup program c borrowed.choices (eventTargets "Impression") donor &&
+      !task.accepts donor && !cached donor.names donorStart donor.actions donor.target do
+    throw (IO.userError "kotomi_0020 reused the Impression witness from kotomi_0250")
   -- This choice reaches the good ending after the affection check has already run.
   let optional := {kg0 with choices := #[⟨"-", ⟨"kotomi", "kotomi_0760"⟩⟩]}
   let unchanged := setGroups kotomi "kotomi_0020" #[optional]

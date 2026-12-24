@@ -444,6 +444,16 @@ theorem checkOptionGroup_sound {p : Program} {c : Catalog} {choices : Array Guid
 def OptionGroupClaim.eventKey (claim : OptionGroupClaim) (evName : String) : String :=
   s!"{claim.nodeId}/{claim.groupIndex}:{evName}"
 
+/-- The first answer belongs to the claimed menu. Ordered replay checks
+the remaining answers, which may belong to later menus in the section. -/
+private def ownsChoices (c : Catalog) (claim : OptionGroupClaim) : Bool := Id.run do
+  let some sectionId := c.sectionsByNode[claim.nodeId]? | return false
+  let some first := claim.group.choices[0]? | return false
+  return c.menuPairs.contains (claim.nodeId, first.choiceRef.nodeId) &&
+    claim.group.choices.all fun choice =>
+      choice.choiceRef.sectionId == sectionId &&
+      c.sectionsByNode[choice.choiceRef.nodeId]? == some sectionId
+
 /-- Menu visits are newest first. Consume the sequence backwards, using
 the actual state of each visit, including earlier answers on repeated menus. -/
 private def graduationChoices (c : Catalog) (choices : Array Guide.GroupChoice)
@@ -460,13 +470,14 @@ private def graduationChoices (c : Catalog) (choices : Array Guide.GroupChoice)
 def graduationTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
     (guest : Attendance) : Task :=
   let choices := claim.group.choices
+  let owned := ownsChoices c claim
   let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
   let required := if guest == .meiAndMisae then ["after_story_1430"] else []
   let plans := (objectives c (graduationStart :: required ++ [guest.card])).toOption.getD []
   let hits := fun (db : Corpus) => db.jumps[(graduationStart, guest.card)]?.getD #[]
   let check := fun (names : NameMode) (start : EdgeStart) (actions : List Action) (target : State) =>
     let visits := if story then some start.choices.current else start.choices.loaded
-    validGroupStyles choices && validProfile p names && Epoch.sameRun.permits actions &&
+    owned && validGroupStyles choices && validProfile p names && Epoch.sameRun.permits actions &&
     matchesCard c graduationStart start.state .advance start.choices &&
     visits.any (graduationChoices c choices) &&
     guest.flags.all (fun (n,v) => start.state.regs.read ⟨.f,n⟩ == v) &&
@@ -497,8 +508,10 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
       let plans := targets.toList.flatMap fun dst => (objectives c (choiceIds ++ [dst])).toOption.getD []
       if plans.isEmpty then continue
       let hits := fun (db : Corpus) => targets.flatMap fun dst => db.jumps[(firstChoice, dst)]?.getD #[]
-      let accepts := checkOptionGroup p c claim.group.choices targets
-      let acceptsFrom := checkOptionGroupFrom p c claim.group.choices targets
+      let owned := ownsChoices c claim
+      let accepts := fun cert => owned && checkOptionGroup p c claim.group.choices targets cert
+      let acceptsFrom := fun names start actions target =>
+        owned && checkOptionGroupFrom p c claim.group.choices targets names start actions target
       work := work.push {
         key := ("optionGroup", claim.eventKey evName)
         plans, accepts
