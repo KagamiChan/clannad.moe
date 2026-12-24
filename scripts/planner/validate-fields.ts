@@ -143,43 +143,6 @@ export function validCommentTarget(kind: string): boolean {
   return ['option', 'selection', 'condition', 'quit'].includes(kind)
 }
 
-export function checkRedundantRetrySelectHint(
-  section: Pick<NeutralSection, 'sectionId' | 'nodes' | 'edges'>,
-  node: Pick<NeutralNode, 'id' | 'kind' | 'comment'>,
-  template: string | undefined,
-  check: Check,
-): void {
-  if (node.kind !== 'selection') return
-  const refs = node.comment?.selectRefs
-  if (!node.comment?.selectId || !refs?.length || typeof template !== 'string' || !template) return
-  const nodesById = new Map(section.nodes.map((item) => [item.id, item]))
-  const retryChildren = new Set<string>()
-  for (const edge of section.edges) {
-    if (edge.from !== node.id) continue
-    const child = nodesById.get(edge.to)
-    if (child?.kind !== 'option') continue
-    if (child.jumps.some((jump) => jump.kind === 'retry' && jump.retry?.kind === 'retry')) {
-      retryChildren.add(child.id)
-    }
-  }
-  if (!retryChildren.size) return
-  for (const rawLine of template.split(/\r?\n/)) {
-    const line = rawLine.trim()
-    if (!line) continue
-    const indices = [...line.matchAll(/\{(\d+)\}/g)].map((match) => Number(match[1]))
-    if (!indices.length) continue
-    const targets = indices.map((index) => refs[index])
-    if (
-      targets.every(
-        (ref) => ref?.kind === 'node' && ref.sectionId === section.sectionId && retryChildren.has(ref.nodeId),
-      )
-    ) {
-      const ids = [...new Set(targets.map((ref) => (ref as { nodeId: string }).nodeId))].join(', ')
-      check(false, `redundant retry select hint references only unconditional retry option(s): ${ids}`)
-    }
-  }
-}
-
 export const schemas = nodeSchemas(z)
 
 export function checkNodeSchema(section: NeutralSection, liveMenus: ReadonlySet<string>, check: Check) {
