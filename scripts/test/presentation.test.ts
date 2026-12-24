@@ -38,7 +38,7 @@ import { boundMenus, isDrawnEdge, uncardedExit } from '@clannad/core/menu-table'
 import type { NeutralSection, Section } from '@clannad/core/types'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { test, onTestFinished } from 'vitest'
+import { afterAll, beforeAll, onTestFinished, test } from 'vitest'
 import { parseSelectTemplate, qualifyCommentLinks, selectSegmentText } from '../../packages/web/src/comment-template.ts'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
 import {
@@ -51,6 +51,16 @@ import {
   sections,
   commentContext,
 } from './guide-fixture.ts'
+
+let sharedServer: Awaited<ReturnType<typeof presentationServer>>
+
+beforeAll(async () => {
+  sharedServer = await presentationServer()
+})
+
+afterAll(async () => {
+  await sharedServer?.close()
+})
 
 test('route entries qualify dates and chapter transitions distinguish destinations', () => {
   const bareDate = /^(?:\d{1,2}月\d{1,2}日|[A-Za-z]+ \d{1,2})$/
@@ -155,8 +165,7 @@ test('uncarded exits use the unique unbound successor and reject ambiguity', () 
 
 test('a standalone single-choice path renders only the linked choice text', async () => {
   // The drawer normally moves single-choice events to the option card before rendering CommentBody.
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { loadUi } = await server.ssrLoadModule('/src/i18n.ts')
   const { loadChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
   const { CommentBody } = await server.ssrLoadModule('/src/comment-body.tsx')
@@ -171,8 +180,7 @@ test('a standalone single-choice path renders only the linked choice text', asyn
 })
 
 test('drawer, cached reading and full Markdown agree on node facts in every locale', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
   const { loadChapter, getCachedChapter, buildChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
   const { loadNodeIndex, loadMenuTable, loadSteamMenus, sliceNodeIndex } = await server.ssrLoadModule('/src/data.ts')
@@ -1101,8 +1109,7 @@ test('layout contracts a hidden chain and preserves visible branches', () => {
 })
 
 test('Markdown pairs local answers with their fork in each language', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
   for (const [prefix, warning] of [
     ['zh', '剧透警告'],
@@ -1159,8 +1166,7 @@ test('shared locale punctuation helpers match locale typography rules', () => {
 })
 
 test('SEO head builders use the locale separator in document and social titles', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { editorialHead, chapterHead, introHead } = await server.ssrLoadModule('/src/seo.ts')
   const { loadCore, loadUi, m, routeLabel } = await server.ssrLoadModule('/src/i18n.ts')
   const { loadChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
@@ -1210,8 +1216,7 @@ test('SEO head builders use the locale separator in document and social titles',
 })
 
 test('chapterHead BreadcrumbList preserves localized route names without duplicating them', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { chapterHead } = await server.ssrLoadModule('/src/seo.ts')
   const { loadCore, loadUi, routeLabel } = await server.ssrLoadModule('/src/i18n.ts')
   const { loadChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
@@ -1262,8 +1267,7 @@ test('chapterHead BreadcrumbList preserves localized route names without duplica
 })
 
 test('chapter Markdown headers and 404 responses are localized per locale', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { chapterMarkdown, negotiateChapter } = await server.ssrLoadModule('/src/chapter-http.server.ts')
   const englishHeaderTokens = [
     'Spoiler warning:',
@@ -1416,8 +1420,7 @@ test('brand dango mark and favicon stay lineless, flat, and geometrically synced
 })
 
 test('SSR guide loader includes chapter content and slices the node index only for deep links', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { loadGuideRoute } = await server.ssrLoadModule('/src/routes/$lang/guide/-guide-page.tsx')
 
   const chapterOnly = await loadGuideRoute('en', 'nagisa', undefined, '')
@@ -1597,13 +1600,12 @@ test('shortEventLabel, cardSlots, and EventBadge shorten compound event labels a
     }
   }
 
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
-  const { loadCore } = await server.ssrLoadModule('/src/i18n.ts')
+  const server = sharedServer
+  const { loadCore, loadUi } = await server.ssrLoadModule('/src/i18n.ts')
   const { EventBadge } = await server.ssrLoadModule('/src/flowchart-node-card.tsx')
   for (const key of searchLocales) {
     const lang = languageFromPrefix(key)!
-    await loadCore(lang)
+    await Promise.all([loadUi(lang), loadCore(lang)])
     const { values } = readLocale(key, 'core.json')
     for (const mark of ['Spell', 'Baseball'] as const) {
       const fullLabel = values['event.' + mark + '.label']
@@ -1698,8 +1700,7 @@ test('chapterTitles skips condition branches, falls back on duplicate safeTag, a
 })
 
 test('English count messages use singular and plural MF2 forms', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { loadUi, m } = await server.ssrLoadModule('/src/i18n.ts')
   await loadUi('en')
   const locale = { locale: 'en' as const }
@@ -1715,8 +1716,9 @@ test('English count messages use singular and plural MF2 forms', async () => {
 })
 
 test('savePointsForGuide localizes event requirement keys and falls back when absent', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
+  const i18nMod = await server.moduleGraph.getModuleByUrl('/src/i18n.ts')
+  if (i18nMod) server.moduleGraph.invalidateModule(i18nMod)
   const { loadUi, loadCore } = await server.ssrLoadModule('/src/i18n.ts')
   const { loadPlannerDomain } = await server.ssrLoadModule('/src/planner-domain.ts')
   const { pathPlanner, plannerData, savePointsForGuide } = await loadPlannerDomain()
@@ -1772,8 +1774,7 @@ test('savePointsForGuide localizes event requirement keys and falls back when ab
 })
 
 test('clearRequirementLabel and savePointsForGuide format multi-ending clears across locales', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { loadUi } = await server.ssrLoadModule('/src/i18n.ts')
   const { loadPlannerDomain } = await server.ssrLoadModule('/src/planner-domain.ts')
   const { clearLabelTarget, clearRequirementLabel, pathPlanner, plannerData, plannerTargets, savePointsForGuide } =
@@ -1885,8 +1886,7 @@ test('canonical retry rules project from jumps onto parentRetry and menus withou
 })
 
 test('unified semantic projection preserves parity across detail, chapter reading, and Markdown', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const { loadChapter, getCachedChapter, buildChapter } = await server.ssrLoadModule('/src/chapter-content.ts')
   const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
   const { loadPlannerDomain } = await server.ssrLoadModule('/src/planner-domain.ts')
@@ -2228,8 +2228,7 @@ test('unified semantic projection preserves parity across detail, chapter readin
 })
 
 test('NodeDetailHeader planner badges, ending safeTag card slots, and path-scoped optionGroups guardrail', async () => {
-  const server = await presentationServer()
-  onTestFinished(() => server.close())
+  const server = sharedServer
   const ui = JSON.parse(fs.readFileSync('packages/web/messages/en.json', 'utf8')) as Record<string, string>
   const [{ NodeDetailPanel }, { FlowchartNodeCard }, { loadUi }] = await Promise.all([
     server.ssrLoadModule('/src/node-detail-panel.tsx'),

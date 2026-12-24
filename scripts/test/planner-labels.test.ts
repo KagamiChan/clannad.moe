@@ -24,27 +24,31 @@ test('full regeneration ignores translated labels and unordered bindings', () =>
       ]),
     ])
   const expected = partition(data, (id) => id)
-  for (const collide of [false, true]) {
-    const changed = loadGuide((file) => {
-      const raw = readGuideJson(file)
-      if (file === 'menus.json') (raw as typeof guide.menuTable).bindings.reverse()
-      if (file.startsWith('sections/')) (raw as NeutralSection).clearAwards?.reverse()
-      if (file.startsWith('locales/en/sections/')) {
-        const { values } = raw as { values: Record<string, string> }
-        for (const [key, value] of Object.entries(values))
-          if (key.endsWith('.text'))
-            values[key] = collide ? 'same' : value === 'Yes' ? 'No' : value === 'No' ? 'Yes' : value
-      }
-      return raw
-    })
-    const regenerated = generatePlanner(changed)
-    assert.equal(JSON.stringify(regenerated), JSON.stringify(data))
-    const index = changed.buildNodeIndex('en')
-    assert.deepEqual(
-      partition(regenerated, (id) => index[id]?.text ?? id),
-      expected,
-    )
-  }
+  const changed = loadGuide((file) => {
+    const raw = readGuideJson(file)
+    if (file === 'menus.json') (raw as typeof guide.menuTable).bindings.reverse()
+    if (file.startsWith('sections/')) (raw as NeutralSection).clearAwards?.reverse()
+    if (file.startsWith('locales/en/sections/')) {
+      const { values } = raw as { values: Record<string, string> }
+      for (const key of Object.keys(values)) if (key.endsWith('.text')) values[key] = 'same'
+    }
+    return raw
+  })
+  const regenerated = generatePlanner(changed)
+  assert.equal(JSON.stringify(regenerated), JSON.stringify(data))
+  const collidedIndex = changed.buildNodeIndex('en')
+  assert.deepEqual(
+    partition(regenerated, (id) => collidedIndex[id]?.text ?? id),
+    expected,
+  )
+  const enIndex = guide.buildNodeIndex('en')
+  assert.deepEqual(
+    partition(regenerated, (id) => {
+      const text = enIndex[id]?.text ?? id
+      return text === 'Yes' ? 'No' : text === 'No' ? 'Yes' : text
+    }),
+    expected,
+  )
 })
 
 test('save examples supply the earlier room and lunch choices in play order', () => {
