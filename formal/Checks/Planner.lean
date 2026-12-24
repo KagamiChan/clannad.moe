@@ -218,8 +218,41 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
               some (.choices groups clr eo (some ((excl.getD #[]).push "after_story_1700")))
             | r => r,
           mutateTargetRoutes "apr22_0870" (·.map (·.push (histGate "after_story_1680" #[none]))),
-          "apr22_0870", "EVIDENCE_GAP", "unestablished exclusion after_story_1700")
+          "apr22_0870", "EVIDENCE_GAP", "unestablished exclusion after_story_1700"),
+        -- 6. Declaration-removal negative control: removing a required group from BOTH
+        -- tomoyo_0520's guide targetRule and compiled routes must still fail via independent probing.
+        ("decl-omit-tomoyo-group",
+          mutateBookRule "tomoyo_0520" fun
+            | some (.choices groups clr eo excl) =>
+              some (.choices (groups.filter fun grp => !grp.contains "apr15_0270") clr eo excl)
+            | r => r,
+          mutateTargetRoutes "tomoyo_0520" (·.map (·.filter fun gate => !(gate.kind == "history" && gate.key == some "apr15_0260"))),
+          "tomoyo_0520", "ERROR", "omits constraint at apr15_0260"),
+        -- 7. Declaration-removal negative control: removing a required group from BOTH
+        -- apr22_0870's guide targetRule and compiled routes must still fail via VM replay.
+        ("decl-omit-apr22-group",
+          mutateBookRule "apr22_0870" fun
+            | some (.choices groups clr eo excl) =>
+              some (.choices (groups.filter fun grp => !grp.contains "apr22_0520") clr eo excl)
+            | r => r,
+          mutateTargetRoutes "apr22_0870" (·.map (·.filter fun gate => !(gate.kind == "history" && gate.key == some "apr22_0500"))),
+          "apr22_0870", "ERROR", "failed VM unlock"),
+        -- 8. Declaration-removal negative control: removing exactlyOne from BOTH
+        -- apr22_0870's guide targetRule and compiled routes must still fail via independent probing.
+        ("decl-omit-apr22-exactly-one",
+          mutateBookRule "apr22_0870" fun
+            | some (.choices groups clr _ excl) =>
+              some (.choices groups clr none excl)
+            | r => r,
+          mutateTargetRoutes "apr22_0870" (·.map (·.filter fun gate =>
+            !(gate.kind == "history" && (gate.key == some "apr17_0050" || gate.key == some "apr17_0080")))),
+          "apr22_0870", "ERROR", "failed VM unlock")
       ]
+      -- Verify step-limit truncation is never accepted as witnessed lockout evidence.
+      let truncated := guidedTarget Generated.program c prep.idx {} #[]
+        (prepareCardSites (sitesFor c "fuuko_0850")) (some 22) 5
+      unless truncated.stop == .stepLimit && !isWitnessedLockout {} truncated do
+        throw (IO.userError s!"step-limit replay unexpectedly counted as witnessed lockout: {truncated.detail}")
       let declTasks ← declChecks.mapM fun (label, modBook, modExport, targetId, expectedStatus, expectedReason) =>
         IO.asTask do
           let modPrep := {prep with book := modBook}

@@ -107,9 +107,24 @@ def guided (p : Program) (c : Catalog) (choices : Array String) : Solver.Path :=
     counts := next
   return path.toPath
 
+inductive ReplayStop where
+  | unlocked
+  | returnedToTitle
+  | stepLimit
+  | postCardStepLimit
+  | inputFailed
+  | transitionFailed
+  | enterFailed
+  deriving BEq, Repr, Inhabited
+
 structure TargetReplay where
   reachedCard : Bool
   wroteFlag : Bool
+  stop : ReplayStop
+  fallbackChoices : Nat
+  firstFallbackTaken : Option Nat
+  firstFallbackPos : Option Cursor
+  leftTargetSceneNoFallback : Bool
   taken : Array String
   detail : String
   deriving Inhabited
@@ -119,7 +134,7 @@ Siglus VM, recording the actual cards observed/chosen before reaching the target
 and check whether the target card is reached and its persistent unlock register
 (when present) is written to nonzero. -/
 def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choices : Array String)
-    (targetSites : PreparedCardSites) (flag : Option Nat) : TargetReplay := Id.run do
+    (targetSites : PreparedCardSites) (flag : Option Nat) (maxSteps : Nat := 40000) : TargetReplay := Id.run do
   let mut options : Std.HashMap Cursor (Array Observation) := {}
   for id in choices do
     for o in c.goals[id]?.getD #[] do
@@ -127,7 +142,7 @@ def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choic
         options := options.insert o.cursor ((options[o.cursor]?.getD #[]).push o)
   let base := Solver.FastState.ofState start p.sceneTable.slotTable
   let some init := (match base.cursor with | some _ => some base | none => base.enter p 0)
-    | return ⟨false, false, #[], "failed to enter title"⟩
+    | return ⟨false, false, .enterFailed, 0, none, none, false, #[], "failed to enter title"⟩
   let mut s := init
   let mut mem : Choices := {}
   let mut counts : VisitCounts := {}
@@ -136,16 +151,31 @@ def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choic
   let mut postSteps := 0
   let mut hitDetail := ""
   let mut taken : Array String := #[]
+  let mut stop : ReplayStop := .stepLimit
+  let mut fallbackChoices : Nat := 0
+  let mut firstFallbackTaken : Option Nat := none
+  let mut firstFallbackPos : Option Cursor := none
+  let mut targetScene : Option Nat := none
+  let mut leftTargetSceneNoFallback := false
   let hasHistory := targetSites.hasHistory || !idx.historySites.isEmpty
   let historyCursors :=
     if targetSites.hasHistory then
       targetSites.historyCursors.fold (fun acc pos => acc.insert pos) idx.historySites
     else idx.historySites
-  for _ in [:40000] do
-    let some pos := s.cursor | break
+  for _ in [:maxSteps] do
+    let some pos := s.cursor |
+      stop := .returnedToTitle
+      if reachedCard && !wroteFlag && fallbackChoices == 0 then
+        leftTargetSceneNoFallback := true
+      break
     if reachedCard then
+      if let some ts := targetScene then
+        if pos.scene != ts && !wroteFlag && fallbackChoices == 0 then
+          leftTargetSceneNoFallback := true
       postSteps := postSteps + 1
-      if postSteps > 4000 then break
+      if postSteps > 4000 then
+        stop := .postCardStepLimit
+        break
     let room := p.narrationRoom pos
     if room > 0 then
       let n0 := if !reachedCard then idx.freeRoom pos room else room
@@ -155,11 +185,21 @@ def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choic
       if n > 0 then
         s := {s with cursor := some ⟨pos.scene, pos.pc + n⟩}
         continue
-    let some (fallback, next) := inputAt p {} counts pos | break
+    let some (fallback, next) := inputAt p {} counts pos |
+      stop := .inputFailed
+      break
     let opts := (options[pos]?.getD #[]).filter fun o => s.matches o o.action.get!
     let i := counts[pos]?.getD 0
-    let a := (opts[i]?.bind (·.action)).getD fallback
-    let some t := fastTransition p s a | break
+    let chosenOpt := opts[i]?.bind (·.action)
+    let a := chosenOpt.getD fallback
+    if chosenOpt.isNone && fallback != .advance then
+      if firstFallbackTaken.isNone then
+        firstFallbackTaken := some taken.size
+        firstFallbackPos := some pos
+      fallbackChoices := fallbackChoices + 1
+    let some t := fastTransition p s a |
+      stop := .transitionFailed
+      break
     if !reachedCard then
       if let some tagsAt := idx.ordered[pos]? then
         for tag in tagsAt do
@@ -168,15 +208,16 @@ def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choic
       if let some atPos := targetSites.byCursor[pos]? then
         if atPos.any (·.matchesFast s a mem) then
           reachedCard := true
+          targetScene := some pos.scene
           let line := (p.fetch pos).map (·.line) |>.getD 0
           hitDetail := s!"{scriptKey pos.scene line}"
     if let some f := flag then
       if t.regs.read ⟨.g, f⟩ != 0 then
         wroteFlag := true
         if reachedCard then
-          return ⟨true, true, taken, s!"{hitDetail}, G[{f}]=1"⟩
+          return ⟨true, true, .unlocked, fallbackChoices, firstFallbackTaken, firstFallbackPos, false, taken, s!"{hitDetail}, G[{f}]=1"⟩
     else if reachedCard then
-      return ⟨true, true, taken, hitDetail⟩
+      return ⟨true, true, .unlocked, fallbackChoices, firstFallbackTaken, firstFallbackPos, false, taken, hitDetail⟩
     if hasHistory then
       mem := recordChoiceFast p historyCursors mem s a
     counts := next
@@ -184,7 +225,8 @@ def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choic
   let flagMsg := match flag with
     | some f => s!", G[{f}]={if wroteFlag then 1 else 0}"
     | none => ""
-  return ⟨reachedCard, if flag.isNone then reachedCard else wroteFlag, taken,
-    s!"reachedCard={reachedCard}{flagMsg}"⟩
+  return ⟨reachedCard, if flag.isNone then reachedCard else wroteFlag, stop, fallbackChoices,
+    firstFallbackTaken, firstFallbackPos, leftTargetSceneNoFallback, taken,
+    s!"reachedCard={reachedCard}{flagMsg}, stop={reprStr stop}, fallbacks={fallbackChoices}"⟩
 
 end Clannad.Verify.Planner
