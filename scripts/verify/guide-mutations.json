@@ -16,6 +16,20 @@
       "expectedStage": "lean-verify"
     },
     {
+      "id": "condition-formula-fuuko-1660-wrong-choice",
+      "family": "conditionFormula",
+      "description": "Replace fuuko_1660 conditionFormula's April 23 choice apr23_0940 with sibling apr23_0950, inverting one disjunct of the hallway call check.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/165/id", "value": "fuuko_1660" },
+        { "op": "test", "path": "/nodes/165/conditionFormula/items/0/ref/nodeId", "value": "apr23_0940" },
+        { "op": "replace", "path": "/nodes/165/conditionFormula/items/0/ref/nodeId", "value": "apr23_0950" }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "history" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
       "id": "condition-basis-kotomi-0650-counter-to-source-guard",
       "family": "conditionBasis",
       "description": "Add conditionBasis: sourceGuard alongside conditionFormula on kotomi_0650.",
@@ -68,8 +82,9 @@
         { "op": "replace", "path": "/targets/0/both/0", "value": 42 },
         { "op": "replace", "path": "/targets/1/both/0", "value": 35 }
       ],
-      "scope": { "only": "planner" },
-      "expected": "known-gap"
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
     },
     {
       "id": "steam-achievements-swap-fuko-and-kotomi-targets",
@@ -84,8 +99,9 @@
         { "op": "replace", "path": "/3/targetId", "value": "kotomi_0950" },
         { "op": "replace", "path": "/4/targetId", "value": "fuuko_1700" }
       ],
-      "scope": { "only": "planner" },
-      "expected": "known-gap"
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
     },
     {
       "id": "target-rule-tomoyo-0520-wrong-clear-flag",
@@ -101,16 +117,16 @@
       "expected": "known-gap"
     },
     {
-      "id": "comment-rules-fuuko-1600-wrong-kind",
+      "id": "comment-rules-apr15-0110-wrong-kind",
       "family": "comment.rules",
-      "description": "Change fuuko_1600 comment.rules[0].kind from 'require' to 'case', misclassifying a prerequisite rule.",
-      "file": "sections/fuuko.json",
+      "description": "Change apr15_0110 comment.rules[0].kind from 'checklist' to 'case', misclassifying a legacy prose rule.",
+      "file": "sections/public/apr-15.json",
       "patches": [
-        { "op": "test", "path": "/nodes/159/id", "value": "fuuko_1600" },
-        { "op": "test", "path": "/nodes/159/comment/rules/0/kind", "value": "require" },
-        { "op": "replace", "path": "/nodes/159/comment/rules/0/kind", "value": "case" }
+        { "op": "test", "path": "/nodes/10/id", "value": "apr15_0110" },
+        { "op": "test", "path": "/nodes/10/comment/rules/0/kind", "value": "checklist" },
+        { "op": "replace", "path": "/nodes/10/comment/rules/0/kind", "value": "case" }
       ],
-      "scope": { "sectionId": "fuuko", "only": "history" },
+      "scope": { "sectionId": "public/apr-15", "only": "history" },
       "expected": "known-gap"
     },
     {

@@ -233,7 +233,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   const caution = comment?.caution ? { text: comment.caution, segments: comment.cautionSegments } : undefined
   const supplement =
     model.semanticKind === 'condition' && comment
-      ? { ...node, comment: { ...comment, rules: undefined, selectSegments: [] } }
+      ? { ...node, formulaRules: undefined, comment: { ...comment, rules: undefined, selectSegments: [] } }
       : node
   const hasCommentNoteBody = hasNonCautionCommentBody(supplement, paths, false)
   const noteHeading = hasCommentNoteBody ? distinctNoteTitle(node) : undefined
@@ -241,7 +241,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   const hint = owned?.comment.selectSegments.length
     ? { id: owned.id + ':hint', segments: owned.comment.selectSegments }
     : undefined
-  const hideDerivedScriptNote = Boolean(detail?.scriptNoteDerived && comment?.rules?.length)
+  const hideDerivedScriptNote = Boolean(detail?.scriptNoteDerived && (comment?.rules?.length || node.formulaRef))
   return {
     model,
     source,
