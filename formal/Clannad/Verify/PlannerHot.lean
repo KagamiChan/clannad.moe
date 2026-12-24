@@ -110,13 +110,15 @@ def guided (p : Program) (c : Catalog) (choices : Array String) : Solver.Path :=
 structure TargetReplay where
   reachedCard : Bool
   wroteFlag : Bool
+  taken : Array String
   detail : String
   deriving Inhabited
 
 /-- Execute a planner-guided choice sequence from a reachable title state on the
-Siglus VM and check whether the target card is reached and its persistent unlock
-register (when present) is written to nonzero. -/
-def guidedTarget (p : Program) (c : Catalog) (start : State) (choices : Array String)
+Siglus VM, recording the actual cards observed/chosen before reaching the target,
+and check whether the target card is reached and its persistent unlock register
+(when present) is written to nonzero. -/
+def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choices : Array String)
     (targetSites : PreparedCardSites) (flag : Option Nat) : TargetReplay := Id.run do
   let mut options : Std.HashMap Cursor (Array Observation) := {}
   for id in choices do
@@ -125,7 +127,7 @@ def guidedTarget (p : Program) (c : Catalog) (start : State) (choices : Array St
         options := options.insert o.cursor ((options[o.cursor]?.getD #[]).push o)
   let base := Solver.FastState.ofState start p.sceneTable.slotTable
   let some init := (match base.cursor with | some _ => some base | none => base.enter p 0)
-    | return ⟨false, false, "failed to enter title"⟩
+    | return ⟨false, false, #[], "failed to enter title"⟩
   let mut s := init
   let mut mem : Choices := {}
   let mut counts : VisitCounts := {}
@@ -133,6 +135,12 @@ def guidedTarget (p : Program) (c : Catalog) (start : State) (choices : Array St
   let mut wroteFlag := false
   let mut postSteps := 0
   let mut hitDetail := ""
+  let mut taken : Array String := #[]
+  let hasHistory := targetSites.hasHistory || !idx.historySites.isEmpty
+  let historyCursors :=
+    if targetSites.hasHistory then
+      targetSites.historyCursors.fold (fun acc pos => acc.insert pos) idx.historySites
+    else idx.historySites
   for _ in [:40000] do
     let some pos := s.cursor | break
     if reachedCard then
@@ -140,9 +148,10 @@ def guidedTarget (p : Program) (c : Catalog) (start : State) (choices : Array St
       if postSteps > 4000 then break
     let room := p.narrationRoom pos
     if room > 0 then
+      let n0 := if !reachedCard then idx.freeRoom pos room else room
       let n := targetSites.sites.foldl (fun n site =>
         let q := site.site.cursor
-        if q.scene == pos.scene && q.pc ≥ pos.pc then min n (q.pc - pos.pc) else n) room
+        if q.scene == pos.scene && q.pc ≥ pos.pc then min n (q.pc - pos.pc) else n) n0
       if n > 0 then
         s := {s with cursor := some ⟨pos.scene, pos.pc + n⟩}
         continue
@@ -152,6 +161,10 @@ def guidedTarget (p : Program) (c : Catalog) (start : State) (choices : Array St
     let a := (opts[i]?.bind (·.action)).getD fallback
     let some t := fastTransition p s a | break
     if !reachedCard then
+      if let some tagsAt := idx.ordered[pos]? then
+        for tag in tagsAt do
+          if tag.card.matchesFast s a mem then
+            taken := taken.push tag.card.id
       if let some atPos := targetSites.byCursor[pos]? then
         if atPos.any (·.matchesFast s a mem) then
           reachedCard := true
@@ -161,17 +174,17 @@ def guidedTarget (p : Program) (c : Catalog) (start : State) (choices : Array St
       if t.regs.read ⟨.g, f⟩ != 0 then
         wroteFlag := true
         if reachedCard then
-          return ⟨true, true, s!"{hitDetail}, G[{f}]=1"⟩
+          return ⟨true, true, taken, s!"{hitDetail}, G[{f}]=1"⟩
     else if reachedCard then
-      return ⟨true, true, hitDetail⟩
-    if targetSites.hasHistory then
-      mem := recordChoiceFast p targetSites.historyCursors mem s a
+      return ⟨true, true, taken, hitDetail⟩
+    if hasHistory then
+      mem := recordChoiceFast p historyCursors mem s a
     counts := next
     s := t
   let flagMsg := match flag with
     | some f => s!", G[{f}]={if wroteFlag then 1 else 0}"
     | none => ""
-  return ⟨reachedCard, if flag.isNone then reachedCard else wroteFlag,
+  return ⟨reachedCard, if flag.isNone then reachedCard else wroteFlag, taken,
     s!"reachedCard={reachedCard}{flagMsg}"⟩
 
 end Clannad.Verify.Planner

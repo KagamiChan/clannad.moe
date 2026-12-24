@@ -180,6 +180,10 @@ def record (out : Results) (id : String) (ok : Bool) (msg : String) : Results :=
 def expect (out : Results) (id : String) : Results :=
   out.insertIfNew id (finding "planner" id "EVIDENCE_GAP" "no checked VM occurrence" none)
 
+private def recordGap (out : Results) (id : String) (msg : String) : Results :=
+  if out[id]?.any (fun f => f.status == "ERROR") then out else
+  out.insert id (finding "planner" id "EVIDENCE_GAP" msg none)
+
 def transfer (g : Export) (s : Frame) (out : Results) : Results := Id.run do
   let events := eventFlagMap g
   let mut out := out
@@ -988,6 +992,75 @@ private def pickTitleState (db : Corpus) (route : Array Gate) (events : EventFla
     | some (bestScore, _) => if score < bestScore then best := some (score, s)
   return best.map Prod.snd
 
+private def pickCounterfactualTitleState (db : Corpus) (route : Array Gate) (omitFlag : Nat)
+    (events : EventFlags) (unlockFlag : Option Nat) : Option State := Id.run do
+  let otherClears := route.filter fun gate =>
+    gate.kind == "clear" && gate.flag != some omitFlag
+  if otherClears.isEmpty then return some {}
+  let mut best : Option (Nat × State) := none
+  for path in db.titles do
+    let s := path.state
+    if s.regs.read ⟨.g, omitFlag⟩ != 0 then continue
+    let frame : Frame := { regs := s.regs }
+    unless otherClears.all (permits frame · events) do continue
+    if unlockFlag.any (fun f => s.regs.read ⟨.g, f⟩ != 0) then continue
+    let mut score := 0
+    for i in [:60] do
+      if s.regs.read ⟨.g, i⟩ != 0 then score := score + 1
+    match best with
+    | none => best := some (score, s)
+    | some (bestScore, _) => if score < bestScore then best := some (score, s)
+  return best.map Prod.snd
+
+private def replayTargetFrame (nodes : Nodes) (picks : Picks) (startRegs : Store)
+    (taken : Array String) : Frame :=
+  taken.foldl (observe nodes picks) { regs := startRegs }
+
+private def overrideRouteHistory (route : Array Gate)
+    (overrides : Std.HashMap String (Array (Option String))) : Array Gate := Id.run do
+  let mut out := route.filter fun gate =>
+    !(gate.kind == "history" && gate.school != some true && gate.key.any overrides.contains)
+  for (mk, acc) in overrides.toList do
+    out := out.push {
+      kind := "history", key := some mk, accepts := some acc,
+      school := none, flag := none, «matches» := none, requirement := none
+    }
+  return out
+
+private def mergeChoicePrefix (nodes : Nodes) (prefixChoices baseChoices : Array String) : Array String := Id.run do
+  let mut seenMenus : Std.HashSet String := {}
+  for c in prefixChoices do
+    if let some (mk, _) := nodes[c]?.bind (·.pick) then
+      seenMenus := seenMenus.insert mk
+  let mut out := prefixChoices
+  for c in baseChoices do
+    let skip := match nodes[c]?.bind (·.pick) with
+      | some (mk, _) => seenMenus.contains mk
+      | none => false
+    if !skip then
+      out := out.push c
+  return out
+
+private def routeForSubgoal (keyDesc : Std.HashMap String (Std.HashSet String)) (subgoal : String)
+    (route : Array Gate) : Array Gate :=
+  route.filter fun gate =>
+    if gate.kind == "history" && gate.school != some true then
+      match gate.key with
+      | some k => keyDesc[k]?.any (·.contains subgoal)
+      | none => false
+    else true
+
+private def routeHasClearGate (route : Array Gate) (flag : Nat) : Bool :=
+  route.any fun gate => gate.kind == "clear" && gate.flag == some flag && gate.matches == some true
+
+private def routeClearFlags (route : Array Gate) : Array Nat := Id.run do
+  let mut out : Array Nat := #[]
+  for gate in route do
+    if gate.kind == "clear" && gate.matches == some true then
+      if let some f := gate.flag then
+        unless out.contains f do out := out.push f
+  return out
+
 private def checkNonHistoryGates (initFrame : Frame) (events : EventFlags) (gates : Option (Array Gate)) : Bool :=
   (gates.getD #[]).all fun gate =>
     if gate.kind == "history" && gate.school != some true then true
@@ -1210,105 +1283,292 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
       continue
     let targetSites := prepareCardSites (sitesFor prep.catalog id)
     let mut allOk := true
-    let mut missingTitle := false
+    let mut gapMsg : Option String := none
     let mut errMsg := ""
     let mut witnessedRoutes := 0
     let mut witnessedChoices : Array (State × Array String) := #[]
-    -- Sufficiency: every compiled route must unlock the target on the Siglus VM.
+    -- Sufficiency: every compiled route must unlock the target on the Siglus VM,
+    -- and the actual choices taken during replay must satisfy the route's gates.
     for (rIdx, route) in routes.toList.enum do
       let some title := pickTitleState prep.db route events unlockFlag |
-        missingTitle := true
+        gapMsg := some s!"no reachable title state satisfying route #{rIdx} clear gates"
         break
       let some choices := findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id route none 15000 |
         allOk := false
         errMsg := s!"no planner-valid path for route #{rIdx}"
         break
-      let res := guidedTarget prep.program prep.catalog title choices targetSites unlockFlag
+      let res := guidedTarget prep.program prep.catalog prep.idx title choices targetSites unlockFlag
       unless res.reachedCard && res.wroteFlag do
         allOk := false
         errMsg := s!"route #{rIdx} failed VM unlock: {res.detail}"
         break
+      let replayFrame := replayTargetFrame nodes prep.picks title.regs res.taken
+      unless route.all (permits replayFrame · events) do
+        allOk := false
+        errMsg := s!"route #{rIdx} VM replay choices did not satisfy compiled route ({res.detail})"
+        break
       witnessedRoutes := witnessedRoutes + 1
       witnessedChoices := witnessedChoices.push (title, choices)
-    if missingTitle then continue
-    -- Necessity: verify targetRule exclusions, exactlyOne, and groups against routes and the VM.
+    if allOk && gapMsg.isSome then
+      let msg := gapMsg.getD "missing title state"
+      out := recordGap out fid msg
+      if validEventTargets.contains id then
+        out := recordGap out ("event/" ++ id) msg
+      continue
+    -- Necessity: verify structural parity AND independent counterfactual VM lockouts
+    -- for exclusions, clear gates, choice groups, and exactlyOne constraints.
     if allOk then
-      if let some rule := targetRules[id]? then
-        let (baseTitle, baseChoices) := witnessedChoices[0]!
-        let exclIds : Array String := match rule with
-          | .skills _ excl => excl.getD #[]
-          | .choices _ _ _ excl => excl.getD #[]
-        -- Check every excluded choice: no route may permit it, and picking it locks out the target on VM.
-        for exclId in exclIds do
+      -- 1. Independent clear-gate necessity for all clear gates declared on rule or routes.
+      let mut clearFlagsToCheck : Array Nat := #[]
+      if let some (.choices _ (some cf) _ _) := targetRules[id]? then
+        clearFlagsToCheck := clearFlagsToCheck.push cf
+        for (rIdx, route) in routes.toList.enum do
+          unless routeHasClearGate route cf do
+            allOk := false
+            errMsg := s!"route #{rIdx} omits required clear gate G[{cf}]"
+            break
+      if allOk then
+        for route in routes do
+          for cf in routeClearFlags route do
+            unless clearFlagsToCheck.contains cf do
+              clearFlagsToCheck := clearFlagsToCheck.push cf
+        for cf in clearFlagsToCheck do
           if !allOk then break
-          let some (mk, exclVal) := nodes[exclId]?.bind (·.pick) | continue
+          let mut established := false
           for (rIdx, route) in routes.toList.enum do
-            if routePermitsChoice nodes (routeHistoryMap route) exclId then
-              let altChoices :=
-                (findPlannedChoices g nodes rev keyDesc fromRoot events baseTitle.regs id route (some (mk, exclVal)) 6000).getD
-                  (substituteChoice nodes baseChoices mk exclId)
-              let res := guidedTarget prep.program prep.catalog baseTitle altChoices targetSites unlockFlag
-              let vmNote := if !res.reachedCard || !res.wroteFlag then s!"VM lockout ({res.detail})" else s!"VM result ({res.detail})"
+            if !allOk || established then break
+            unless routeHasClearGate route cf do continue
+            let (_, baseChoices) := witnessedChoices[rIdx]!
+            let some cfTitle := pickCounterfactualTitleState prep.db route cf events unlockFlag | continue
+            let cfRoute := route.filter fun gate => !(gate.kind == "clear" && gate.flag == some cf)
+            let cfChoices :=
+              (findPlannedChoices g nodes rev keyDesc fromRoot events cfTitle.regs id cfRoute none 6000).getD
+                baseChoices
+            let res := guidedTarget prep.program prep.catalog prep.idx cfTitle cfChoices targetSites unlockFlag
+            if res.reachedCard && res.wroteFlag then
               allOk := false
-              errMsg := s!"route #{rIdx} permits excluded choice {exclId}: {vmNote}"
+              errMsg := s!"clear gate G[{cf}] is not necessary: title lacking G[{cf}] still unlocked {id} ({res.detail})"
               break
-        -- Check choices-rule groups and exactlyOne constraints.
-        if allOk then
-          if let .choices groups _ exactlyOne _ := rule then
+            established := true
+          if allOk && !established && gapMsg.isNone then
+            gapMsg := some s!"unestablished clear gate G[{cf}] necessity for {id}: no reachable counterfactual title"
+      if allOk then
+        if let some rule := targetRules[id]? then
+          let exclIds : Array String := match rule with
+            | .skills _ excl => excl.getD #[]
+            | .choices _ _ _ excl => excl.getD #[]
+          -- 2. Exclusion structural parity + counterfactual VM lockout on the passing path.
+          for exclId in exclIds do
+            if !allOk then break
+            let some (mk, exclVal) := nodes[exclId]?.bind (·.pick) |
+              if gapMsg.isNone then
+                gapMsg := some s!"unestablished exclusion {exclId}: choice has no menu pick"
+              continue
             for (rIdx, route) in routes.toList.enum do
-              if !allOk then break
-              let rHist := routeHistoryMap route
+              if routePermitsChoice nodes (routeHistoryMap route) exclId then
+                let (title, choices) := witnessedChoices[rIdx]!
+                let cfRoute := overrideRouteHistory route (({} : Std.HashMap _ _).insert mk #[some exclVal])
+                let altChoices :=
+                  (findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id cfRoute (some (mk, exclVal)) 6000).getD
+                    (substituteChoice nodes choices mk exclId)
+                let res := guidedTarget prep.program prep.catalog prep.idx title altChoices targetSites unlockFlag
+                let vmNote := if !res.reachedCard || !res.wroteFlag then s!"VM lockout ({res.detail})" else s!"VM result ({res.detail})"
+                allOk := false
+                errMsg := s!"route #{rIdx} permits excluded choice {exclId}: {vmNote}"
+                break
+            if !allOk then break
+            let mut established := false
+            for (rIdx, route) in routes.toList.enum do
+              if !allOk || established then break
               let (title, choices) := witnessedChoices[rIdx]!
-              -- Every group must be constrained by the route; if omitted, test an alternative on VM.
+              let cfRoute := overrideRouteHistory route (({} : Std.HashMap _ _).insert mk #[some exclVal])
+              let altChoices :=
+                match findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id cfRoute (some (mk, exclVal)) 6000 with
+                | some c => c
+                | none =>
+                  let preRoute := routeForSubgoal keyDesc exclId cfRoute
+                  match findPlannedChoices g nodes rev keyDesc fromRoot events title.regs exclId preRoute (some (mk, exclVal)) 6000 with
+                  | some pre => mergeChoicePrefix nodes pre choices
+                  | none => substituteChoice nodes choices mk exclId
+              let res := guidedTarget prep.program prep.catalog prep.idx title altChoices targetSites unlockFlag
+              let cfFrame := replayTargetFrame nodes prep.picks title.regs res.taken
+              let tookExcl := cfFrame.current[mk]? == some exclVal || res.taken.contains exclId
+              if tookExcl then
+                if res.reachedCard && res.wroteFlag then
+                  allOk := false
+                  errMsg := s!"exclusion {exclId} is not necessary: picking {exclId} still unlocked {id} ({res.detail})"
+                  break
+                established := true
+            if allOk && !established && gapMsg.isNone then
+              gapMsg := some s!"unestablished exclusion {exclId} necessity for {id}: VM counterfactual never reached {exclId}"
+          -- 3. Choices-rule groups and exactlyOne structural parity + counterfactual VM lockouts.
+          if allOk then
+            if let .choices groups _ exactlyOne _ := rule then
               for group in groups do
                 if !allOk then break
-                let constrained := group.any fun cid =>
-                  match nodes[cid]?.bind (·.pick) with
-                  | some (mk, _) =>
-                    match rHist[mk]? with
-                    | some acc => !acc.contains none && acc.all fun opt =>
-                      group.any fun gcid => nodes[gcid]?.bind (·.pick) == some (mk, opt.getD "")
+                -- Structural check: every route must constrain this group.
+                for (rIdx, route) in routes.toList.enum do
+                  let rHist := routeHistoryMap route
+                  let constrained := group.any fun cid =>
+                    match nodes[cid]?.bind (·.pick) with
+                    | some (mk, _) =>
+                      match rHist[mk]? with
+                      | some acc => !acc.contains none && acc.all fun opt =>
+                        group.any fun gcid => nodes[gcid]?.bind (·.pick) == some (mk, opt.getD "")
+                      | none => false
                     | none => false
-                  | none => false
-                if !constrained then
-                  for cid in group do
+                  if !constrained then
+                    allOk := false
+                    errMsg := s!"route #{rIdx} omits required group {reprStr group}"
+                    break
+                if !allOk then break
+                -- Counterfactual check: avoiding every choice in the group via outside-group alternatives must lock out the target.
+                let mut groupMenus : Array String := #[]
+                for cid in group do
+                  if let some (mk, _) := nodes[cid]?.bind (·.pick) then
+                    unless groupMenus.contains mk do groupMenus := groupMenus.push mk
+                let mut established := false
+                for (rIdx, route) in routes.toList.enum do
+                  if !allOk || established then break
+                  let (title, choices) := witnessedChoices[rIdx]!
+                  let mut baseOverrides : Std.HashMap String (Array (Option String)) := {}
+                  let mut fallbackOthers : Array (String × String) := #[]
+                  for mk in groupMenus do
+                    let outsides := (menuOptions[mk]?.getD #[]).filter fun (altId, _) => !group.contains altId
+                    let acc : Array (Option String) := #[none] ++ outsides.map fun (_, v) => some v
+                    baseOverrides := baseOverrides.insert mk acc
+                    if let some (firstAlt, _) := outsides[0]? then
+                      fallbackOthers := fallbackOthers.push (mk, firstAlt)
+                  let mut routeObserved := false
+                  for mk in groupMenus do
                     if !allOk then break
-                    let some (mk, _) := nodes[cid]?.bind (·.pick) | continue
-                    for (altId, altVal) in menuOptions[mk]?.getD #[] do
-                      if group.contains altId then continue
-                      if routePermitsChoice nodes rHist altId then
-                        let altChoices :=
-                          (findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id route (some (mk, altVal)) 6000).getD
-                            (substituteChoice nodes choices mk altId)
-                        let res := guidedTarget prep.program prep.catalog title altChoices targetSites unlockFlag
-                        unless res.reachedCard && res.wroteFlag do
+                    let outsides := (menuOptions[mk]?.getD #[]).filter fun (altId, _) => !group.contains altId
+                    for (altId, altVal) in outsides do
+                      if !allOk then break
+                      let cfOverrides := baseOverrides.insert mk #[some altVal]
+                      let cfRoute := overrideRouteHistory route cfOverrides
+                      let fallbackChoices := Id.run do
+                        let mut c := substituteChoice nodes choices mk altId
+                        for (otherMk, otherAlt) in fallbackOthers do
+                          if otherMk != mk then
+                            c := substituteChoice nodes c otherMk otherAlt
+                        return c
+                      let altChoices :=
+                        (findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id cfRoute (some (mk, altVal)) 6000).getD
+                          fallbackChoices
+                      let res := guidedTarget prep.program prep.catalog prep.idx title altChoices targetSites unlockFlag
+                      let cfFrame := replayTargetFrame nodes prep.picks title.regs res.taken
+                      let avoidedGroup := group.all fun cid =>
+                        match nodes[cid]?.bind (·.pick) with
+                        | some (gmk, gval) => cfFrame.current[gmk]? != some gval && !res.taken.contains cid
+                        | none => true
+                      let tookOutside := cfFrame.current[mk]? == some altVal || res.taken.contains altId
+                      if avoidedGroup && tookOutside then
+                        if res.reachedCard && res.wroteFlag then
                           allOk := false
-                          errMsg := s!"route #{rIdx} omits group {reprStr group}; alternative {altId} locks out {id}: {res.detail}"
+                          errMsg := s!"group {reprStr group} is not necessary: outside alternative {altId} still unlocked {id} ({res.detail})"
                           break
-              -- If exactlyOne (a, b) is declared, no route may permit both or neither.
+                        routeObserved := true
+                  if allOk && routeObserved then
+                    established := true
+                if allOk && !established && gapMsg.isNone then
+                  gapMsg := some s!"unestablished group {reprStr group} necessity for {id}: VM counterfactual never took an outside alternative"
+              -- 4. exactlyOne structural parity + both & neither counterfactual VM lockouts.
               if allOk then
                 if let some (aId, bId) := exactlyOne then
-                  let aPerm := routePermitsChoice nodes rHist aId
-                  let bPerm := routePermitsChoice nodes rHist bId
-                  if aPerm && bPerm then
-                    let some (mkA, valA) := nodes[aId]?.bind (·.pick) | continue
-                    let some (mkB, valB) := nodes[bId]?.bind (·.pick) | continue
-                    let altChoices :=
-                      let c1 := substituteChoice nodes choices mkA aId
-                      substituteChoice nodes c1 mkB bId
-                    let _ := (valA, valB)
-                    let res := guidedTarget prep.program prep.catalog title altChoices targetSites unlockFlag
-                    unless res.reachedCard && res.wroteFlag do
+                  for (rIdx, route) in routes.toList.enum do
+                    let rHist := routeHistoryMap route
+                    let aPerm := routePermitsChoice nodes rHist aId
+                    let bPerm := routePermitsChoice nodes rHist bId
+                    if aPerm == bPerm then
                       allOk := false
-                      errMsg := s!"route #{rIdx} permits both exactlyOne choices ({aId}, {bId}), locking out {id}: {res.detail}"
-    let summary := if allOk then
-      s!"verified {witnessedRoutes} compiled route(s) on VM" ++
-        (match unlockFlag with | some f => s!" (G[{f}]=1)" | none => "")
-    else errMsg
-    out := record out fid allOk summary
-    if let some (key, flag) := validEventTargets[id]? then
-      out := record out ("event/" ++ id) allOk
-        (if allOk then s!"event {key} bound to G[{flag}] and unlocked on VM" else errMsg)
+                      let kind := if aPerm then "both" else "neither"
+                      errMsg := s!"route #{rIdx} permits {kind} of exactlyOne ({aId}, {bId})"
+                      break
+                  if allOk then
+                    match nodes[aId]?.bind (·.pick), nodes[bId]?.bind (·.pick) with
+                    | some (mkA, valA), some (mkB, valB) =>
+                      -- Counterfactual A: pick BOTH aId and bId.
+                      let mut bothEstablished := false
+                      for (rIdx, route) in routes.toList.enum do
+                        if !allOk || bothEstablished then break
+                        let (title, choices) := witnessedChoices[rIdx]!
+                        let bothOverrides := (({} : Std.HashMap _ _).insert mkA #[some valA]).insert mkB #[some valB]
+                        let cfRoute := overrideRouteHistory route bothOverrides
+                        let fallbackChoices := substituteChoice nodes (substituteChoice nodes choices mkA aId) mkB bId
+                        let altChoices :=
+                          (findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id cfRoute none 6000).getD
+                            fallbackChoices
+                        let res := guidedTarget prep.program prep.catalog prep.idx title altChoices targetSites unlockFlag
+                        let cfFrame := replayTargetFrame nodes prep.picks title.regs res.taken
+                        let tookBoth :=
+                          (cfFrame.current[mkA]? == some valA || res.taken.contains aId) &&
+                          (cfFrame.current[mkB]? == some valB || res.taken.contains bId)
+                        if tookBoth then
+                          if res.reachedCard && res.wroteFlag then
+                            allOk := false
+                            errMsg := s!"exactlyOne ({aId}, {bId}) is not necessary: picking both still unlocked {id} ({res.detail})"
+                            break
+                          bothEstablished := true
+                      if allOk && !bothEstablished && gapMsg.isNone then
+                        gapMsg := some s!"unestablished exactlyOne ({aId}, {bId}) both-choice necessity for {id}"
+                      -- Counterfactual B: pick NEITHER aId nor bId.
+                      if allOk then
+                        let outsA := (menuOptions[mkA]?.getD #[]).filter fun (oid, _) => oid != aId
+                        let outsB := (menuOptions[mkB]?.getD #[]).filter fun (oid, _) => oid != bId
+                        let mut neitherEstablished := false
+                        for (rIdx, route) in routes.toList.enum do
+                          if !allOk || neitherEstablished then break
+                          let (title, choices) := witnessedChoices[rIdx]!
+                          let mut routeObserved := false
+                          for (altA, altValA) in outsA do
+                            if !allOk then break
+                            for (altB, altValB) in outsB do
+                              if !allOk then break
+                              let neitherOverrides :=
+                                (({} : Std.HashMap _ _).insert mkA #[some altValA]).insert mkB #[some altValB]
+                              let cfRoute := overrideRouteHistory route neitherOverrides
+                              let fallbackChoices :=
+                                substituteChoice nodes (substituteChoice nodes choices mkA altA) mkB altB
+                              let altChoices :=
+                                (findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id cfRoute none 6000).getD
+                                  fallbackChoices
+                              let res := guidedTarget prep.program prep.catalog prep.idx title altChoices targetSites unlockFlag
+                              let cfFrame := replayTargetFrame nodes prep.picks title.regs res.taken
+                              let tookNeither :=
+                                cfFrame.current[mkA]? != some valA && !res.taken.contains aId &&
+                                cfFrame.current[mkB]? != some valB && !res.taken.contains bId &&
+                                (cfFrame.current[mkA]? == some altValA || res.taken.contains altA ||
+                                 cfFrame.current[mkB]? == some altValB || res.taken.contains altB)
+                              if tookNeither then
+                                if res.reachedCard && res.wroteFlag then
+                                  allOk := false
+                                  errMsg := s!"exactlyOne ({aId}, {bId}) is not necessary: picking neither ({altA}, {altB}) still unlocked {id} ({res.detail})"
+                                  break
+                                routeObserved := true
+                          if allOk && routeObserved then
+                            neitherEstablished := true
+                        if allOk && !neitherEstablished && gapMsg.isNone then
+                          gapMsg := some s!"unestablished exactlyOne ({aId}, {bId}) neither-choice necessity for {id}"
+                    | _, _ =>
+                      if gapMsg.isNone then
+                        gapMsg := some s!"unestablished exactlyOne ({aId}, {bId}): missing menu pick"
+    if !allOk then
+      out := record out fid false errMsg
+      if let some (_, _) := validEventTargets[id]? then
+        out := record out ("event/" ++ id) false errMsg
+    else if let some msg := gapMsg then
+      out := recordGap out fid msg
+      if let some (_, _) := validEventTargets[id]? then
+        out := recordGap out ("event/" ++ id) msg
+    else
+      let summary :=
+        s!"verified {witnessedRoutes} compiled route(s) + necessity on VM" ++
+          (match unlockFlag with | some f => s!" (G[{f}]=1)" | none => "")
+      out := record out fid true summary
+      if let some (key, flag) := validEventTargets[id]? then
+        out := record out ("event/" ++ id) true
+          s!"event {key} bound to G[{flag}] and unlocked on VM"
   return out
 
 private def observationContext (prep : PreparedCorpus) (g : Export) :
