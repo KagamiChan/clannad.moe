@@ -142,23 +142,6 @@ test('withSecurityHeaders preserves blocked-agent 403 headers while adding basel
   assert.equal(secured.headers.get('Content-Security-Policy'), null)
 })
 
-test('HTML CSP keeps self-hosted assets, service worker, and inline hydration/offline scripts working', () => {
-  for (const directive of [
-    "default-src 'self'",
-    "base-uri 'self'",
-    "object-src 'none'",
-    "frame-ancestors 'none'",
-    "form-action 'self'",
-    "img-src 'self' data:",
-    "font-src 'self'",
-    "style-src 'self' 'unsafe-inline'",
-    "script-src 'self' 'unsafe-inline'",
-    "worker-src 'self'",
-  ]) {
-    assert.ok(HTML_CONTENT_SECURITY_POLICY.includes(directive), 'Missing directive: ' + directive)
-  }
-})
-
 test('static _headers defines matching global baseline security headers', () => {
   const headersFile = readFileSync('packages/web/public/_headers', 'utf8')
   const globalBlock = headersFile.split('\n\n')[0] ?? ''

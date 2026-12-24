@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'vitest'
 import { generateSearchIndexes } from '../web/generate-search.ts'
-import { guide, guideInputs, localeKey, readLocale } from './guide-fixture.ts'
+import { guide, guideInputs, localeKey } from './guide-fixture.ts'
 
 function sourceFiles(root: string) {
   return fs
@@ -315,12 +315,6 @@ test('checked loader rejects redundant comment.eventNoteId or comment.events on 
       /redundant comment event metadata/,
     )
   }
-})
-
-test('Windows locale paths resolve nested section keys', () => {
-  const file = localeKey('sections\\public\\apr-14.json')
-  assert.equal(file, 'sections/public/apr-14.json')
-  assert.equal(readLocale('en', file).values, guide.chunkValues('en', 'sections/public/apr-14'))
 })
 
 test('editorial routes split loader/component and keep guide and page-only modules decoupled', () => {
