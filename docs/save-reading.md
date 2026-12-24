@@ -175,7 +175,8 @@ unlocks Yoshino’s four menus and the chance to earn his Light Orb
 
 ### Chart outcomes
 
-Chart nodes declare their verified completion conditions in `progressRequirement`.
+Condition nodes check the current Light Orb count with `orbs` in
+`conditionFormula`. Event nodes check event marks with `progressRequirement`.
 
 - `after-story` `after_story_0460` is confirmed at 11 or more current orbs.
 - `after-story` `after_story_1620` is confirmed at exactly 13 current orbs.

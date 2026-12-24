@@ -286,19 +286,11 @@ export function generateGraph(guide = loadGuide()) {
       if (jump.kind === 'menuReturn' && sourceNodes.get(jump.target.nodeId)?.searchRooms)
         searchReturns.set(node.id, jump.target.nodeId)
 
-  const spendGates = (() => {
-    for (const node of sourceNodes.values()) {
-      if (!node.conditionFormula) continue
-      const gates = compileFormula(node, node.conditionFormula)(true)
-      if (
-        gates.length === 1 &&
-        gates[0].some((g) => g.kind === 'clear' && g.flag === spend.flag && !g.matches) &&
-        gates[0].some((g) => g.kind === 'progress' && g.requirement.kind === 'orbs' && g.matches)
-      )
-        return gates[0]
-    }
-    throw Error('Missing spend guard for flag ' + spend.flag)
-  })()
+  const spendGates: PersistentGate[] = [
+    clear(spend.requires),
+    clear(spend.flag, false),
+    { kind: 'progress', requirement: { kind: 'orbs', minimum: 1 }, matches: true },
+  ]
 
   function persistent(node: SourceNode): PersistentGate[] | undefined {
     const guard = node.persistentGuard

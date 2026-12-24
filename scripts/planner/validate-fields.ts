@@ -212,8 +212,8 @@ export function resolveBranches(
       })
     )
       throw Error('Persistent guard moved at ' + node.id)
-    if ([node.conditionFormula, guard, node.progressRequirement].filter(Boolean).length > 1)
-      throw Error('Conflicting predicates at ' + node.id)
+    if (node.progressRequirement) throw Error('Unexpected progressRequirement on condition ' + node.id)
+    if (node.conditionFormula && guard) throw Error('Conflicting predicates at ' + node.id)
     if (!node.conditionFormula && !children.some((c) => !c.choiceRef && !c.skippedOnly)) {
       if (match) throw Error('Unexpected branch mapping at ' + node.id)
       continue

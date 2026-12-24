@@ -285,7 +285,6 @@ export function nodeSchemas(zod: typeof z) {
         ...condition,
         semanticKind: z.literal('condition'),
         kind: z.literal('condition'),
-        progressRequirement: orbRequirement.optional(),
       })
       .refine((n) => !!n.conditionRef !== !!n.conditionBasis, 'Expected exactly one condition reference or basis')
       .refine(canonicalGuard, 'Redundant branch mapping for flag guard')

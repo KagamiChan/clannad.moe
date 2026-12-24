@@ -242,7 +242,7 @@ const saveSchema = z.strictObject({
       }),
       z.strictObject({ ...clear, kind: z.literal('orb'), endings: z.array(id).min(1).optional() }),
       z.strictObject({ flag, kind: z.literal('counter'), guard: id, maximum: flag }),
-      z.strictObject({ flag, kind: z.literal('spend'), enables: slots }),
+      z.strictObject({ flag, kind: z.literal('spend'), requires: flag, enables: slots }),
     ]),
   ),
   school: z.strictObject({
@@ -417,11 +417,13 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   const endingIds = saves.clears.flatMap((c) => ('endings' in c ? (c.endings ?? []) : []))
   check(new Set(endingIds).size === endingIds.length, 'Duplicate ending flag')
   for (const c of saves.clears) {
-    if (c.kind === 'spend')
+    if (c.kind === 'spend') {
+      check(flags.get(c.requires)?.kind === 'clear', 'Invalid spend prerequisite')
       check(
         c.enables.every((f) => flags.get(f)?.kind === 'orb'),
         'Invalid spend awards',
       )
+    }
     if (c.kind === 'orb' || c.kind === 'spend')
       check(
         awards.some((a) => a.flag === c.flag),
