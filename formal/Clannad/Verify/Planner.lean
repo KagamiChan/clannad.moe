@@ -1196,13 +1196,10 @@ private def backwardCone (rev : Std.HashMap String (Array (String × Edge))) (go
         queue := queue.push p
   return seen
 
-def isWitnessedLockout (cone : Std.HashSet String) (res : TargetReplay) : Bool :=
+def isWitnessedLockout (res : TargetReplay) : Bool :=
   if res.reachedCard && res.wroteFlag then false
-  else if res.stop == .returnedToTitle && res.fallbackChoices == 0 then true
-  else if res.reachedCard && !res.wroteFlag && res.leftTargetSceneNoFallback then true
-  else
-    let preLen := res.firstFallbackTaken.getD res.taken.size
-    (res.taken.extract 0 preLen).any fun cardId => !cone.contains cardId
+  else if (res.stop == .returnedToTitle || res.stop == .vmDeadEnd) && res.fallbackChoices == 0 then true
+  else res.reachedCard && !res.wroteFlag && res.leftTargetSceneNoFallback
 
 private inductive LockoutOutcome where
   | unlocked (res : TargetReplay)
@@ -1210,12 +1207,12 @@ private inductive LockoutOutcome where
   | gap (res : TargetReplay)
 
 private def verifyCounterfactualLockout (prep : PreparedCorpus) (nodes : Nodes)
-    (targetCone : Std.HashSet String) (title : State) (altChoices : Array String)
+    (title : State) (altChoices : Array String)
     (targetSites : PreparedCardSites) (unlockFlag : Option Nat) (res : TargetReplay)
     (fuel : Nat := 2) : LockoutOutcome := Id.run do
   if res.reachedCard && res.wroteFlag then
     return .unlocked res
-  if isWitnessedLockout targetCone res then
+  if isWitnessedLockout res then
     return .lockedOut res
   match fuel with
   | 0 => return .gap res
@@ -1232,7 +1229,7 @@ private def verifyCounterfactualLockout (prep : PreparedCorpus) (nodes : Nodes)
         for optId in optIds do
           let nextChoices := altChoices.push optId
           let res' := guidedTarget prep.program prep.catalog prep.idx title nextChoices targetSites unlockFlag
-          match verifyCounterfactualLockout prep nodes targetCone title nextChoices targetSites unlockFlag res' fuel' with
+          match verifyCounterfactualLockout prep nodes title nextChoices targetSites unlockFlag res' fuel' with
           | .unlocked u => return .unlocked u
           | .lockedOut _ => pure ()
           | .gap gRes =>
@@ -1308,6 +1305,12 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
   for n in g.nodes do
     if let some (k, val) := n.pick then
       menuOptions := menuOptions.alter k fun arr => some ((arr.getD #[]).push (n.id, val))
+  -- Build static VM CFG once for all target sites to witness independent VM dead ends.
+  let mut targetObs : Array Observation := #[]
+  for id in targetIds do
+    for site in sitesFor prep.catalog id do
+      targetObs := targetObs.push site.site
+  let targetCfg := Solver.buildGraph prep.program targetObs
   -- 3. Verify every compiled route and targetRule necessity against the Siglus VM.
   for id in targetIds do
     let fid := "target/" ++ id
@@ -1329,7 +1332,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
       if validEventTargets.contains id then
         out := record out ("event/" ++ id) false s!"missing Export.events register for {id}"
       continue
-    let targetSites := prepareCardSites (sitesFor prep.catalog id)
+    let targetSites := prepareTargetCardSites targetCfg (sitesFor prep.catalog id)
     let targetCone := backwardCone rev id
     let mut allOk := true
     let mut gapMsg : Option String := none
@@ -1428,7 +1431,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
               (findPlannedChoices g nodes rev keyDesc fromRoot events cfTitle.regs id cfRoute none 6000).getD
                 baseChoices
             let res := guidedTarget prep.program prep.catalog prep.idx cfTitle cfChoices targetSites unlockFlag
-            match verifyCounterfactualLockout prep nodes targetCone cfTitle cfChoices targetSites unlockFlag res with
+            match verifyCounterfactualLockout prep nodes cfTitle cfChoices targetSites unlockFlag res with
             | .unlocked u =>
               allOk := false
               errMsg := s!"clear gate G[{cf}] is not necessary: title lacking G[{cf}] still unlocked {id} ({u.detail})"
@@ -1488,7 +1491,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
               let tookExcl := cfFrame.current[mk]? == some exclVal || res.taken.contains exclId
               if tookExcl then
                 let outcome :=
-                  match verifyCounterfactualLockout prep nodes targetCone title altChoices targetSites unlockFlag res with
+                  match verifyCounterfactualLockout prep nodes title altChoices targetSites unlockFlag res with
                   | .gap gRes =>
                     if cfExact.isNone then
                       match findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id preRoute (some (mk, exclVal)) 15000 with
@@ -1497,7 +1500,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
                         let cfFrame2 := replayTargetFrame nodes prep.picks title.regs res2.taken
                         let tookExcl2 := cfFrame2.current[mk]? == some exclVal || res2.taken.contains exclId
                         if tookExcl2 then
-                          verifyCounterfactualLockout prep nodes targetCone title postGuided targetSites unlockFlag res2
+                          verifyCounterfactualLockout prep nodes title postGuided targetSites unlockFlag res2
                         else .gap gRes
                       | none => .gap gRes
                     else .gap gRes
@@ -1578,7 +1581,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
                         | none => true
                       let tookOutside := cfFrame.current[mk]? == some altVal || res.taken.contains altId
                       if avoidedGroup && tookOutside then
-                        match verifyCounterfactualLockout prep nodes targetCone title altChoices targetSites unlockFlag res with
+                        match verifyCounterfactualLockout prep nodes title altChoices targetSites unlockFlag res with
                         | .unlocked u =>
                           allOk := false
                           errMsg := s!"group {reprStr group} is not necessary: outside alternative {altId} still unlocked {id} ({u.detail})"
@@ -1625,7 +1628,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
                           (cfFrame.current[mkA]? == some valA || res.taken.contains aId) &&
                           (cfFrame.current[mkB]? == some valB || res.taken.contains bId)
                         if tookBoth then
-                          match verifyCounterfactualLockout prep nodes targetCone title altChoices targetSites unlockFlag res with
+                          match verifyCounterfactualLockout prep nodes title altChoices targetSites unlockFlag res with
                           | .unlocked u =>
                             allOk := false
                             errMsg := s!"exactlyOne ({aId}, {bId}) is not necessary: picking both still unlocked {id} ({u.detail})"
@@ -1667,7 +1670,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
                                 (cfFrame.current[mkA]? == some altValA || res.taken.contains altA ||
                                  cfFrame.current[mkB]? == some altValB || res.taken.contains altB)
                               if tookNeither then
-                                match verifyCounterfactualLockout prep nodes targetCone title altChoices targetSites unlockFlag res with
+                                match verifyCounterfactualLockout prep nodes title altChoices targetSites unlockFlag res with
                                 | .unlocked u =>
                                   allOk := false
                                   errMsg := s!"exactlyOne ({aId}, {bId}) is not necessary: picking neither ({altA}, {altB}) still unlocked {id} ({u.detail})"

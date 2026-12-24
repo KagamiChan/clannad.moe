@@ -248,11 +248,28 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
             !(gate.kind == "history" && (gate.key == some "apr17_0050" || gate.key == some "apr17_0080")))),
           "apr22_0870", "ERROR", "failed VM unlock")
       ]
-      -- Verify step-limit truncation is never accepted as witnessed lockout evidence.
+      -- Verify step-limit truncation and interrupted replays (even with off-cone cards in taken)
+      -- are never accepted as witnessed lockout evidence.
       let truncated := guidedTarget Generated.program c prep.idx {} #[]
         (prepareCardSites (sitesFor c "fuuko_0850")) (some 22) 5
-      unless truncated.stop == .stepLimit && !isWitnessedLockout {} truncated do
+      unless truncated.stop == .stepLimit && !isWitnessedLockout truncated do
         throw (IO.userError s!"step-limit replay unexpectedly counted as witnessed lockout: {truncated.detail}")
+      let interruptedWithOffCone : TargetReplay := {
+        reachedCard := false
+        wroteFlag := false
+        stop := .stepLimit
+        fallbackChoices := 0
+        firstFallbackTaken := none
+        firstFallbackPos := none
+        leftTargetSceneNoFallback := false
+        taken := #["after_story_1700"]
+        detail := "interrupted replay with off-cone card"
+      }
+      unless !isWitnessedLockout interruptedWithOffCone &&
+          !isWitnessedLockout { interruptedWithOffCone with stop := .transitionFailed } &&
+          !isWitnessedLockout { interruptedWithOffCone with stop := .inputFailed } &&
+          !isWitnessedLockout { interruptedWithOffCone with stop := .enterFailed } do
+        throw (IO.userError "interrupted replay with off-cone card unexpectedly counted as witnessed lockout")
       let declTasks ← declChecks.mapM fun (label, modBook, modExport, targetId, expectedStatus, expectedReason) =>
         IO.asTask do
           let modPrep := {prep with book := modBook}
