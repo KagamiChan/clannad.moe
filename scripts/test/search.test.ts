@@ -67,11 +67,24 @@ test('Japanese segmentation promotes corpus katakana terms without merging trail
     ['ますたーになる', 'マスターになる'],
     ['あふたーに', 'アフターに'],
     ['るーとに入る', 'ルートに入る'],
+    ['くりあして', 'クリアして'],
+    ['ぐっどえんどの', 'グッドエンドの'],
+    ['げーむして', 'ゲームして'],
+    ['あいこんで', 'アイコンで'],
+    ['るーとか', 'ルートか'],
+    ['レベルあっぷ', 'レベルアップ'],
+    ['ばっどエンド', 'バッドエンド'],
+    ['ハイすくーる', 'ハイスクール'],
+    ['はいスクール', 'ハイスクール'],
+    ['あふた', 'アフタ'],
+    ['ぷれぜ', 'プレゼ'],
+    ['ばいお', 'バイオ'],
+    ['いべん', 'イベン'],
   ] as const) {
     expect(normalizeForSegment(hiragana, 'ja', jaLexicon)).toBe(katakana)
   }
 
-  for (const nativePhrase of ['おまじない', 'このままじゃいけないと思った']) {
+  for (const nativePhrase of ['おまじない', 'このままじゃいけないと思った', '初回はグッドエンド', '見たいと言う']) {
     expect(normalizeForSegment(nativePhrase, 'ja', jaLexicon)).toBe(nativePhrase)
   }
 })
@@ -94,6 +107,19 @@ test('Japanese hiragana queries match katakana equivalents in both AND and OR mo
     ['ﾊｲｽｸｰﾙ', 'ハイスクール'],
     ['あふたーすとーりー', 'アフターストーリー'],
     ['風子ますたー', '風子マスター'],
+    ['くりあして', 'クリアして'],
+    ['ぐっどえんどの', 'グッドエンドの'],
+    ['げーむして', 'ゲームして'],
+    ['あいこんで', 'アイコンで'],
+    ['るーとか', 'ルートか'],
+    ['レベルあっぷ', 'レベルアップ'],
+    ['ばっどエンド', 'バッドエンド'],
+    ['ハイすくーる', 'ハイスクール'],
+    ['はいスクール', 'ハイスクール'],
+    ['あふた', 'アフタ'],
+    ['ぷれぜ', 'プレゼ'],
+    ['ばいお', 'バイオ'],
+    ['いべん', 'イベン'],
   ] as const) {
     for (const mode of ['and', 'or'] as const) {
       const katakanaHits = resultIds(katakana, mode)
@@ -118,8 +144,11 @@ test('route names and aliases pin the route jump', () => {
   for (const [search, query, title] of [
     [zh, '智代线', '坂上智代'],
     [zh, '风子', '伊吹风子'],
+    [zh, '古河渚 路线', '古河渚 / 幸村俊夫'],
     [en, 'Fuko', 'Fuko Ibuki'],
     [en, 'Common Route', 'Common Route'],
+    [ja, '渚 ルート', '古河渚／幸村俊夫'],
+    [ja, 'なぎさ るーと', '古河渚／幸村俊夫'],
   ] as const) {
     expect(search(query)[0]).toMatchObject({ kind: 'route', text: title })
   }

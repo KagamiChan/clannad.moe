@@ -254,18 +254,78 @@ export function ChoiceHint({ segments, lang }: { segments: Comment['selectSegmen
   )
 }
 
+export function OptionPathSection({
+  optionGroups,
+  lang,
+  heading,
+}: {
+  optionGroups: Comment['optionGroups']
+  lang: Lang
+  heading?: string | null
+}) {
+  if (!optionGroups.length) return null
+  const label = heading === undefined ? m.ui_choice_path({}, { locale: lang }) : heading
+  return (
+    <section className={heading === null ? undefined : sectionClass}>
+      {label && <h3 className={headingClass}>{label}</h3>}
+      {optionGroups.map((g, i) => (
+        <div key={i}>
+          <p className="choices my-1.5 flex flex-wrap items-center gap-1.5">
+            {g.choices.map((choice, j) => {
+              // A linked path chip navigates to the canonical option card.
+              // Unlinked chips are the manual legend's plain sample text.
+              const position = g.choices.length > 1 ? String.fromCharCode(65 + j) : null
+              const marker = position && (
+                <>
+                  <span aria-hidden="true" className="text-xs font-bold">
+                    {position}
+                  </span>
+                  <span className="sr-only">{m.ui_choice_position({ position }, { locale: lang })} </span>
+                </>
+              )
+              return (
+                <span key={j} className="inline-flex min-w-0 items-center gap-1.5">
+                  {j > 0 && <span aria-hidden="true">→</span>}
+                  {choice.ref ? (
+                    <ReferenceLink
+                      lang={lang}
+                      reference={{ kind: 'node', ...choice.ref }}
+                      className="choice inline-flex items-center gap-1 text-[0.84rem]"
+                    >
+                      {marker}
+                      {choice.text}
+                    </ReferenceLink>
+                  ) : (
+                    <span className="choice inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] bg-[#f8fbfe] px-2 py-0.5 text-[0.84rem] text-[var(--ink-primary)]">
+                      {marker}
+                      {choice.text}
+                    </span>
+                  )}
+                </span>
+              )
+            })}
+          </p>
+          <EventFlags group={g} lang={lang} />
+        </div>
+      ))}
+    </section>
+  )
+}
+
 export function CommentBody({
   comment,
   lang,
   headerEvents = false,
   hideCaution = false,
   optionGroups = comment.optionGroups,
+  pathsHeading,
 }: {
   comment: Comment
   lang: Lang
   headerEvents?: boolean
   hideCaution?: boolean
   optionGroups?: Comment['optionGroups']
+  pathsHeading?: string | null
 }) {
   const outcomes = comment.rules?.filter((rule) => rule.kind === 'outcome')
   const supporting = comment.rules?.filter((rule) => rule.kind !== 'outcome')
@@ -293,51 +353,7 @@ export function CommentBody({
       {comment.summary && (
         <p className={cn(bodyParaClass, secondary && 'text-sm text-muted-foreground')}>{comment.summary}</p>
       )}
-      {optionGroups.length > 0 && (
-        <section className={sectionClass}>
-          <h3 className={headingClass}>{m.ui_choice_path({}, { locale: lang })}</h3>
-          {optionGroups.map((g, i) => (
-            <div key={i}>
-              <p className="choices my-1.5 flex flex-wrap items-center gap-1.5">
-                {g.choices.map((choice, j) => {
-                  // A linked path chip navigates to the canonical option card.
-                  // Unlinked chips are the manual legend's plain sample text.
-                  const position = g.choices.length > 1 ? String.fromCharCode(65 + j) : null
-                  const marker = position && (
-                    <>
-                      <span aria-hidden="true" className="text-xs font-bold">
-                        {position}
-                      </span>
-                      <span className="sr-only">{m.ui_choice_position({ position }, { locale: lang })} </span>
-                    </>
-                  )
-                  return (
-                    <span key={j} className="inline-flex min-w-0 items-center gap-1.5">
-                      {j > 0 && <span aria-hidden="true">→</span>}
-                      {choice.ref ? (
-                        <ReferenceLink
-                          lang={lang}
-                          reference={{ kind: 'node', ...choice.ref }}
-                          className="choice inline-flex items-center gap-1 text-[0.84rem]"
-                        >
-                          {marker}
-                          {choice.text}
-                        </ReferenceLink>
-                      ) : (
-                        <span className="choice inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] bg-[#f8fbfe] px-2 py-0.5 text-[0.84rem] text-[var(--ink-primary)]">
-                          {marker}
-                          {choice.text}
-                        </span>
-                      )}
-                    </span>
-                  )
-                })}
-              </p>
-              <EventFlags group={g} lang={lang} />
-            </div>
-          ))}
-        </section>
-      )}
+      <OptionPathSection optionGroups={optionGroups} lang={lang} heading={pathsHeading} />
       {!comment.optionGroups.length && (comment.events.some(Boolean) || comment.eventNote) && (
         <EventFlags group={headerEvents ? { ...comment, events: [] } : comment} lang={lang} />
       )}

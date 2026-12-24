@@ -286,6 +286,7 @@
   "ui_plan_reward": "光の玉",
   "ui_plan_includes": "続いて{ending}へ",
   "ui_plan_entry": "4月14日から始める",
+  "ui_plan_entry_after": "AFTER STORY から始める",
   "ui_plan_here": "ここから続ける・{card}",
   "ui_plan_current": "この章の目標・{route}",
   "ui_plan_notes": "道中の注意点（{count}）",
@@ -454,5 +455,10 @@
   "ui_date_jumped": "{date} に移動しました",
   "ui_zoom_status": "ズーム {percent}%",
   "ui_zoom_fit_status": "全体表示、ズーム {percent}%",
-  "ui_zoom_fit_width_status": "幅に合わせました、ズーム {percent}%"
+  "ui_zoom_fit_width_status": "幅に合わせました、ズーム {percent}%",
+  "ui_option_downstream": "選択後の影響",
+  "ui_sibling_options": "このメニューの選択肢",
+  "ui_parent_menu_notes": "この選択肢全体の注釈",
+  "ui_parent_menu_other_paths": "他の経路と選択肢全体の注釈",
+  "ui_other_choice_paths": "他の選択肢からの流れ"
 }

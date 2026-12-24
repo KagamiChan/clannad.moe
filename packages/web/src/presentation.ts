@@ -32,6 +32,9 @@ export type DetailSectionId =
   | 'live-menu'
   | 'parent-context'
   | 'source-context'
+  | 'option-downstream'
+  | 'sibling-options'
+  | 'parent-menu-notes'
   | 'condition-check'
   | 'condition-factors'
   | 'condition-outcomes'
@@ -82,6 +85,68 @@ export function sourceKind(target: { kind: string }, liveChoice: boolean) {
 }
 
 export type NoteFact = { id: string; text: string; segments?: CommentSelectSegment[] }
+
+type CommentOptionGroup = NonNullable<GraphNode['comment']>['optionGroups'][number]
+
+export type OptionPathOwner = 'option' | 'sibling-path'
+export type OptionPathScope = 'starts-here' | 'passes-through' | 'sibling-only'
+export type DisplayPriority = 'primary' | 'secondary'
+
+export type ScopedOptionPath = {
+  group: CommentOptionGroup
+  owner: OptionPathOwner
+  scope: OptionPathScope
+  priority: DisplayPriority
+}
+
+export type ParentMenuNotes = {
+  owner: 'parent-menu'
+  priority: 'secondary'
+  node: GraphNode
+  optionPaths: ScopedOptionPath[]
+  otherMenuPaths: ScopedOptionPath[]
+  hasMenuNotes: boolean
+  hasCaution: boolean
+  hasDisclosure: boolean
+}
+
+function classifyParentMenuNotes(
+  parent: GraphNode,
+  option: GraphNode,
+  attribution: OptionAttribution,
+): ParentMenuNotes | undefined {
+  const comment = parent.comment
+  if (!comment) return undefined
+  const parentPaths = attribution.pathGroupsByParent.get(parent.id) ?? []
+  const optionPaths: ScopedOptionPath[] = []
+  const otherMenuPaths: ScopedOptionPath[] = []
+  for (const group of parentPaths) {
+    const step = group.choices.findIndex((choice) => choice.ref?.nodeId === option.id)
+    if (step === 0) {
+      optionPaths.push({ group, owner: 'option', scope: 'starts-here', priority: 'primary' })
+    } else {
+      otherMenuPaths.push({
+        group,
+        owner: 'sibling-path',
+        scope: step > 0 ? 'passes-through' : 'sibling-only',
+        priority: 'secondary',
+      })
+    }
+  }
+  const hasMenuNotes = hasRemainingCommentBody(parent, [], false)
+  const hasDisclosure = hasMenuNotes || otherMenuPaths.length > 0
+  if (!optionPaths.length && !hasDisclosure) return undefined
+  return {
+    owner: 'parent-menu',
+    priority: 'secondary',
+    node: parent,
+    optionPaths,
+    otherMenuPaths,
+    hasMenuNotes,
+    hasCaution: Boolean(comment.caution),
+    hasDisclosure,
+  }
+}
 
 type FactContext = {
   attribution: OptionAttribution
@@ -157,9 +222,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   const attributed = attribution.attributedGroupsByNode.get(node.id) ?? []
   const eventMarks = paths.length ? [] : (attribution.eventMarksByNode.get(node.id) ?? [])
   const borrowed =
-    model.semanticKind === 'choice-option' && model.parent.comment
-      ? { node: model.parent, paths: attribution.pathGroupsByParent.get(model.parent.id) ?? [] }
-      : undefined
+    model.semanticKind === 'choice-option' ? classifyParentMenuNotes(model.parent, node, attribution) : undefined
   const branch = model.semanticKind === 'condition-branch' ? model : undefined
   const target = node.conditionRef ?? branch?.source ?? explanation?.source
   // Formula skip sources are validated live menus. Direct references carry
@@ -234,10 +297,11 @@ export type DetailSectionInput = {
   menus: SteamMenus['menus']
   refs?: string[]
   referenced: SteamMenus['menus']
+  parentMenus?: { scriptMenuId: string }[]
   continuations: { sectionId: string; nodeId: string }[]
   paths: NonNullable<GraphNode['comment']>['optionGroups']
   attributed: NonNullable<GraphNode['comment']>['optionGroups']
-  borrowed?: { node: GraphNode; paths: NonNullable<GraphNode['comment']>['optionGroups'] }
+  borrowed?: ParentMenuNotes
   supplement: GraphNode
   asideNotes: NoteFact[]
   notes: NoteFact[]
@@ -258,6 +322,7 @@ export function detailSections(
     menus,
     refs,
     referenced,
+    parentMenus = [],
     continuations,
     paths,
     attributed,
@@ -274,21 +339,21 @@ export function detailSections(
   const hasLiveMenu = menus.some((menu) => menu.role === 'live-choice' && menuHasVisibleDetails(menu))
   const hasHistoricalMenu = menus.some((menu) => menu.role !== 'live-choice' && menuHasVisibleDetails(menu))
   const hasReferencedMenu = referenced.length > 0 || Boolean(refs?.length)
-  const hasBorrowedCaution = Boolean(borrowed?.node.comment?.caution)
-  const hasCaution = Boolean(caution || hasBorrowedCaution)
+  const hasCaution = Boolean(caution)
+  const hasEventGroups = attributed.some((group) => Boolean(group.eventNote))
+  const hasOptionDownstream = Boolean(borrowed?.optionPaths.length || hasEventGroups)
   const hasInfoNotes =
     asideNotes.length > 0 ||
     notes.length > 0 ||
-    Boolean(borrowed && hasNonCautionCommentBody(borrowed.node, borrowed.paths, true)) ||
     hasNonCautionCommentBody(supplement, paths, false) ||
-    attributed.some((group) => Boolean(group.eventNote)) ||
+    (model.semanticKind !== 'choice-option' && hasEventGroups) ||
     Boolean(scriptNote)
 
   const infoFactSource: SectionFactSource =
     (asideNotes.length > 0 || notes.length > 0 || Boolean(scriptNote)) &&
-    (hasNonCautionCommentBody(supplement, paths, false) || Boolean(borrowed))
+    hasNonCautionCommentBody(supplement, paths, false)
       ? 'hybrid'
-      : attributed.some((group) => Boolean(group.eventNote))
+      : model.semanticKind !== 'choice-option' && hasEventGroups
         ? 'derived'
         : 'editorial'
 
@@ -357,22 +422,12 @@ export function detailSections(
         priority: 'primary',
         factSource: 'derived',
       })
-      if (hasReferencedMenu) {
-        sections.push({
-          id: 'referenced-menus',
-          ownership: 'option',
-          purpose: 'reference',
-          scope: 'branch-path',
-          priority: 'secondary',
-          factSource: 'derived',
-        })
-      }
       if (hasCaution) {
         sections.push({
           id: 'caution',
-          ownership: caution ? 'option' : 'menu',
+          ownership: 'option',
           purpose: 'warning',
-          scope: caution ? 'current-node' : 'parent-menu',
+          scope: 'current-node',
           priority: 'emphasis',
           factSource: 'editorial',
         })
@@ -385,6 +440,46 @@ export function detailSections(
           scope: 'current-node',
           priority: 'secondary',
           factSource: infoFactSource,
+        })
+      }
+      if (hasOptionDownstream) {
+        sections.push({
+          id: 'option-downstream',
+          ownership: 'option',
+          purpose: 'outcome',
+          scope: 'branch-path',
+          priority: 'primary',
+          factSource: borrowed?.optionPaths.length ? (hasEventGroups ? 'hybrid' : 'editorial') : 'derived',
+        })
+      }
+      if (hasReferencedMenu) {
+        sections.push({
+          id: 'referenced-menus',
+          ownership: 'option',
+          purpose: 'reference',
+          scope: 'branch-path',
+          priority: 'secondary',
+          factSource: 'derived',
+        })
+      }
+      if (parentMenus.length > 0) {
+        sections.push({
+          id: 'sibling-options',
+          ownership: 'menu',
+          purpose: 'context',
+          scope: 'parent-menu',
+          priority: 'secondary',
+          factSource: 'derived',
+        })
+      }
+      if (borrowed?.hasDisclosure) {
+        sections.push({
+          id: 'parent-menu-notes',
+          ownership: 'menu',
+          purpose: 'reference',
+          scope: 'parent-menu',
+          priority: 'collapsible',
+          factSource: 'editorial',
         })
       }
       break

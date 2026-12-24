@@ -524,6 +524,45 @@ test('drawer, cached reading and full Markdown agree on node facts in every loca
           liveChoices.has(parent.id) &&
           guide.nodeIndex.get(parent.id)!.node.comment?.selectId
         assert.equal(count(drawer, ui.ui_choice_hint), hint + Number(!!borrowed), id)
+        if (facts.model.semanticKind === 'choice-option') {
+          const parentNotes = facts.borrowed
+          assert.equal(drawer.includes('data-parent-menu-notes='), Boolean(parentNotes?.hasDisclosure), id)
+          if (parentNotes) {
+            assert.equal(parentNotes.owner, 'parent-menu', id)
+            for (const item of parentNotes.optionPaths) {
+              assert.equal(item.owner, 'option', id)
+              assert.equal(item.scope, 'starts-here', id)
+              assert.equal(item.priority, 'primary', id)
+            }
+            for (const item of parentNotes.otherMenuPaths) {
+              assert.equal(item.owner, 'sibling-path', id)
+              assert.equal(item.priority, 'secondary', id)
+            }
+            if (parentNotes.optionPaths.length > 0) {
+              assert.ok(drawer.includes('data-option-downstream='), id)
+              const downstreamBlock = drawer
+                .split('data-option-downstream=')[1]
+                .split(/data-detail-card|data-parent-menu-notes/)[0]
+              for (const item of parentNotes.optionPaths) {
+                const firstRef = item.group.choices[0]?.ref?.nodeId
+                if (firstRef) assert.ok(downstreamBlock.includes('node=' + firstRef), id)
+              }
+            }
+            if (parentNotes.otherMenuPaths.length > 0) {
+              const disclosureBlock = drawer.split('data-parent-menu-notes=')[1].split('</details>')[0]
+              for (const item of parentNotes.otherMenuPaths) {
+                const firstRef = item.group.choices[0]?.ref?.nodeId
+                if (firstRef) assert.ok(disclosureBlock.includes('node=' + firstRef), id)
+              }
+            }
+            if (parentNotes.hasCaution) {
+              const disclosureBlock = drawer.split('data-parent-menu-notes=')[1].split('</details>')[0]
+              const summaryBlock = disclosureBlock.split('</summary>')[0]
+              assert.ok(summaryBlock.includes(ui.ui_caution), id)
+              assert.ok(disclosureBlock.includes(ui.ui_caution), id)
+            }
+          }
+        }
         const ownedNotes = [...(node.asideNotes ?? []), ...(node.comment?.summary ? [node.comment.summary] : [])]
         assert.deepEqual(
           entry.notes.filter((n) => !n.id.endsWith(':guideNote')).map((n) => n.text),

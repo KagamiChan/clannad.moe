@@ -79,8 +79,33 @@ function findDateSpanIndex(normalized: string, targetToken: string): number {
 const katakanaRunPattern = /[ァ-ヶー]{2,}/g
 const katakanaTokenPattern = /^[ァ-ヶー]{2,}$/
 const katakanaCharPattern = /[ァ-ヶ]/
-const hiraganaRunPattern = /[ぁ-ゖー]+/g
+const katakanaOrProlongedPattern = /[ァ-ヶー]/
+const hiraganaCharPattern = /[ぁ-ゖ]/
+const kanaRunPattern = /[ぁ-ゖァ-ヶー]+/g
 const standaloneHiraganaRunPattern = /^[ぁ-ゖー]+$/
+
+interface KatakanaLexiconMeta {
+  maxLen: number
+  prefixes: Set<string>
+}
+
+const katakanaLexiconCache = new WeakMap<ReadonlySet<string>, KatakanaLexiconMeta>()
+
+function getKatakanaLexiconMeta(lexicon: ReadonlySet<string>): KatakanaLexiconMeta {
+  const cached = katakanaLexiconCache.get(lexicon)
+  if (cached) return cached
+  let maxLen = 0
+  const prefixes = new Set<string>()
+  for (const term of lexicon) {
+    if (term.length > maxLen) maxLen = term.length
+    for (let len = 3; len < term.length; len++) {
+      prefixes.add(term.slice(0, len))
+    }
+  }
+  const meta = { maxLen, prefixes }
+  katakanaLexiconCache.set(lexicon, meta)
+  return meta
+}
 
 let jaWordSegmenter: Intl.Segmenter | undefined
 
@@ -177,27 +202,45 @@ export function normalizeForSegment(text: string, lang: LangKey, katakanaLexicon
   const normalized = text.normalize('NFKC')
   if (lang !== 'ja' || !katakanaLexicon?.size) return normalized
   const segmenter = getJaSegmenter()
-  return normalized.replace(hiraganaRunPattern, (run) => {
-    const segments = Array.from(segmenter.segment(run), (part) => part.segment)
+  const { maxLen, prefixes } = getKatakanaLexiconMeta(katakanaLexicon)
+  return normalized.replace(kanaRunPattern, (run, offset: number) => {
+    if (!hiraganaCharPattern.test(run)) return run
+    const folded = toHiragana(run)
+    const segmentStarts = Array.from(segmenter.segment(run), (part) => part.index)
+    const nextChar = normalized[offset + run.length]
+    const atTokenEnd = !nextChar || /\s/.test(nextChar)
     let promoted = ''
-    for (let i = 0; i < segments.length;) {
-      let bestEnd = -1
-      let bestMatch = ''
-      let candidate = ''
-      for (let j = i; j < segments.length; j++) {
-        candidate += segments[j]
-        if (katakanaLexicon.has(candidate)) {
-          bestEnd = j
-          bestMatch = candidate
+    let segIdx = 0
+    for (let pos = 0; pos < run.length;) {
+      const remaining = run.length - pos
+      let matchEnd = -1
+      for (let len = Math.min(maxLen, remaining); len >= 2; len--) {
+        const end = pos + len
+        if (
+          end < run.length &&
+          katakanaOrProlongedPattern.test(run[end - 1]) &&
+          katakanaOrProlongedPattern.test(run[end])
+        ) {
+          continue
+        }
+        if (katakanaLexicon.has(folded.slice(pos, end))) {
+          matchEnd = end
+          break
         }
       }
-      if (bestEnd >= i) {
-        promoted += toKatakana(bestMatch)
-        i = bestEnd + 1
-      } else {
-        promoted += segments[i]
-        i += 1
+      if (matchEnd > pos) {
+        promoted += toKatakana(folded.slice(pos, matchEnd))
+        pos = matchEnd
+        continue
       }
+      if (atTokenEnd && remaining >= 3 && prefixes.has(folded.slice(pos))) {
+        promoted += toKatakana(folded.slice(pos))
+        break
+      }
+      while (segIdx < segmentStarts.length && segmentStarts[segIdx] <= pos) segIdx += 1
+      const next = segIdx < segmentStarts.length ? segmentStarts[segIdx] : run.length
+      promoted += run.slice(pos, next)
+      pos = next
     }
     return promoted
   })
@@ -279,7 +322,7 @@ export function createSearcher(index: SearchIndex) {
     if (!trimmed) return []
     const key = processTerm(trimmed)
     const queryDate = parseExactDate(trimmed)
-    const jump = routes.get(key) ?? routes.get(key.replace(/(?:路?线|るーと| route)$/, ''))
+    const jump = routes.get(key) ?? routes.get(key.replace(/(?:\s*(?:路?线|るーと)|\s+route)$/, ''))
     const hits = search.search(trimmed, {
       combineWith: mode === 'and' ? 'AND' : 'OR',
       boostDocument: (id) => {

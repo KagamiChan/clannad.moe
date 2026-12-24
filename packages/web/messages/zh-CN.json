@@ -286,6 +286,7 @@
   "ui_plan_reward": "光玉",
   "ui_plan_includes": "随后达成{ending}",
   "ui_plan_entry": "从4月14日进入路线",
+  "ui_plan_entry_after": "从 AFTER STORY 进入路线",
   "ui_plan_here": "从这里继续 · {card}",
   "ui_plan_current": "本章目标 · {route}",
   "ui_plan_notes": "途中提示（{count}）",
@@ -454,5 +455,10 @@
   "ui_date_jumped": "已跳转到 {date}",
   "ui_zoom_status": "缩放 {percent}%",
   "ui_zoom_fit_status": "已适应全图，缩放 {percent}%",
-  "ui_zoom_fit_width_status": "已适应宽度，缩放 {percent}%"
+  "ui_zoom_fit_width_status": "已适应宽度，缩放 {percent}%",
+  "ui_option_downstream": "后续影响",
+  "ui_sibling_options": "本菜单的选项",
+  "ui_parent_menu_notes": "所属菜单注释",
+  "ui_parent_menu_other_paths": "其他路径与菜单注释",
+  "ui_other_choice_paths": "其他选项的路径"
 }
