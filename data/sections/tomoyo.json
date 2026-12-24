@@ -1018,6 +1018,12 @@
             "sectionId": "tomoyo",
             "nodeId": "tomoyo_0800",
             "color": "blue"
+          },
+          {
+            "kind": "node",
+            "sectionId": "tomoyo",
+            "nodeId": "tomoyo_0500",
+            "color": "red"
           }
         ]
       },

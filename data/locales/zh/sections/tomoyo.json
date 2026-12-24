@@ -63,7 +63,7 @@
     "node.tomoyo_0510.text": "躲开",
     "node.tomoyo_0520.text": "智代 64 连击",
     "node.tomoyo_0520.comment.summary": "",
-    "node.tomoyo_0520.comment.caution": "5月11日上午把春原踢回去后，连击期间不会再出现选项。连击数取决于{0}和{1}中标有智代 64 连击图标的选择。打满64次还须满足{2}。",
+    "node.tomoyo_0520.comment.caution": "5月11日上午选{3}后，连击期间不会再出现选项。连击数取决于{0}和{1}中标有智代 64 连击图标的选择。打满64次还须满足{2}。",
     "node.tomoyo_0520.comment.eventNote": "",
     "node.tomoyo_0840.text": "4月20日，找到了美佐枝的猫",
     "node.tomoyo_0870.text": "帮美佐枝找她的猫",

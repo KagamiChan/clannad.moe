@@ -172,7 +172,7 @@
     "node.nagisa_1270.comment.select": "• You’ve reached {0}, {1} or {2}.\n• You hold at least one Light Orb.\n• You haven’t wished for Fuko before.",
     "node.nagisa_1320.comment.select": "• You’ve reached {0}, {1} or {2}.\n• You hold at least one Light Orb.\n• You haven’t wished for Fuko before.",
     "node.nagisa_1600.comment.select": "• During {3} or {4}, reach {5}, {6}, {7}, {8} or {9}.\n• If you get {5}, the choices at {0} are {2} then {1}. See {0} for the other teammates’ choices.",
-    "node.nagisa_1780.comment.select": "Choose {0} to obtain Sanae’s Light Orb in AFTER STORY.",
+    "node.nagisa_1780.comment.select": "Choose {0} to obtain {1} in AFTER STORY.",
     "node.nagisa_0300.text": "Finding teammates: which building",
     "node.nagisa_0300.comment.title": "Deciding where to look",
     "node.nagisa_0300.comment.summary": "",

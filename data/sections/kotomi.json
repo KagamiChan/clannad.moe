@@ -2219,7 +2219,15 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.kotomi_0950.safeTag",
-        "guideNoteId": "node.kotomi_0950.guideNote"
+        "guideNoteId": "node.kotomi_0950.guideNote",
+        "guideNoteRefs": [
+          {
+            "kind": "node",
+            "sectionId": "kotomi",
+            "nodeId": "kotomi_0880",
+            "color": "blue"
+          }
+        ]
       }
     }
   ],

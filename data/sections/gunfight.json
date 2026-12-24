@@ -616,6 +616,18 @@
           "sectionId": "gunfight",
           "nodeId": "gunfight_0450",
           "color": "blue"
+        },
+        {
+          "kind": "route",
+          "routeId": "gunfight",
+          "effect": "enter",
+          "color": "blue"
+        },
+        {
+          "kind": "node",
+          "sectionId": "gunfight",
+          "nodeId": "gunfight_0400",
+          "color": "blue"
         }
       ]
     },

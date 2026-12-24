@@ -119,7 +119,7 @@
     "node.kotomi_0940.guideNote": "选{0}或稍后在深夜选{1}，进入 Bad Ending 6。",
     "node.kotomi_0950.text": "琴美 Good Ending",
     "node.kotomi_0950.safeTag": "庭院 · 继续",
-    "node.kotomi_0950.guideNote": "坚持整理庭院，达成琴美 Good Ending。若尚未获得琴美的光玉，这次就能拿到。",
+    "node.kotomi_0950.guideNote": "坚持整理庭院，达成琴美 Good Ending。若尚未获得{0}，这次就能拿到。",
     "node.kotomi_0020.comment.optionNote.0": "琴美好感度上升1点",
     "node.kotomi_0250.comment.optionNote.0": "琴美好感度上升1点",
     "node.kotomi_0370.comment.optionNote.0": "琴美好感度上升1点",
