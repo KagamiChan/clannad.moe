@@ -39,7 +39,14 @@ function renderGroup(group: ChapterGroup, lang: ChapterContent['lang'], indent =
     ? [indent + '**' + (group.labelParts ? renderParts(group.labelParts, lang) : markdownText(group.label)) + '**', '']
     : []
   if (group.note) prefix.push(indent + markdownText(group.note), '')
-  if (group.annotation) prefix.push(indent + '*' + markdownText(group.annotation) + '*', '')
+  if (group.annotation)
+    prefix.push(
+      indent +
+        '*' +
+        (group.annotationParts ? renderParts(group.annotationParts, lang) : markdownText(group.annotation)) +
+        '*',
+      '',
+    )
   if (group.itemsLabel) prefix.push(indent + '**' + markdownText(group.itemsLabel) + '**', '')
   const items = group.items.flatMap(({ parts, groups }, index) => [
     indent +

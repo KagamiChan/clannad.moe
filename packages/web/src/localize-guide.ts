@@ -69,6 +69,7 @@ export type SteamMenu = {
   role: string
   prompt?: string
   note?: string | null
+  noteSegments?: CommentSelectSegment[]
   variants?: SteamMenuVariant[] | null
   variantNote?: string | null
   variantNoteSegments?: CommentSelectSegment[]
@@ -318,12 +319,17 @@ function localizeMenu(
   exits: Record<string, string>,
   routeText: (id: string) => string,
 ): SteamMenu {
-  const note = menu.variantNoteId ? text(values, menu.variantNoteId) : null
+  const resolveRef = (ref: NonNullable<BoundMenu['variantNoteRefs']>[number]) =>
+    ref.kind === 'route' ? routeText(ref.routeId) : resolveChoiceLabel(values, nodeIndex, ref)!
+  const rawNote = menu.noteId ? text(values, menu.noteId) : null
+  const noteSegments =
+    rawNote && menu.noteRefs && /\{\d+\}/.test(rawNote)
+      ? parseSelectTemplate(rawNote, menu.noteRefs, resolveRef)
+      : undefined
+  const rawVariantNote = menu.variantNoteId ? text(values, menu.variantNoteId) : null
   const variantNoteSegments =
-    note && menu.variantNoteRefs
-      ? parseSelectTemplate(note, menu.variantNoteRefs, (ref) =>
-          ref.kind === 'route' ? routeText(ref.routeId) : resolveChoiceLabel(values, nodeIndex, ref)!,
-        )
+    rawVariantNote && menu.variantNoteRefs
+      ? parseSelectTemplate(rawVariantNote, menu.variantNoteRefs, resolveRef)
       : undefined
   return {
     scriptMenuId: menu.scriptMenuId,
@@ -332,8 +338,9 @@ function localizeMenu(
     menuLine: menu.menuLine,
     role: menu.role,
     prompt: menu.promptId ? text(values, menu.promptId) : undefined,
-    note: menu.noteId ? text(values, menu.noteId) : null,
-    variantNote: variantNoteSegments ? selectSegmentText(variantNoteSegments) : note,
+    note: noteSegments ? selectSegmentText(noteSegments) : rawNote,
+    noteSegments,
+    variantNote: variantNoteSegments ? selectSegmentText(variantNoteSegments) : rawVariantNote,
     variantNoteSegments,
     variants: menu.variants
       ? menu.variants.map((variant) => ({
