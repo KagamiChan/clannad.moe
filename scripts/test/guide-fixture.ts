@@ -1,3 +1,4 @@
+import { deriveSkillAsideKeys } from '@clannad/core/condition-formula'
 import { registerCatalog } from '../../packages/web/src/catalog.ts'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { routeTextResolver } from '../../packages/web/src/localize-guide.ts'
@@ -14,10 +15,13 @@ export function collect(run: (check: Check) => void): string[] {
   return failures
 }
 
+const rawGuideJson = new Map<string, unknown>()
 export const guideInputs = new Set<string>()
 export const guide = loadGuide((file) => {
   guideInputs.add('data/' + file)
-  return readGuideJson(file)
+  const raw = readGuideJson(file)
+  rawGuideJson.set(file, raw)
+  return structuredClone(raw)
 })
 export const eventMarks = guide.manifest.assets!.eventMarks!
 for (const key of ['zh', 'en', 'ja'] as const) registerCatalog(key === 'zh' ? 'zh-CN' : key, guide.catalogs[key])
@@ -40,8 +44,17 @@ export const liveChoices = new Set(
 )
 
 export const sections = [...guide.sections.values()]
+export const derivedAsides = deriveSkillAsideKeys(sections, menuTable)
 export function rejectGuide(file: string, replacement: unknown, reason: RegExp) {
-  assert.throws(() => loadGuide((path) => (path === file ? replacement : readGuideJson(path))), reason)
+  assert.throws(
+    () =>
+      loadGuide((path) => {
+        if (path === file) return replacement
+        if (rawGuideJson.has(path)) return structuredClone(rawGuideJson.get(path))
+        return readGuideJson(path)
+      }),
+    reason,
+  )
 }
 
 export function commentContext(lang: (typeof searchLocales)[number]) {
@@ -49,5 +62,5 @@ export function commentContext(lang: (typeof searchLocales)[number]) {
   const index = buildNodeIndex(lang)
   const nodeIndex = new Map(Object.entries(index).map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
   const core = readLocale(lang, 'core.json').values
-  return { lang, nodeIndex, core, routeText: routeTextResolver(core) }
+  return { lang, nodeIndex, core, routeText: routeTextResolver(core), derivedAsides }
 }
