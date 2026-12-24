@@ -81,7 +81,7 @@
     "node.gunfight_0810.safeTag": "Apr 15 · Visited courtyard",
     "node.gunfight_0810.guideNote": "If you chose {1} at {0} on April 15 and missed both {2} and {3} on April 28, the April 29 game is called off (version 2).",
     "node.gunfight_0790.text": "April 15: A girl in the courtyard at noon",
-    "node.gunfight_0300.aside.0": "When Tomoya is alone, neither choice starts {0}. If he asks, hearing the ghost rumor earlier changes the dialogue and knowing Fuko adds a scene with her. This menu still appears if Mei is coming to visit. Neither answer changes what happens next. To reach Amateur Baseball on {3}, Mei must have no plans to visit, both Tomoya and Tomoyo must have joined the gunfight, and {4} must pass. Otherwise you get {1} or {2}.",
+    "node.gunfight_0300.aside.0": "When Tomoya is alone, neither choice starts {0}. If he asks, hearing the ghost rumor earlier changes the dialogue and knowing Fuko adds a scene with her. This menu still appears if Mei is coming to visit. Neither answer changes what happens next. To reach Amateur Baseball on {3}, Mei must have no plans to visit, both Tomoya and Tomoyo must have joined the gunfight, and the {4} check must pass. Otherwise you get {1} or {2}.",
     "node.gunfight_0770.comment.summary": "",
     "node.gunfight_0770.comment.caution": "The {4} menu won’t appear on April 28 if you skipped {0} or chose {1} on April 18. Choosing {3} at {2} also skips this menu.\nThe {7} menu won’t appear on April 28 if you skipped {5} or chose {6} on April 20.",
     "node.gunfight_0770.comment.eventNote": "",
