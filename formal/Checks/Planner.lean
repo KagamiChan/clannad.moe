@@ -149,7 +149,40 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
         -- Reject conditionCard that exists in the same section but is not on any path to target
         ({g with endingSummaries := g.endingSummaries.map fun s =>
           if s.id == "kotomi_0890" then {s with conditionCards := s.conditionCards.push "kotomi_0650"} else s},
-          "endingSummary/kotomi_0890", .endingSummary)
+          "endingSummary/kotomi_0890", .endingSummary),
+        -- Reject replay-only choice gate presented as unconditional on Ushio Ending
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_1860" then
+            {s with gates := s.gates.push {kind := "choice", menuId := some "after_story_1680", choiceIds := some #[some "after_story_1700"]}}
+          else s},
+          "endingSummary/after_story_1860", .endingSummary),
+        -- Reject replay-only choice gate presented as unconditional on True Ending
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_1740" then
+            {s with gates := s.gates.push {kind := "choice", menuId := some "after_story_1680", choiceIds := some #[some "after_story_1690"]}}
+          else s},
+          "endingSummary/after_story_1740", .endingSummary),
+        -- Reject incomplete alternatives that omit a reachable ending path on Ushio Ending
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_1860" then
+            {s with alternatives := some #[#[{kind := "choice", menuId := some "after_story_1680", choiceIds := some #[some "after_story_1700"]}],
+              #[{kind := "choice", menuId := some "after_story_1800", choiceIds := some #[some "after_story_1810"]}]]}
+          else s},
+          "endingSummary/after_story_1860", .endingSummary),
+        -- Reject conditional orb award (Fuko's orb) falsely marked unconditional on Ushio Ending
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_1860" then
+            {s with awards := s.awards.map fun a =>
+              if a.cardId == "after_story_1830" then {a with conditional := none, firstClearOnly := some true} else a}
+          else s},
+          "endingSummary/after_story_1860", .endingSummary),
+        -- Reject conditional orb award (Misae's orb) falsely marked unconditional on Tomoyo Good Ending
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "tomoyo_0950" then
+            {s with awards := s.awards.map fun a =>
+              if a.cardId == "tomoyo_0930" then {a with conditional := none, firstClearOnly := some true} else a}
+          else s},
+          "endingSummary/tomoyo_0950", .endingSummary)
       ]
       let mutationTasks ← mutations.mapM fun (candidate,id,scope) =>
         IO.asTask (rejectMsg candidate id scope)

@@ -153,4 +153,166 @@ describe('ending summary projection', () => {
       )
     }
   })
+
+  test('preserves boundary-source choices and renders alternative paths for tomoyo_0470 and yukine_0600', () => {
+    const tomoyoBad = byId.get('tomoyo_0470')!
+    assert.equal(tomoyoBad.gates.length, 0, 'tomoyo_0470 has no single unconditional choice')
+    assert.equal(tomoyoBad.alternatives?.length, 2)
+    assert.ok(
+      tomoyoBad.alternatives!.some((b) =>
+        b.some((g) => g.kind === 'choice' && g.menuId === 'tomoyo_0340' && g.choiceIds.includes('tomoyo_0350')),
+      ),
+    )
+    assert.ok(
+      tomoyoBad.alternatives!.some((b) =>
+        b.some((g) => g.kind === 'choice' && g.menuId === 'tomoyo_0440' && g.choiceIds.includes('tomoyo_0450')),
+      ),
+    )
+
+    const yukineBad = byId.get('yukine_0600')!
+    assert.equal(yukineBad.gates.length, 0, 'yukine_0600 has no single unconditional choice')
+    assert.equal(yukineBad.alternatives?.length, 2)
+    assert.ok(
+      yukineBad.alternatives!.some((b) =>
+        b.some((g) => g.kind === 'choice' && g.menuId === 'yukine_0500' && g.choiceIds.includes('yukine_0510')),
+      ),
+    )
+    assert.ok(
+      yukineBad.alternatives!.some((b) =>
+        b.some((g) => g.kind === 'choice' && g.menuId === 'yukine_0530' && g.choiceIds.includes('yukine_0550')),
+      ),
+    )
+
+    for (const lang of ['zh', 'en', 'ja'] as LangKey[]) {
+      const core = guide.chunkValues(lang, 'core')
+      const indexMap = new Map(Object.entries(guide.buildNodeIndex(lang)))
+      const anyPrefix = core['endingSummary.anyPath'].split('{')[0]
+
+      const tomoyoText = formatEndingSummary(tomoyoBad, lang, indexMap, core).text
+      assert.ok(tomoyoText.includes(anyPrefix), `${lang}:tomoyo_0470 missing anyPath prefix: ${tomoyoText}`)
+      assert.ok(tomoyoText.includes(indexMap.get('tomoyo_0350')!.text), `${lang}:tomoyo_0470 missing tomoyo_0350`)
+      assert.ok(tomoyoText.includes(indexMap.get('tomoyo_0450')!.text), `${lang}:tomoyo_0470 missing tomoyo_0450`)
+
+      const yukineText = formatEndingSummary(yukineBad, lang, indexMap, core).text
+      assert.ok(yukineText.includes(anyPrefix), `${lang}:yukine_0600 missing anyPath prefix: ${yukineText}`)
+      assert.ok(yukineText.includes(indexMap.get('yukine_0510')!.text), `${lang}:yukine_0600 missing yukine_0510`)
+      assert.ok(yukineText.includes(indexMap.get('yukine_0550')!.text), `${lang}:yukine_0600 missing yukine_0550`)
+    }
+
+    // Synthetic regression: boundary sources outside the basin carrying pick and history gate
+    const synthetic = projectEndingSummaries(
+      {
+        sections: ['s'],
+        roots: { school: 'entry', after: 'entry' },
+        nodes: [
+          {
+            id: 'entry',
+            section: 0,
+            edges: [{ to: 'src_pick' }, { to: 'src_gate' }],
+          },
+          {
+            id: 'src_pick',
+            section: 0,
+            pick: ['menu_a', 'src_pick'],
+            edges: [{ to: 'end_bad' }, { to: 'end_good' }],
+          },
+          {
+            id: 'src_gate',
+            section: 0,
+            gates: [{ kind: 'history', key: 'menu_b', accepts: ['opt_b'] }],
+            edges: [{ to: 'end_bad' }, { to: 'end_good' }],
+          },
+          { id: 'end_bad', section: 0, edges: [] },
+          { id: 'end_good', section: 0, edges: [] },
+        ],
+        targets: [],
+        questions: { menu_a: ['src_pick', 'other_a'], menu_b: ['opt_b', 'other_b'] },
+        schoolClear: 1,
+        replayClear: 43,
+        spend: { flag: 32, enables: [] },
+        clears: {},
+      },
+      [
+        {
+          sectionId: 's',
+          nodes: [
+            { id: 'end_bad', kind: 'quit', endingKind: 'bad' },
+            { id: 'end_good', kind: 'quit', endingKind: 'good' },
+          ],
+        },
+      ],
+    )
+    const badSummary = synthetic.find((s) => s.id === 'end_bad')!
+    assert.equal(badSummary.alternatives?.length, 2)
+    assert.ok(
+      badSummary.alternatives!.some((b) =>
+        b.some((g) => g.kind === 'choice' && g.menuId === 'menu_a' && g.choiceIds.includes('src_pick')),
+      ),
+      'must preserve b.from.pick when boundary source is outside the basin',
+    )
+    assert.ok(
+      badSummary.alternatives!.some((b) =>
+        b.some((g) => g.kind === 'choice' && g.menuId === 'menu_b' && g.choiceIds.includes('opt_b')),
+      ),
+      'must preserve b.from.gates when boundary source is outside the basin',
+    )
+  })
+
+  test('separates alternative paths and conditional orb awards on After Story and Tomoyo endings', () => {
+    const ushio = byId.get('after_story_1860')!
+    assert.ok(
+      !ushio.gates.some((g) => g.kind === 'choice' && g.menuId === 'after_story_1680'),
+      'after_story_1860 must not present replay-only after_story_1680 choice as unconditional',
+    )
+    assert.equal(ushio.alternatives?.length, 2)
+    assert.ok(
+      ushio.alternatives!.some((b) => b.some((g) => g.kind === 'orbs' && g.exact === 13 && !g.matches)),
+      'after_story_1860 alternatives must include the orbs != 13 path',
+    )
+    assert.ok(
+      ushio.alternatives!.some((b) =>
+        b.some(
+          (g) => g.kind === 'choice' && g.menuId === 'after_story_1680' && g.choiceIds.includes('after_story_1700'),
+        ),
+      ),
+      'after_story_1860 alternatives must include the replay menu choice path',
+    )
+
+    const naoyukiOrb = ushio.awards.find((a) => a.cardId === 'after_story_1760')!
+    const fukoOrb = ushio.awards.find((a) => a.cardId === 'after_story_1830')!
+    const koukoOrb = ushio.awards.find((a) => a.cardId === 'after_story_1840')!
+    assert.equal(naoyukiOrb.firstClearOnly, true)
+    assert.equal(naoyukiOrb.conditional, undefined)
+    assert.equal(fukoOrb.conditional, true)
+    assert.equal(fukoOrb.firstClearOnly, undefined)
+    assert.equal(koukoOrb.conditional, true)
+    assert.equal(koukoOrb.firstClearOnly, undefined)
+
+    const trueEnd = byId.get('after_story_1740')!
+    assert.ok(
+      !trueEnd.gates.some((g) => g.kind === 'choice' && g.menuId === 'after_story_1680'),
+      'after_story_1740 must not present replay-only after_story_1680 choice as unconditional',
+    )
+    assert.equal(trueEnd.alternatives?.length, 2)
+    assert.ok(
+      trueEnd.alternatives!.some((b) => b.some((g) => g.kind === 'clear' && g.flag === 43 && !g.matches)),
+      'after_story_1740 alternatives must include the automatic first-clear path',
+    )
+
+    const tomoyoGood = byId.get('tomoyo_0950')!
+    const misaeOrb = tomoyoGood.awards.find((a) => a.cardId === 'tomoyo_0930')!
+    const tomoyoOrb = tomoyoGood.awards.find((a) => a.cardId === 'tomoyo_0940')!
+    assert.equal(tomoyoOrb.firstClearOnly, true)
+    assert.equal(tomoyoOrb.conditional, undefined)
+    assert.equal(misaeOrb.conditional, true)
+    assert.equal(misaeOrb.firstClearOnly, undefined)
+
+    for (const lang of ['zh', 'en', 'ja'] as LangKey[]) {
+      const core = guide.chunkValues(lang, 'core')
+      const indexMap = new Map(Object.entries(guide.buildNodeIndex(lang)))
+      const condPrefix = core['endingSummary.orbAwardConditional'].split('{')[0]
+      const ushioText = formatEndingSummary(ushio, lang, indexMap, core).text
+      assert.ok(ushioText.includes(condPrefix), `${lang}:after_story_1860 missing conditional orb clause: ${ushioText}`)
+    }
+  })
 })

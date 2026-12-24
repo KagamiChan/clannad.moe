@@ -109,6 +109,7 @@ structure EndingSummaryAward where
   orbs : Int
   spend : Option Bool := none
   firstClearOnly : Option Bool := none
+  conditional : Option Bool := none
   deriving FromJson, Inhabited
 
 structure EndingSummary where
@@ -116,6 +117,7 @@ structure EndingSummary where
   sectionId : String
   endingKind : String
   gates : Array EndingSummaryGate
+  alternatives : Option (Array (Array EndingSummaryGate)) := none
   conditionCards : Array String
   awards : Array EndingSummaryAward
   repeatOnlyFlag : Option Nat := none
@@ -983,12 +985,12 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
           if canReach.contains ed.to && !onPath.contains ed.to then
             onPath := onPath.insert ed.to
             fwdQ := fwdQ.push ed.to
-    let holdsOnEveryPath (gatePred : Gate → Bool) : Bool := Id.run do
+    let holdsOnEveryPathGeneral (nodePred : Node → Bool) (edgePred : Edge → Bool) : Bool := Id.run do
       if entries.isEmpty then return false
       let mut visited : Std.HashSet String := {}
       let mut q : Array String := #[]
       for e in entries do
-        let blocked := nodes[e]?.any fun pn => (pn.gates.getD #[]).any gatePred
+        let blocked := nodes[e]?.any nodePred
         if !blocked && !visited.contains e then
           visited := visited.insert e
           q := q.push e
@@ -1000,11 +1002,15 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
         if let some pn := nodes[cur]? then
           for ed in pn.edges do
             if !onPath.contains ed.to || visited.contains ed.to then continue
-            if (ed.gates.getD #[]).any gatePred then continue
-            if nodes[ed.to]?.any fun tn => (tn.gates.getD #[]).any gatePred then continue
+            if edgePred ed then continue
+            if nodes[ed.to]?.any nodePred then continue
             visited := visited.insert ed.to
             q := q.push ed.to
       return true
+    let holdsOnEveryPath (gatePred : Gate → Bool) : Bool :=
+      holdsOnEveryPathGeneral
+        (fun pn => (pn.gates.getD #[]).any gatePred)
+        (fun ed => (ed.gates.getD #[]).any gatePred)
     let existsOnPath (gatePred : Gate → Bool) : Bool := Id.run do
       for nid in onPath.toList do
         if let some pn := nodes[nid]? then
@@ -1012,6 +1018,107 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
           for ed in pn.edges do
             if onPath.contains ed.to && (ed.gates.getD #[]).any gatePred then return true
       return false
+    let gateMatchers (gt : EndingSummaryGate) : (Node → Bool) × (Edge → Bool) :=
+      match gt.kind with
+      | "choice" =>
+        match gt.menuId, gt.choiceIds with
+        | some m, some cs =>
+          let wantSchool := gt.school.getD false
+          let matchHist (pg : Gate) : Bool :=
+            pg.kind == "history" && pg.key == some m && (pg.school.getD false) == wantSchool &&
+            (pg.accepts.getD #[]).all (cs.contains ·)
+          let nodePred (pn : Node) : Bool :=
+            let isPick := !wantSchool && (pn.pick.any fun (pm, pc) => pm == m && cs.contains (some pc))
+            isPick || (pn.gates.getD #[]).any matchHist
+          (nodePred, fun ed => (ed.gates.getD #[]).any matchHist)
+        | _, _ => (fun _ => false, fun _ => false)
+      | "observed" =>
+        match gt.nodeId, gt.present with
+        | some nid, some pres =>
+          let wantSchool := gt.school.getD false
+          let matchHist (pg : Gate) : Bool :=
+            pg.kind == "history" && pg.key == some nid && (pg.school.getD false) == wantSchool &&
+            pg.accepts.any fun arr => arr.any (·.isSome) == pres
+          (fun pn => (pn.gates.getD #[]).any matchHist, fun ed => (ed.gates.getD #[]).any matchHist)
+        | _, _ => (fun _ => false, fun _ => false)
+      | "orbs" =>
+        let matchOrbs (pg : Gate) : Bool :=
+          pg.kind == "progress" && pg.matches == gt.matches &&
+          pg.requirement.any fun r =>
+            r.kind == "orbs" && r.minimum == gt.minimum && r.maximum == gt.maximum && r.exact == gt.exact
+        (fun pn => (pn.gates.getD #[]).any matchOrbs, fun ed => (ed.gates.getD #[]).any matchOrbs)
+      | "clear" =>
+        let matchClear (pg : Gate) : Bool :=
+          pg.kind == "clear" && pg.flag == gt.flag && pg.matches == gt.matches
+        (fun pn => (pn.gates.getD #[]).any matchClear, fun ed => (ed.gates.getD #[]).any matchClear)
+      | _ => (fun _ => false, fun _ => false)
+    let checkGate (gt : EndingSummaryGate) (requireUniversal : Bool) : Array String := Id.run do
+      let mut gErrs : Array String := #[]
+      let (nodePred, edgePred) := gateMatchers gt
+      match gt.kind with
+      | "choice" =>
+        match gt.menuId, gt.choiceIds with
+        | some m, some cs =>
+          if !nodes.contains m || cs.isEmpty || cs.any (fun c => c.any (!nodes.contains ·)) then
+            gErrs := gErrs.push s!"invalid choice gate menu={m}"
+          else
+            let wantSchool := gt.school.getD false
+            for opt in cs do
+              let witnessed : Bool := match opt with
+                | some c =>
+                  let isPick : Bool := !wantSchool && onPath.contains c && (nodes[c]?.bind (·.pick) == some (m, c))
+                  let isHist : Bool := existsOnPath fun pg =>
+                    pg.kind == "history" && pg.key == some m && (pg.school.getD false) == wantSchool &&
+                    pg.accepts.any (·.contains (some c))
+                  isPick || isHist
+                | none =>
+                  existsOnPath fun pg =>
+                    pg.kind == "history" && pg.key == some m && (pg.school.getD false) == wantSchool &&
+                    pg.accepts.any (·.contains none)
+              if !witnessed then
+                gErrs := gErrs.push s!"choice gate {m} -> {opt.getD "null"} not witnessed on paths to {s.id}"
+            if requireUniversal && !holdsOnEveryPathGeneral nodePred edgePred then
+              gErrs := gErrs.push s!"choice gate {m} does not hold on all paths to {s.id}"
+        | _, _ => gErrs := gErrs.push "malformed choice gate"
+      | "observed" =>
+        match gt.nodeId, gt.present with
+        | some nid, some pres =>
+          if !nodes.contains nid then
+            gErrs := gErrs.push s!"unknown observed gate node {nid}"
+          else
+            let wantSchool := gt.school.getD false
+            let ok :=
+              if requireUniversal then holdsOnEveryPathGeneral nodePred edgePred
+              else existsOnPath fun pg =>
+                pg.kind == "history" && pg.key == some nid && (pg.school.getD false) == wantSchool &&
+                pg.accepts.any fun arr => arr.any (·.isSome) == pres
+            unless ok do
+              gErrs := gErrs.push s!"observed gate {nid} failed path check for {s.id}"
+        | _, _ => gErrs := gErrs.push "malformed observed gate"
+      | "orbs" =>
+        let ok :=
+          if requireUniversal then holdsOnEveryPathGeneral nodePred edgePred
+          else existsOnPath fun pg =>
+            pg.kind == "progress" && pg.matches == gt.matches &&
+            pg.requirement.any fun r =>
+              r.kind == "orbs" && r.minimum == gt.minimum && r.maximum == gt.maximum && r.exact == gt.exact
+        unless ok do gErrs := gErrs.push s!"orbs gate failed path check for {s.id}"
+      | "clear" =>
+        match gt.flag, gt.targetIds with
+        | some f, some tids =>
+          let fromEndings := endingsByFlag[f]?.getD #[]
+          let expTids := if !fromEndings.isEmpty then fromEndings else
+            match g.clears.find? (toString f) with | some t => #[t] | none => #[]
+          if tids.isEmpty || tids.size != expTids.size ||
+              !expTids.all (tids.contains ·) || !tids.all (expTids.contains ·) then
+            gErrs := gErrs.push s!"clear gate flag {f} targetIds mismatch"
+          let ok :=
+            if requireUniversal then holdsOnEveryPathGeneral nodePred edgePred
+            else existsOnPath fun pg => pg.kind == "clear" && pg.flag == some f && pg.matches == gt.matches
+          unless ok do gErrs := gErrs.push s!"clear gate flag {f} failed path check for {s.id}"
+        | _, _ => gErrs := gErrs.push "malformed clear gate"
+      | other => gErrs := gErrs.push s!"unknown gate kind {other}"
+      return gErrs
     for a in s.awards do
       unless onPath.contains a.cardId do
         errs := errs.push s!"award {a.cardId} not on paths to {s.id}"
@@ -1028,11 +1135,26 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
           errs := errs.push s!"award {a.cardId} spend mismatch"
         unless out["award/" ++ a.cardId]?.any (·.status == "PASS") do
           errs := errs.push s!"award/{a.cardId} did not PASS"
-        if a.firstClearOnly == some true then
-          if a.spend == some true then
-            errs := errs.push s!"spend award {a.cardId} cannot be firstClearOnly"
+        if a.orbs > 0 && a.spend != some true then
+          let isRepeatBypass (pg : Gate) : Bool :=
+            pg.kind == "clear" && pg.flag == some a.flag && pg.matches == some true
+          let isUnconditionalAward := holdsOnEveryPathGeneral
+            (fun pn => pn.id == a.cardId || (pn.gates.getD #[]).any isRepeatBypass)
+            (fun ed => (ed.gates.getD #[]).any isRepeatBypass)
+          if a.conditional == some true then
+            if isUnconditionalAward then
+              errs := errs.push s!"award {a.cardId} is unconditional and should not be marked conditional"
+            if a.firstClearOnly == some true then
+              errs := errs.push s!"conditional award {a.cardId} cannot be marked firstClearOnly"
+          else
+            unless isUnconditionalAward do
+              errs := errs.push s!"conditional award {a.cardId} is not earned on all paths to {s.id}"
+            unless a.firstClearOnly == some true do
+              errs := errs.push s!"unconditional orb award {a.cardId} must be marked firstClearOnly"
           unless out["repeat/" ++ a.cardId]?.any (·.status == "PASS") do
             errs := errs.push s!"repeat/{a.cardId} did not PASS"
+        else if a.firstClearOnly == some true then
+          errs := errs.push s!"spend award {a.cardId} cannot be firstClearOnly"
       else
         if a.cardId != s.id then
           errs := errs.push s!"clear award cardId {a.cardId} != {s.id}"
@@ -1047,60 +1169,35 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
       unless s.awards.any (fun a => a.cardId == s.id && a.spend == some true) do
         errs := errs.push s!"missing wish spend award on {s.id}"
     for gt in s.gates do
-      match gt.kind with
-      | "choice" =>
-        match gt.menuId, gt.choiceIds with
-        | some m, some cs =>
-          if !nodes.contains m || cs.isEmpty || cs.any (fun c => c.any (!nodes.contains ·)) then
-            errs := errs.push s!"invalid choice gate menu={m}"
-          else
-            let wantSchool := gt.school.getD false
-            for opt in cs do
-              let witnessed : Bool := match opt with
-                | some c =>
-                  let isPick : Bool := !wantSchool && onPath.contains c && (nodes[c]?.bind (·.pick) == some (m, c))
-                  let isHist : Bool := existsOnPath fun pg =>
-                    pg.kind == "history" && pg.key == some m && (pg.school.getD false) == wantSchool &&
-                    pg.accepts.any (·.contains (some c))
-                  isPick || isHist
-                | none =>
-                  existsOnPath fun pg =>
-                    pg.kind == "history" && pg.key == some m && (pg.school.getD false) == wantSchool &&
-                    pg.accepts.any (·.contains none)
-              if !witnessed then
-                errs := errs.push s!"choice gate {m} -> {opt.getD "null"} not witnessed on paths to {s.id}"
-        | _, _ => errs := errs.push "malformed choice gate"
-      | "observed" =>
-        match gt.nodeId, gt.present with
-        | some nid, some pres =>
-          if !nodes.contains nid then
-            errs := errs.push s!"unknown observed gate node {nid}"
-          else
-            let wantSchool := gt.school.getD false
-            let ok := existsOnPath fun pg =>
-              pg.kind == "history" && pg.key == some nid && (pg.school.getD false) == wantSchool &&
-              pg.accepts.any fun arr => arr.any (·.isSome) == pres
-            unless ok do errs := errs.push s!"observed gate {nid} not witnessed on paths to {s.id}"
-        | _, _ => errs := errs.push "malformed observed gate"
-      | "orbs" =>
-        let ok := holdsOnEveryPath fun pg =>
-          pg.kind == "progress" && pg.matches == gt.matches &&
-          pg.requirement.any fun r =>
-            r.kind == "orbs" && r.minimum == gt.minimum && r.maximum == gt.maximum && r.exact == gt.exact
-        unless ok do errs := errs.push s!"orbs gate does not hold on all paths to {s.id}"
-      | "clear" =>
-        match gt.flag, gt.targetIds with
-        | some f, some tids =>
-          let fromEndings := endingsByFlag[f]?.getD #[]
-          let expTids := if !fromEndings.isEmpty then fromEndings else
-            match g.clears.find? (toString f) with | some t => #[t] | none => #[]
-          if tids.isEmpty || tids.size != expTids.size ||
-              !expTids.all (tids.contains ·) || !tids.all (expTids.contains ·) then
-            errs := errs.push s!"clear gate flag {f} targetIds mismatch"
-          let ok := holdsOnEveryPath fun pg => pg.kind == "clear" && pg.flag == some f && pg.matches == gt.matches
-          unless ok do errs := errs.push s!"clear gate flag {f} does not hold on all paths to {s.id}"
-        | _, _ => errs := errs.push "malformed clear gate"
-      | other => errs := errs.push s!"unknown gate kind {other}"
+      errs := errs ++ checkGate gt true
+    if let some alts := s.alternatives then
+      if alts.size < 2 then
+        errs := errs.push s!"alternatives for {s.id} must have at least 2 branches"
+      else
+        let mut allBranchesNonEmpty := true
+        for br in alts do
+          if br.isEmpty then
+            allBranchesNonEmpty := false
+            errs := errs.push s!"empty alternative branch in {s.id}"
+          for gt in br do
+            errs := errs ++ checkGate gt false
+        if allBranchesNonEmpty then
+          -- Exact disjunctive coverage: every path to s.id satisfies all gates of at least one branch
+          -- iff for every selection of one gate per branch, every path hits at least one selected gate.
+          let mut tuples : Array (Array EndingSummaryGate) := #[#[]]
+          for br in alts do
+            let mut next : Array (Array EndingSummaryGate) := #[]
+            for acc in tuples do
+              for gt in br do
+                next := next.push (acc.push gt)
+            tuples := next
+          let covered := tuples.all fun tuple =>
+            let matchers := tuple.map gateMatchers
+            holdsOnEveryPathGeneral
+              (fun pn => matchers.any fun (np, _) => np pn)
+              (fun ed => matchers.any fun (_, ep) => ep ed)
+          unless covered do
+            errs := errs.push s!"alternatives do not cover all paths to {s.id}"
     for cid in s.conditionCards do
       if !abstractedCards.contains cid || !onPath.contains cid then
         errs := errs.push s!"invalid conditionCard {cid} for {s.id}"

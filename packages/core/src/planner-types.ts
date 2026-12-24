@@ -71,6 +71,7 @@ export type EndingSummaryAward = {
   orbs: number
   spend?: boolean
   firstClearOnly?: boolean
+  conditional?: boolean
 }
 
 export type EndingSummaryProjection = {
@@ -78,6 +79,7 @@ export type EndingSummaryProjection = {
   sectionId: string
   endingKind: EndingSummaryKind
   gates: EndingSummaryGate[]
+  alternatives?: EndingSummaryGate[][]
   conditionCards: string[]
   awards: EndingSummaryAward[]
   repeatOnlyFlag?: number
