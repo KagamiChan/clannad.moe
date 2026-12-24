@@ -195,10 +195,6 @@ export function createPlannerDomain(plannerData: PlannerData) {
     }
   }
 
-  function slotEntry(section: string) {
-    return plannerData.nodes.find((node) => node.date && pathPlanner.sectionOf(node.id) === section)
-  }
-
   // Only pair awards whose sole continuation is an ending. Misae’s Light
   // Orb, for example, has a separate prerequisite and a further award check.
   function endingAfter(target: PlannerTarget) {
@@ -288,7 +284,6 @@ export function createPlannerDomain(plannerData: PlannerData) {
     groupOf,
     endingTargets,
     eventTargets,
-    slotEntry,
     requirementKey,
     endingAfter,
     chapterGoals,

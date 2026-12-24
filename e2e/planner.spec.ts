@@ -392,6 +392,7 @@ test('import recommendations retain manual answers and flag orb discrepancies', 
     buffer: Buffer.from(syntheticGlobal(flags)),
   })
   await expect(panel.locator('.save-result[data-kind=global]')).toBeVisible()
+  await companion.applySave()
   await expect(button('确认重置')).toHaveCount(0)
   await plan.click()
   await expect(companion.status.getByRole('button')).toBeVisible()
@@ -444,6 +445,7 @@ test('import recommendations retain manual answers and flag orb discrepancies', 
     buffer: Buffer.from(syntheticGlobal(flags)),
   })
   await expect(panel.locator('.save-result[data-file="all.sav"]')).toBeVisible()
+  await companion.applySave()
   await button('按最新进度推荐下一条路线').click()
   const mismatch = panel.locator('.planner-panel > div:has([data-plan-target]) + div:not([data-target-picker])')
   await expect(mismatch).toBeVisible()

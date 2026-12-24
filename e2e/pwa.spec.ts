@@ -76,6 +76,7 @@ test.describe('Offline browsing', () => {
       mimeType: 'application/octet-stream',
       buffer: Buffer.from(syntheticGlobal(fields)),
     })
+    await companion.applySave()
     await expect(companion.orbInput()).toHaveValue('11')
 
     const fallback = await page.goto('/en/guide/misae')

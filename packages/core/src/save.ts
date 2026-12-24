@@ -668,6 +668,7 @@ export function summarizeSaveSync(
   after: readonly string[],
   imported: SaveReport['import'],
   schoolBefore?: Record<string, string | null>,
+  schoolAfter = applySchoolHistoryImport(schoolBefore, imported),
 ): SaveSyncSummary {
   const orbsBefore = countOrbs(before)
   const orbsAfter = imported.orbs
@@ -678,14 +679,13 @@ export function summarizeSaveSync(
     beforeClears.size !== afterClears.size || [...beforeClears].some((flag) => !afterClears.has(flag))
   const verified = new Map(imported.clears?.map(({ flag, cleared }) => [flag, cleared]))
   const total = (flags: number[]) =>
-    flags.every((flag) => verified.has(flag)) ? flags.filter((flag) => verified.get(flag)).length : undefined
+    flags.every((flag) => verified.has(flag)) ? flags.filter((flag) => afterClears.has(flag)).length : undefined
   const clearedTotal = total(PLANNER_CLEAR_FLAGS)
   const schoolClearsCount = total(AFTER_STORY_CLEAR_FLAGS)
   const targetsChanged = Boolean(
     imported.targets?.some(({ id }) => before.includes(id) !== after.includes(id)) ||
     imported.achievements?.some(({ key }) => before.includes(key) !== after.includes(key)),
   )
-  const schoolAfter = applySchoolHistoryImport(schoolBefore, imported)
   const beforeEntries = Object.entries(schoolBefore ?? {})
   const afterEntries = Object.entries(schoolAfter ?? {})
   const schoolChanged =
@@ -766,6 +766,71 @@ export function applySaveImport(current: string[], imported: SaveReport['import'
     if (!next.includes(event)) next.push(event)
   }
   return next
+}
+
+type SchoolHistory = NonNullable<SaveReport['import']['schoolHistory']>
+type AnswerChange = { question: string; before: string | null | undefined; after: string | null | undefined }
+
+export type SaveChange = { key: string; conflict: boolean } & (
+  | { kind: 'orbs'; before: number; after: number }
+  | { kind: 'clear'; flag: number; before: boolean; after: boolean; endings: string[]; answers: AnswerChange[] }
+  | { kind: 'target' | 'achievement' | 'event'; after: boolean }
+)
+
+// Count player-visible facts, not storage keys. A shared clear owns its
+// individual endings; the school clear owns the answers it transfers.
+export function saveChanges(
+  current: string[],
+  school: SchoolHistory | undefined,
+  imported: SaveReport['import'],
+): SaveChange[] {
+  if (imported.inspectOnly) return []
+  const next = applySaveImport(current, imported)
+  const changes: SaveChange[] = []
+  const beforeOrbs = countOrbs(current)
+  const afterOrbs = countOrbs(next)
+  if (beforeOrbs !== afterOrbs) {
+    changes.push({ kind: 'orbs', key: 'orbs', before: beforeOrbs, after: afterOrbs, conflict: false })
+  }
+  const transferred = applySchoolHistoryImport(school, imported)
+  for (const { flag } of imported.clears ?? []) {
+    const key = plannerClearKey(flag)
+    const before = current.includes(key)
+    const after = next.includes(key)
+    const endings =
+      flag === shared.flag ? [...FUKO_ENDINGS].filter((id) => current.includes(id) && !next.includes(id)) : []
+    const answers: AnswerChange[] = []
+    if (flag === bindings.school.requires && school !== transferred) {
+      for (const question of new Set([...Object.keys(transferred ?? {}), ...Object.keys(school ?? {})])) {
+        if (school?.[question] !== transferred?.[question]) {
+          answers.push({ question, before: school?.[question], after: transferred?.[question] })
+        }
+      }
+    }
+    if (before === after && !endings.length && !answers.length) continue
+    const conflict = (before && !after) || endings.length > 0 || answers.some((a) => a.before !== undefined)
+    changes.push({ kind: 'clear', key, flag, before, after, endings, answers, conflict })
+  }
+  function mark(kind: 'event' | 'achievement' | 'target', key: string) {
+    const after = next.includes(key)
+    if (current.includes(key) !== after) changes.push({ kind, key, after, conflict: !after })
+  }
+  for (const { id } of imported.targets ?? []) mark('target', id)
+  for (const { key } of imported.achievements ?? []) mark('achievement', key)
+  for (const { key } of imported.eventStates ?? []) mark('event', key)
+  return changes
+}
+
+export function reviewedSaveImport(imported: SaveReport['import'], keep: ReadonlySet<string>): SaveReport['import'] {
+  return {
+    ...imported,
+    clears: imported.clears?.filter(({ flag }) => !keep.has(plannerClearKey(flag))),
+    schoolHistory: keep.has(plannerClearKey(bindings.school.requires)) ? undefined : imported.schoolHistory,
+    targets: imported.targets?.filter(({ id }) => !keep.has(id)),
+    achievements: imported.achievements?.filter(({ key }) => !keep.has(key)),
+    eventStates: imported.eventStates?.filter(({ key }) => !keep.has(key)),
+    events: imported.events.filter((key) => !keep.has(key)),
+  }
 }
 
 // Steam scriptPoints and scene calls. Character scenes can change chapters

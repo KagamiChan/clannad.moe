@@ -78,6 +78,12 @@ export class CompanionPanel {
     return this.saveInput.setInputFiles(files)
   }
 
+  async applySave() {
+    await this.panel.locator('[data-review-save]').click()
+    await this.panel.locator('[data-apply-sync]').click()
+    await expect(this.panel.locator('[data-review-save]')).not.toBeAttached()
+  }
+
   async seedProgress(keys: string[]) {
     await this.page.evaluate((value) => localStorage.setItem('clannad:progress', JSON.stringify(value)), keys)
     await this.page.reload()

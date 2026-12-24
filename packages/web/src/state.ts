@@ -132,5 +132,8 @@ export const readingBookmarkAtom = atomWithStorage<string>(
 )
 export const plannerOverlayAtom = atomWithStorage<boolean>('clannad:plannerOverlay', true, booleanStorage)
 export const plannerHistoryAtom = atomWithStorage<RunHistory>('clannad:plannerHistory', {}, historyStorage)
+export function latestPlannerHistory(current: RunHistory) {
+  return historyStorage.getItem('clannad:plannerHistory', current)
+}
 export const plannerChecklistAtom = atomWithStorage<string[]>('clannad:plannerChecklist', [], stringListStorage)
 export const lastSaveSyncAtom = atomWithStorage<SaveSync | null>('clannad:lastSaveSync', null, syncStorage)

@@ -25,7 +25,15 @@ export type CompanionBundle = {
 }
 import { droppedSaves } from './save-files'
 import { AFTER_STORY_CLEAR_FLAGS, countOrbs, setOrbCount, setSchoolClears } from '@clannad/core/save'
-import { importSaveAtom, resetProgressAtom, saveBusyAtom, saveErrorAtom, saveReportAtom } from './save-actions'
+import {
+  applyReviewedSaveAtom,
+  importSaveAtom,
+  saveReviewAtom,
+  resetProgressAtom,
+  saveBusyAtom,
+  saveErrorAtom,
+  saveReportAtom,
+} from './save-actions'
 import {
   companionTabAtom,
   lastSaveSyncAtom,
@@ -53,10 +61,11 @@ type GuideCompanionProps = Pick<
 > & {
   lang: Lang
   companion?: CompanionBundle
+  onFindScene: () => void
   retry?: () => void
 }
 
-export function GuideCompanion({ lang, companion, retry, ...navigation }: GuideCompanionProps) {
+export function GuideCompanion({ lang, companion, retry, onFindScene, ...navigation }: GuideCompanionProps) {
   const [tab, onTabChange] = useAtom(companionTabAtom)
   const [progress, update] = useAtom(progressAtom)
   const [target, onTarget] = useAtom(plannerTargetAtom)
@@ -69,6 +78,9 @@ export function GuideCompanion({ lang, companion, retry, ...navigation }: GuideC
     saveBusy: useAtomValue(saveBusyAtom),
     saveError: useAtomValue(saveErrorAtom),
     saveReport: useAtomValue(saveReportAtom),
+    review: useAtomValue(saveReviewAtom),
+    onApply: useSetAtom(applyReviewedSaveAtom),
+    onFindScene,
     onImportSave: useSetAtom(importSaveAtom),
     onResetProgress: useSetAtom(resetProgressAtom),
   }

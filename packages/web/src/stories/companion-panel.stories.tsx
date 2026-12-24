@@ -9,7 +9,13 @@ import { loadPlannerDomain } from '@/planner-domain'
 import type { LoadedSaveReport, SaveImportError } from '@/save-actions'
 import { m, type Lang } from '@/i18n'
 import type { RunHistory } from '@clannad/core/path-planner'
-import { AFTER_STORY_CLEAR_FLAGS, PLANNER_CLEAR_FLAGS, plannerClearKey, setOrbCount } from '@clannad/core/save'
+import {
+  AFTER_STORY_CLEAR_FLAGS,
+  PLANNER_CLEAR_FLAGS,
+  plannerClearKey,
+  saveChanges,
+  setOrbCount,
+} from '@clannad/core/save'
 import type { CompanionTab } from '@/state'
 import { storyLocale } from './story-locale'
 
@@ -172,6 +178,15 @@ function CompanionSheetDemo({
             saveBusy: false,
             saveError,
             saveReport,
+            review:
+              saveReport && !saveReport.import.inspectOnly && !saveReport.sync
+                ? {
+                    report: saveReport,
+                    changes: saveChanges(progress, history.school, saveReport.import),
+                  }
+                : null,
+            onApply: () => {},
+            onFindScene: () => {},
             onImportSave: () => {},
             onResetProgress: () => {
               setProgress([])
@@ -221,6 +236,25 @@ export const GlobalSaveImported: Story = {
       initialProgress={['Master', '64HIT', ...AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)]}
       saveReport={GLOBAL_REPORT}
       minHeight={900}
+    />
+  ),
+}
+
+export const ReviewLocalConflict: Story = {
+  render: (_args, { globals }) => (
+    <CompanionSheetDemo
+      lang={storyLocale(globals)}
+      initialTab="progress"
+      initialOrbs={8}
+      saveReport={{
+        fileName: 'global.sav',
+        kind: 'global',
+        facts: [
+          { key: 'orbs', value: '5' },
+          { key: 'master', value: 'false' },
+        ],
+        import: { inspectOnly: false, orbs: 5, events: [], eventStates: [{ key: 'Master', unlocked: false }] },
+      }}
     />
   ),
 }

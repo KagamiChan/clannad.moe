@@ -610,6 +610,10 @@ export function Guide({
               sectionId={sectionId}
               readingNode={readingRoute ? readingNode : undefined}
               onJumpStep={jumpToStep}
+              onFindScene={() => {
+                switchPanel(null)
+                setSearchOpen(true)
+              }}
               onViewChart={() => {
                 if (n) setSuppressedStep({ id: n.id, index: locationIndex })
                 switchPanel(null)

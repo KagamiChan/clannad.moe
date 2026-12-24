@@ -91,6 +91,7 @@ test('guide generation updates cross-section labels, preserves unchanged files a
   assert.equal(fs.statSync(unchanged).ino, before.ino)
   assert.notEqual(fs.statSync(changed).mtimeMs, previous.mtimeMs)
   assert.equal(JSON.parse(fs.readFileSync(changed, 'utf8')).externalLabels.apr23_1100.text, 'Edited label')
+  assert.equal(JSON.parse(fs.readFileSync(join(root, 'save-index.json'), 'utf8')).labels.en.apr23_1100, 'Edited label')
   assert.equal(fs.existsSync(stale), false)
 })
 

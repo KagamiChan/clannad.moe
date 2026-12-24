@@ -3,7 +3,7 @@ import type { ActiveSavePoints } from './save-points'
 import type { Lang } from './i18n'
 import type { RunHistory } from '@clannad/core/path-planner'
 import type { PlannerDomain, TargetGroup } from './planner-domain'
-import type { LoadedSaveReport, SaveImportError } from './save-actions'
+import type { LoadedSaveReport, SaveImportError, SaveReview } from './save-actions'
 import type { SaveSource } from './save-files'
 import type { SteamMenus } from './data'
 import type { CompanionTab, SaveSync } from './state'
@@ -14,6 +14,9 @@ export type SaveControls = {
   saveBusy: boolean
   saveError: SaveImportError | null
   saveReport: LoadedSaveReport | null
+  review: SaveReview | null
+  onApply: (review: SaveReview, accepted: ReadonlySet<string>) => void
+  onFindScene: () => void
   onImportSave: (source: SaveSource) => void | Promise<void>
 }
 

@@ -84,6 +84,8 @@ test('static Alert notices and interactive reset banner omit live roles while Li
     buffer: Buffer.from(validSave),
   })
   await expect(page.locator('.save-result')).toBeVisible()
+  await expect(polite).toHaveText(/\S/)
+  await companion.applySave()
   await expect(polite).toContainText('3/13')
 })
 

@@ -24,7 +24,7 @@ import { DisclosureCard } from '@/components/ui/disclosure'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn, isImeKey } from '@/lib/utils'
-import { coreValue, localeParens, localeSeparator, m, type Lang } from './i18n'
+import { coreValue, LANG_KEY, localeParens, localeSeparator, m, type Lang } from './i18n'
 import { EventIcon } from './icons'
 import { linkClass, pivotClass, type CompanionModel, type SaveControls } from './companion-model'
 import { manifest } from './manifest'
@@ -36,9 +36,41 @@ import {
   spend,
   tapeCounter,
   isFreshSave,
+  type SaveChange,
   type SaveFactKey,
 } from '@clannad/core/save'
-import type { LoadedSaveReport } from './save-actions'
+import type { LoadedSaveReport, SaveImportError, SaveReview } from './save-actions'
+import { achievementKey, STEAM_ACHIEVEMENTS, steamAchievementTitle } from './steam-achievements'
+
+import saveIndex from './generated/save-index.json'
+
+const slotChapters: Record<string, string> = saveIndex.chapters
+const clearLabels: Record<number, string[]> = saveIndex.clears
+
+function saveTitle(lang: Lang, id: string) {
+  const labels: Record<string, string> = saveIndex.labels[LANG_KEY[lang]]
+  return labels[id]
+}
+
+function changeLabel(change: SaveChange, lang: Lang) {
+  switch (change.kind) {
+    case 'orbs':
+      return m.ui_save_fact_orbs({}, { locale: lang })
+    case 'event':
+      return coreValue(lang, 'event.' + change.key + '.label')
+    case 'target':
+      return saveTitle(lang, change.key)
+    case 'achievement':
+      return steamAchievementTitle(
+        STEAM_ACHIEVEMENTS.find((a) => achievementKey(a.id) === change.key)!,
+        lang,
+      )
+    case 'clear':
+      return new Intl.ListFormat(lang, { type: 'disjunction' }).format(
+        clearLabels[change.flag].map((id) => saveTitle(lang, id)),
+      )
+  }
+}
 
 const marks = manifest.assets?.eventMarks ?? []
 const SAVE_SYNCED_EVENTS = new Set(eventKeys.values())
@@ -84,6 +116,12 @@ export function saveImportNote({ lang }: CompanionModel) {
   return m.ui_save_import_merge_note({}, { locale: lang })
 }
 
+function saveErrorText(error: SaveImportError, lang: Lang) {
+  const locale = { locale: lang }
+  if (error === 'changed') return m.ui_save_changed_elsewhere({}, locale)
+  return (error === 'multipleEditions' ? m.ui_save_multiple_editions : m.ui_save_import_error)({}, locale)
+}
+
 function SaveImportCard({ model, save, dragging }: ProgressProps) {
   const { lang } = model
   const locale = { locale: lang }
@@ -93,6 +131,7 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
     (typeof window.showDirectoryPicker === 'function' || 'webkitdirectory' in HTMLInputElement.prototype)
   const folderInput = useRef<HTMLInputElement>(null)
   const announce = useAnnounce()
+  const resultRef = useRef<HTMLDivElement>(null)
   const prevBusyRef = useRef(false)
   const prevErrorRef = useRef(saveError)
   const prevReportRef = useRef(saveReport)
@@ -106,11 +145,7 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
 
   useEffect(() => {
     if (saveError && saveError !== prevErrorRef.current) {
-      const loc = { locale: lang }
-      announce(
-        saveError === 'multipleEditions' ? m.ui_save_multiple_editions({}, loc) : m.ui_save_import_error({}, loc),
-        { politeness: 'assertive' },
-      )
+      announce(saveErrorText(saveError, lang), { politeness: 'assertive' })
     }
     prevErrorRef.current = saveError
   }, [announce, lang, saveError])
@@ -121,12 +156,16 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
       const { sync } = saveReport
       const summary = saveReport.import.inspectOnly
         ? m.ui_save_import_inspect_only({}, loc)
-        : isFreshSave(saveReport)
-          ? m.ui_companion_save_blank({}, loc)
-          : sync?.orbsAfter !== undefined && sync.schoolClearsCount !== undefined && sync.clearedTotal !== undefined
-            ? m.ui_companion_save_summary({ orbs: sync.orbsAfter, school: sync.schoolClearsCount }, loc)
-            : m.ui_save_partial({}, loc)
+        : !sync
+          ? m.ui_save_loaded({}, loc)
+          : isFreshSave(saveReport)
+            ? m.ui_companion_save_blank({}, loc)
+            : sync?.orbsAfter !== undefined && sync.schoolClearsCount !== undefined && sync.clearedTotal !== undefined
+              ? m.ui_companion_save_summary({ orbs: sync.orbsAfter, school: sync.schoolClearsCount }, loc)
+              : m.ui_save_partial({}, loc)
       announce(summary)
+      resultRef.current?.focus({ preventScroll: true })
+      resultRef.current?.scrollIntoView({ block: 'start' })
     }
     prevReportRef.current = saveReport
   }, [announce, lang, saveReport])
@@ -240,24 +279,27 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
         {saveError && (
           <Alert variant="destructive" className="save-error mt-2.5 flex items-start gap-1.5">
             <AlertCircle size={14} strokeWidth={2} className="mt-0.5 shrink-0" aria-hidden="true" />
-            <span>
-              {saveError === 'multipleEditions'
-                ? m.ui_save_multiple_editions({}, locale)
-                : m.ui_save_import_error({}, locale)}
-            </span>
+            <span>{saveErrorText(saveError, lang)}</span>
           </Alert>
         )}
-        {saveReport && <SaveReportView model={model} saveReport={saveReport} />}
+        {saveReport && !saveBusy && (
+          <SaveReportView model={model} saveReport={saveReport} save={save} resultRef={resultRef} />
+        )}
       </CardContent>
     </Card>
   )
 }
 
-function SlotJump({ model, section }: { model: CompanionModel; section?: string }) {
-  const entry = section && model.domain?.slotEntry(section)
-  if (!section || !entry) return null
+function SlotJump({ model, section, find }: { model: CompanionModel; section?: string; find: () => void }) {
+  const entry = section && slotChapters[section]
+  if (!section || !entry)
+    return (
+      <button type="button" data-find-scene className={linkClass} onClick={find}>
+        {m.ui_search_label({}, { locale: model.lang })}
+      </button>
+    )
   return (
-    <button type="button" className={linkClass} onClick={() => model.onJumpStep(section, entry.id)}>
+    <button type="button" className={linkClass} onClick={() => model.onJumpStep(section, entry)}>
       {m.ui_save_jump({ day: model.chapterTitle(section) }, { locale: model.lang })} →
     </button>
   )
@@ -265,14 +307,33 @@ function SlotJump({ model, section }: { model: CompanionModel; section?: string 
 
 type ReportProps = { model: CompanionModel; saveReport: LoadedSaveReport }
 
-function SaveReportView({ model, saveReport }: ReportProps) {
+function SaveReportView({
+  model,
+  saveReport,
+  save,
+  resultRef,
+}: ReportProps & { save: SaveControls; resultRef: React.Ref<HTMLDivElement> }) {
   const { lang } = model
   const { folder } = saveReport
   const locale = { locale: lang }
   const colon = lang === 'en' ? ': ' : '：'
+  const facts = (
+    <dl className="save-facts empty:hidden my-2.5 grid grid-cols-2 gap-x-2.5 gap-y-1.5 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-2.5 py-2 text-xs">
+      {saveReport.facts.map((fact) => (
+        <div key={fact.key} data-fact={fact.key} data-value={fact.value} className="flex flex-col gap-0.5">
+          <dt className="text-[0.7rem] font-medium text-muted-foreground">{saveFactLabel(lang, fact.key)}</dt>
+          <dd className="m-0 wrap-break-word font-semibold text-foreground">
+            {saveFactValue(lang, fact.key, fact.value)}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
   return (
     <div
       className="save-result mt-3 rounded-lg border border-[var(--border-soft)] bg-white p-3 shadow-xs"
+      ref={resultRef}
+      tabIndex={-1}
       data-kind={saveReport.kind}
       data-file={saveReport.fileName}
     >
@@ -291,29 +352,6 @@ function SaveReportView({ model, saveReport }: ReportProps) {
           {folder ? folder.name || m.ui_save_selection({}, locale) : saveReport.fileName}
         </code>
       </p>
-      <dl className="save-facts empty:hidden my-2.5 grid grid-cols-2 gap-x-2.5 gap-y-1.5 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-2.5 py-2 text-xs">
-        {saveReport.facts.map((fact) => (
-          <div key={fact.key} data-fact={fact.key} data-value={fact.value} className="flex flex-col gap-0.5">
-            <dt className="text-[0.7rem] font-medium text-muted-foreground">{saveFactLabel(lang, fact.key)}</dt>
-            <dd className="m-0 wrap-break-word font-semibold text-foreground">
-              {saveFactValue(lang, fact.key, fact.value)}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <div>
-        <h5 className="mt-2 mb-1.5 text-xs font-semibold text-muted-foreground">
-          {m.ui_save_import_applied({}, locale)}
-        </h5>
-        {saveReport.import.inspectOnly ? (
-          <Alert variant="info">
-            {m.ui_save_import_inspect_only({}, locale)}{' '}
-            {!folder && <SlotJump model={model} section={saveReport.slotSectionId} />}
-          </Alert>
-        ) : (
-          <SaveSyncResult model={model} saveReport={saveReport} />
-        )}
-      </div>
       {folder && folder.slots.length > 0 && (
         <section className="mt-3 max-h-64 overflow-y-auto text-xs">
           <h5 className="mb-1 font-semibold">{m.ui_save_recent({}, locale)}</h5>
@@ -329,7 +367,7 @@ function SaveReportView({ model, saveReport }: ReportProps) {
                   {localeSeparator(lang)}
                   {slot.fileName}
                 </span>
-                <SlotJump model={model} section={slot.slotSectionId} />
+                <SlotJump model={model} section={slot.slotSectionId} find={save.onFindScene} />
               </div>
               <div className="mt-1 text-muted-foreground">
                 {[slot.title, slot.scene].filter(Boolean).join(localeSeparator(lang))}
@@ -339,12 +377,198 @@ function SaveReportView({ model, saveReport }: ReportProps) {
         </section>
       )}
       {folder?.hasReadSav && <p className="mt-1 mb-0 text-xs text-muted-foreground">{m.ui_save_read({}, locale)}</p>}
+      {saveReport.kind === 'global' ? (
+        <details className="mt-2 text-xs">
+          <summary className="cursor-pointer font-medium text-[var(--ink-secondary)]">
+            {m.ui_save_file_values({}, locale)}
+            {folder && localeSeparator(lang) + saveReport.fileName}
+          </summary>
+          {facts}
+        </details>
+      ) : (
+        facts
+      )}
+      <div className="mt-2">
+        {saveReport.import.inspectOnly ? (
+          <Alert variant="info">
+            {m.ui_save_import_inspect_only({}, locale)}{' '}
+            {!folder && <SlotJump model={model} section={saveReport.slotSectionId} find={save.onFindScene} />}
+          </Alert>
+        ) : save.review ? (
+          <>
+            <p className="mb-2 text-xs text-muted-foreground">{m.ui_save_loaded({}, locale)}</p>
+            <SaveChanges
+              key={JSON.stringify([saveReport.fileName, save.review.changes])}
+              model={model}
+              review={save.review}
+              onApply={save.onApply}
+            />
+          </>
+        ) : (
+          <>
+            <h5 className="mb-1.5 text-xs font-semibold">{m.ui_save_import_applied({}, locale)}</h5>
+            <SaveSyncResult model={model} saveReport={saveReport} />
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function SaveChanges({
+  model,
+  review,
+  onApply,
+}: {
+  model: CompanionModel
+  review: SaveReview
+  onApply: SaveControls['onApply']
+}) {
+  const { lang } = model
+  const locale = { locale: lang }
+  const { changes, report } = review
+  const [accepted, setAccepted] = useState<ReadonlySet<string>>()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const count = changes.filter((change) => !change.conflict || accepted?.has(change.key)).length
+  const answer = (id: string | null | undefined) =>
+    id === undefined
+      ? m.ui_save_unmarked({}, locale)
+      : id === null
+        ? m.ui_plan_history_skip({}, locale)
+        : (saveTitle(lang, id) ?? m.ui_save_unmarked({}, locale))
+  const rows = [...changes].sort((a, b) => Number(b.conflict) - Number(a.conflict))
+  if (!changes.length) {
+    return (
+      <div className="space-y-2">
+        {isFreshSave(report) && (
+          <Alert variant="info" data-save-blank="true">
+            {m.ui_companion_save_blank({}, locale)}
+          </Alert>
+        )}
+        <p data-save-unchanged className="m-0 text-xs">
+          {m.ui_save_unchanged({}, locale)}
+        </p>
+      </div>
+    )
+  }
+  function cancel() {
+    setAccepted(undefined)
+    trigger.current?.focus()
+  }
+  return (
+    <div className="space-y-2 text-xs">
+      <Button
+        type="button"
+        ref={trigger}
+        size="sm"
+        variant="outline"
+        className="w-full text-xs"
+        data-review-save
+        aria-expanded={!!accepted}
+        onClick={() => (accepted ? cancel() : setAccepted(new Set()))}
+      >
+        {m.ui_save_review({}, locale)}
+      </Button>
+      {accepted && (
+        <>
+          <p className="m-0 text-muted-foreground">{m.ui_save_diff_hint({}, locale)}</p>
+          <ul className="divide-y divide-border">
+            {rows.map((change) => {
+              const title = changeLabel(change, lang)
+              const keep = change.conflict && !accepted.has(change.key)
+              return (
+                <li key={change.key} data-save-change={change.key} className="space-y-1 py-2 wrap-anywhere">
+                  <div className="flex flex-wrap items-baseline justify-between gap-1">
+                    <strong>{title}</strong>
+                    <span
+                      className={cn(
+                        'font-medium tabular-nums',
+                        change.conflict || (change.kind === 'orbs' && change.after < change.before)
+                          ? 'text-[#854111]'
+                          : 'text-[var(--accent-leaf)]',
+                      )}
+                    >
+                      {change.kind === 'orbs'
+                        ? change.before + ' → ' + change.after
+                        : change.kind === 'clear' && change.before === change.after
+                          ? m.ui_save_changed_answers({}, locale)
+                          : (change.after ? m.ui_save_add : keep ? m.ui_save_local_only : m.ui_save_remove)({}, locale)}
+                    </span>
+                  </div>
+                  {change.kind === 'clear' && change.endings.length > 0 && (
+                    <p className="m-0">
+                      {m.ui_save_linked(
+                        { endings: change.endings.map((id) => saveTitle(lang, id)).join(localeSeparator(lang)) },
+                        locale,
+                      )}
+                    </p>
+                  )}
+                  {change.kind === 'clear' && change.answers.length > 0 && (
+                    <details data-review-school>
+                      <summary className="cursor-pointer text-[var(--accent-sky-deep)]">
+                        {m.ui_save_carryover({}, locale)}
+                      </summary>
+                      <ul className="space-y-1 py-1">
+                        {change.answers.map((a) => (
+                          <li key={a.question}>
+                            <div className="text-muted-foreground">{answer(a.question)}</div>
+                            <span>
+                              {a.before === a.question ? m.ui_save_yes({}, locale) : answer(a.before)} →{' '}
+                              {a.after === a.question ? m.ui_save_yes({}, locale) : answer(a.after)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                  {change.conflict && (
+                    <label className="flex cursor-pointer items-center gap-1.5 rounded bg-[var(--bg-sidebar)] px-2 py-1.5">
+                      <input
+                        type="checkbox"
+                        checked={keep}
+                        data-keep-local={change.key}
+                        className="size-4 shrink-0 accent-[var(--accent-sky)]"
+                        onChange={() => {
+                          const next = new Set(accepted)
+                          if (keep) next.add(change.key)
+                          else next.delete(change.key)
+                          setAccepted(next)
+                        }}
+                      />
+                      <span>
+                        {m.ui_save_keep({}, locale)}
+                        <span className="sr-only">{localeSeparator(lang) + title}</span>
+                      </span>
+                    </label>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" variant="outline" data-cancel-sync onClick={cancel}>
+              {m.ui_companion_reset_cancel({}, locale)}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="flex-1"
+              variant="default"
+              data-apply-sync={count}
+              disabled={!count}
+              onClick={() => onApply(review, accepted)}
+            >
+              {count ? m.ui_save_apply({ count }, locale) : m.ui_save_no_changes({}, locale)}
+            </Button>
+          </div>
+        </>
+      )}
     </div>
   )
 }
 
 function SaveSyncResult({ model, saveReport }: ReportProps) {
-  const { lang, displayTitle, browse, domain } = model
+  const { lang, browse, domain } = model
   const locale = { locale: lang }
   const { sync } = saveReport
   return (
@@ -397,13 +621,21 @@ function SaveSyncResult({ model, saveReport }: ReportProps) {
           )}
         </>
       )}
+      {!!saveReport.kept?.length && (
+        <p className="mt-1 text-xs" data-save-kept>
+          {m.ui_save_kept({ count: saveReport.kept.length }, locale)}
+          <span className="block font-medium">
+            {saveReport.kept.map((change) => changeLabel(change, lang)).join(localeSeparator(lang))}
+          </span>
+        </p>
+      )}
       {sync && sync.clearedTargetIds.length > 0 && (
         <div className="mt-2 text-xs leading-relaxed">
           {m.ui_save_targets({ count: sync.clearedTargetIds.length }, locale)}
           <div className="mt-1 flex flex-wrap gap-1">
             {sync.clearedTargetIds.map((id) => (
               <Badge key={id} variant="leaf" className="whitespace-normal" data-save-target={id}>
-                {displayTitle(id)}
+                {saveTitle(lang, id)}
               </Badge>
             ))}
           </div>

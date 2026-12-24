@@ -20,6 +20,8 @@ import {
   slotSectionId,
   setOrbCount,
   summarizeSaveSync,
+  saveChanges,
+  reviewedSaveImport,
   toggleProgressMark,
 } from '@clannad/core/save'
 import { loadGuide } from '../planner/guide-loader.ts'
@@ -643,6 +645,42 @@ test('both global save formats accept only integer Light Orb counts from 0 throu
       assert.equal(report.import.orbs, n === 0 || n === 13 ? n : undefined)
     }
   }
+})
+
+test('save review keeps a shared clear, its endings and its provenance together', () => {
+  const local = ['clear:2', 'derived:clear:2', 'fuuko_1700', 'fuuko_1860', 'Master', 'orb:1', 'orb:2']
+  const imported = blankGlobal().import
+  const changes = saveChanges(local, undefined, imported)
+  assert.deepEqual(
+    changes.map((c) => [c.key, c.conflict]),
+    [
+      ['orbs', false],
+      ['clear:2', true],
+      ['Master', true],
+    ],
+  )
+  assert.ok(changes[1].kind === 'clear')
+  assert.deepEqual(changes[1].endings, ['fuuko_1700', 'fuuko_1860'])
+  assert.deepEqual(applySaveImport(local, reviewedSaveImport(imported, new Set(['clear:2']))), local.slice(0, 4))
+  assert.deepEqual(applySaveImport(local, reviewedSaveImport(imported, new Set(['Master']))), ['Master'])
+})
+
+test('a school clear and its transferred choices share a review decision', () => {
+  const saved = blankGlobal().import
+  const local = ['clear:1']
+  const changes = saveChanges(local, positive, saved)
+  assert.equal(changes.length, 1)
+  const [clear] = changes
+  assert.ok(clear.kind === 'clear' && clear.conflict)
+  assert.equal(clear.answers.length, Object.keys(positive).length)
+  const keep = reviewedSaveImport(saved, new Set([clear.key]))
+  assert.deepEqual(applySaveImport(local, keep), local)
+  assert.equal(applySchoolHistoryImport(positive, keep), positive)
+  assert.equal(applySchoolHistoryImport(positive, saved), undefined)
+  const replace = describeSave(parseSaveBuffer(makeRealLiveGlobalSave({ 1: 1 }))).import
+  const [transfer] = saveChanges(local, positive, replace)
+  assert.ok(transfer.kind === 'clear' && transfer.conflict && transfer.before === transfer.after)
+  assert.equal(applySchoolHistoryImport(positive, reviewedSaveImport(replace, new Set([transfer.key]))), positive)
 })
 
 test('partial global data leaves unverified flags unknown', () => {
