@@ -78,7 +78,6 @@ test('reading links qualify ambiguous labels unless adjacent text names the sect
     kind: 'node' as const,
     sectionId,
     nodeId: sectionId + '_0010',
-    color: 'red' as const,
   }))
   const segments = parseSelectTemplate('April 20: {0}, {1}, {2} on April 22.', refs, () => 'Stay')
   const titles = new Map([
@@ -101,7 +100,6 @@ test('short dates qualify only the matching day of an ambiguous pair', () => {
     kind: 'node' as const,
     sectionId: 'public/apr-' + day,
     nodeId: 'day' + day,
-    color: 'blue' as const,
   }))
   for (const date of ['24日', '24日の', '4/24', 'Apr 24', 'April 24', '24th']) {
     const segments = parseSelectTemplate('{0} or ' + date + ' {1}', refs, () => 'X')
@@ -164,7 +162,10 @@ test('a standalone single-choice path renders only the linked choice text', asyn
   const { section }: { section: Section } = await loadChapter('nagisa', 'en')
   const comment = section.nodes.find((node) => node.id === 'nagisa_0020')!.comment!
   const html = renderSurface(CommentBody, { comment, lang: 'en' })
-  assert.match(html, /<a [^>]*>Look around<\/a>/)
+  const link = html.match(/<a [^>]*>(.*?)<\/a>/s)?.[1]
+  assert.ok(link)
+  assert.match(link, /<svg [^>]*aria-hidden="true"/)
+  assert.equal(link.replace(/<[^>]+>/g, ''), comment.optionGroups[0].choices[0].text)
 })
 
 test('drawer, cached reading and full Markdown agree on node facts in every locale', async () => {

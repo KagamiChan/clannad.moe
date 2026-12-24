@@ -1,7 +1,11 @@
+import { createContext, useContext, type ReactNode } from 'react'
+import type { PathOverlay } from '@clannad/core/planner-types'
+import cards from './generated/reference-cards.json'
+import { plannerState, type ReferenceCard } from './node-schema'
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import { qualifyCommentLinks } from './comment-template'
-import { EventBadge } from './flowchart-node-card'
+import { EventBadge, ReferenceIcon, referenceSurface } from './flowchart-node-card'
 import { localeSeparator, m, sectionTitle, type Lang } from './i18n'
 import { manifest, routeEntry, sectionLink } from './manifest'
 import type { CommentSelectSegment, GraphNode } from '@clannad/core/types'
@@ -65,31 +69,63 @@ export function OptionEventSection({ groups, lang }: { groups: Comment['optionGr
   )
 }
 
+export const ReferenceOverlay = createContext<PathOverlay | undefined>(undefined)
+const referenceCards = cards as Record<string, ReferenceCard>
+
+function ReferenceToken({
+  reference,
+  lang,
+  children,
+  className,
+}: {
+  reference: Extract<CommentSelectSegment, { kind: 'ref' }>['ref']
+  lang: Lang
+  children: ReactNode
+  className?: string
+}) {
+  const overlay = useContext(ReferenceOverlay)
+  const card = reference.kind === 'node' ? referenceCards[reference.nodeId] : 'route'
+  const planner =
+    reference.kind === 'node'
+      ? plannerState(referenceCards[reference.nodeId].kind, reference.nodeId, overlay)
+      : undefined
+  const target = segmentTarget(reference)
+  const classes = cn(
+    referenceSurface(card, planner),
+    'token-ref box-decoration-clone rounded border px-1 py-px font-medium wrap-anywhere [&>svg]:mt-0 [&>svg]:mr-0.5 [&>svg]:inline [&>svg]:size-[13px] [&>svg]:align-[-2px]',
+    className,
+    target && 'underline decoration-current/45 underline-offset-2 transition-colors hover:decoration-current',
+  )
+  const content = (
+    <>
+      <ReferenceIcon card={card} />
+      {children}
+    </>
+  )
+  return target ? (
+    <Link
+      resetScroll={false}
+      {...sectionLink(target.sectionId, lang)}
+      search={target.node ? { node: target.node } : {}}
+      className={classes}
+    >
+      {content}
+    </Link>
+  ) : (
+    <span className={classes}>{content}</span>
+  )
+}
+
 export function CommentSegments({ segments, lang }: { segments: CommentSelectSegment[]; lang: Lang }) {
-  return segments.map((segment, i) => {
-    if (segment.kind === 'text') return <span key={i}>{segment.text}</span>
-    const toneClass = segment.color === 'blue' ? 'blue text-[#1f5c96]' : 'red text-[#a53352]'
-    const target = segmentTarget(segment.ref)
-    const text = segment.text
-    return target ? (
-      <Link
-        key={i}
-        resetScroll={false}
-        {...sectionLink(target.sectionId, lang)}
-        search={target.node ? { node: target.node } : {}}
-        className={cn(
-          toneClass,
-          'token-ref rounded bg-white/80 px-1 font-medium underline decoration-current/45 underline-offset-2 transition-colors hover:decoration-current',
-        )}
-      >
-        {text}
-      </Link>
+  return segments.map((segment, i) =>
+    segment.kind === 'text' ? (
+      <span key={i}>{segment.text}</span>
     ) : (
-      <span key={i} className={segment.color === 'blue' ? 'font-semibold text-[var(--ink-primary)]' : toneClass}>
-        {text}
-      </span>
-    )
-  })
+      <ReferenceToken key={i} reference={segment.ref} lang={lang}>
+        {segment.text}
+      </ReferenceToken>
+    ),
+  )
 }
 
 export function ConditionRules({
@@ -191,7 +227,6 @@ export function CommentBody({
                 {g.choices.map((choice, j) => {
                   // A linked path chip navigates to the canonical option card.
                   // Unlinked chips are the manual legend's plain sample text.
-                  const target = choice.ref ? { sectionId: choice.ref.sectionId, node: choice.ref.nodeId } : null
                   const position = g.choices.length > 1 ? String.fromCharCode(65 + j) : null
                   const marker = position && (
                     <>
@@ -201,26 +236,20 @@ export function CommentBody({
                       <span className="sr-only">{m.ui_choice_position({ position }, { locale: lang })} </span>
                     </>
                   )
-                  const className = cn(
-                    'choice inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] bg-[#f8fbfe] px-2 py-0.5 text-[0.84rem] text-[var(--ink-primary)]',
-                    target &&
-                      'token-ref rounded bg-white/80 px-1 font-medium after:ml-0.5 after:text-xs after:content-["↗"] underline decoration-current/45 underline-offset-2 transition-colors hover:bg-[var(--accent-sky-soft)] hover:decoration-current',
-                  )
                   return (
                     <span key={j} className="inline-flex min-w-0 items-center gap-1.5">
                       {j > 0 && <span aria-hidden="true">→</span>}
-                      {target ? (
-                        <Link
-                          resetScroll={false}
-                          {...sectionLink(target.sectionId, lang)}
-                          search={{ node: target.node }}
-                          className={className}
+                      {choice.ref ? (
+                        <ReferenceToken
+                          lang={lang}
+                          reference={{ kind: 'node', ...choice.ref }}
+                          className="choice inline-flex items-center gap-1 text-[0.84rem]"
                         >
                           {marker}
                           {choice.text}
-                        </Link>
+                        </ReferenceToken>
                       ) : (
-                        <span className={className}>
+                        <span className="choice inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] bg-[#f8fbfe] px-2 py-0.5 text-[0.84rem] text-[var(--ink-primary)]">
                           {marker}
                           {choice.text}
                         </span>

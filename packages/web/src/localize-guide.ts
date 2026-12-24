@@ -226,7 +226,6 @@ export function localizeSection(
     return {
       kind: 'ref',
       ref: { kind: 'node', sectionId: section.sectionId, nodeId: node.id },
-      color: 'blue',
       text: label(node),
     }
   }

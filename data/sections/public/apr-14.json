@@ -44,14 +44,12 @@
           {
             "kind": "node",
             "sectionId": "public/apr-14",
-            "nodeId": "apr14_0030",
-            "color": "red"
+            "nodeId": "apr14_0030"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-14",
-            "nodeId": "apr14_0080",
-            "color": "blue"
+            "nodeId": "apr14_0080"
           }
         ],
         "events": [
@@ -175,20 +173,17 @@
           {
             "kind": "node",
             "sectionId": "public/apr-14",
-            "nodeId": "apr14_0030",
-            "color": "red"
+            "nodeId": "apr14_0030"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-14",
-            "nodeId": "apr14_0100",
-            "color": "red"
+            "nodeId": "apr14_0100"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-14",
-            "nodeId": "apr14_0090",
-            "color": "red"
+            "nodeId": "apr14_0090"
           }
         ],
         "events": [

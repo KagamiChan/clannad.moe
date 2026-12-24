@@ -16,7 +16,6 @@ export function parseSelectTemplate(
     if (ref)
       segments.push({
         kind: 'ref',
-        color: ref.color,
         text: refText(ref),
         ref:
           ref.kind === 'node'

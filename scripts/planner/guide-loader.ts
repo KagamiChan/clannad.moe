@@ -364,11 +364,10 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       if (ref.kind === 'node') {
         const target = resolve(ref, 'ending guideNote reference')
         check(
-          validCommentTarget(ref.color, target.kind),
-          'invalid ' + ref.color + ' guideNote reference to ' + target.kind + ' ' + ref.nodeId + ' at ' + node.id,
+          validCommentTarget(target.kind),
+          'invalid guideNote reference to ' + target.kind + ' ' + ref.nodeId + ' at ' + node.id,
         )
       } else {
-        check(ref.color === 'blue', 'route guideNote reference must be blue at ' + sectionId + '/' + node.id)
         check(routes.has(ref.routeId), 'unknown route in guideNote at ' + sectionId + '/' + node.id)
       }
     }

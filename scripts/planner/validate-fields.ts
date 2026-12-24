@@ -114,8 +114,8 @@ export function checkConditionFormula(
   visit(formula)
 }
 
-export function validCommentTarget(color: 'red' | 'blue', kind: string): boolean {
-  return kind === 'option' || (color === 'blue' && ['selection', 'condition', 'quit'].includes(kind))
+export function validCommentTarget(kind: string): boolean {
+  return ['option', 'selection', 'condition', 'quit'].includes(kind)
 }
 
 export const schemas = nodeSchemas(z)

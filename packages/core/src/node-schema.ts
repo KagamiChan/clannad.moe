@@ -7,10 +7,9 @@ export function nodeSchemas(zod: typeof z) {
   const id = z.string().min(1)
   const int = z.int().nonnegative()
   const ref = z.strictObject({ sectionId: id, nodeId: id })
-  const color = z.enum(['red', 'blue'])
   const selectRef = z.discriminatedUnion('kind', [
-    ref.extend({ kind: z.literal('node'), color }),
-    z.strictObject({ kind: z.literal('route'), routeId: id, effect: z.literal('enter'), color }),
+    ref.extend({ kind: z.literal('node') }),
+    z.strictObject({ kind: z.literal('route'), routeId: id, effect: z.literal('enter') }),
   ])
   const flags = z.array(z.boolean()).length(8)
   const comment = z.strictObject({

@@ -347,26 +347,22 @@
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0190",
-            "color": "red"
+            "nodeId": "gunfight_0190"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0200",
-            "color": "red"
+            "nodeId": "gunfight_0200"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0210",
-            "color": "red"
+            "nodeId": "gunfight_0210"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0190",
-            "color": "red"
+            "nodeId": "gunfight_0190"
           }
         ],
         "events": [
@@ -602,32 +598,27 @@
         {
           "kind": "route",
           "routeId": "fuuko",
-          "effect": "enter",
-          "color": "blue"
+          "effect": "enter"
         },
         {
           "kind": "node",
           "sectionId": "gunfight",
-          "nodeId": "gunfight_0470",
-          "color": "blue"
+          "nodeId": "gunfight_0470"
         },
         {
           "kind": "node",
           "sectionId": "gunfight",
-          "nodeId": "gunfight_0450",
-          "color": "blue"
+          "nodeId": "gunfight_0450"
         },
         {
           "kind": "route",
           "routeId": "gunfight",
-          "effect": "enter",
-          "color": "blue"
+          "effect": "enter"
         },
         {
           "kind": "node",
           "sectionId": "gunfight",
-          "nodeId": "gunfight_0400",
-          "color": "blue"
+          "nodeId": "gunfight_0400"
         }
       ]
     },
@@ -975,8 +966,7 @@
           {
             "kind": "node",
             "sectionId": "public/apr-24",
-            "nodeId": "apr24_0380",
-            "color": "blue"
+            "nodeId": "apr24_0380"
           }
         ]
       }
@@ -1001,14 +991,12 @@
           {
             "kind": "node",
             "sectionId": "public/apr-24",
-            "nodeId": "apr24_0380",
-            "color": "blue"
+            "nodeId": "apr24_0380"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-24",
-            "nodeId": "apr24_0400",
-            "color": "red"
+            "nodeId": "apr24_0400"
           }
         ]
       }
@@ -1695,26 +1683,22 @@
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0570",
-            "color": "blue"
+            "nodeId": "gunfight_0570"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0580",
-            "color": "red"
+            "nodeId": "gunfight_0580"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0630",
-            "color": "blue"
+            "nodeId": "gunfight_0630"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0640",
-            "color": "red"
+            "nodeId": "gunfight_0640"
           }
         ]
       }
@@ -1749,8 +1733,7 @@
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0570",
-            "color": "blue"
+            "nodeId": "gunfight_0570"
           }
         ]
       },
@@ -1773,50 +1756,42 @@
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0330",
-            "color": "blue"
+            "nodeId": "apr18_0330"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0340",
-            "color": "red"
+            "nodeId": "apr18_0340"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0540",
-            "color": "blue"
+            "nodeId": "gunfight_0540"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0560",
-            "color": "red"
+            "nodeId": "gunfight_0560"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0570",
-            "color": "blue"
+            "nodeId": "gunfight_0570"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0210",
-            "color": "blue"
+            "nodeId": "apr20_0210"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0230",
-            "color": "red"
+            "nodeId": "apr20_0230"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0630",
-            "color": "blue"
+            "nodeId": "gunfight_0630"
           }
         ]
       }
@@ -1851,8 +1826,7 @@
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0630",
-            "color": "blue"
+            "nodeId": "gunfight_0630"
           }
         ]
       },
@@ -1875,50 +1849,42 @@
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0330",
-            "color": "blue"
+            "nodeId": "apr18_0330"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0340",
-            "color": "red"
+            "nodeId": "apr18_0340"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0540",
-            "color": "blue"
+            "nodeId": "gunfight_0540"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0560",
-            "color": "red"
+            "nodeId": "gunfight_0560"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0570",
-            "color": "blue"
+            "nodeId": "gunfight_0570"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0210",
-            "color": "blue"
+            "nodeId": "apr20_0210"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0230",
-            "color": "red"
+            "nodeId": "apr20_0230"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0630",
-            "color": "blue"
+            "nodeId": "gunfight_0630"
           }
         ]
       }
@@ -1953,26 +1919,22 @@
           {
             "kind": "node",
             "sectionId": "public/apr-15",
-            "nodeId": "apr15_0110",
-            "color": "blue"
+            "nodeId": "apr15_0110"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-15",
-            "nodeId": "apr15_0130",
-            "color": "red"
+            "nodeId": "apr15_0130"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0570",
-            "color": "blue"
+            "nodeId": "gunfight_0570"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0630",
-            "color": "blue"
+            "nodeId": "gunfight_0630"
           }
         ]
       },
@@ -1995,50 +1957,42 @@
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0330",
-            "color": "blue"
+            "nodeId": "apr18_0330"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0340",
-            "color": "red"
+            "nodeId": "apr18_0340"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0540",
-            "color": "blue"
+            "nodeId": "gunfight_0540"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0560",
-            "color": "red"
+            "nodeId": "gunfight_0560"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0570",
-            "color": "blue"
+            "nodeId": "gunfight_0570"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0210",
-            "color": "blue"
+            "nodeId": "apr20_0210"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0230",
-            "color": "red"
+            "nodeId": "apr20_0230"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0630",
-            "color": "blue"
+            "nodeId": "gunfight_0630"
           }
         ]
       }
@@ -2073,26 +2027,22 @@
           {
             "kind": "node",
             "sectionId": "public/apr-15",
-            "nodeId": "apr15_0110",
-            "color": "blue"
+            "nodeId": "apr15_0110"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-15",
-            "nodeId": "apr15_0120",
-            "color": "red"
+            "nodeId": "apr15_0120"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0570",
-            "color": "blue"
+            "nodeId": "gunfight_0570"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0630",
-            "color": "blue"
+            "nodeId": "gunfight_0630"
           }
         ]
       },
@@ -2115,50 +2065,42 @@
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0330",
-            "color": "blue"
+            "nodeId": "apr18_0330"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0340",
-            "color": "red"
+            "nodeId": "apr18_0340"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0540",
-            "color": "blue"
+            "nodeId": "gunfight_0540"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0560",
-            "color": "red"
+            "nodeId": "gunfight_0560"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0570",
-            "color": "blue"
+            "nodeId": "gunfight_0570"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0210",
-            "color": "blue"
+            "nodeId": "apr20_0210"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0230",
-            "color": "red"
+            "nodeId": "apr20_0230"
           },
           {
             "kind": "node",
             "sectionId": "gunfight",
-            "nodeId": "gunfight_0630",
-            "color": "blue"
+            "nodeId": "gunfight_0630"
           }
         ]
       }

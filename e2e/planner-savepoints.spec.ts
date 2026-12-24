@@ -1260,7 +1260,7 @@ test('choice positions follow path order even when successive choices share a st
   await expect(choices).toHaveCount(3)
   for (const [index, position] of ['A', 'B', 'C'].entries()) {
     const choice = choices.nth(index)
-    const marker = choice.locator('[aria-hidden=true]')
+    const marker = choice.locator('span[aria-hidden=true]')
     await expect(marker).toBeVisible()
     await expect(marker).toHaveText(position)
     await expect(choice).toHaveAccessibleName(new RegExp('\\b' + position + '\\s+\\S'))
@@ -1275,7 +1275,7 @@ test('a single choice carries its event note without a position marker', async (
   const note = guide.drawer.locator('.eventflags[role=group] > p')
   await expect(note).toBeVisible()
   await expect(note).toHaveText(/\S/)
-  await expect(guide.drawer.locator('.choices .choice > [aria-hidden], .choices .choice > .sr-only')).toHaveCount(0)
+  await expect(guide.drawer.locator('.choices .choice > span[aria-hidden], .choices .choice > .sr-only')).toHaveCount(0)
 })
 
 test('overview Steam achievements keep browse-mode save badges and sidebar counts', async ({

@@ -43,56 +43,47 @@
           {
             "kind": "node",
             "sectionId": "misae",
-            "nodeId": "misae_0030",
-            "color": "red"
+            "nodeId": "misae_0030"
           },
           {
             "kind": "node",
             "sectionId": "misae",
-            "nodeId": "misae_0050",
-            "color": "red"
+            "nodeId": "misae_0050"
           },
           {
             "kind": "node",
             "sectionId": "misae",
-            "nodeId": "misae_0040",
-            "color": "red"
+            "nodeId": "misae_0040"
           },
           {
             "kind": "node",
             "sectionId": "misae",
-            "nodeId": "misae_0070",
-            "color": "red"
+            "nodeId": "misae_0070"
           },
           {
             "kind": "node",
             "sectionId": "misae",
-            "nodeId": "misae_0110",
-            "color": "red"
+            "nodeId": "misae_0110"
           },
           {
             "kind": "node",
             "sectionId": "misae",
-            "nodeId": "misae_0060",
-            "color": "blue"
+            "nodeId": "misae_0060"
           },
           {
             "kind": "node",
             "sectionId": "misae",
-            "nodeId": "misae_0100",
-            "color": "blue"
+            "nodeId": "misae_0100"
           },
           {
             "kind": "node",
             "sectionId": "misae",
-            "nodeId": "misae_0140",
-            "color": "blue"
+            "nodeId": "misae_0140"
           },
           {
             "kind": "node",
             "sectionId": "misae",
-            "nodeId": "misae_0150",
-            "color": "blue"
+            "nodeId": "misae_0150"
           }
         ],
         "events": [
@@ -345,14 +336,12 @@
           {
             "kind": "route",
             "routeId": "tomoyo",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           },
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0930",
-            "color": "blue"
+            "nodeId": "tomoyo_0930"
           }
         ]
       }

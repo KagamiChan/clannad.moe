@@ -1321,104 +1321,87 @@
           {
             "kind": "node",
             "sectionId": "public/apr-15",
-            "nodeId": "apr15_0080",
-            "color": "blue"
+            "nodeId": "apr15_0080"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-15",
-            "nodeId": "apr15_0090",
-            "color": "red"
+            "nodeId": "apr15_0090"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-19",
-            "nodeId": "apr19_0420",
-            "color": "blue"
+            "nodeId": "apr19_0420"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-19",
-            "nodeId": "apr19_0430",
-            "color": "red"
+            "nodeId": "apr19_0430"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-19",
-            "nodeId": "apr19_0450",
-            "color": "blue"
+            "nodeId": "apr19_0450"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-19",
-            "nodeId": "apr19_0470",
-            "color": "red"
+            "nodeId": "apr19_0470"
           },
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0020",
-            "color": "blue"
+            "nodeId": "kotomi_0020"
           },
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0030",
-            "color": "red"
+            "nodeId": "kotomi_0030"
           },
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0250",
-            "color": "blue"
+            "nodeId": "kotomi_0250"
           },
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0270",
-            "color": "red"
+            "nodeId": "kotomi_0270"
           },
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0370",
-            "color": "blue"
+            "nodeId": "kotomi_0370"
           },
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0390",
-            "color": "red"
+            "nodeId": "kotomi_0390"
           },
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0620",
-            "color": "blue"
+            "nodeId": "kotomi_0620"
           },
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0630",
-            "color": "red"
+            "nodeId": "kotomi_0630"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-16",
-            "nodeId": "apr16_0290",
-            "color": "blue"
+            "nodeId": "apr16_0290"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-17",
-            "nodeId": "apr17_0270",
-            "color": "red"
+            "nodeId": "apr17_0270"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-16",
-            "nodeId": "apr16_0300",
-            "color": "red"
+            "nodeId": "apr16_0300"
           }
         ],
         "events": [
@@ -2008,8 +1991,7 @@
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0420",
-            "color": "red"
+            "nodeId": "kotomi_0420"
           }
         ]
       }
@@ -2039,8 +2021,7 @@
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0460",
-            "color": "red"
+            "nodeId": "kotomi_0460"
           }
         ]
       }
@@ -2070,14 +2051,12 @@
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0580",
-            "color": "blue"
+            "nodeId": "kotomi_0580"
           },
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0590",
-            "color": "red"
+            "nodeId": "kotomi_0590"
           }
         ]
       }
@@ -2107,26 +2086,22 @@
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0640",
-            "color": "red"
+            "nodeId": "kotomi_0640"
           },
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0630",
-            "color": "red"
+            "nodeId": "kotomi_0630"
           },
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0680",
-            "color": "blue"
+            "nodeId": "kotomi_0680"
           },
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0690",
-            "color": "red"
+            "nodeId": "kotomi_0690"
           }
         ]
       }
@@ -2156,8 +2131,7 @@
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0800",
-            "color": "red"
+            "nodeId": "kotomi_0800"
           }
         ]
       }
@@ -2187,14 +2161,12 @@
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0830",
-            "color": "red"
+            "nodeId": "kotomi_0830"
           },
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0860",
-            "color": "red"
+            "nodeId": "kotomi_0860"
           }
         ]
       }
@@ -2224,8 +2196,7 @@
           {
             "kind": "node",
             "sectionId": "kotomi",
-            "nodeId": "kotomi_0880",
-            "color": "blue"
+            "nodeId": "kotomi_0880"
           }
         ]
       }

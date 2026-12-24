@@ -286,13 +286,9 @@ for (const [sectionId, section] of sections) {
         if (ref.kind === 'node') {
           totalNodeRefs++
           const target = nodeIndex.get(ref.nodeId)!
-          check(
-            validCommentTarget(ref.color, target.node.kind),
-            `${ref.color} ${label} ref cannot target ${target.node.kind} ${ref.nodeId}`,
-          )
+          check(validCommentTarget(target.node.kind), `${label} ref cannot target ${target.node.kind} ${ref.nodeId}`)
         } else {
           totalRouteRefs++
-          check(ref.color === 'blue', `route ${label} ref must be blue ${sectionId}/${node.id}[${index}]`)
           check(
             routeIds.has(ref.routeId),
             `${label} ref unknown route ${ref.routeId} from ${sectionId}/${node.id}[${index}]`,
@@ -308,12 +304,8 @@ for (const [sectionId, section] of sections) {
           `aside ref missing target ${ref.sectionId}/${ref.nodeId} from ${sectionId}/${node.id}[${index}]`,
         )
         if (target)
-          check(
-            validCommentTarget(ref.color, target.node.kind),
-            `${ref.color} aside ref cannot target ${target.node.kind} ${ref.nodeId}`,
-          )
+          check(validCommentTarget(target.node.kind), `aside ref cannot target ${target.node.kind} ${ref.nodeId}`)
       } else {
-        check(ref.color === 'blue', `route aside ref must be blue ${sectionId}/${node.id}[${index}]`)
         check(
           routeIds.has(ref.routeId),
           `aside ref unknown route ${ref.routeId} from ${sectionId}/${node.id}[${index}]`,

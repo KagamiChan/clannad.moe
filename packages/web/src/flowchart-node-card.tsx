@@ -1,5 +1,5 @@
 import type { SemanticNodeKind } from '@clannad/core/node-schema'
-import type { CardKind } from './node-schema'
+import type { CardKind, ReferenceCard } from './node-schema'
 import { memo, type CSSProperties, type ReactNode } from 'react'
 import { cva } from 'class-variance-authority'
 import {
@@ -25,7 +25,7 @@ import {
   Route,
 } from 'lucide-react'
 import type { GraphNode, RouteEffect } from '@clannad/core/types'
-import { Badge, badgeVariants } from '@/components/ui/badge'
+import { Badge, badgeVariants, enterSurface } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { LightOrbMark } from './brand'
 import { EventIcon } from './icons'
@@ -95,12 +95,14 @@ function PathBadge({ lang }: { lang: Lang }) {
   )
 }
 
+const criticalSurface = 'border-[#1f6b4b] bg-[#eefaf3]'
+
 const kindSurfaces = {
   event: 'border-slate-300 bg-slate-50 text-slate-700',
   orb: 'border-[#e6c373] [--strip:#e3a426] bg-[#fff8e5] text-[#754911]',
-  option: 'border-[#d4e0ea] [--strip:#4a9a70] bg-white',
-  selection: 'border-[#b5d4ea] [--strip:#256aa8] bg-[#f4f9fe]',
-  condition: 'border-dashed border-[#ddb054] bg-[#fffcf2]',
+  option: 'border-[#d4e0ea] [--strip:#4a9a70] bg-white text-[var(--ink-primary)]',
+  selection: 'border-[#b5d4ea] [--strip:#256aa8] bg-[#f4f9fe] text-[var(--ink-primary)]',
+  condition: 'border-dashed border-[#ddb054] bg-[#fffcf2] text-[var(--ink-primary)]',
   condition_branch: 'border-[#e4d5b0] bg-[#fcfaf2] text-[#4d4026]',
   date: 'border-[#1c3d5c] bg-[linear-gradient(135deg,#28547d_0%,#1d3e5e_100%)] text-[#fcfdff]',
   quit: 'border-[#561f2e] [--strip:#eab062] bg-[linear-gradient(135deg,#7c3548_0%,#602535_100%)] text-[#fffafb]',
@@ -143,6 +145,21 @@ const nodeCardVariants = cva(
 
 const positiveSurface =
   'border-[#1b5245] [--strip:#f2c85b] bg-[linear-gradient(135deg,#256b5b_0%,#1b5245_100%)] text-[#fffef8]'
+
+export function referenceSurface(card: ReferenceCard | 'route', planner?: FlowchartNodeCardProps['planner']) {
+  if (card === 'route') return enterSurface
+  return cn(
+    kindSurfaces[card.kind],
+    card.positiveEnding && positiveSurface,
+    planner === 'critical' && criticalSurface,
+    planner === 'trap' && trapOutline,
+  )
+}
+
+export function ReferenceIcon({ card }: { card: ReferenceCard | 'route' }) {
+  if (card === 'route') return <Plus size={13} strokeWidth={2.4} aria-hidden="true" />
+  return card.replay ? <ReplayMark /> : <NodeKindIcon {...card} />
+}
 
 export function CardKindPill({
   lang,
@@ -483,7 +500,7 @@ export const FlowchartNodeCard = memo(function FlowchartNodeCard({
         kind,
         dateExit && 'date-exit',
         focused && 'focused opacity-100!',
-        planner === 'critical' && 'border-[#1f6b4b] bg-[#eefaf3] ring-2 ring-[#257a55]/40',
+        planner === 'critical' && [criticalSurface, 'ring-2 ring-[#257a55]/40'],
         planner === 'path' && 'outline-2 outline-dotted outline-[#31745b] outline-offset-1',
         planner === 'trap' && trapOutline,
         visited && 'visited',

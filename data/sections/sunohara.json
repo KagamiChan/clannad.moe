@@ -61,14 +61,12 @@
           {
             "kind": "node",
             "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660",
-            "color": "blue"
+            "nodeId": "apr23_0660"
           },
           {
             "kind": "route",
             "routeId": "public",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           }
         ]
       },
@@ -311,8 +309,7 @@
           {
             "kind": "node",
             "sectionId": "sunohara",
-            "nodeId": "sunohara_0550",
-            "color": "blue"
+            "nodeId": "sunohara_0550"
           }
         ]
       }
@@ -347,8 +344,7 @@
           {
             "kind": "route",
             "routeId": "sunohara",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           }
         ]
       }
@@ -640,14 +636,12 @@
           {
             "kind": "node",
             "sectionId": "sunohara",
-            "nodeId": "sunohara_0030",
-            "color": "blue"
+            "nodeId": "sunohara_0030"
           },
           {
             "kind": "node",
             "sectionId": "sunohara",
-            "nodeId": "sunohara_0020",
-            "color": "blue"
+            "nodeId": "sunohara_0020"
           }
         ],
         "events": [
@@ -708,62 +702,52 @@
           {
             "kind": "node",
             "sectionId": "public/apr-21",
-            "nodeId": "apr21_0050",
-            "color": "blue"
+            "nodeId": "apr21_0050"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-21",
-            "nodeId": "apr21_0070",
-            "color": "red"
+            "nodeId": "apr21_0070"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-21",
-            "nodeId": "apr21_0060",
-            "color": "red"
+            "nodeId": "apr21_0060"
           },
           {
             "kind": "node",
             "sectionId": "sunohara",
-            "nodeId": "sunohara_0240",
-            "color": "blue"
+            "nodeId": "sunohara_0240"
           },
           {
             "kind": "node",
             "sectionId": "sunohara",
-            "nodeId": "sunohara_0200",
-            "color": "blue"
+            "nodeId": "sunohara_0200"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660",
-            "color": "blue"
+            "nodeId": "apr23_0660"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-23",
-            "nodeId": "apr23_0820",
-            "color": "red"
+            "nodeId": "apr23_0820"
           },
           {
             "kind": "route",
             "routeId": "nagisa",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           },
           {
             "kind": "route",
             "routeId": "fuuko",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           },
           {
             "kind": "route",
             "routeId": "sunohara",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           }
         ],
         "events": [
@@ -871,38 +855,32 @@
           {
             "kind": "node",
             "sectionId": "public/apr-23",
-            "nodeId": "apr23_0820",
-            "color": "red"
+            "nodeId": "apr23_0820"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660",
-            "color": "blue"
+            "nodeId": "apr23_0660"
           },
           {
             "kind": "route",
             "routeId": "yukine",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-16",
-            "nodeId": "apr16_0420",
-            "color": "red"
+            "nodeId": "apr16_0420"
           },
           {
             "kind": "node",
             "sectionId": "sunohara",
-            "nodeId": "sunohara_0230",
-            "color": "blue"
+            "nodeId": "sunohara_0230"
           },
           {
             "kind": "node",
             "sectionId": "sunohara",
-            "nodeId": "sunohara_0220",
-            "color": "blue"
+            "nodeId": "sunohara_0220"
           }
         ],
         "events": [

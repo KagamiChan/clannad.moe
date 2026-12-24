@@ -96,14 +96,12 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0050",
-            "color": "blue"
+            "nodeId": "nagisa_0050"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0060",
-            "color": "red"
+            "nodeId": "nagisa_0060"
           }
         ]
       }
@@ -207,8 +205,7 @@
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0220",
-            "color": "red"
+            "nodeId": "apr20_0220"
           }
         ]
       }
@@ -358,8 +355,7 @@
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_1250",
-            "color": "blue"
+            "nodeId": "after_story_1250"
           }
         ]
       }
@@ -563,8 +559,7 @@
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_1250",
-            "color": "blue"
+            "nodeId": "after_story_1250"
           }
         ]
       }
@@ -733,62 +728,52 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1600",
-            "color": "blue"
+            "nodeId": "nagisa_1600"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1410",
-            "color": "blue"
+            "nodeId": "nagisa_1410"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0600",
-            "color": "red"
+            "nodeId": "nagisa_0600"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0520",
-            "color": "red"
+            "nodeId": "nagisa_0520"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0930",
-            "color": "red"
+            "nodeId": "nagisa_0930"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1580",
-            "color": "red"
+            "nodeId": "nagisa_1580"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1510",
-            "color": "red"
+            "nodeId": "nagisa_1510"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1630",
-            "color": "blue"
+            "nodeId": "nagisa_1630"
           },
           {
             "kind": "route",
             "routeId": "nagisa",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           },
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_1250",
-            "color": "blue"
+            "nodeId": "after_story_1250"
           }
         ],
         "rules": [
@@ -1048,32 +1033,27 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1590",
-            "color": "red"
+            "nodeId": "nagisa_1590"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1660",
-            "color": "blue"
+            "nodeId": "nagisa_1660"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0220",
-            "color": "red"
+            "nodeId": "apr20_0220"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0060",
-            "color": "red"
+            "nodeId": "nagisa_0060"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1450",
-            "color": "blue"
+            "nodeId": "nagisa_1450"
           }
         ]
       }
@@ -1350,8 +1330,7 @@
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_1250",
-            "color": "blue"
+            "nodeId": "after_story_1250"
           }
         ]
       }
@@ -1789,20 +1768,17 @@
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1700",
-            "color": "blue"
+            "nodeId": "fuuko_1700"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1860",
-            "color": "blue"
+            "nodeId": "fuuko_1860"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1870",
-            "color": "blue"
+            "nodeId": "fuuko_1870"
           }
         ]
       },
@@ -1939,20 +1915,17 @@
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1700",
-            "color": "blue"
+            "nodeId": "fuuko_1700"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1860",
-            "color": "blue"
+            "nodeId": "fuuko_1860"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1870",
-            "color": "blue"
+            "nodeId": "fuuko_1870"
           }
         ]
       },
@@ -1997,26 +1970,22 @@
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_1810",
-            "color": "red"
+            "nodeId": "after_story_1810"
           },
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_1740",
-            "color": "blue"
+            "nodeId": "after_story_1740"
           },
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_1830",
-            "color": "red"
+            "nodeId": "after_story_1830"
           },
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_1840",
-            "color": "red"
+            "nodeId": "after_story_1840"
           }
         ]
       },
@@ -2034,38 +2003,32 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1150",
-            "color": "red"
+            "nodeId": "nagisa_1150"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0110",
-            "color": "blue"
+            "nodeId": "nagisa_0110"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0130",
-            "color": "red"
+            "nodeId": "nagisa_0130"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1860",
-            "color": "blue"
+            "nodeId": "fuuko_1860"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1870",
-            "color": "blue"
+            "nodeId": "fuuko_1870"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1700",
-            "color": "blue"
+            "nodeId": "fuuko_1700"
           }
         ]
       }
@@ -2143,26 +2106,22 @@
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_1810",
-            "color": "red"
+            "nodeId": "after_story_1810"
           },
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_1740",
-            "color": "blue"
+            "nodeId": "after_story_1740"
           },
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_1830",
-            "color": "red"
+            "nodeId": "after_story_1830"
           },
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_1840",
-            "color": "red"
+            "nodeId": "after_story_1840"
           }
         ]
       },
@@ -2180,56 +2139,47 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0110",
-            "color": "blue"
+            "nodeId": "nagisa_0110"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0120",
-            "color": "red"
+            "nodeId": "nagisa_0120"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0180",
-            "color": "blue"
+            "nodeId": "nagisa_0180"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0200",
-            "color": "red"
+            "nodeId": "nagisa_0200"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1010",
-            "color": "blue"
+            "nodeId": "nagisa_1010"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1030",
-            "color": "red"
+            "nodeId": "nagisa_1030"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1860",
-            "color": "blue"
+            "nodeId": "fuuko_1860"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1870",
-            "color": "blue"
+            "nodeId": "fuuko_1870"
           },
           {
             "kind": "node",
             "sectionId": "fuuko",
-            "nodeId": "fuuko_1700",
-            "color": "blue"
+            "nodeId": "fuuko_1700"
           }
         ]
       }
@@ -2396,62 +2346,52 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1630",
-            "color": "blue"
+            "nodeId": "nagisa_1630"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1650",
-            "color": "red"
+            "nodeId": "nagisa_1650"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1640",
-            "color": "red"
+            "nodeId": "nagisa_1640"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0290",
-            "color": "blue"
+            "nodeId": "nagisa_0290"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1410",
-            "color": "blue"
+            "nodeId": "nagisa_1410"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0600",
-            "color": "red"
+            "nodeId": "nagisa_0600"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0520",
-            "color": "red"
+            "nodeId": "nagisa_0520"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0930",
-            "color": "red"
+            "nodeId": "nagisa_0930"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1580",
-            "color": "red"
+            "nodeId": "nagisa_1580"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1510",
-            "color": "red"
+            "nodeId": "nagisa_1510"
           }
         ],
         "events": [
@@ -2739,20 +2679,17 @@
         {
           "kind": "route",
           "routeId": "nagisa",
-          "effect": "enter",
-          "color": "blue"
+          "effect": "enter"
         },
         {
           "kind": "node",
           "sectionId": "nagisa",
-          "nodeId": "nagisa_1700",
-          "color": "blue"
+          "nodeId": "nagisa_1700"
         },
         {
           "kind": "node",
           "sectionId": "nagisa",
-          "nodeId": "nagisa_1660",
-          "color": "blue"
+          "nodeId": "nagisa_1660"
         }
       ]
     },
@@ -3112,8 +3049,7 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1660",
-            "color": "blue"
+            "nodeId": "nagisa_1660"
           }
         ]
       }
@@ -3143,8 +3079,7 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1660",
-            "color": "blue"
+            "nodeId": "nagisa_1660"
           }
         ]
       }
@@ -3255,14 +3190,12 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1790",
-            "color": "red"
+            "nodeId": "nagisa_1790"
           },
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_0630",
-            "color": "blue"
+            "nodeId": "after_story_0630"
           }
         ],
         "events": [
@@ -3629,8 +3562,7 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1940",
-            "color": "red"
+            "nodeId": "nagisa_1940"
           }
         ]
       }
@@ -3660,8 +3592,7 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1970",
-            "color": "red"
+            "nodeId": "nagisa_1970"
           }
         ]
       }
@@ -3707,8 +3638,7 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1960",
-            "color": "red"
+            "nodeId": "nagisa_1960"
           }
         ]
       }
@@ -3803,20 +3733,17 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0110",
-            "color": "blue"
+            "nodeId": "nagisa_0110"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0120",
-            "color": "red"
+            "nodeId": "nagisa_0120"
           },
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_1250",
-            "color": "blue"
+            "nodeId": "after_story_1250"
           }
         ]
       },
@@ -3869,8 +3796,7 @@
         {
           "kind": "node",
           "sectionId": "nagisa",
-          "nodeId": "nagisa_0300",
-          "color": "blue"
+          "nodeId": "nagisa_0300"
         }
       ]
     },
@@ -3968,44 +3894,37 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0330",
-            "color": "blue"
+            "nodeId": "nagisa_0330"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0350",
-            "color": "red"
+            "nodeId": "nagisa_0350"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0340",
-            "color": "blue"
+            "nodeId": "nagisa_0340"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0360",
-            "color": "red"
+            "nodeId": "nagisa_0360"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0370",
-            "color": "red"
+            "nodeId": "nagisa_0370"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0380",
-            "color": "red"
+            "nodeId": "nagisa_0380"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0290",
-            "color": "blue"
+            "nodeId": "nagisa_0290"
           }
         ],
         "events": [
@@ -4228,14 +4147,12 @@
           {
             "kind": "node",
             "sectionId": "public/apr-22",
-            "nodeId": "apr22_0190",
-            "color": "red"
+            "nodeId": "apr22_0190"
           },
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_1250",
-            "color": "blue"
+            "nodeId": "after_story_1250"
           }
         ]
       }
@@ -4369,20 +4286,17 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0300",
-            "color": "blue"
+            "nodeId": "nagisa_0300"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0680",
-            "color": "blue"
+            "nodeId": "nagisa_0680"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0950",
-            "color": "blue"
+            "nodeId": "nagisa_0950"
           }
         ],
         "events": [
@@ -4740,44 +4654,37 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0300",
-            "color": "blue"
+            "nodeId": "nagisa_0300"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0950",
-            "color": "blue"
+            "nodeId": "nagisa_0950"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0980",
-            "color": "blue"
+            "nodeId": "nagisa_0980"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1100",
-            "color": "blue"
+            "nodeId": "nagisa_1100"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0120",
-            "color": "red"
+            "nodeId": "nagisa_0120"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-23",
-            "nodeId": "apr23_1100",
-            "color": "blue"
+            "nodeId": "apr23_1100"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-23",
-            "nodeId": "apr23_1120",
-            "color": "red"
+            "nodeId": "apr23_1120"
           }
         ],
         "selectId": "node.nagisa_0680.comment.select"
@@ -5050,44 +4957,37 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0300",
-            "color": "blue"
+            "nodeId": "nagisa_0300"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0950",
-            "color": "blue"
+            "nodeId": "nagisa_0950"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0980",
-            "color": "blue"
+            "nodeId": "nagisa_0980"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1100",
-            "color": "blue"
+            "nodeId": "nagisa_1100"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0120",
-            "color": "red"
+            "nodeId": "nagisa_0120"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-23",
-            "nodeId": "apr23_1100",
-            "color": "blue"
+            "nodeId": "apr23_1100"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-23",
-            "nodeId": "apr23_1120",
-            "color": "red"
+            "nodeId": "apr23_1120"
           }
         ],
         "selectId": "node.nagisa_0790.comment.select"
@@ -5237,32 +5137,27 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0110",
-            "color": "blue"
+            "nodeId": "nagisa_0110"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0120",
-            "color": "red"
+            "nodeId": "nagisa_0120"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-15",
-            "nodeId": "apr15_0290",
-            "color": "blue"
+            "nodeId": "apr15_0290"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-15",
-            "nodeId": "apr15_0300",
-            "color": "red"
+            "nodeId": "apr15_0300"
           },
           {
             "kind": "node",
             "sectionId": "after-story",
-            "nodeId": "after_story_1250",
-            "color": "blue"
+            "nodeId": "after_story_1250"
           }
         ]
       }
@@ -5491,44 +5386,37 @@
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0300",
-            "color": "blue"
+            "nodeId": "nagisa_0300"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0950",
-            "color": "blue"
+            "nodeId": "nagisa_0950"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0980",
-            "color": "blue"
+            "nodeId": "nagisa_0980"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_1100",
-            "color": "blue"
+            "nodeId": "nagisa_1100"
           },
           {
             "kind": "node",
             "sectionId": "nagisa",
-            "nodeId": "nagisa_0120",
-            "color": "red"
+            "nodeId": "nagisa_0120"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-23",
-            "nodeId": "apr23_1100",
-            "color": "blue"
+            "nodeId": "apr23_1100"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-23",
-            "nodeId": "apr23_1120",
-            "color": "red"
+            "nodeId": "apr23_1120"
           }
         ],
         "selectId": "node.nagisa_0940.comment.select"

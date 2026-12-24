@@ -4,8 +4,8 @@ import type { PlannerTarget } from '@clannad/core/planner-types'
 
 export type CompactSelectSegment =
   | string
-  | [color: 0 | 1, text: string, sectionIdx: number, nodeId: string]
-  | [color: 0 | 1, text: string, routeId: string]
+  | [text: string, sectionIdx: number, nodeId: string]
+  | [text: string, routeId: string]
 
 export type CompactNodeIndexEntry = string | [text: string, safeTag: string, guideNote: string | CompactSelectSegment[]]
 
@@ -30,10 +30,9 @@ export function compactNodeIndex(index: Record<string, NodeIndexEntry>): Compact
   }
   const compactSegment = (segment: CommentSelectSegment): CompactSelectSegment => {
     if (segment.kind === 'text') return segment.text
-    const color = segment.color === 'red' ? 0 : 1
     return segment.ref.kind === 'node'
-      ? [color, segment.text, sectionIdxOf(segment.ref.sectionId), segment.ref.nodeId]
-      : [color, segment.text, segment.ref.routeId]
+      ? [segment.text, sectionIdxOf(segment.ref.sectionId), segment.ref.nodeId]
+      : [segment.text, segment.ref.routeId]
   }
   for (const [id, entry] of Object.entries(index)) {
     const sectionIdx = sectionIdxOf(entry.sectionId)
@@ -55,15 +54,13 @@ export function hydrateNodeIndex(compact: CompactNodeIndex): Map<string, NodeInd
   const { sections, groups } = compact
   const hydrateSegment = (segment: CompactSelectSegment): CommentSelectSegment => {
     if (typeof segment === 'string') return { kind: 'text', text: segment }
-    const color = segment[0] === 0 ? 'red' : 'blue'
-    return segment.length === 4
+    return segment.length === 3
       ? {
           kind: 'ref',
-          color,
-          text: segment[1],
-          ref: { kind: 'node', sectionId: sections[segment[2]], nodeId: segment[3] },
+          text: segment[0],
+          ref: { kind: 'node', sectionId: sections[segment[1]], nodeId: segment[2] },
         }
-      : { kind: 'ref', color, text: segment[1], ref: { kind: 'route', routeId: segment[2] } }
+      : { kind: 'ref', text: segment[0], ref: { kind: 'route', routeId: segment[1] } }
   }
   for (let i = 0; i < sections.length; i++) {
     const sectionId = sections[i]

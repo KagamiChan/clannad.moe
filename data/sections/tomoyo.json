@@ -145,14 +145,12 @@
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520",
-            "color": "blue"
+            "nodeId": "tomoyo_0520"
           },
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0800",
-            "color": "blue"
+            "nodeId": "tomoyo_0800"
           }
         ]
       }
@@ -664,8 +662,7 @@
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520",
-            "color": "blue"
+            "nodeId": "tomoyo_0520"
           }
         ]
       }
@@ -835,20 +832,17 @@
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0350",
-            "color": "red"
+            "nodeId": "tomoyo_0350"
           },
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0440",
-            "color": "blue"
+            "nodeId": "tomoyo_0440"
           },
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0450",
-            "color": "red"
+            "nodeId": "tomoyo_0450"
           }
         ]
       }
@@ -892,26 +886,22 @@
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0500",
-            "color": "red"
+            "nodeId": "tomoyo_0500"
           },
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520",
-            "color": "blue"
+            "nodeId": "tomoyo_0520"
           },
           {
             "kind": "route",
             "routeId": "tomoyo",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           },
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0800",
-            "color": "blue"
+            "nodeId": "tomoyo_0800"
           }
         ],
         "events": [
@@ -1004,26 +994,22 @@
           {
             "kind": "route",
             "routeId": "public",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           },
           {
             "kind": "route",
             "routeId": "tomoyo",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           },
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0800",
-            "color": "blue"
+            "nodeId": "tomoyo_0800"
           },
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0500",
-            "color": "red"
+            "nodeId": "tomoyo_0500"
           }
         ]
       },
@@ -1149,98 +1135,82 @@
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0860",
-            "color": "blue"
+            "nodeId": "apr18_0860"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-18",
-            "nodeId": "apr18_0870",
-            "color": "red"
+            "nodeId": "apr18_0870"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0120",
-            "color": "blue"
+            "nodeId": "apr20_0120"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0160",
-            "color": "red"
+            "nodeId": "apr20_0160"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0180",
-            "color": "blue"
+            "nodeId": "apr20_0180"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0190",
-            "color": "red"
+            "nodeId": "apr20_0190"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0200",
-            "color": "red"
+            "nodeId": "apr20_0200"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0210",
-            "color": "blue"
+            "nodeId": "apr20_0210"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0230",
-            "color": "red"
+            "nodeId": "apr20_0230"
           },
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0880",
-            "color": "red"
+            "nodeId": "tomoyo_0880"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0170",
-            "color": "red"
+            "nodeId": "apr20_0170"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-20",
-            "nodeId": "apr20_0130",
-            "color": "red"
+            "nodeId": "apr20_0130"
           },
           {
             "kind": "node",
             "sectionId": "misae",
-            "nodeId": "misae_0140",
-            "color": "blue"
+            "nodeId": "misae_0140"
           },
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0930",
-            "color": "red"
+            "nodeId": "tomoyo_0930"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-15",
-            "nodeId": "apr15_0290",
-            "color": "blue"
+            "nodeId": "apr15_0290"
           },
           {
             "kind": "node",
             "sectionId": "public/apr-17",
-            "nodeId": "apr17_0540",
-            "color": "blue"
+            "nodeId": "apr17_0540"
           }
         ],
         "events": [
@@ -1536,14 +1506,12 @@
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0930",
-            "color": "blue"
+            "nodeId": "tomoyo_0930"
           },
           {
             "kind": "route",
             "routeId": "tomoyo",
-            "effect": "enter",
-            "color": "blue"
+            "effect": "enter"
           }
         ]
       }
