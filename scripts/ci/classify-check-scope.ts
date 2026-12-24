@@ -5,48 +5,69 @@ import { fileURLToPath } from 'node:url'
 
 export type CheckScopeResult = {
   runWeb: boolean
+  runNonWebChecks: boolean
   warning?: string
 }
 
-export const NON_WEB_PREFIXES: readonly string[] = ['formal/', 'tools/', 'docs/', 'scripts/verify/']
+export const DOCS_ONLY_PREFIXES: readonly string[] = ['docs/']
 
-export const NON_WEB_FILES: ReadonlySet<string> = new Set(['.github/workflows/verify-lean.yml'])
+export const NON_WEB_CHECK_PREFIXES: readonly string[] = ['formal/', 'tools/', 'scripts/verify/']
+
+export const NON_WEB_CHECK_FILES: ReadonlySet<string> = new Set(['.github/workflows/verify-lean.yml'])
 
 function normalizePath(file: string): string {
   return file.replaceAll('\\', '/').trim()
 }
 
+function isSafeRepoRelativePath(file: string): boolean {
+  return Boolean(file) && !file.startsWith('../') && !file.includes('/../')
+}
+
+export function isDocsOnlyFile(rawFile: string): boolean {
+  const file = normalizePath(rawFile)
+  if (!isSafeRepoRelativePath(file)) return false
+  return DOCS_ONLY_PREFIXES.some((prefix) => file.startsWith(prefix))
+}
+
 export function isNonWebFile(rawFile: string): boolean {
   const file = normalizePath(rawFile)
-  if (!file || file.startsWith('../') || file.includes('/../')) return false
-  if (NON_WEB_FILES.has(file)) return true
-  return NON_WEB_PREFIXES.some((prefix) => file.startsWith(prefix))
+  if (!isSafeRepoRelativePath(file)) return false
+  if (isDocsOnlyFile(file)) return true
+  if (NON_WEB_CHECK_FILES.has(file)) return true
+  return NON_WEB_CHECK_PREFIXES.some((prefix) => file.startsWith(prefix))
 }
 
 export function classifyCheckScope(options: {
   eventName: string
   changedFiles: readonly string[] | null
 }): CheckScopeResult {
-  if (options.eventName !== 'pull_request' && options.eventName !== 'push') {
-    return { runWeb: true }
+  if (options.eventName !== 'pull_request') {
+    return { runWeb: true, runNonWebChecks: false }
   }
 
   if (options.changedFiles === null) {
     return {
       runWeb: true,
-      warning: 'Git diff parents unavailable; running full web checks.',
+      runNonWebChecks: false,
+      warning: 'PR merge parents unavailable; running full web checks.',
     }
   }
 
   if (options.changedFiles.length === 0) {
     return {
       runWeb: true,
+      runNonWebChecks: false,
       warning: 'No changed files detected; running full web checks.',
     }
   }
 
   const allNonWeb = options.changedFiles.every((file) => isNonWebFile(file))
-  return { runWeb: !allNonWeb }
+  if (!allNonWeb) {
+    return { runWeb: true, runNonWebChecks: false }
+  }
+
+  const allDocsOnly = options.changedFiles.every((file) => isDocsOnlyFile(file))
+  return { runWeb: false, runNonWebChecks: !allDocsOnly }
 }
 
 function gitRefExists(ref: string): boolean {
@@ -74,38 +95,26 @@ function gitDiffFiles(baseRef: string, headRef: string): string[] | null {
   }
 }
 
-function readChangedFiles(eventName: string, beforeSha: string | undefined): string[] | null {
-  if (eventName === 'pull_request') {
-    if (!gitRefExists('HEAD^1') || !gitRefExists('HEAD^2')) return null
-    return gitDiffFiles('HEAD^1', 'HEAD')
-  }
-
-  if (eventName === 'push') {
-    const base = beforeSha?.trim() ?? ''
-    if (!base || /^0+$/.test(base) || !gitRefExists(base)) return null
-    return gitDiffFiles(base, 'HEAD')
-  }
-
-  return null
+function readPullRequestChangedFiles(): string[] | null {
+  if (!gitRefExists('HEAD^1') || !gitRefExists('HEAD^2')) return null
+  return gitDiffFiles('HEAD^1', 'HEAD')
 }
 
 function main(): void {
   const eventName = process.env.EVENT_NAME ?? ''
-  const beforeSha = process.env.BEFORE_SHA
-  const changedFiles =
-    eventName === 'pull_request' || eventName === 'push' ? readChangedFiles(eventName, beforeSha) : null
+  const changedFiles = eventName === 'pull_request' ? readPullRequestChangedFiles() : null
   const result = classifyCheckScope({ eventName, changedFiles })
 
   if (result.warning) {
     console.log(`::warning::${result.warning}`)
   }
 
-  const line = `run-web=${result.runWeb}\n`
+  const lines = `run-web=${result.runWeb}\nrun-non-web-checks=${result.runNonWebChecks}\n`
   const outputPath = process.env.GITHUB_OUTPUT
   if (outputPath) {
-    appendFileSync(outputPath, line, 'utf8')
+    appendFileSync(outputPath, lines, 'utf8')
   } else {
-    process.stdout.write(line)
+    process.stdout.write(lines)
   }
 }
 

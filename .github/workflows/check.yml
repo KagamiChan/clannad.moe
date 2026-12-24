@@ -17,10 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       run-web: ${{ steps.scope.outputs.run-web }}
+      run-non-web-checks: ${{ steps.scope.outputs.run-non-web-checks }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -28,7 +29,6 @@ jobs:
         id: scope
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BEFORE_SHA: ${{ github.event.before }}
         run: node scripts/ci/classify-check-scope.ts
 
   lint-build:
@@ -135,8 +135,25 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  non-web-checks:
+    needs: [scope]
+    if: ${{ needs.scope.outputs.run-non-web-checks == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm exec tsc -p tsconfig.scripts.json --noEmit
+      - run: pnpm exec vitest run scripts/test/boundaries.test.ts scripts/test/lean-scope-classifier.test.ts scripts/test/guide-mutations.test.ts
+
   check:
-    needs: [scope, lint-build, unit-test, e2e]
+    needs: [scope, lint-build, unit-test, e2e, non-web-checks]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -144,9 +161,11 @@ jobs:
         env:
           SCOPE_RESULT: ${{ needs.scope.result }}
           RUN_WEB: ${{ needs.scope.outputs.run-web }}
+          RUN_NON_WEB_CHECKS: ${{ needs.scope.outputs.run-non-web-checks }}
           LINT_BUILD_RESULT: ${{ needs.lint-build.result }}
           UNIT_TEST_RESULT: ${{ needs.unit-test.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
+          NON_WEB_CHECKS_RESULT: ${{ needs.non-web-checks.result }}
         run: |
           if [ "$SCOPE_RESULT" != "success" ]; then
             echo "scope did not succeed: $SCOPE_RESULT" >&2
@@ -154,6 +173,14 @@ jobs:
           fi
           if [ "$RUN_WEB" != "true" ] && [ "$RUN_WEB" != "false" ]; then
             echo "Unexpected run-web output: '$RUN_WEB'" >&2
+            exit 1
+          fi
+          if [ "$RUN_NON_WEB_CHECKS" != "true" ] && [ "$RUN_NON_WEB_CHECKS" != "false" ]; then
+            echo "Unexpected run-non-web-checks output: '$RUN_NON_WEB_CHECKS'" >&2
+            exit 1
+          fi
+          if [ "$RUN_WEB" = "true" ] && [ "$RUN_NON_WEB_CHECKS" = "true" ]; then
+            echo "Unexpected overlapping scope outputs: run-web=true and run-non-web-checks=true" >&2
             exit 1
           fi
           if [ "$RUN_WEB" = "true" ]; then
@@ -180,6 +207,17 @@ jobs:
             fi
             if [ "$E2E_RESULT" != "skipped" ]; then
               echo "e2e was expected to be skipped, got: $E2E_RESULT" >&2
+              exit 1
+            fi
+          fi
+          if [ "$RUN_NON_WEB_CHECKS" = "true" ]; then
+            if [ "$NON_WEB_CHECKS_RESULT" != "success" ]; then
+              echo "non-web-checks did not succeed: $NON_WEB_CHECKS_RESULT" >&2
+              exit 1
+            fi
+          else
+            if [ "$NON_WEB_CHECKS_RESULT" != "skipped" ]; then
+              echo "non-web-checks was expected to be skipped, got: $NON_WEB_CHECKS_RESULT" >&2
               exit 1
             fi
           fi
