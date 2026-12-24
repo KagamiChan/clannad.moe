@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { getCachedChapter, loadChapter, withLiveSavePoint } from './chapter-content'
 import { useAsyncResource } from './use-async-resource'
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
-import { CardKindPill } from './flowchart-node-card'
+import { CardKindPill, ReturnToMenuBadge } from './flowchart-node-card'
 import { activeSavePointForMenu, type ActiveSavePoints } from './save-points'
 import { BookText, X } from 'lucide-react'
 import { localeSeparator, m, type Lang } from './i18n'
@@ -235,10 +235,11 @@ export function ChapterReading({
                         lang={lang}
                         kind={node.cardKind}
                         semanticKind={node.semanticKind}
+                        endingKind={node.endingKind}
                         positiveEnding={node.positiveEnding}
-                        returnsToMenu={node.returnsToMenu}
                         title={node.title}
                       />
+                      {node.returnsToMenu && <ReturnToMenuBadge lang={lang} />}
                       {node.safeTag && (
                         <Badge variant="gold" size="compact" className="whitespace-normal">
                           {node.safeTag}

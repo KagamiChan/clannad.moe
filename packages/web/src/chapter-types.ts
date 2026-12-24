@@ -1,5 +1,5 @@
 import type { SemanticNodeKind } from '@clannad/core/node-schema'
-import type { CommentRule } from '@clannad/core/types'
+import type { CommentRule, GraphNode } from '@clannad/core/types'
 import type { Lang } from '@clannad/core/language'
 import type { CardKind } from './node-schema'
 
@@ -29,6 +29,7 @@ export type ChapterContent = {
     kind: string
     cardKind: CardKind
     semanticKind: SemanticNodeKind
+    endingKind?: GraphNode['endingKind']
     positiveEnding?: boolean
     returnsToMenu?: boolean
     safeTag?: string

@@ -11,7 +11,7 @@ import type { SemanticNodeKind } from '@clannad/core/node-schema'
 import type { OptionAttribution } from '@clannad/core/option-events'
 import { ArrowUpRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { CardKindPill, EventBadge, RouteEffectBadge, SkipBadge } from './flowchart-node-card'
+import { CardKindPill, EventBadge, ReturnToMenuBadge, RouteEffectBadge, SkipBadge } from './flowchart-node-card'
 import {
   ChoiceHint,
   CommentBody,
@@ -64,19 +64,20 @@ const action = 'h-auto justify-start py-2 text-left whitespace-normal text-[var(
 const card = 'grid gap-3 p-3 text-sm leading-relaxed text-[var(--ink-secondary)] [&>*]:my-0'
 
 function NodeDetailHeader({ facts, projection, qualifiedTitle: title, chapterHeading, node: n, lang }: Props) {
-  const { semanticKind, cardKind, positiveEnding, returnsToMenu, safeTag } = projection.header
+  const { semanticKind, cardKind, endingKind, positiveEnding, returnsToMenu, safeTag } = projection.header
   const events = facts.eventMarks
   return (
     <header>
       <div className="flex flex-wrap items-center gap-2">
         <CardKindPill
+          endingKind={endingKind}
           positiveEnding={positiveEnding}
-          returnsToMenu={returnsToMenu}
           semanticKind={semanticKind}
           kind={cardKind}
           lang={lang}
           title={title}
         />
+        {returnsToMenu && <ReturnToMenuBadge lang={lang} />}
         <small className="drawer-eyebrow text-xs font-medium text-[var(--ink-muted)]">{chapterHeading}</small>
       </div>
       <h2 className="drawer-title mt-1 text-xl leading-snug font-semibold text-[var(--ink-primary)]">{title}</h2>

@@ -343,6 +343,7 @@ export type NodeSemanticProjection = {
   header: {
     semanticKind: SemanticNodeKind
     cardKind: CardKind
+    endingKind?: GraphNode['endingKind']
     positiveEnding: boolean
     returnsToMenu: boolean
     safeTag?: string
@@ -394,6 +395,7 @@ export function projectNodeSemantics(
   const header: NodeSemanticProjection['header'] = {
     semanticKind: model.semanticKind,
     cardKind: visualKind(model, node),
+    endingKind: node.endingKind,
     positiveEnding: Boolean(node.endingKind && node.endingKind !== 'bad'),
     returnsToMenu: facts.returns.length > 0,
     safeTag,

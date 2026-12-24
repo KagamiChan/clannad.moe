@@ -269,7 +269,7 @@
     "subgraph.group_nagisa_0690.label": "C",
     "subgraph.group_nagisa_0800.label": "D",
     "node.nagisa_0290.comment.rule.0": "There are two parts. Recruit a teammate on April 28 and play the match on April 30 ({1}). Look for the basketball icon.",
-    "node.nagisa_0290.comment.rule.1": "To pass {0} and unlock {7}, you need one of these outcomes: {2}, {3}, {4}, {5} or {6}. With any other teammate you always lose.",
+    "node.nagisa_0290.comment.rule.1": "To pass the condition {0} and unlock {7}, you need one of these outcomes: {2}, {3}, {4}, {5} or {6}. With any other teammate you always lose.",
     "node.nagisa_0290.comment.rule.2": "Winning lets you continue on {8}. Who you recruit affects some AFTER STORY scenes, including {9}.",
     "node.nagisa_1671.text": "Koumura’s Light Orb not yet collected",
     "node.nagisa_1672.text": "Yes",

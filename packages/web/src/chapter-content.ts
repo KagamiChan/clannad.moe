@@ -540,7 +540,7 @@ export function buildChapter(
       const projection = projectNodeSemantics(section, node, facts, { qualifiedTitle, savePoint })
       const title = distinctNoteTitle(node)
       const groups = groupsFor(node, facts, projection)
-      const kind = kindLabel(lang, kindById.get(node.id)!, projection.header.returnsToMenu)
+      const kind = kindLabel(lang, kindById.get(node.id)!, projection.header.endingKind)
       const notes = facts.readingNotes.map((note) =>
         note.segments
           ? { id: note.id, text: note.text, parts: commentParts(note.segments) }
@@ -565,6 +565,7 @@ export function buildChapter(
         kind,
         cardKind: projection.header.cardKind,
         semanticKind: projection.header.semanticKind,
+        endingKind: projection.header.endingKind,
         positiveEnding: projection.header.positiveEnding || undefined,
         returnsToMenu: projection.header.returnsToMenu || undefined,
         safeTag: projection.header.safeTag,
