@@ -334,6 +334,57 @@ def commitExclusivityFindings (ch : Guide.Section) (db : Corpus) : Array Finding
 /-- Verify ending-only exclusion claims: executing the source card (when the optional
 precondition holds) never reaches any excluded target in the same run, while every
 declared reachable target is witnessed in the same run. -/
+private partial def positiveWhenRefs : Guide.ConditionFormula → List String
+  | .picked ref | .observed ref => [ref.nodeId]
+  | .all items => items.toList.flatMap positiveWhenRefs
+  | _ => []
+
+private def endingExclusionTargetCovered (db : Corpus) (srcId dstId : String)
+    (whenFormula : Option Guide.ConditionFormula) : Bool := Id.run do
+  for rowsObs in db.observations do
+    let mut seen : Std.HashSet String := {}
+    let mut active := false
+    for row in rowsObs do
+      match row with
+      | .enter _ =>
+        seen := {}
+        active := false
+      | .cards _ ids _ =>
+        if !active && ids.contains srcId then
+          if whenFormula.all (evalSeenFormula seen) then
+            active := true
+        if active && ids.contains dstId then
+          return true
+        for id in ids do
+          seen := seen.insert id
+      | _ => pure ()
+  return false
+
+def endingExclusionTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Task := Id.run do
+  let mut work := #[]
+  for n in ch.nodes do
+    for (idx, ex) in (n.endingExclusions.getD #[]).toList.enum do
+      let srcId := ex.choiceId.getD n.id
+      let reportKey := ("endingExclusion", s!"{n.id}/{idx}:{srcId}")
+      let whenRefs := ex.«when».map positiveWhenRefs |>.getD []
+      for target in ex.reachableTargets do
+        let dstId := target.nodeId
+        let plans := (objectives c (whenRefs ++ [srcId, dstId])).toOption.getD []
+        if plans.isEmpty then continue
+        let hits := fun (db : Corpus) => db.jumps[(srcId, dstId)]?.getD #[]
+        work := work.push {
+          key := ("endingExclusionTarget", s!"{n.id}/{idx}:{srcId}:{dstId}")
+          reportKey
+          plans
+          accepts := checkBadgeEnter p c srcId #[dstId]
+          acceptsFrom := some (checkBadgeEnterFrom p c srcId #[dstId])
+          indexed := some hits
+          covered := fun db => endingExclusionTargetCovered db srcId dstId ex.«when»
+          titleStateOnly := !((whenRefs.toArray ++ #[srcId, dstId]).any fun id =>
+            (sitesFor c id).any (·.fromSave))
+        }
+  return work
+
 def endingExclusionFindings (ch : Guide.Section) (db : Corpus) : Array Finding := Id.run do
   let mut rows := #[]
   for n in ch.nodes do
@@ -344,7 +395,6 @@ def endingExclusionFindings (ch : Guide.Section) (db : Corpus) : Array Finding :
       let reachList := ex.reachableTargets.toList.map (·.nodeId)
       let mut sawSource := false
       let mut reached : Std.HashSet String := {}
-      let mut globalReached : Std.HashSet String := {}
       let mut violation : Option (Nat × String) := none
       for (tIdx, rowsObs) in db.observations.toList.enum do
         let mut seen : Std.HashSet String := {}
@@ -359,9 +409,6 @@ def endingExclusionFindings (ch : Guide.Section) (db : Corpus) : Array Finding :
               if ex.«when».all (evalSeenFormula seen) then
                 active := true
                 sawSource := true
-            for id in ids do
-              if reachList.contains id then
-                globalReached := globalReached.insert id
             if active then
               for id in ids do
                 if exclSet.contains id && violation.isNone then
@@ -380,12 +427,9 @@ def endingExclusionFindings (ch : Guide.Section) (db : Corpus) : Array Finding :
         if !sawSource then
           rows := rows.push (finding "endingExclusion" key "EVIDENCE_GAP"
             s!"no witness executing {srcId}" none)
-        else if ex.choiceId.isSome && !reachList.isEmpty && reached.isEmpty then
+        else if let some missing := reachList.find? (!reached.contains ·) then
           rows := rows.push (finding "endingExclusion" key "EVIDENCE_GAP"
-            s!"no witness reaching any preserved target after {srcId}" none)
-        else if let some missing := reachList.find? (!globalReached.contains ·) then
-          rows := rows.push (finding "endingExclusion" key "EVIDENCE_GAP"
-            s!"preserved target {missing} never reached in corpus" none)
+            s!"no witness reaching preserved target {missing} after {srcId}" none)
         else
           rows := rows.push (finding "endingExclusion" key "PASS"
             s!"verified {srcId} excludes {exclSet.size} target(s) while preserving {reachList.length} reachable target(s)" none)

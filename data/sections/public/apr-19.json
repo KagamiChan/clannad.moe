@@ -1035,6 +1035,7 @@
       "routeDeadlines": [
         {
           "choiceId": "apr19_0260",
+          "followUpId": "apr19_0320",
           "route": "yukine",
           "kind": "lastChance",
           "when": {

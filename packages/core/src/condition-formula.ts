@@ -1,4 +1,5 @@
 import { localeParenPair, localeSeparator, localeSlash, type LangKey } from './language.ts'
+import { clearEndings } from './manifest-data.ts'
 import type {
   ChoiceRef,
   CommentSelectSegment,
@@ -74,6 +75,23 @@ export function formulaRefs(formula: ConditionFormula): ChoiceRef[] {
   }
 }
 
+export function formulaFlags(formula: ConditionFormula): number[] {
+  switch (formula.kind) {
+    case 'flag':
+      return [formula.flag]
+    case 'picked':
+    case 'observed':
+    case 'orbs':
+      return []
+    case 'not':
+      return formulaFlags(formula.expr)
+    case 'all':
+    case 'any':
+    case 'atLeast':
+      return formula.items.flatMap(formulaFlags)
+  }
+}
+
 export function isDisplayableFormula(formula: ConditionFormula): boolean {
   switch (formula.kind) {
     case 'picked':
@@ -134,14 +152,21 @@ const text = (text: string): Segment => ({ kind: 'text', text })
 export function formatConditionFormula(
   formula: ConditionFormula,
   lang: LangKey,
-  index: ReadonlyMap<string, { text: string; parentId?: string }>,
+  index: ReadonlyMap<string, { text: string; sectionId?: string; parentId?: string }>,
   core: Readonly<Record<string, string>>,
   {
     trueBranch,
     falseBranch,
     previousVisit,
     contextFor,
-  }: { trueBranch: string; falseBranch: string; previousVisit?: Segment[]; contextFor?: (id: string) => Segment[] },
+    flagEndings = clearEndings,
+  }: {
+    trueBranch: string
+    falseBranch: string
+    previousVisit?: Segment[]
+    contextFor?: (id: string) => Segment[]
+    flagEndings?: ReadonlyMap<number, readonly string[]>
+  },
 ): Rules {
   const labels = {
     and: core['formula.and'],
@@ -196,7 +221,23 @@ export function formatConditionFormula(
       const key = item.negative ? `formula.flag.${item.flag}.not` : `formula.flag.${item.flag}`
       const template = core[key]
       if (!template) throw Error(`Missing formula flag template ${key}`)
-      return [text(template)]
+      if (!/\{\d+\}/.test(template)) return [text(template)]
+      const endings = flagEndings.get(item.flag) ?? []
+      const segments: Segment[] = []
+      let cursor = 0
+      for (const match of template.matchAll(/\{(\d+)\}/g)) {
+        const start = match.index ?? 0
+        if (start > cursor) segments.push(text(template.slice(cursor, start)))
+        const nodeId = endings[Number(match[1])]
+        const target = nodeId ? index.get(nodeId) : undefined
+        if (!nodeId || !target?.sectionId) {
+          throw Error(`Missing formula flag ${item.flag} target reference {${match[1]}}`)
+        }
+        segments.push({ kind: 'ref', ref: { kind: 'node', sectionId: target.sectionId, nodeId }, text: target.text })
+        cursor = start + match[0].length
+      }
+      if (cursor < template.length) segments.push(text(template.slice(cursor)))
+      return segments
     }
     if (item.kind === 'orbs') {
       const formatBound = (kind: 'minimum' | 'maximum' | 'exact' | 'notExact', count: number) => {

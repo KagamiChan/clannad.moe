@@ -2317,6 +2317,7 @@
       "routeDeadlines": [
         {
           "choiceId": "apr18_0560",
+          "followUpId": "apr18_0600",
           "route": "yukine",
           "kind": "hasLaterChance",
           "laterMenu": {
@@ -2351,6 +2352,7 @@
         },
         {
           "choiceId": "apr18_0560",
+          "followUpId": "apr18_0600",
           "route": "yukine",
           "kind": "lastChance",
           "when": {

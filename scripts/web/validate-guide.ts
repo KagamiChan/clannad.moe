@@ -667,6 +667,12 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
           for (const dl of node.routeDeadlines) {
             const childOption = section.edges.some((edge) => edge.from === node.id && edge.to === dl.choiceId)
             check(childOption, `node ${node.id} routeDeadline choiceId ${dl.choiceId} is not a child option`)
+            if (dl.followUpId) {
+              check(
+                section.nodes.some((item) => item.id === dl.followUpId && item.kind === 'option'),
+                `node ${node.id} routeDeadline followUpId ${dl.followUpId} is not an option in ${section.sectionId}`,
+              )
+            }
             if (dl.kind === 'hasLaterChance') {
               const later = nodeIndex.get(dl.laterMenu.nodeId)
               check(

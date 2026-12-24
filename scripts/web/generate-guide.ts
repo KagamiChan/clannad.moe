@@ -12,7 +12,7 @@ import { classifyDetailNode } from '@clannad/core/node-schema'
 import { isReplay, visualKind, type ReferenceCard } from '../../packages/web/src/node-schema.ts'
 import { liveChoiceNodes, optionStyle } from '../../packages/web/src/localize-guide.ts'
 import { sourceKind } from '../../packages/web/src/presentation.ts'
-import { formulaRefs } from '@clannad/core/condition-formula'
+import { formulaFlags, formulaRefs } from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import { buildResumeIndex, compactNodeIndex } from '../../packages/web/src/data-codec.ts'
 import { compactSearchIndex } from '../../packages/web/src/search-types.ts'
@@ -111,6 +111,12 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
             refs.add(nodeId)
             const parent = parents.get(nodeId)
             if (parent) refs.add(parent)
+          }
+          for (const flag of formulaFlags(conditionFormula)) {
+            const clear = guide.saves.clears.find((c) => c.flag === flag)
+            if (clear && 'endings' in clear && clear.endings) {
+              for (const endingId of clear.endings) refs.add(endingId)
+            }
           }
         }
         for (const dl of routeDeadlines ?? []) {

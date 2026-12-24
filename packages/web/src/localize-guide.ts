@@ -304,28 +304,21 @@ function formatSimpleCondition(
   formula: ConditionFormula,
   context: CommentContext,
   core: Readonly<Record<string, string>>,
+  negative = false,
 ): CommentSelectSegment[] {
-  if (formula.kind === 'picked' || formula.kind === 'observed') {
-    return renderTemplateSegments(core['hint.cond.picked'] ?? '{0}', [nodeSegmentFor(formula.ref, context)])
-  }
   if (formula.kind === 'not') {
-    if (formula.expr.kind === 'picked' || formula.expr.kind === 'observed') {
-      return renderTemplateSegments(core['hint.cond.notPicked'] ?? '{0}', [nodeSegmentFor(formula.expr.ref, context)])
-    }
-    return renderTemplateSegments(core['hint.cond.notAll'] ?? '{0}', [
-      formatSimpleCondition(formula.expr, context, core),
-    ])
+    return formatSimpleCondition(formula.expr, context, core, !negative)
   }
-  if (formula.kind === 'all') {
-    return joinSegmentLists(
-      formula.items.map((item) => formatSimpleCondition(item, context, core)),
-      core['hint.andSep'] ?? ' & ',
-    )
+  if (formula.kind === 'picked' || formula.kind === 'observed') {
+    const key = negative ? 'hint.cond.notPicked' : 'hint.cond.picked'
+    return renderTemplateSegments(core[key] ?? '{0}', [nodeSegmentFor(formula.ref, context)])
   }
-  if (formula.kind === 'any') {
+  if (formula.kind === 'all' || formula.kind === 'any') {
+    const disjunctive = negative ? formula.kind === 'all' : formula.kind === 'any'
+    const sep = disjunctive ? (core['hint.orSep'] ?? core['hint.listSep'] ?? ', ') : (core['hint.andSep'] ?? ' & ')
     return joinSegmentLists(
-      formula.items.map((item) => formatSimpleCondition(item, context, core)),
-      core['hint.listSep'] ?? ', ',
+      formula.items.map((item) => formatSimpleCondition(item, context, core, negative)),
+      sep,
     )
   }
   return []
@@ -349,25 +342,37 @@ function deriveDeadlineHint(
       ref: { kind: 'node', sectionId: section.sectionId, nodeId: dl.choiceId },
       text: choiceNode ? label(choiceNode) : dl.choiceId,
     }
+    const followUpNode = dl.followUpId ? byId.get(dl.followUpId) : undefined
+    const choiceSegs: CommentSelectSegment[] = followUpNode
+      ? [
+          choiceSeg,
+          { kind: 'text', text: ' → ' },
+          {
+            kind: 'ref',
+            ref: { kind: 'node', sectionId: section.sectionId, nodeId: followUpNode.id },
+            text: label(followUpNode),
+          },
+        ]
+      : [choiceSeg]
     const routeSeg = routeSegmentFor(dl.route, core, context.routeText)
     if (dl.kind === 'hasLaterChance' && dl.laterMenu) {
       const laterSeg = nodeSegmentFor(dl.laterMenu, context)
       if (dl.when) {
         const condSegs = formatSimpleCondition(dl.when, context, core)
         const tmpl = core['hint.deadline.hasLaterChanceWhen']
-        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSeg, routeSeg, laterSeg, condSegs]))
+        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSegs, routeSeg, laterSeg, condSegs]))
       } else {
         const tmpl = core['hint.deadline.hasLaterChance']
-        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSeg, routeSeg, laterSeg]))
+        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSegs, routeSeg, laterSeg]))
       }
     } else if (dl.kind === 'lastChance') {
       if (dl.when) {
         const condSegs = formatSimpleCondition(dl.when, context, core)
         const tmpl = core['hint.deadline.lastChanceWhen']
-        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSeg, routeSeg, condSegs]))
+        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSegs, routeSeg, condSegs]))
       } else {
         const tmpl = core['hint.deadline.lastChance']
-        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSeg, routeSeg]))
+        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSegs, routeSeg]))
       }
     }
   }
@@ -481,10 +486,15 @@ function deriveRouteCommitHint(
     ref: { kind: 'route', routeId: 'public' },
     text: routeText?.('public') ?? core['route.public.title'] ?? core['route.public.label'] ?? 'public',
   }
+  const leaveOptionSegment: CommentSelectSegment = {
+    kind: 'ref',
+    ref: { kind: 'node', sectionId: section.sectionId, nodeId: commit.leaveOption.id },
+    text: label(commit.leaveOption),
+  }
   const key = commit.exitsOthers ? 'hint.routeCommitExclusive' : 'hint.routeCommit'
   const template = core[key]
   if (!template) return undefined
-  return renderTemplateSegments(template, [optionSegment, routeSegment, publicSegment])
+  return renderTemplateSegments(template, [optionSegment, routeSegment, publicSegment, leaveOptionSegment])
 }
 
 export function localizeSection(

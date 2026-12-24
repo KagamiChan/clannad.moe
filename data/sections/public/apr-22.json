@@ -1917,10 +1917,6 @@
           "reachableTargets": [
             {
               "sectionId": "kappei",
-              "nodeId": "kappei_0250"
-            },
-            {
-              "sectionId": "kappei",
               "nodeId": "kappei_0260"
             }
           ]

@@ -955,6 +955,7 @@ private def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : 
           let mut mode : Nat := 0
           let mut sibId : String := ""
           let mut hitLater := false
+          let mut hitFollowUp := dl.followUpId.isNone
           for row in rowsObs do
             match row with
             | .enter _ =>
@@ -962,6 +963,7 @@ private def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : 
               mode := 0
               sibId := ""
               hitLater := false
+              hitFollowUp := dl.followUpId.isNone
             | .cards _ ids _ =>
               if mode == 0 && dl.«when».all (evalSeenFormula seen) then
                 if ids.contains dl.choiceId then
@@ -970,7 +972,8 @@ private def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : 
                   mode := 2
                   sibId := s
               if mode == 1 then
-                if ids.any targets.contains then sawKeepReach := true
+                if dl.followUpId.any ids.contains then hitFollowUp := true
+                if hitFollowUp && ids.any targets.contains then sawKeepReach := true
               if mode == 2 then
                 if dl.laterMenu.any (fun r => ids.contains r.nodeId) then hitLater := true
                 if let some t := ids.find? targets.contains then
