@@ -203,44 +203,64 @@ export function normalizeForSegment(text: string, lang: LangKey, katakanaLexicon
   if (lang !== 'ja' || !katakanaLexicon?.size) return normalized
   const segmenter = getJaSegmenter()
   const { maxLen, prefixes } = getKatakanaLexiconMeta(katakanaLexicon)
+  const fullBoundaries = new Set<number>([normalized.length])
+  const fullSegmentStarts: number[] = []
+  for (const { index } of segmenter.segment(normalized)) {
+    fullBoundaries.add(index)
+    fullSegmentStarts.push(index)
+  }
+  let fullSegIdx = 0
   return normalized.replace(kanaRunPattern, (run, offset: number) => {
     if (!hiraganaCharPattern.test(run)) return run
     const folded = toHiragana(run)
-    const segmentStarts = Array.from(segmenter.segment(run), (part) => part.index)
     const nextChar = normalized[offset + run.length]
     const atTokenEnd = !nextChar || /\s/.test(nextChar)
     let promoted = ''
-    let segIdx = 0
+    let afterPromotion = false
     for (let pos = 0; pos < run.length;) {
       const remaining = run.length - pos
-      let matchEnd = -1
-      for (let len = Math.min(maxLen, remaining); len >= 2; len--) {
-        const end = pos + len
-        if (
-          end < run.length &&
-          katakanaOrProlongedPattern.test(run[end - 1]) &&
-          katakanaOrProlongedPattern.test(run[end])
-        ) {
+      if (fullBoundaries.has(offset + pos) || afterPromotion) {
+        let matchEnd = -1
+        for (let len = Math.min(maxLen, remaining); len >= 2; len--) {
+          const end = pos + len
+          if (
+            end < run.length &&
+            katakanaOrProlongedPattern.test(run[end - 1]) &&
+            katakanaOrProlongedPattern.test(run[end])
+          ) {
+            continue
+          }
+          const slice = run.slice(pos, end)
+          if (len === 2 && len < run.length && !katakanaOrProlongedPattern.test(slice)) {
+            continue
+          }
+          if (len === 3 && pos > 0 && !katakanaOrProlongedPattern.test(slice) && !fullBoundaries.has(offset + end)) {
+            continue
+          }
+          if (katakanaLexicon.has(folded.slice(pos, end))) {
+            matchEnd = end
+            break
+          }
+        }
+        if (matchEnd > pos) {
+          promoted += toKatakana(folded.slice(pos, matchEnd))
+          pos = matchEnd
+          afterPromotion = true
           continue
         }
-        if (katakanaLexicon.has(folded.slice(pos, end))) {
-          matchEnd = end
+        if (atTokenEnd && remaining >= 3 && prefixes.has(folded.slice(pos))) {
+          promoted += toKatakana(folded.slice(pos))
           break
         }
       }
-      if (matchEnd > pos) {
-        promoted += toKatakana(folded.slice(pos, matchEnd))
-        pos = matchEnd
-        continue
+      while (fullSegIdx < fullSegmentStarts.length && fullSegmentStarts[fullSegIdx] <= offset + pos) {
+        fullSegIdx += 1
       }
-      if (atTokenEnd && remaining >= 3 && prefixes.has(folded.slice(pos))) {
-        promoted += toKatakana(folded.slice(pos))
-        break
-      }
-      while (segIdx < segmentStarts.length && segmentStarts[segIdx] <= pos) segIdx += 1
-      const next = segIdx < segmentStarts.length ? segmentStarts[segIdx] : run.length
+      const nextAbs = fullSegIdx < fullSegmentStarts.length ? fullSegmentStarts[fullSegIdx] : offset + run.length
+      const next = Math.min(run.length, nextAbs - offset)
       promoted += run.slice(pos, next)
       pos = next
+      afterPromotion = false
     }
     return promoted
   })

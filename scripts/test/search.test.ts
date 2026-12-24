@@ -80,11 +80,28 @@ test('Japanese segmentation promotes corpus katakana terms without merging trail
     ['ぷれぜ', 'プレゼ'],
     ['ばいお', 'バイオ'],
     ['いべん', 'イベン'],
+    ['ぱん', 'パン'],
+    ['どあ', 'ドア'],
+    ['きす', 'キス'],
+    ['ぐー', 'グー'],
+    ['ぱー', 'パー'],
   ] as const) {
     expect(normalizeForSegment(hiragana, 'ja', jaLexicon)).toBe(katakana)
   }
 
-  for (const nativePhrase of ['おまじない', 'このままじゃいけないと思った', '初回はグッドエンド', '見たいと言う']) {
+  for (const nativePhrase of [
+    'おまじない',
+    'このままじゃいけないと思った',
+    '初回はグッドエンド',
+    '見たいと言う',
+    'ばれなければいいと開き直る',
+    '会わせたくないふたり',
+    '聞きすぎた',
+    '上書きする',
+    '「はい」で引き継ぎデータを上書きする。',
+    '掻きむしりながら',
+    '授業をさぼって',
+  ]) {
     expect(normalizeForSegment(nativePhrase, 'ja', jaLexicon)).toBe(nativePhrase)
   }
 })
@@ -132,6 +149,20 @@ test('Japanese hiragana queries match katakana equivalents in both AND and OR mo
   for (const nativePhrase of ['おまじない', 'このままじゃいけないと思った']) {
     expect(ja(nativePhrase, 'and').length).toBeGreaterThan(0)
   }
+
+  for (const [query, nodeId] of [
+    ['ばれなければいいと開き直る', 'after_story_0060'],
+    ['ばれなければいいと開き直る', 'after_story_1040'],
+    ['会わせたくないふたり', 'apr18_0800'],
+    ['聞きすぎた', 'apr15_0140'],
+    ['上書きする', 'after_story_1250'],
+    ['「はい」で引き継ぎデータを上書きする。', 'after_story_1250'],
+    ['掻きむしりながら', 'apr17_0540'],
+  ] as const) {
+    expect(ja(query, 'and')).toContainEqual(expect.objectContaining({ nodeId }))
+  }
+
+  expect(ja('掻きむしりながら', 'or')).toContainEqual(expect.objectContaining({ nodeId: 'apr17_0540' }))
 })
 
 test('typos and apostrophe variants find the intended cards', () => {
