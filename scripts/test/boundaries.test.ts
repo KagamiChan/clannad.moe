@@ -218,7 +218,7 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
   ])
   for (const file of closure) {
     if (dataInputs.has(file)) continue
-    assert.match(file, /^(scripts\/(planner|ci)|packages\/core)\//, 'Unexpected Lean dependency: ' + file)
+    assert.match(file, /^(scripts\/(planner|ci|verify)|packages\/core)\//, 'Unexpected Lean dependency: ' + file)
     if (file.endsWith('.json')) continue
     for (const target of core.get(file) ?? dependencies(file)) closure.add(target)
   }
@@ -236,7 +236,13 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
     for (const file of [...closure, ...dataInputs]) assert.ok(covered(file, patterns), 'Missing Lean input: ' + file)
     for (const path of patterns) {
       if (path.startsWith('scripts/'))
-        assert.ok(path === 'scripts/planner/**' || path === 'scripts/ci/classify-lean-scope.ts')
+        assert.ok(
+          path === 'scripts/planner/**' ||
+            path === 'scripts/verify/**' ||
+            path === 'scripts/web/validate.ts' ||
+            path === 'scripts/web/validate-*.ts' ||
+            path === 'scripts/ci/classify-lean-scope.ts',
+        )
       assert.doesNotMatch(path, /^(packages\/)?web\//)
     }
   }

@@ -997,7 +997,7 @@ def writeTapes (tapes : Array Trace) (file : System.FilePath) : IO Unit := do
 abbrev Proved := Std.HashMap (String × String) Hit
 
 inductive Domain where
-  | graph | history | persistent | menus | jumps | badges
+  | graph | history | persistent | menus | jumps | badges | planner
   deriving DecidableEq, Inhabited
 
 structure VerifyOptions where
@@ -1005,6 +1005,10 @@ structure VerifyOptions where
   corpus : Option System.FilePath := none
   /-- Write the final in-memory traces as raw `Array Trace` JSON. -/
   saveCorpus : Option System.FilePath := none
+  /-- Guide data root directory (defaults to `../data`). -/
+  dataDir : System.FilePath := "../data"
+  /-- Exported planner graph JSON path (defaults to `planner-graph.json`). -/
+  plannerGraph : Option System.FilePath := none
   sectionId : Option String := none
   only : Option Domain := none
   strict : Bool := false
@@ -1023,6 +1027,8 @@ def VerifyOptions.lights (opts : VerifyOptions) (book : Array Guide.Section) : B
 def VerifyOptions.checkCorpusModes (opts : VerifyOptions) : Except String Unit := do
   if opts.corpus.isSome && opts.saveCorpus.isSome then
     throw "--corpus and --save-corpus are mutually exclusive"
+  if opts.only == some .planner && opts.sectionId.isSome then
+    throw "--only planner cannot be combined with --section"
 
 def parseOptions (args : List String) : Except String VerifyOptions := do
   let rec parse (opts : VerifyOptions) : List String → Except String VerifyOptions
@@ -1038,11 +1044,14 @@ def parseOptions (args : List String) : Except String VerifyOptions := do
         | "menus" => pure Domain.menus
         | "badges" => pure Domain.badges
         | "jumps" => pure Domain.jumps
+        | "planner" => pure Domain.planner
         | _ => throw s!"unknown verification domain {value}"
       parse {opts with only := some domain} rest
     | "--strict-gaps" :: rest => parse {opts with strict := true} rest
     | "--json" :: file :: rest | "export-json" :: file :: rest =>
       parse {opts with output := some file} rest
+    | "--data" :: dir :: rest => parse {opts with dataDir := dir} rest
+    | "--planner-graph" :: file :: rest => parse {opts with plannerGraph := some file} rest
     | "--corpus" :: file :: rest => do
       if opts.corpus.isSome then throw "choose one corpus file"
       parse {opts with corpus := some file} rest

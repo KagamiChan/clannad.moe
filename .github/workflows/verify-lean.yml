@@ -8,6 +8,9 @@ on:
       - tools/*.py
       - packages/core/**
       - scripts/planner/**
+      - scripts/verify/**
+      - scripts/web/validate.ts
+      - scripts/web/validate-*.ts
       - scripts/ci/classify-lean-scope.ts
       - data/manifest.json
       - data/menus.json
@@ -347,8 +350,47 @@ jobs:
           cp "${{ runner.temp }}/clannad-test-inputs/planner-graph.json" planner-graph.json
           "${{ runner.temp }}/bin/clannad-verify-tests" --corpus-only --corpus "${{ runner.temp }}/clannad-test-inputs/corpus.json" --shard "${{ matrix.shard }}"
 
+  clannad-guide-mutations:
+    needs: [scope, build-verify, clannad-strict-gaps]
+    if: ${{ needs.scope.outputs.run-clannad == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download clannad-verify binary
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: clannad-verify-bin
+          path: ${{ runner.temp }}/bin
+      - name: Download test shard inputs
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: clannad-test-inputs
+          path: ${{ runner.temp }}/clannad-test-inputs
+      - name: Run end-to-end guide JSON mutation suite
+        id: mutations
+        run: |
+          chmod +x "${{ runner.temp }}/bin/clannad-verify"
+          node scripts/verify/run-guide-mutations.ts \
+            --corpus "${{ runner.temp }}/clannad-test-inputs/corpus.json" \
+            --verify-bin "${{ runner.temp }}/bin/clannad-verify" \
+            --json "${{ runner.temp }}/guide-mutations-report.json"
+      - name: Upload guide mutation summary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && (steps.mutations.outcome == 'success' || steps.mutations.outcome == 'failure') }}
+        with:
+          name: guide-mutations-report
+          path: ${{ runner.temp }}/guide-mutations-report.json
+          if-no-files-found: error
+
   verify-lean:
-    needs: [scope, build-verify, build-tests, build-proofs, steam-verify, steam-python-tests, clannad-strict-gaps, clannad-tests-corpus-free, clannad-tests]
+    needs: [scope, build-verify, build-tests, build-proofs, steam-verify, steam-python-tests, clannad-strict-gaps, clannad-tests-corpus-free, clannad-tests, clannad-guide-mutations]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -365,6 +407,7 @@ jobs:
           STRICT_GAPS_RESULT: ${{ needs.clannad-strict-gaps.result }}
           CORPUS_FREE_TESTS_RESULT: ${{ needs.clannad-tests-corpus-free.result }}
           TESTS_RESULT: ${{ needs.clannad-tests.result }}
+          MUTATIONS_RESULT: ${{ needs.clannad-guide-mutations.result }}
         run: |
           if [ "$SCOPE_RESULT" != "success" ]; then
             echo "scope did not succeed: $SCOPE_RESULT" >&2
@@ -426,6 +469,10 @@ jobs:
               echo "clannad-tests did not succeed: $TESTS_RESULT" >&2
               exit 1
             fi
+            if [ "$MUTATIONS_RESULT" != "success" ]; then
+              echo "clannad-guide-mutations did not succeed: $MUTATIONS_RESULT" >&2
+              exit 1
+            fi
           else
             if [ "$BUILD_VERIFY_RESULT" != "skipped" ]; then
               echo "build-verify was expected to be skipped, got: $BUILD_VERIFY_RESULT" >&2
@@ -445,6 +492,10 @@ jobs:
             fi
             if [ "$TESTS_RESULT" != "skipped" ]; then
               echo "clannad-tests was expected to be skipped, got: $TESTS_RESULT" >&2
+              exit 1
+            fi
+            if [ "$MUTATIONS_RESULT" != "skipped" ]; then
+              echo "clannad-guide-mutations was expected to be skipped, got: $MUTATIONS_RESULT" >&2
               exit 1
             fi
           fi

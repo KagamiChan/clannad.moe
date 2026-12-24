@@ -654,10 +654,11 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
   let idx := watchLight p baseTags
   let tasks := workItems p book c claims menus opts skipCauses
   let graph := idx.graph p
-  let (table,locale) ← loadMenuOutcomes "../data/locales" book table
+  let localeDir := opts.dataDir / "locales"
+  let (table,locale) ← loadMenuOutcomes localeDir book table
   let locale := if opts.sectionId.isNone then locale else locale.filter fun row =>
     refs.contains row.scriptMenuId || table.bindings.any (·.scriptMenuId == row.scriptMenuId)
-  let languages ← loadLocaleLanguages "../data/locales"
+  let languages ← loadLocaleLanguages localeDir
   let runFinalReport := runFinalReportImpl p graph c book chapters table menus claims locale languages baseTags planner opts skipCauses
   let lights := opts.lights book
   let expand := fun (db : Corpus) (cache : Downstream) => do
@@ -727,7 +728,9 @@ def verifyAll (p : Program) (opts : VerifyOptions)
     (sections : Array Guide.Section) (table : Guide.Menus)
     (skipCauses : Option Guide.SkipCauses := none) : IO Unit := do
   validateOutputPaths opts
-  let planner ← if opts.only.isNone && opts.sectionId.isNone then some <$> Planner.load else pure none
+  let planner ← if opts.includes .planner && opts.sectionId.isNone then
+    some <$> Planner.load (opts.plannerGraph.getD "planner-graph.json")
+  else pure none
   let report ← verifyBook p sections table opts planner skipCauses
   for f in report.results do
     if (f.kind == "planner" || f.kind == "prompt") && f.status != "PASS" then IO.println s!"{f.status} {f.id}: {f.message}"
