@@ -146,11 +146,67 @@ export function validCommentTarget(kind: string): boolean {
 export const schemas = nodeSchemas(z)
 
 export function checkNodeSchema(section: NeutralSection, liveMenus: ReadonlySet<string>, check: Check) {
+  const local = new Map(section.nodes.map((n) => [n.id, n]))
+  const childrenOf = (id: string) => new Set(section.edges.filter((e) => e.from === id).map((e) => e.to))
+  const quizMenus = new Set<string>()
+  const quizWrongOptions = new Set<string>()
   for (const node of section.nodes) {
     if (node.conditionFormula) formulaBranches(section, node.id)
     const { semanticKind } = classifyDetailNode(node, section, liveMenus)
     const result = schemas.semantic.safeParse({ ...node, semanticKind, live: liveMenus.has(node.id) })
     if (!result.success) check(false, `${node.id} (${semanticKind}): ${result.error.message}`)
+    const quiz = node.shrinkingQuiz
+    if (!quiz) continue
+    check(quiz.menus[0] === node.id, `shrinkingQuiz owner mismatch on ${node.id}`)
+    for (let i = 0; i < quiz.menus.length; i++) {
+      const menuId = quiz.menus[i]
+      const winId = quiz.winningChoices[i]
+      check(local.get(menuId)?.kind === 'selection' && liveMenus.has(menuId), `invalid shrinkingQuiz menu ${menuId}`)
+      check(
+        local.get(winId)?.kind === 'option' && childrenOf(menuId).has(winId),
+        `invalid shrinkingQuiz winning choice ${winId} for ${menuId}`,
+      )
+      quizMenus.add(menuId)
+      if (i < quiz.menus.length - 1) {
+        for (const childId of childrenOf(menuId)) {
+          if (childId !== winId && local.get(childId)?.kind === 'option') quizWrongOptions.add(childId)
+        }
+      }
+    }
+    const firstChildren = childrenOf(quiz.menus[0])
+    check(
+      new Set(quiz.wrongChoices).size === quiz.wrongChoices.length &&
+        quiz.wrongChoices.every(
+          (id) => id !== quiz.winningChoices[0] && local.get(id)?.kind === 'option' && firstChildren.has(id),
+        ),
+      `invalid shrinkingQuiz wrongChoices on ${node.id}`,
+    )
+    const allWrongOptions = new Set<string>(quizWrongOptions)
+    const lastMenuId = quiz.menus[quiz.menus.length - 1]
+    const lastWinId = quiz.winningChoices[quiz.winningChoices.length - 1]
+    for (const childId of childrenOf(lastMenuId)) {
+      if (childId !== lastWinId && local.get(childId)?.kind === 'option') allWrongOptions.add(childId)
+    }
+    const goodNode = local.get(quiz.goodEnding)
+    const badNode = local.get(quiz.badEnding)
+    check(
+      goodNode?.kind === 'quit' &&
+        goodNode.endingKind !== 'bad' &&
+        badNode?.kind === 'quit' &&
+        badNode.endingKind === 'bad' &&
+        quiz.goodEnding !== quiz.badEnding &&
+        childrenOf(lastWinId).has(quiz.goodEnding) &&
+        allWrongOptions.size > 0 &&
+        [...allWrongOptions].every((id) => childrenOf(id).has(quiz.badEnding)),
+      `invalid shrinkingQuiz endings on ${node.id}`,
+    )
+  }
+  for (const node of section.nodes) {
+    if (!quizMenus.has(node.id) && !quizWrongOptions.has(node.id)) continue
+    check(
+      !node.comment?.rules && !node.comment?.cautionId && !node.asideNoteIds.length,
+      `shrinkingQuiz node ${node.id} must not declare manual rules, cautionId, or asideNoteIds`,
+    )
   }
 }
 
