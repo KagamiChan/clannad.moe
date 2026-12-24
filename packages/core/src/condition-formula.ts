@@ -124,18 +124,12 @@ type Rules = NonNullable<NonNullable<GraphNode['comment']>['rules']>
 type Segment = CommentSelectSegment
 const text = (text: string): Segment => ({ kind: 'text', text })
 
-export function formatConditionFormula(
-  formula: ConditionFormula,
+function createFormulaRenderer(
   lang: LangKey,
   index: ReadonlyMap<string, { text: string; parentId?: string }>,
   core: Readonly<Record<string, string>>,
-  {
-    trueBranch,
-    falseBranch,
-    previousVisit,
-    contextFor,
-  }: { trueBranch: string; falseBranch: string; previousVisit?: Segment[]; contextFor?: (id: string) => Segment[] },
-): Rules {
+  options?: { previousVisit?: Segment[]; contextFor?: (id: string) => Segment[] },
+) {
   const labels = {
     and: core['formula.and'],
     or: core['formula.or'],
@@ -150,7 +144,7 @@ export function formatConditionFormula(
     if (!target) throw Error('Missing formula reference ' + ref.nodeId)
     return { kind: 'ref', ref: { kind: 'node', ...ref }, text: target.text }
   }
-  function render(item: Normalized, nested = false): Segment[] {
+  return function render(item: Normalized, nested = false): Segment[] {
     if (item.kind === 'atLeast') {
       const segments: Segment[] = []
       const [openParen, closeParen] = localeParenPair(lang)
@@ -191,16 +185,16 @@ export function formatConditionFormula(
     const observed = item.kind === 'observed'
     const source = observed ? ref.nodeId : index.get(ref.nodeId)?.parentId
     if (!source) throw Error('Missing formula menu for ' + ref.nodeId)
-    if (observed && !negative && previousVisit) {
+    if (observed && !negative && options?.previousVisit) {
       return [
-        ...previousVisit.flatMap((step, i) => (i ? [text(' → '), step] : [step])),
+        ...options.previousVisit.flatMap((step, i) => (i ? [text(' → '), step] : [step])),
         text(core['formula.revisit']),
         link(ref),
       ]
     }
     if (observed) segments.push(text(negative ? labels.absent : labels.observed))
     if (observed || !negative) {
-      for (const step of contextFor?.(source) ?? []) segments.push(step, text(' → '))
+      for (const step of options?.contextFor?.(source) ?? []) segments.push(step, text(' → '))
     }
     if (observed) return [...segments, link(ref)]
     segments.push(link({ sectionId: ref.sectionId, nodeId: source }), text(' → '))
@@ -209,6 +203,21 @@ export function formatConditionFormula(
     if (negative) segments.push(text(labels.skipped))
     return segments
   }
+}
+
+export function formatConditionFormula(
+  formula: ConditionFormula,
+  lang: LangKey,
+  index: ReadonlyMap<string, { text: string; parentId?: string }>,
+  core: Readonly<Record<string, string>>,
+  {
+    trueBranch,
+    falseBranch,
+    previousVisit,
+    contextFor,
+  }: { trueBranch: string; falseBranch: string; previousVisit?: Segment[]; contextFor?: (id: string) => Segment[] },
+): Rules {
+  const render = createFormulaRenderer(lang, index, core, { previousVisit, contextFor })
   const root = normalize(formula)
   const items = root.kind === 'all' || root.kind === 'any' ? (!root.routes?.length ? root.items : [root]) : [root]
   const rows: Rules = items.map((item) => ({
@@ -229,69 +238,7 @@ export function formatAvailabilityFormula(
   index: ReadonlyMap<string, { text: string; parentId?: string }>,
   core: Readonly<Record<string, string>>,
 ): CommentSelectSegment[] {
-  const labels = {
-    and: core['formula.and'],
-    or: core['formula.or'],
-    atLeast: core['formula.atLeast'],
-    skipped: core['formula.skipped'],
-    exclude: core['formula.exclude'],
-    observed: core['formula.observed'],
-    absent: core['formula.absent'],
-  }
-  function link(ref: ChoiceRef): Segment {
-    const target = index.get(ref.nodeId)
-    if (!target) throw Error('Missing formula reference ' + ref.nodeId)
-    return { kind: 'ref', ref: { kind: 'node', ...ref }, text: target.text }
-  }
-  function render(item: Normalized, nested = false): Segment[] {
-    if (item.kind === 'atLeast') {
-      const segments: Segment[] = []
-      const [openParen, closeParen] = localeParenPair(lang)
-      if (nested) segments.push(text(openParen))
-      segments.push(text(labels.atLeast.replace('{minimum}', String(item.minimum))))
-      item.items.forEach((child, i) => {
-        if (i) segments.push(text(localeSeparator(lang)))
-        segments.push(...render(child, true))
-      })
-      if (nested) segments.push(text(closeParen))
-      return segments
-    }
-    if ('items' in item) {
-      const segments: Segment[] = []
-      const [openParen, closeParen] = localeParenPair(lang)
-      if (item.routes?.length) {
-        item.routes.forEach((routeId, i) => {
-          if (i) segments.push(text(localeSlash(lang)))
-          segments.push({
-            kind: 'ref',
-            ref: { kind: 'route', routeId },
-            text: core['route.' + routeId + '.title'] ?? core['route.' + routeId + '.label'],
-          })
-        })
-        segments.push(text(lang === 'en' ? ': ' : '：'))
-      }
-      if (nested) segments.push(text(openParen))
-      item.items.forEach((child, i) => {
-        if (i) segments.push(text(item.kind === 'any' ? labels.or : labels.and))
-        segments.push(...render(child, true))
-      })
-      if (nested) segments.push(text(closeParen))
-      return segments
-    }
-    const { ref, negative } = item
-    const date = ref.sectionId.match(/^public\/apr-(\d+)$/)
-    const segments = date ? [text('4/' + date[1] + localeSeparator(lang))] : []
-    const observed = item.kind === 'observed'
-    const source = observed ? ref.nodeId : index.get(ref.nodeId)?.parentId
-    if (!source) throw Error('Missing formula menu for ' + ref.nodeId)
-    if (observed) return [...segments, text(negative ? labels.absent : labels.observed), link(ref)]
-    segments.push(link({ sectionId: ref.sectionId, nodeId: source }), text(' → '))
-    if (negative && labels.exclude) segments.push(text(labels.exclude))
-    segments.push(link(ref))
-    if (negative) segments.push(text(labels.skipped))
-    return segments
-  }
-  return render(normalize(formula))
+  return createFormulaRenderer(lang, index, core)(normalize(formula))
 }
 
 export type ScopeGuard = { scene: string; line: number; taken: boolean }

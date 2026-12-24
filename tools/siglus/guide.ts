@@ -6,22 +6,24 @@ import { loadGuide } from '../../scripts/planner/guide-loader.ts'
 import { generatePlanner } from '../../scripts/planner/generate-planner.ts'
 import type { HistoryGate } from '@clannad/core/planner-types'
 import { createPathPlanner } from '@clannad/core/path-planner'
+import type { LangKey } from '@clannad/core/language'
 import { localizeMenus } from '../../packages/web/src/localize-guide.ts'
 
 const guide = loadGuide()
 const args = process.argv.slice(2)
 const langIndex = args.indexOf('--lang')
-const lang = langIndex < 0 ? 'zh' : args.splice(langIndex, 2)[1]
+const lang = (langIndex < 0 ? 'zh' : args.splice(langIndex, 2)[1]) as LangKey
 if (!['zh', 'ja', 'en'].includes(lang)) throw new Error('Expected --lang zh|ja|en')
 const table = guide.menuTable
-function locale(language: string) {
-  const nodes = new Map<string, { text: string }>(Object.entries(guide.buildNodeIndex(language)))
+function locale(language: LangKey) {
+  const nodes = new Map(Object.entries(guide.buildNodeIndex(language)))
   const { menus } = localizeMenus(
     table,
     guide.chunkValues(language, 'menus'),
     nodes,
     guide.exits,
     guide.chunkValues(language, 'core'),
+    language,
   )
   const items = menus.flatMap((menu) =>
     [...menu.choices, ...(menu.variants ?? []).flatMap((v) => v.choices)].map((item) => ({

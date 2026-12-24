@@ -344,7 +344,7 @@ function combineAvailabilityAndScope(
 function localizeMenu(
   menu: BoundMenu,
   values: Record<string, string>,
-  nodeIndex: ReadonlyMap<string, { text: string; parentId?: string }> | undefined,
+  nodeIndex: ReadonlyMap<string, { text: string; sectionId?: string; parentId?: string }> | undefined,
   exits: Record<string, string>,
   routeText: (id: string) => string,
   lang: LangKey,
@@ -364,10 +364,16 @@ function localizeMenu(
     const colon = lang === 'en' ? ': ' : '：'
     menu.alternatePrompts.forEach((alt, i) => {
       if (i > 0) parts.push({ kind: 'text', text: '\n' })
-      if (prefix) parts.push({ kind: 'text', text: prefix })
-      parts.push(...formatAvailabilityFormula(alt.availability, lang, nodeIndex, core))
       if (alt.promptId && values[alt.promptId]) {
+        if (prefix) parts.push({ kind: 'text', text: prefix })
+        parts.push(...formatAvailabilityFormula(alt.availability, lang, nodeIndex, core))
         parts.push({ kind: 'text', text: colon + values[alt.promptId] })
+      } else if (alt.outcomeId && values[alt.outcomeId]) {
+        parts.push(...formatAvailabilityFormula(alt.availability, lang, nodeIndex, core))
+        parts.push({ kind: 'text', text: ' → ' + values[alt.outcomeId] })
+      } else {
+        if (prefix) parts.push({ kind: 'text', text: prefix })
+        parts.push(...formatAvailabilityFormula(alt.availability, lang, nodeIndex, core))
       }
     })
     if (parts.length) noteSegments = parts
@@ -431,10 +437,10 @@ function localizeMenu(
 export function localizeMenus(
   table: MenuTable,
   values: Record<string, string>,
-  nodeIndex: ReadonlyMap<string, { text: string; parentId?: string }> | undefined,
+  nodeIndex: ReadonlyMap<string, { text: string; sectionId?: string; parentId?: string }> | undefined,
   exits: Record<string, string>,
   core: Record<string, string>,
-  lang: LangKey = 'zh',
+  lang: LangKey,
   scopeFormulas?: ScopeFormulaIndex,
 ): SteamMenus {
   const routeText = routeTextResolver(core)
@@ -444,14 +450,44 @@ export function localizeMenus(
         [...nodeIndex].map(([id, entry]) => [id, entry.parentId ? entry : { ...entry, parentId: parents.get(id) }]),
       )
     : undefined
+  const period = lang === 'en' ? '.' : '。'
   return {
     nodes: Object.fromEntries(
       Object.entries(table.nodes).map(([id, node]) => {
         const rawScriptNote = node.scriptNoteId ? text(values, node.scriptNoteId) : null
-        const scriptNoteSegments =
-          !rawScriptNote && node.availability && enrichedIndex
-            ? formatAvailabilityFormula(node.availability, lang, enrichedIndex, core)
-            : undefined
+        let scriptNoteSegments: CommentSelectSegment[] | undefined
+        if (!rawScriptNote && node.availability && enrichedIndex) {
+          const segments: CommentSelectSegment[] = formatAvailabilityFormula(
+            node.availability,
+            lang,
+            enrichedIndex,
+            core,
+          )
+          const outcome = node.availabilityOutcomeId ? values[node.availabilityOutcomeId] : undefined
+          if (outcome) {
+            segments.push({ kind: 'text', text: ' → ' + outcome + period })
+          } else if (node.availabilityTarget) {
+            const target = enrichedIndex.get(node.availabilityTarget)
+            if (target) {
+              segments.push({ kind: 'text', text: ' → ' })
+              segments.push(
+                target.sectionId
+                  ? {
+                      kind: 'ref',
+                      ref: { kind: 'node', sectionId: target.sectionId, nodeId: node.availabilityTarget },
+                      text: target.text,
+                    }
+                  : { kind: 'text', text: target.text },
+              )
+              segments.push({ kind: 'text', text: period })
+            } else {
+              segments.push({ kind: 'text', text: period })
+            }
+          } else {
+            segments.push({ kind: 'text', text: period })
+          }
+          scriptNoteSegments = segments
+        }
         return [
           id,
           {

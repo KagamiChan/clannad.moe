@@ -995,6 +995,7 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
       }
       for (const alt of menu.alternatePrompts ?? []) {
         if (alt.promptId) menuKeys.add(alt.promptId)
+        if (alt.outcomeId) menuKeys.add(alt.outcomeId)
       }
       for (const variant of menu.variants || []) {
         menuKeys.add(variant.partnerId)
@@ -1027,6 +1028,7 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
         )
         menuKeys.add(metadata.scriptNoteId)
       }
+      if (metadata.availabilityOutcomeId) menuKeys.add(metadata.availabilityOutcomeId)
       if (!metadata.returnMenuId) continue
       const menu = menuTable.menus[metadata.returnMenuId]
       const owner = nodeIndex.get(id)

@@ -9229,7 +9229,8 @@
             "scene": "seen1427.ss",
             "line": 361,
             "serial": "04037560"
-          }
+          },
+          "outcomeId": "menu.1427:365.alt.outcome"
         }
       ]
     },
@@ -10024,7 +10025,8 @@
             "scene": "seen6428.ss",
             "line": 4340,
             "serial": "18081740"
-          }
+          },
+          "outcomeId": "menu.6428:769.alt.misae.outcome"
         },
         {
           "availability": {
@@ -10041,7 +10043,8 @@
             "scene": "seen6428.ss",
             "line": 4345,
             "serial": "18081760"
-          }
+          },
+          "outcomeId": "menu.6428:769.alt.skipMisae.outcome"
         }
       ]
     },
@@ -10066,7 +10069,8 @@
             "scene": "seen6428.ss",
             "line": 4340,
             "serial": "18081740"
-          }
+          },
+          "outcomeId": "menu.6428:769.alt.misae.outcome"
         },
         {
           "availability": {
@@ -10083,7 +10087,8 @@
             "scene": "seen6428.ss",
             "line": 4345,
             "serial": "18081760"
-          }
+          },
+          "outcomeId": "menu.6428:769.alt.skipMisae.outcome"
         }
       ]
     },
@@ -10156,7 +10161,8 @@
             "scene": "seen6428.ss",
             "line": 4340,
             "serial": "18081740"
-          }
+          },
+          "outcomeId": "menu.6428:769.alt.misae.outcome"
         },
         {
           "availability": {
@@ -10173,7 +10179,8 @@
             "scene": "seen6428.ss",
             "line": 4345,
             "serial": "18081760"
-          }
+          },
+          "outcomeId": "menu.6428:769.alt.skipMisae.outcome"
         }
       ]
     },
@@ -11004,7 +11011,8 @@
         "line": 587,
         "taken": true,
         "disjunct": 0
-      }
+      },
+      "availabilityOutcomeId": "node.apr23_0570.availabilityOutcome"
     },
     "apr24_0250": {
       "availability": {
@@ -11072,7 +11080,8 @@
         "line": 587,
         "taken": true,
         "disjunct": 0
-      }
+      },
+      "availabilityOutcomeId": "node.apr23_0570.availabilityOutcome"
     },
     "kotomi_0630": {
       "scriptNoteId": "node.kotomi_0630.scriptNote"

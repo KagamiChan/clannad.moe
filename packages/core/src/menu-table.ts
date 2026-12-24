@@ -17,6 +17,7 @@ export function menuSchema(zod: typeof z) {
     availability: formula,
     promptSource,
     promptId: id.optional(),
+    outcomeId: id.optional(),
   })
   const choice = z.strictObject({ serial: id, index: line, line: line.nullish(), textId: id.optional() })
   const variant = z.strictObject({
@@ -85,6 +86,7 @@ export function menuSchema(zod: typeof z) {
         availability: formula.optional(),
         availabilityGuard: scriptGuard.optional(),
         availabilityTarget: id.optional(),
+        availabilityOutcomeId: id.optional(),
         menuRefs: z.array(id).optional(),
       }),
     ),

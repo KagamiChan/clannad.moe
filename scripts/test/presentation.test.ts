@@ -808,6 +808,7 @@ test('localized exits fall back only for missing destinations and variants follo
     undefined,
     { menu: 'next' },
     {},
+    'en',
   )
   assert.deepEqual(
     menu.choices.map((c) => c.nodeId),
@@ -849,7 +850,7 @@ test('bound menus preserve localized prompts and conditions show the matching ch
   for (const lang of searchLocales) {
     const context = commentContext(lang)
     const { values } = readLocale(lang, 'menus.json')
-    const { menus } = localizeMenus(menuTable, values, context.nodeIndex, guide.exits, context.core)
+    const { menus } = localizeMenus(menuTable, values, context.nodeIndex, guide.exits, context.core, lang)
     function checkPrompt(prompt: string | undefined, promptId: string | undefined, source: string) {
       assert.equal(prompt, promptId ? values[promptId] : undefined, source)
       if (promptId) {
@@ -2453,6 +2454,7 @@ test('choice-option replay outcomes render in Direct outcome card before downstr
     context.nodeIndex,
     guide.exits,
     context.core,
+    'en',
   )
   const nodeIndex = new Map(Object.entries(context.nodeIndex))
   const renderNode = (
