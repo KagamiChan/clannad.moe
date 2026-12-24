@@ -114,7 +114,10 @@ test('check.yml wires scope gate, build-once dist artifact, browser cache, and b
   assert.ok(checkBundleIndex > 0 && httpE2eIndex > checkBundleIndex, 'http E2E must run after check-bundle.ts')
 
   assert.match(workflow, /name:\s*web-dist/)
-  assert.match(workflow, /path:\s*packages\/web\/dist/)
+  assert.match(workflow, /packages\/web\/dist/)
+  assert.match(workflow, /packages\/web\/\.wrangler\/deploy/)
+  assert.match(workflow, /include-hidden-files:\s*true/)
+  assert.match(workflow, /name:\s*web-dist\n\s+path:\s*packages\/web\b/)
   assert.match(workflow, /retention-days:\s*1/)
   assert.match(workflow, /needs:\s*\[scope,\s*lint-build\]/)
   assert.match(workflow, /shard:\s*\['1\/3',\s*'2\/3',\s*'3\/3'\]/)
