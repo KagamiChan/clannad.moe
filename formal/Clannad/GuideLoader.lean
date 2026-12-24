@@ -91,7 +91,8 @@ private def loadFiles {α : Type} (dir : System.FilePath) (decode : Json → Exc
       decode doc
     IO.ofExcept (result.mapError fun e => s!"{path}: {e}")
 
-def loadGuide (dataDir : System.FilePath) : IO (Array Guide.Section × Guide.Menus × Guide.SkipCauses) := do
+def loadGuide (dataDir : System.FilePath) :
+    IO (Array Guide.Section × Guide.Menus × Guide.SkipCauses × Guide.SaveData) := do
   let manifest ← IO.ofExcept (Json.parse (← IO.FS.readFile (dataDir / "manifest.json")))
   let assets ← IO.ofExcept (manifest.getObjVal? "assets")
   let marks ← IO.ofExcept (assets.getObjValAs? (Array String) "eventMarks")
@@ -102,6 +103,12 @@ def loadGuide (dataDir : System.FilePath) : IO (Array Guide.Section × Guide.Men
   let skipFile := dataDir / "skip-causes.json"
   let skipDoc ← IO.ofExcept (Json.parse (← IO.FS.readFile skipFile))
   let skipCauses ← IO.ofExcept ((fromJson? (α := SkipCauses) skipDoc).mapError fun e => s!"{skipFile}: {e}")
-  return (← loadFiles (dataDir / "sections") fromJson?, ← IO.ofExcept (decodeMenus doc), skipCauses)
+  let achFile := dataDir / "steam-achievements.json"
+  let achDoc ← IO.ofExcept (Json.parse (← IO.FS.readFile achFile))
+  let achievements ← IO.ofExcept ((fromJson? (α := Array SteamAchievement) achDoc).mapError fun e => s!"{achFile}: {e}")
+  let bindingsFile := dataDir / "save-bindings.json"
+  let bindingsDoc ← IO.ofExcept (Json.parse (← IO.FS.readFile bindingsFile))
+  let bindings ← IO.ofExcept ((fromJson? (α := SaveBindings) bindingsDoc).mapError fun e => s!"{bindingsFile}: {e}")
+  return (← loadFiles (dataDir / "sections") fromJson?, ← IO.ofExcept (decodeMenus doc), skipCauses, ⟨achievements, bindings⟩)
 
 end Clannad
