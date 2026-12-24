@@ -45,10 +45,6 @@ def badgeClaims (ch : Guide.Section) : Array BadgeClaim := Id.run do
       claims := claims.push (⟨n.id,b,opt,sources⟩ : BadgeClaim)
   return claims
 
-/-- Canonical `manifest.assets.eventMarks` slot order (8 slots). -/
-def eventMarkNames : Array String :=
-  #["64HIT", "Spell", "Basketball", "FakeGF", "Master", "Impression", "Baseball", "Graduation"]
-
 /-- Canonical guide event-target cards for each `manifest.assets.eventMarks` slot.
 These targets represent the event or event-prerequisite milestone to which an
 `optionGroups` choice sequence contributes (event contribution / conditional
@@ -61,7 +57,8 @@ def eventTargets : String → Array String
   | "Master" => #["fuuko_0850", "fuuko_0150", "apr21_0300", "nagisa_1330", "nagisa_1360"]
   | "Impression" => #["kotomi_0650", "kotomi_0950"]
   | "Baseball" => #["gunfight_0760", "gunfight_0770", "gunfight_0780"]
-  | "Graduation" => #["nagisa_2010", "after_story_1250"]
+  -- Reaching Graduation alone does not establish guest attendance.
+  | "Graduation" => #["after_story_1250"]
   | _ => #[]
 
 /-- Structural validity of `choice.style` within an `OptionGroup`:
@@ -75,7 +72,7 @@ def validGroupStyles (choices : Array Guide.GroupChoice) : Bool :=
 
 /-- An `OptionGroup` must carry an 8-slot `events` bit-vector with at least one active flag. -/
 def validGroupEvents (events : Array Bool) : Bool :=
-  events.size == eventMarkNames.size && events.any id
+  events.size == Guide.eventMarkNames.size && events.any id
 
 structure OptionGroupClaim where
   nodeId : String

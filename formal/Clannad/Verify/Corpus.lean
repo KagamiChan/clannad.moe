@@ -132,7 +132,7 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) : Tags := Id.r
         let src := first.choiceRef.nodeId
         for (ei, active) in claim.group.events.toList.enum do
           if active then
-            if let some ev := eventMarkNames[ei]? then
+            if let some ev := Guide.eventMarkNames[ei]? then
               for dst in eventTargets ev do
                 let ids := routes[src]?.getD #[]
                 unless ids.contains dst do routes := routes.insert src (ids.push dst)

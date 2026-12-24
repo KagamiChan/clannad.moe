@@ -216,6 +216,8 @@ open Lean.Json in
 private def guideReloadTest : IO Unit := IO.FS.withTempDir fun dir => do
   let sectionDir := dir / "sections" / "route"
   IO.FS.createDirAll sectionDir
+  let manifest := json% {assets: {eventMarks: $(Guide.eventMarkNames)}}
+  IO.FS.writeFile (dir / "manifest.json") manifest.compress
   for id in ["first", "edited"] do
     let chapter := json% {schemaVersion: 2, sectionId: $(id), route: "route", subgraphs: [], nodes: [], edges: []}
     let table := json% {schemaVersion: 2, nodes: {}, bindings: [], menus: {
@@ -227,6 +229,11 @@ private def guideReloadTest : IO Unit := IO.FS.withTempDir fun dir => do
     let (sections, menus, skipCauses) ← loadGuide dir
     unless sections.map (·.sectionId) == #[id] && menus.hidden.map (·.sectionId) == #[some id] && skipCauses.causes.isEmpty do
       throw (IO.userError "guide loader did not read the current section and menu files")
+
+  let swapped := json% {assets: {eventMarks: $(Guide.eventMarkNames.swapIfInBounds 0 1)}}
+  IO.FS.writeFile (dir / "manifest.json") swapped.compress
+  if (← (loadGuide dir).toBaseIO).isOk then
+    throw (IO.userError "guide loader accepted reordered event marks")
 
 private def guideTests (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
   expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"

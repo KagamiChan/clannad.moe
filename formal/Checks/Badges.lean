@@ -98,8 +98,10 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let ogTasks := sections.flatMap (optionGroupTasks program c)
   let ogProved ← replayProofs program ogTasks db
   let ogRows := sections.flatMap (optionGroupFindings · ogProved)
-  unless ogRows.size == 103 && ogRows.all (·.status == "PASS") do
-    throw (IO.userError s!"unexpected optionGroup results: count={ogRows.size}, failed={(ogRows.filter (·.status != "PASS")).map (·.id)}")
+  let expected := fun (row : Finding) =>
+    if row.id.endsWith ":Graduation" then "EVIDENCE_GAP" else "PASS"
+  unless ogRows.size == 103 && ogRows.all (fun row => row.status == expected row) do
+    throw (IO.userError s!"unexpected optionGroup results: count={ogRows.size}, failed={(ogRows.filter (fun row => row.status != expected row)).map (·.id)}")
   let apr23 := c.chapters[c.sectionsByNode["apr23_1100"]!]!
   let setGroups := fun (ch : Guide.Section) (nodeId : String) (groups : Array Guide.OptionGroup) =>
     {ch with nodes := ch.nodes.map fun n =>
@@ -153,15 +155,16 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
     unless ogError badCh "apr23_1100/0" &&
         !checkOptionGroup program c badChoices (eventTargets "Basketball") g0Cert do
       throw (IO.userError s!"invalid single-choice style '{badStyle}' was accepted")
-  let nagisa := c.chapters[c.sectionsByNode["nagisa_0300"]!]!
-  let origNagisaGroups := ((nagisa.nodes.find? (·.id == "nagisa_0300")).bind (·.comment) |>.bind (·.optionGroups)).getD #[]
-  let ng0 := origNagisaGroups[0]!
-  let ng0Cert ← IO.ofExcept (extract db program ogProved[("optionGroup", "nagisa_0300/0:Graduation")]!)
+  -- Mutate a two-choice group with a checked witness independent of Graduation.
+  let apr15 := c.chapters[c.sectionsByNode["apr15_0170"]!]!
+  let some pair := (optionGroupClaims apr15).find? (·.nodeId == "apr15_0170")
+    | throw (IO.userError "missing two-choice group")
+  let pairCert ← IO.ofExcept (extract db program ogProved[("optionGroup", "apr15_0170/0:Baseball")]!)
   for (s0, s1) in #[("+", "+"), ("-", "-")] do
-    let badChoices := #[{ng0.choices[0]! with style := s0}, {ng0.choices[1]! with style := s1}]
-    let badCh := setGroups nagisa "nagisa_0300" #[{ng0 with choices := badChoices}, origNagisaGroups[1]!]
-    unless ogError badCh "nagisa_0300/0" &&
-        !checkOptionGroup program c badChoices (eventTargets "Graduation") ng0Cert do
+    let badChoices := #[{pair.group.choices[0]! with style := s0}, {pair.group.choices[1]! with style := s1}]
+    let badCh := setGroups apr15 "apr15_0170" #[{pair.group with choices := badChoices}]
+    unless ogError badCh "apr15_0170/0" &&
+        !checkOptionGroup program c badChoices (eventTargets "Baseball") pairCert do
       throw (IO.userError s!"invalid multi-choice styles ({s0}, {s1}) were accepted")
   -- Negative control 5: empty or wrong-length group.events vector.
   for badEvents in #[Array.mkArray 8 false, Array.mkArray 7 true] do

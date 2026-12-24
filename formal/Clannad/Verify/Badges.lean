@@ -417,6 +417,9 @@ theorem checkOptionGroup_sound {p : Program} {c : Catalog} {choices : Array Guid
 def OptionGroupClaim.eventKey (claim : OptionGroupClaim) (evName : String) : String :=
   s!"{claim.nodeId}/{claim.groupIndex}:{evName}"
 
+private def eventEvidenceKind (name : String) : String :=
+  if name == "Graduation" then "optionGroupReachability" else "optionGroup"
+
 def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Task := Id.run do
   let mut work := #[]
   for claim in optionGroupClaims ch do
@@ -425,7 +428,7 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
     let some firstChoice := choiceIds.head? | continue
     for (ei, active) in claim.group.events.toList.enum do
       unless active do continue
-      let some evName := eventMarkNames[ei]? | continue
+      let some evName := Guide.eventMarkNames[ei]? | continue
       let targets := eventTargets evName
       if targets.isEmpty then continue
       let plans := targets.toList.flatMap fun dst => (objectives c (choiceIds ++ [dst])).toOption.getD []
@@ -434,7 +437,8 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
       let accepts := checkOptionGroup p c claim.group.choices targets
       let acceptsFrom := checkOptionGroupFrom p c claim.group.choices targets
       work := work.push {
-        key := ("optionGroup", claim.eventKey evName)
+        key := (eventEvidenceKind evName, claim.eventKey evName)
+        reportKey := ("optionGroup", claim.eventKey evName)
         plans, accepts
         acceptsFrom := some acceptsFrom
         indexed := some hits
@@ -456,10 +460,16 @@ def optionGroupFindings (ch : Guide.Section) (proved : Proved) : Array Finding :
     else
       for (ei, active) in claim.group.events.toList.enum do
         unless active do continue
-        let some evName := eventMarkNames[ei]? | continue
+        let some evName := Guide.eventMarkNames[ei]? | continue
         let k := claim.eventKey evName
         if (eventTargets evName).isEmpty then
           rows := rows.push (finding "optionGroup" k "ERROR" "unknown event mark" none)
+        else if evName == "Graduation" then
+          let steps := (proved[(eventEvidenceKind evName, k)]?).map (·.stop)
+          let message := if steps.isSome then
+              "Graduation reached, but guest attendance is unverified"
+            else "no checked Graduation or guest attendance witness"
+          rows := rows.push (finding "optionGroup" k "EVIDENCE_GAP" message steps)
         else
           let steps := (proved[("optionGroup", k)]?).map (·.stop)
           rows := rows.push (result "optionGroup" k
