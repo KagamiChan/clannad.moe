@@ -156,6 +156,7 @@ test('check.yml wires scope gate, non-web-checks, build-once dist artifact, brow
   assert.match(workflow, /needs:\s*\[scope,\s*lint-build\]/)
   assert.match(workflow, /shard:\s*\['1\/3',\s*'2\/3',\s*'3\/3'\]/)
   assert.match(workflow, /for project in http browser chart save; do/)
+  assert.match(workflow, /PLAYWRIGHT_BLOB_OUTPUT_DIR="blob-report-parts\/\$\{project\}"/)
   assert.match(workflow, /--project="\$\{project\}"/)
   assert.match(workflow, /--shard=\$\{\{\s*matrix\.shard\s*\}\}/)
   assert.match(workflow, /--reporter=dot,blob/)
