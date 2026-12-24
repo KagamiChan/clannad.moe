@@ -158,7 +158,7 @@
     "node.nagisa_1990.guideNote": "秋生に{0}と言うと渚バッドエンド 2へ。",
     "node.nagisa_2000.text": "渚バッドエンド 3",
     "node.nagisa_2000.safeTag": "分岐3・学園祭",
-    "node.nagisa_2000.guideNote": "舞台で泣く渚を{0}と渚バッドエンド 3へ。",
+    "node.nagisa_2000.guideNote": "舞台で泣く渚に{0}を選ぶと渚バッドエンド 3へ。",
     "node.nagisa_2010.text": "渚グッドエンド",
     "node.nagisa_2010.safeTag": "学園祭・叫ぶ",
     "node.nagisa_2010.guideNote": "舞台で泣く渚に{0}を選ぶと渚グッドエンドへ。",
