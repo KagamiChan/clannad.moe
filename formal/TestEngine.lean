@@ -219,14 +219,16 @@ private def guideReloadTest : IO Unit := IO.FS.withTempDir fun dir => do
     let chapter := json% {schemaVersion: 2, sectionId: $(id), route: "route", subgraphs: [], nodes: [], edges: []}
     let table := json% {schemaVersion: 2, nodes: {}, bindings: [], menus: {
       "0001:1": {scene: "seen0001.ss", menuLine: 1, choices: [], visibility: "hidden", sectionId: $(id)}}}
+    let skips := json% {causes: {}}
     IO.FS.writeFile (sectionDir / "chapter.json") chapter.compress
     IO.FS.writeFile (dir / "menus.json") table.compress
-    let (sections, menus) ← loadGuide dir
-    unless sections.map (·.sectionId) == #[id] && menus.hidden.map (·.sectionId) == #[some id] do
+    IO.FS.writeFile (dir / "skip-causes.json") skips.compress
+    let (sections, menus, skipCauses) ← loadGuide dir
+    unless sections.map (·.sectionId) == #[id] && menus.hidden.map (·.sectionId) == #[some id] && skipCauses.causes.isEmpty do
       throw (IO.userError "guide loader did not read the current section and menu files")
 
-private def guideTests (sections : Array Guide.Section) (table : Guide.Menus) : Test (Nat × Nat) := do
-  expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && program.scenes.size == 212) "input inventory"
+private def guideTests (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
+  expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"
   let mut refs := 0
   for chapter in sections do
     for n in chapter.nodes do
@@ -258,7 +260,7 @@ def main (_args : List String) : IO Unit := do
   Checks.checkBatchThreeCorrectness
   Checks.DenseVM.run
   Clannad.Verify.diagnosticsTest
-  let (sections, table) ← loadGuide "../data"
+  let (sections, table, skipCauses) ← loadGuide "../data"
   Checks.checkPackedForks
   Checks.checkParallelIndex
   Checks.checkFastStateAndBatchExpand
@@ -277,7 +279,7 @@ def main (_args : List String) : IO Unit := do
     controlTests
     nameTests
     endingTests
-    let inventory ← guideTests sections table
+    let inventory ← guideTests sections table skipCauses
     Checks.checkControlFlow program
     return inventory
   IO.println <| "Passed title, playdata, syscom, calls, names, ending traces and guide mapping. " ++

@@ -4,6 +4,7 @@ import Clannad.Verify.Explore
 import Clannad.Verify.Graph
 import Clannad.Verify.History
 import Clannad.Verify.Formula
+import Clannad.Verify.SkipCauses
 import Clannad.Verify.Menus
 import Clannad.Verify.Persistent
 import Clannad.Verify.Task
@@ -14,7 +15,8 @@ open Generated Solver Lean
 /-- Assemble the domain tasks in one stable order: menu inventory, persistent
 outcomes, then each chapter's graph, jump and history work. -/
 def workItems (p : Program) (book : Array Guide.Section) (c : Catalog)
-    (outcomes : Array PersistentClaim) (menus : Array GameMenu) (scope : VerifyOptions) : Array Task := Id.run do
+    (outcomes : Array PersistentClaim) (menus : Array GameMenu) (scope : VerifyOptions)
+    (skipCauses : Option Guide.SkipCauses := none) : Array Task := Id.run do
   let mut work : Array Task := #[]
   work := work ++ menuTasks p c book menus scope
   work := work ++ persistentTasks p c book outcomes scope
@@ -28,6 +30,8 @@ def workItems (p : Program) (book : Array Guide.Section) (c : Catalog)
       work := work ++ jumpTasks p c ch n histories localHistory scope
       work := work ++ historyTasks p c ch n scope
       if scope.includes .history then work := work ++ formulaTasks p c n
+  if let some causes := skipCauses then
+    if scope.includes .history then work := work ++ skipCausesTasks p c book causes scope
   return work
 
 private structure ReplayMemo where
@@ -100,7 +104,8 @@ private def ReplayMemo.matches (m : ReplayMemo) (hits : Array Hit) (sameTrace : 
 private abbrev ReplayResult := Proved × Std.HashMap (String × String) SearchDiag
 
 private def isReplayTaskKind (kind : String) : Bool :=
-  ["edge","jump","badge","choiceRef","includesSkipped","persistentOutcome"].contains kind
+  ["edge","jump","badge","choiceRef","includesSkipped","persistentOutcome",
+   "skippedOnlyWitness","skipEntranceWitness","skipBypassWitness"].contains kind
 
 /-- Maximum number of uncached candidate hits pre-populated per pending replay
 task in one `buildTracePrefixCache` pass, bounding retained `EdgeStart` snapshots. -/

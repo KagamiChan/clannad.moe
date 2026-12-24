@@ -3,19 +3,20 @@ import Clannad.Verify.Diagnose
 
 open Clannad Generated Verify
 
-private def withGuide (run : Array Guide.Section → Guide.Menus → IO Unit) : IO Unit := do
-  let (sections, table) ← loadGuide "../data"
-  run sections table
+private def withGuide (run : Array Guide.Section → Guide.Menus → Guide.SkipCauses → IO Unit) : IO Unit := do
+  let (sections, table, skipCauses) ← loadGuide "../data"
+  run sections table skipCauses
 
 set_option compiler.extract_closed false in
 def main (args : List String) : IO Unit :=
   match args with
   | ["diff",left,right] => diffReports left right
-  | ["diagnose",kind,id] => withGuide fun sections table => diagnose Generated.program kind id {} sections table
-  | ["diagnose",kind,id,"--corpus",file] => withGuide fun sections table =>
-    diagnose Generated.program kind id {corpus := some file} sections table
-  | ["query","--from",n] => withGuide (query Generated.program [n])
-  | ["query","--from",n,"--to",m] => withGuide (query Generated.program [n,m])
+  | ["diagnose",kind,id] => withGuide fun sections table skipCauses =>
+    diagnose Generated.program kind id {} sections table (some skipCauses)
+  | ["diagnose",kind,id,"--corpus",file] => withGuide fun sections table skipCauses =>
+    diagnose Generated.program kind id {corpus := some file} sections table (some skipCauses)
+  | ["query","--from",n] => withGuide fun sections table _ => query Generated.program [n] sections table
+  | ["query","--from",n,"--to",m] => withGuide fun sections table _ => query Generated.program [n,m] sections table
   | _ => do
     let opts ← IO.ofExcept (parseOptions args)
-    withGuide (verifyAll Generated.program opts)
+    withGuide fun sections table skipCauses => verifyAll Generated.program opts sections table (some skipCauses)

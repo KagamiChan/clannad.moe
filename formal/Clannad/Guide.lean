@@ -134,6 +134,7 @@ structure Node where
   kind : String
   dateRole : Option String := none
   includesSkipped : Option Bool := none
+  skippedOnly : Option Bool := none
   conditionRef : Option Ref := none
   conditionFormula : Option ConditionFormula := none
   conditionBasis : Option ConditionBasis := none
@@ -264,5 +265,55 @@ structure Menus where
   hidden : Array HiddenMenu := #[]
   refs : Std.HashMap String (Array String) := {}
   deriving Inhabited
+
+inductive SkipEntranceKind where
+  | picked | observed
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+structure SkipEntrance where
+  kind : SkipEntranceKind
+  ref : Ref
+  parentId : String
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+structure SkipBypass where
+  parentId : String
+  nodeId : String
+  skipped : Option String := none
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+structure SkipCause where
+  explicitBypasses : Option (Array SkipBypass) := none
+  entrances : Array SkipEntrance := #[]
+  deriving Repr, Inhabited, DecidableEq
+
+def SkipCause.bypasses (cause : SkipCause) : Array SkipBypass := cause.explicitBypasses.getD #[]
+
+instance : FromJson SkipCause where
+  fromJson? j := do
+    let k ← j.getObjValAs? String "kind"
+    unless k == "not" do throw s!"expected skip cause kind 'not', got {k}"
+    -- getObjValAs? treats an absent optional field as null. Require the key first.
+    let explicitBypasses : Option (Array SkipBypass) ← fromJson? (← j.getObjVal? "bypasses")
+    if explicitBypasses.any (·.isEmpty) then throw "empty skip cause bypasses"
+    let expr ← j.getObjVal? "expr"
+    let ek ← expr.getObjValAs? String "kind"
+    unless ek == "any" do throw s!"expected skip cause expr kind 'any', got {ek}"
+    let entrances ← expr.getObjValAs? (Array SkipEntrance) "items"
+    if entrances.isEmpty then throw "empty skip cause expr items"
+    return { explicitBypasses, entrances }
+
+structure SkipCauses where
+  causes : Std.HashMap String SkipCause := {}
+  deriving Inhabited
+
+def SkipCauses.entries (sc : SkipCauses) : Array (String × SkipCause) :=
+  sc.causes.toArray.qsort fun a b => a.1 < b.1
+
+instance : FromJson SkipCauses where
+  fromJson? j := do
+    let table ← j.getObjValAs? (RBMap String SkipCause compare) "causes"
+    let causes := table.toList.foldl (fun m (k, v) => m.insert k v) ({} : Std.HashMap String SkipCause)
+    return { causes }
 
 end Clannad.Guide

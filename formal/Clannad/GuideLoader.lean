@@ -91,9 +91,12 @@ private def loadFiles {α : Type} (dir : System.FilePath) (decode : Json → Exc
       decode doc
     IO.ofExcept (result.mapError fun e => s!"{path}: {e}")
 
-def loadGuide (dataDir : System.FilePath) : IO (Array Guide.Section × Guide.Menus) := do
+def loadGuide (dataDir : System.FilePath) : IO (Array Guide.Section × Guide.Menus × Guide.SkipCauses) := do
   let file := dataDir / "menus.json"
   let doc ← IO.ofExcept (Json.parse (← IO.FS.readFile file))
-  return (← loadFiles (dataDir / "sections") fromJson?, ← IO.ofExcept (decodeMenus doc))
+  let skipFile := dataDir / "skip-causes.json"
+  let skipDoc ← IO.ofExcept (Json.parse (← IO.FS.readFile skipFile))
+  let skipCauses ← IO.ofExcept ((fromJson? (α := SkipCauses) skipDoc).mapError fun e => s!"{skipFile}: {e}")
+  return (← loadFiles (dataDir / "sections") fromJson?, ← IO.ofExcept (decodeMenus doc), skipCauses)
 
 end Clannad
