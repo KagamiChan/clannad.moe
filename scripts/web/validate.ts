@@ -10,7 +10,8 @@ import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { CANONICAL, languages as LANGS, loadGuide } from '../planner/guide-loader.ts'
+import { ZodError } from 'zod'
+import { CANONICAL, GuideValidationError, languages as LANGS, loadGuide } from '../planner/guide-loader.ts'
 import type { Manifest, NeutralComment, NeutralNode, NeutralSection } from '@clannad/core/types'
 import {
   validateUi,
@@ -137,7 +138,18 @@ function parseDataUrl(argv: string[]): URL | undefined {
 }
 
 const dataUrl = parseDataUrl(process.argv.slice(2))
-const guide = loadGuide(dataUrl)
+let guide: ReturnType<typeof loadGuide>
+try {
+  guide = loadGuide(dataUrl)
+} catch (error) {
+  if (error instanceof GuideValidationError || error instanceof ZodError) {
+    const detail = error.message.replace(/\s*\n\s*/g, ' ').trim()
+    console.error('\n1 validation failure(s):')
+    console.error('  - ' + detail)
+    process.exit(1)
+  }
+  throw error
+}
 const { sections, nodeIndex, menuTable, chunkValues, buildNodeIndex } = guide
 const manifest: ValidateManifest = guide.manifest
 const eventMarks: string[] = manifest.assets?.eventMarks ?? []
