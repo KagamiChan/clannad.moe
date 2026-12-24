@@ -125,6 +125,7 @@
     "endingSummary.observed": "occurred: {node}",
     "endingSummary.notObserved": "not occurred: {node}",
     "endingSummary.conditionCards": "Decided by condition: {items}.",
+    "endingSummary.conditionBranch": "{card} → {branch}",
     "endingSummary.orbAwardFirstClear": "First clear awards {items} (skipped on repeat clears).",
     "endingSummary.orbAwardConditional": "Conditionally awards {items} (once per orb, if branch requirements are met).",
     "endingSummary.orbAward": "Awards {items}.",

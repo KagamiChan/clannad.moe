@@ -74,13 +74,18 @@ export type EndingSummaryAward = {
   conditional?: boolean
 }
 
+export type EndingSummaryConditionCard = {
+  cardId: string
+  branchId: string
+}
+
 export type EndingSummaryProjection = {
   id: string
   sectionId: string
   endingKind: EndingSummaryKind
   gates: EndingSummaryGate[]
   alternatives?: EndingSummaryGate[][]
-  conditionCards: string[]
+  conditionCards: EndingSummaryConditionCard[]
   awards: EndingSummaryAward[]
   repeatOnlyFlag?: number
   replayBranchFlag?: number

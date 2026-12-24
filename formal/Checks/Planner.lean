@@ -148,8 +148,23 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
           "endingSummary/nagisa_1330", .endingSummary),
         -- Reject conditionCard that exists in the same section but is not on any path to target
         ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "kotomi_0890" then {s with conditionCards := s.conditionCards.push "kotomi_0650"} else s},
+          if s.id == "kotomi_0890" then
+            {s with conditionCards := s.conditionCards.push {cardId := "kotomi_0650", branchId := "kotomi_0660"}}
+          else s},
           "endingSummary/kotomi_0890", .endingSummary),
+        -- Reject inverted conditionCard polarity on Kotomi Bad Ending 4 (Yes branch 0670 instead of No branch 0660)
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "kotomi_0920" then
+            {s with conditionCards := s.conditionCards.map fun cc =>
+              if cc.cardId == "kotomi_0650" then {cc with branchId := "kotomi_0670"} else cc}
+          else s},
+          "endingSummary/kotomi_0920", .endingSummary),
+        -- Reject ambiguous conditionCard polarity on Ushio Ending (both Yes 1630 and No 1640 reach after_story_1860)
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_1860" then
+            {s with conditionCards := s.conditionCards.push {cardId := "after_story_1620", branchId := "after_story_1640"}}
+          else s},
+          "endingSummary/after_story_1860", .endingSummary),
         -- Reject replay-only choice gate presented as unconditional on Ushio Ending
         ({g with endingSummaries := g.endingSummaries.map fun s =>
           if s.id == "after_story_1860" then

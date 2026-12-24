@@ -2,6 +2,7 @@ import { localeSeparator, type LangKey } from './language.ts'
 import { selectSegmentText } from './node-labels.ts'
 import type {
   EndingSummaryAward,
+  EndingSummaryConditionCard,
   EndingSummaryGate,
   EndingSummaryKind,
   EndingSummaryProjection,
@@ -171,11 +172,11 @@ export function projectEndingSummaries(
     }
   }
 
-  // Find nodes in section S that can reach targetId and those that dominate targetId from section entries.
+  // Find nodes in section S that can reach targetId, those on a path from section entries to targetId, and those that dominate targetId.
   function sectionReachAndDominators(
     targetId: string,
     secIdx: number,
-  ): { canReachTarget: Set<string>; entries: string[]; doms: Set<string> } {
+  ): { canReachTarget: Set<string>; onPath: Set<string>; entries: string[]; doms: Set<string> } {
     const canReachTarget = new Set<string>([targetId])
     const revQ = [targetId]
     while (revQ.length) {
@@ -189,7 +190,24 @@ export function projectEndingSummaries(
       }
     }
     const entries = (sectionEntries.get(secIdx) ?? []).filter((id) => canReachTarget.has(id))
-    if (!entries.length) return { canReachTarget, entries, doms: new Set([targetId]) }
+    const onPath = new Set<string>()
+    const fwdQ: string[] = []
+    for (const entry of entries) {
+      if (!onPath.has(entry)) {
+        onPath.add(entry)
+        fwdQ.push(entry)
+      }
+    }
+    while (fwdQ.length) {
+      const cur = fwdQ.shift()!
+      for (const edge of nodeMap.get(cur)?.edges ?? []) {
+        if (canReachTarget.has(edge.to) && !onPath.has(edge.to)) {
+          onPath.add(edge.to)
+          fwdQ.push(edge.to)
+        }
+      }
+    }
+    if (!entries.length) return { canReachTarget, onPath, entries, doms: new Set([targetId]) }
     const doms = new Set<string>([targetId])
     for (const candidate of canReachTarget) {
       if (candidate === targetId) continue
@@ -217,7 +235,7 @@ export function projectEndingSummaries(
       }
       if (!reached) doms.add(candidate)
     }
-    return { canReachTarget, entries, doms }
+    return { canReachTarget, onPath, entries, doms }
   }
 
   function holdsOnEveryPath(
@@ -315,7 +333,7 @@ export function projectEndingSummaries(
     if (!targetNode) throw Error(`Missing planner node for ending target ${id}`)
     const secIdx = targetNode.section
     const entriesForSection = new Set(sectionEntries.get(secIdx) ?? [])
-    const { canReachTarget, entries, doms } = sectionReachAndDominators(id, secIdx)
+    const { canReachTarget, onPath, entries, doms } = sectionReachAndDominators(id, secIdx)
 
     // 1. Exclusive basin for quit endings; singleton for non-terminal wish options.
     const basin = new Set<string>([id])
@@ -508,7 +526,17 @@ export function projectEndingSummaries(
         }
       }
     }
-    const conditionCards = [...conditionCardSet].sort().slice(0, MAX_CONDITION_CARDS)
+    const conditionCards: EndingSummaryConditionCard[] = [...conditionCardSet]
+      .sort()
+      .flatMap((cardId) => {
+        if (!onPath.has(cardId)) return []
+        const pn = nodeMap.get(cardId)
+        const allBranches = [...new Set((pn?.edges ?? []).map((e) => e.to))]
+        const onPathBranches = allBranches.filter((branchId) => onPath.has(branchId))
+        if (onPathBranches.length !== 1 || onPathBranches.length >= allBranches.length) return []
+        return [{ cardId, branchId: onPathBranches[0] }]
+      })
+      .slice(0, MAX_CONDITION_CARDS)
 
     // 5c. Minimal decisive choice / observation gates:
     //     - Unconditional gates (`gates`) MUST hold on EVERY in-section path to `id`.
@@ -727,7 +755,10 @@ export function endingSummaryNodeRefs(summary: EndingSummaryProjection): string[
   for (const branch of summary.alternatives ?? []) {
     for (const gate of branch) collectGate(gate)
   }
-  for (const cardId of summary.conditionCards) ids.add(cardId)
+  for (const cc of summary.conditionCards) {
+    ids.add(cc.cardId)
+    ids.add(cc.branchId)
+  }
   for (const award of summary.awards) {
     if (award.orbs !== 0) ids.add(award.cardId)
   }
@@ -877,10 +908,16 @@ export function formatEndingSummary(
     clauses.push(renderTemplate(core['endingSummary.anyPath'], { items: joinSegments(branchParts, branchOrSep) }))
   }
 
-  // 4. Abstracted condition cards (transparent links instead of unverified score prose).
+  // 4. Abstracted condition cards with unambiguous branch polarity (transparent links instead of unverified score prose).
   if (summary.conditionCards.length) {
+    const branchTemplate = core['endingSummary.conditionBranch'] ?? '{card} → {branch}'
     const cards = joinSegments(
-      summary.conditionCards.map((id) => [nodeRef(id)]),
+      summary.conditionCards.map((cc) =>
+        renderTemplate(branchTemplate, {
+          card: [nodeRef(cc.cardId)],
+          branch: [nodeRef(cc.branchId)],
+        }),
+      ),
       listSep,
     )
     clauses.push(renderTemplate(core['endingSummary.conditionCards'], { items: cards }))

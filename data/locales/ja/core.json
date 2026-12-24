@@ -125,6 +125,7 @@
     "endingSummary.observed": "{node}が発生済み",
     "endingSummary.notObserved": "{node}が未発生",
     "endingSummary.conditionCards": "分岐条件：{items}。",
+    "endingSummary.conditionBranch": "{card} → {branch}",
     "endingSummary.orbAwardFirstClear": "初回クリアで{items}を取得（再プレイ時はスキップ）。",
     "endingSummary.orbAwardConditional": "対応する分岐条件を満たすと{items}も取得（各光玉1回限り）。",
     "endingSummary.orbAward": "{items}を取得。",

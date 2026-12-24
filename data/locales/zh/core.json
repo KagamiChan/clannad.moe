@@ -125,6 +125,7 @@
     "endingSummary.observed": "已发生{node}",
     "endingSummary.notObserved": "未发生{node}",
     "endingSummary.conditionCards": "判定条件：{items}。",
+    "endingSummary.conditionBranch": "{card} → {branch}",
     "endingSummary.orbAwardFirstClear": "首次通关获得{items}（再次游玩不再获得）。",
     "endingSummary.orbAwardConditional": "满足对应分支条件时还可获得{items}（每颗光玉仅获得一次）。",
     "endingSummary.orbAward": "获得{items}。",

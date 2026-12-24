@@ -112,13 +112,18 @@ structure EndingSummaryAward where
   conditional : Option Bool := none
   deriving FromJson, Inhabited
 
+structure EndingSummaryConditionCard where
+  cardId : String
+  branchId : String
+  deriving FromJson, Inhabited
+
 structure EndingSummary where
   id : String
   sectionId : String
   endingKind : String
   gates : Array EndingSummaryGate
   alternatives : Option (Array (Array EndingSummaryGate)) := none
-  conditionCards : Array String
+  conditionCards : Array EndingSummaryConditionCard
   awards : Array EndingSummaryAward
   repeatOnlyFlag : Option Nat := none
   replayBranchFlag : Option Nat := none
@@ -1198,9 +1203,17 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
               (fun ed => matchers.any fun (_, ep) => ep ed)
           unless covered do
             errs := errs.push s!"alternatives do not cover all paths to {s.id}"
-    for cid in s.conditionCards do
-      if !abstractedCards.contains cid || !onPath.contains cid then
-        errs := errs.push s!"invalid conditionCard {cid} for {s.id}"
+    for cc in s.conditionCards do
+      if !abstractedCards.contains cc.cardId || !onPath.contains cc.cardId then
+        errs := errs.push s!"invalid conditionCard {cc.cardId} for {s.id}"
+      else
+        let edges := (nodes[cc.cardId]?.map (·.edges)).getD #[]
+        let hasBranch := edges.any (·.to == cc.branchId)
+        let branchOnPath := onPath.contains cc.branchId
+        let otherOnPath := edges.any fun ed => ed.to != cc.branchId && onPath.contains ed.to
+        let hasExcludedBranch := edges.any fun ed => ed.to != cc.branchId && !onPath.contains ed.to
+        if !hasBranch || !branchOnPath || otherOnPath || !hasExcludedBranch then
+          errs := errs.push s!"invalid conditionCard polarity {cc.cardId} -> {cc.branchId} for {s.id}"
     if let some f := s.repeatOnlyFlag then
       match g.clears.find? (toString f) with
       | none => errs := errs.push s!"unknown repeatOnlyFlag {f}"

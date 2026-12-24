@@ -59,10 +59,10 @@ describe('ending summary projection', () => {
     )
 
     const kotomiBad = byId.get('kotomi_0920')!
-    assert.ok(kotomiBad.conditionCards.includes('kotomi_0650'))
+    assert.deepEqual(kotomiBad.conditionCards, [{ cardId: 'kotomi_0650', branchId: 'kotomi_0660' }])
 
     const afterStoryGood = byId.get('after_story_0590')!
-    assert.ok(afterStoryGood.conditionCards.includes('after_story_0460'))
+    assert.deepEqual(afterStoryGood.conditionCards, [{ cardId: 'after_story_0460', branchId: 'after_story_0470' }])
     assert.ok(afterStoryGood.awards.some((a) => a.cardId === 'after_story_0560' && a.flag === 7 && a.firstClearOnly))
   })
 
@@ -260,6 +260,11 @@ describe('ending summary projection', () => {
 
   test('separates alternative paths and conditional orb awards on After Story and Tomoyo endings', () => {
     const ushio = byId.get('after_story_1860')!
+    assert.deepEqual(
+      ushio.conditionCards,
+      [],
+      'after_story_1860 must not emit after_story_1620 as a single-polarity condition card when both Yes and No reach it',
+    )
     assert.ok(
       !ushio.gates.some((g) => g.kind === 'choice' && g.menuId === 'after_story_1680'),
       'after_story_1860 must not present replay-only after_story_1680 choice as unconditional',
@@ -307,12 +312,38 @@ describe('ending summary projection', () => {
     assert.equal(misaeOrb.conditional, true)
     assert.equal(misaeOrb.firstClearOnly, undefined)
 
+    const kotomiBad = byId.get('kotomi_0920')!
+
     for (const lang of ['zh', 'en', 'ja'] as LangKey[]) {
       const core = guide.chunkValues(lang, 'core')
       const indexMap = new Map(Object.entries(guide.buildNodeIndex(lang)))
       const condPrefix = core['endingSummary.orbAwardConditional'].split('{')[0]
+      const condCardPrefix = core['endingSummary.conditionCards'].split('{')[0]
+      const anyPrefix = core['endingSummary.anyPath'].split('{')[0]
+
       const ushioText = formatEndingSummary(ushio, lang, indexMap, core).text
+      assert.ok(ushioText.includes(anyPrefix), `${lang}:after_story_1860 missing anyPath clause: ${ushioText}`)
+      assert.ok(ushioText.includes(indexMap.get('after_story_1700')!.text), `${lang}:after_story_1860 missing 1700`)
+      assert.ok(
+        !ushioText.includes(condCardPrefix),
+        `${lang}:after_story_1860 should not list ambiguous 1620: ${ushioText}`,
+      )
       assert.ok(ushioText.includes(condPrefix), `${lang}:after_story_1860 missing conditional orb clause: ${ushioText}`)
+
+      const trueEndText = formatEndingSummary(trueEnd, lang, indexMap, core).text
+      assert.ok(trueEndText.includes(anyPrefix), `${lang}:after_story_1740 missing anyPath clause: ${trueEndText}`)
+      assert.ok(trueEndText.includes(indexMap.get('after_story_1690')!.text), `${lang}:after_story_1740 missing 1690`)
+      assert.ok(
+        trueEndText.includes(core['endingSummary.orbsExact'].replace('{count}', '13')),
+        `${lang}:after_story_1740 missing 13 orbs requirement: ${trueEndText}`,
+      )
+
+      const kotomiText = formatEndingSummary(kotomiBad, lang, indexMap, core).text
+      assert.ok(kotomiText.includes(condCardPrefix), `${lang}:kotomi_0920 missing conditionCards clause: ${kotomiText}`)
+      assert.ok(
+        kotomiText.includes(`${indexMap.get('kotomi_0650')!.text} → ${indexMap.get('kotomi_0660')!.text}`),
+        `${lang}:kotomi_0920 must preserve No branch polarity (kotomi_0650 → kotomi_0660): ${kotomiText}`,
+      )
     }
   })
 })
