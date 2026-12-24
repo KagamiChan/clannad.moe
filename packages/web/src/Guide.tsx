@@ -613,6 +613,10 @@ export function Guide({
               focus={focus || data?.nodes.find((node) => node.dateRole === 'entry')?.id || ''}
               plan={plan}
               onJumpStep={jumpToStep}
+              onViewChart={() => {
+                if (n) setSuppressedStep({ id: n.id, index: locationIndex })
+                switchPanel(null)
+              }}
               nodeIndex={fullNodeIndex}
               steamMenus={menuResource.value ?? steamMenus ?? undefined}
             />

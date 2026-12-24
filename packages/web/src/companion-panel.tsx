@@ -14,7 +14,7 @@ import {
 import { alternativeRecoveryForStep } from './save-points'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Badge, EndingSafeTagBadge } from '@/components/ui/badge'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -44,7 +44,7 @@ import { manifest, routeOfSection, sectionLink } from './manifest'
 import { isKeyChoice, type Plan } from '@clannad/core/path-planner'
 import type { PersistentGate, PlannerTarget } from '@clannad/core/planner-types'
 import { FUKO_ENDINGS, MAX_ORBS, plannerClearKey, spend } from '@clannad/core/save'
-import { linkClass, pivotClass, type PlannerTabProps, type PlannerControls } from './companion-model'
+import { linkClass, pivotClass, type PlannerTabProps, type PlannerControls, type PickerState } from './companion-model'
 import {
   AFTER_STORY_CLEAR_SET,
   requirementKey,
@@ -98,6 +98,8 @@ function EndingNote({ item, model }: { item: PlannerTarget; model: PlannerTabPro
 }
 
 export function PlannerTab({ model, planner, picker, onTabChange }: PlannerTabProps) {
+  if (picker)
+    return <TargetPicker focus={planner.focus} model={model} picker={picker} school={planner.history.school} />
   const domain = model.domain!
   const achievement = getSteamAchievement(planner.target)
   if (achievement && achievement.kind !== 'target') {
@@ -105,9 +107,7 @@ export function PlannerTab({ model, planner, picker, onTabChange }: PlannerTabPr
   }
   const resolvedTargetId = resolveTargetId(planner.target)
   const chosen = domain.plannerTargets.find((item) => item.id === resolvedTargetId)
-  if (!chosen)
-    return <TargetPicker focus={planner.focus} model={model} picker={picker} school={planner.history.school} />
-  if (!planner.plan) return null
+  if (!chosen || !planner.plan) return null
   return (
     <ActivePlanView
       model={model}
@@ -119,7 +119,8 @@ export function PlannerTab({ model, planner, picker, onTabChange }: PlannerTabPr
   )
 }
 
-type PickerProps = Pick<PlannerTabProps, 'model' | 'picker'> & {
+type PickerProps = Pick<PlannerTabProps, 'model'> & {
+  picker: PickerState
   focus: string
   school: PlannerControls['history']['school']
 }
@@ -186,36 +187,6 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
 
   return (
     <>
-      {goals.length > 0 && (
-        <Card variant="muted" className="grid gap-2 p-2.5 text-xs" data-chapter-goals>
-          <strong>{m.ui_plan_current({ route: routeLabel(lang, routeOf(domain, focus)) }, locale)}</strong>
-          {goals.map((item) => (
-            <div key={item.id} className="grid gap-1 rounded-lg bg-white p-2">
-              <div className="flex items-center gap-1.5 font-medium">
-                <TargetBadge target={item} lang={lang} />
-                {displayTitle(item.id)}
-              </div>
-              <EndingNote item={item} model={model} />
-              <div className="flex flex-wrap gap-x-3 gap-y-1">
-                <button type="button" className={linkClass} data-entry-target={item.id} onClick={() => choose(item.id)}>
-                  {(pathPlanner.sectionOf(item.id) === 'after-story' ? m.ui_plan_entry_after : m.ui_plan_entry)(
-                    {},
-                    locale,
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className={linkClass}
-                  data-here-target={item.id}
-                  onClick={() => choose(item.id, undefined, focus)}
-                >
-                  {m.ui_plan_here({ card: displayTitle(focus) }, locale)}
-                </button>
-              </div>
-            </div>
-          ))}
-        </Card>
-      )}
       <div className="space-y-2">
         {/* Multiple mode keeps button semantics. The controlled value always contains one selection. */}
         <ToggleGroup
@@ -226,7 +197,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
           value={[group]}
           onValueChange={(values) => {
             const next = targetGroups.find((key) => key !== group && values.includes(key))
-            if (next) choose('', next)
+            if (next) model.browse(next)
           }}
         >
           {targetGroups.map((key) => (
@@ -279,6 +250,44 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
       {group !== 'achievement' && !visibleTargets.length && <p>{m.ui_plan_no_results({}, locale)}</p>}
       {idle && model.orbCount < 13 && orbTargets.every(isTargetCompleted) && (
         <Alert variant="warm">{m.ui_plan_mismatch({}, locale)}</Alert>
+      )}
+      {goals.length > 0 && (
+        <DisclosureCard
+          data-chapter-goals
+          className="grid gap-2 p-2.5 text-xs"
+          summary={m.ui_plan_current({ route: routeLabel(lang, routeOf(domain, focus)) }, locale)}
+        >
+          {goals.map((item) => (
+            <div key={item.id} className="grid gap-1 rounded-lg bg-white p-2">
+              <div className="flex items-center gap-1.5 font-medium">
+                <TargetBadge target={item} lang={lang} />
+                {displayTitle(item.id)}
+              </div>
+              <EndingNote item={item} model={model} />
+              <div className="flex flex-wrap gap-x-3 gap-y-1">
+                <button
+                  type="button"
+                  className={linkClass}
+                  data-entry-target={item.id}
+                  onClick={() => choose(item.id, 'entry')}
+                >
+                  {(pathPlanner.sectionOf(item.id) === 'after-story' ? m.ui_plan_entry_after : m.ui_plan_entry)(
+                    {},
+                    locale,
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className={linkClass}
+                  data-here-target={item.id}
+                  onClick={() => choose(item.id, 'focus')}
+                >
+                  {m.ui_plan_here({ card: displayTitle(focus) }, locale)}
+                </button>
+              </div>
+            </div>
+          ))}
+        </DisclosureCard>
       )}
       {idle && <SmartRecommendations model={model} school={school} />}
       <div className="space-y-3" data-target-picker={group}>
@@ -363,9 +372,12 @@ function SmartRecommendations({ model, school }: Omit<PickerProps, 'picker' | 'f
     ) : null
   }
   return (
-    <Card variant="muted" data-smart-next={smartRecommendations.mode}>
-      <CardHeader className="pb-2">
-        <CardTitle className="flex items-start gap-1.5 text-balance text-xs text-[var(--accent-sky-deep)]">
+    <DisclosureCard
+      data-smart-next={smartRecommendations.mode}
+      className="p-2.5"
+      open={smartRecommendations.mode !== 'school'}
+      summary={
+        <span className="flex items-start gap-1.5 text-balance text-xs text-[var(--accent-sky-deep)]">
           <Sparkles size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>
             {smartRecommendations.mode === 'school'
@@ -376,9 +388,10 @@ function SmartRecommendations({ model, school }: Omit<PickerProps, 'picker' | 'f
                   ? m.ui_companion_next_true({}, locale)
                   : m.ui_companion_next_explore({}, locale)}
           </span>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-1.5">
+        </span>
+      }
+    >
+      <div className="mt-2 grid gap-1.5">
         {smartRecommendations.items[0]?.id === plannerClears[spend.flag] && (
           <p className="m-0 text-xs">{m.ui_plan_wish({}, locale)}</p>
         )}
@@ -412,8 +425,8 @@ function SmartRecommendations({ model, school }: Omit<PickerProps, 'picker' | 'f
             </div>
           )
         })}
-      </CardContent>
-    </Card>
+      </div>
+    </DisclosureCard>
   )
 }
 
@@ -491,7 +504,7 @@ function AchievementList({
             key={item.id}
             className={targetRow}
             data-pick-target={item.id}
-            onClick={() => choose(item.id, 'achievement')}
+            onClick={() => choose(item.id)}
           >
             <Trophy size={16} aria-hidden="true" className="shrink-0 text-[#946617]" />
             <span className="min-w-0 flex-1 wrap-anywhere">
@@ -514,7 +527,7 @@ function AchievementList({
 
 function AchievementSummary({ model, item }: AchievementProps) {
   const { plannerTargets } = model.domain!
-  const { lang, progress, displayTitle, choose, onToggle } = model
+  const { lang, progress, displayTitle, browse, onToggle } = model
   const locale = { locale: lang }
   const { unlocked, title, description } = presentAchievement(item, lang, progress)
   const shared = item.kind === 'target' && FUKO_ENDINGS.has(item.targetId)
@@ -543,7 +556,7 @@ function AchievementSummary({ model, item }: AchievementProps) {
           variant="ghost"
           size="sm"
           className="h-7 px-2 text-xs"
-          onClick={() => choose('')}
+          onClick={() => browse()}
         >
           {m.ui_companion_change_target({}, locale)}
         </Button>
@@ -815,7 +828,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
                 variant="ghost"
                 size="sm"
                 className="h-7 shrink-0 px-2 text-xs text-[var(--ink-secondary)]"
-                onClick={() => choose('')}
+                onClick={() => model.browse()}
               >
                 {m.ui_companion_change_target({}, locale)}
               </Button>
@@ -834,15 +847,21 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
           </>
         )}
         {!effectiveAchieved && activePlan.overlay && (
-          <Toggle
-            data-planner-overlay-toggle
-            pressed={overlay}
-            className="mt-2 w-full rounded-lg font-semibold"
-            onPressedChange={onOverlay}
-          >
-            {overlay ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}
-            {(overlay ? m.ui_plan_overlay_shown : m.ui_plan_overlay)({}, locale)}
-          </Toggle>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button data-view-chart size="sm" variant="default" className="flex-1" onClick={planner.onViewChart}>
+              {m.ui_companion_view_chart({}, locale)}
+              <ArrowRight size={14} aria-hidden="true" />
+            </Button>
+            <Toggle
+              data-planner-overlay-toggle
+              pressed={overlay}
+              className="flex-1 rounded-lg font-semibold whitespace-nowrap"
+              onPressedChange={onOverlay}
+            >
+              {overlay ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}
+              {m.ui_plan_overlay({}, locale)}
+            </Toggle>
+          </div>
         )}
         {note && (
           <p className="mt-1.5 mb-0 rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-1.5 text-[0.76rem] leading-relaxed text-[var(--ink-secondary)]">

@@ -26,6 +26,7 @@ export type PlannerControls = {
   history: RunHistory
   onHistory: (next: RunHistory) => void
   onJumpStep: (section: string, id: string) => void
+  onViewChart: () => void
   overlay: boolean
   onOverlay: (show: boolean) => void
   nodeIndex: ReadonlyMap<string, NodeIndexEntry> | undefined
@@ -51,14 +52,15 @@ export type CompanionModel = {
   displayTitle: (id: string) => string
   chapterTitle: (section: string) => string
   schoolLabel: (id: string) => string
-  choose: (id: string, group?: TargetGroup, start?: string) => void
+  browse: (group?: TargetGroup) => void
+  choose: (id: string, from?: 'entry' | 'focus') => void
   onToggle: (key: string) => void
   markSchool: (marked: boolean) => void
   onOrbCountChange: (next: number) => void
   onJumpStep: PlannerControls['onJumpStep']
 }
 
-type PickerState = {
+export type PickerState = {
   group: TargetGroup
   query: string
   setQuery: (value: string) => void
@@ -69,7 +71,7 @@ type PickerState = {
 export type PlannerTabProps = {
   model: CompanionModel
   planner: PlannerControls
-  picker: PickerState
+  picker: PickerState | undefined
   onTabChange: (next: CompanionTab) => void
 }
 

@@ -113,6 +113,10 @@ test('Steam upload persists achievement progress', async ({ page, guide, compani
   })
   await expect(page.locator('.save-result[data-file="global.sav"]')).toBeVisible()
   expect((await companion.readProgress()).sort()).toEqual(keys.sort())
+  await page.getByRole('button', { name: '按最新进度推荐下一条路线' }).click()
+  const recommendations = companion.panel.locator('[data-smart-next=school]')
+  await expect(recommendations.locator('summary')).toBeFocused()
+  await expect(recommendations.locator('[data-recommend-target]').first()).toBeInViewport()
 })
 
 test.describe(() => {

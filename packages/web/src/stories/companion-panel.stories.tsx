@@ -158,6 +158,7 @@ function CompanionSheetDemo({
             history,
             onHistory: setHistory,
             onJumpStep: () => {},
+            onViewChart: () => {},
             overlay,
             onOverlay: setOverlay,
             replayTarget,

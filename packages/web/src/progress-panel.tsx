@@ -134,8 +134,9 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
   return (
     <Card variant={dragging ? 'warm' : 'muted'} className="save-import transition-colors">
       <CardHeader className="pb-2">
-        <CardTitle>{m.ui_save_import_title({}, locale)}</CardTitle>
-        <CardDescription>{m.ui_save_import_hint({}, locale)}</CardDescription>
+        <CardTitle tabIndex={-1} data-save-heading>
+          {m.ui_save_import_title({}, locale)}
+        </CardTitle>
       </CardHeader>
       <CardContent>
         <Alert variant="warm" className="mb-2" data-save-warning>
@@ -145,6 +146,7 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
           <summary className="cursor-pointer font-semibold text-[var(--accent-sky-deep)]">
             {m.ui_save_location({}, locale)}
           </summary>
+          <CardDescription className="mt-1.5">{m.ui_save_import_hint({}, locale)}</CardDescription>
           <code className="block py-1 wrap-anywhere">
             {m.ui_save_en({}, locale)} · steamapps/common/CLANNAD/SAVEDATA/save999.sav
           </code>
@@ -342,7 +344,7 @@ function SaveReportView({ model, saveReport }: ReportProps) {
 }
 
 function SaveSyncResult({ model, saveReport }: ReportProps) {
-  const { lang, displayTitle, choose, domain } = model
+  const { lang, displayTitle, browse, domain } = model
   const locale = { locale: lang }
   const { sync } = saveReport
   return (
@@ -418,7 +420,7 @@ function SaveSyncResult({ model, saveReport }: ReportProps) {
           size="sm"
           variant="outline"
           className="mt-2.5 w-full justify-center gap-1.5 text-xs"
-          onClick={() => choose('', 'ending')}
+          onClick={() => browse('ending')}
         >
           <Target size={13} aria-hidden="true" />
           <span>{m.ui_companion_save_cta_next({}, locale)}</span>
