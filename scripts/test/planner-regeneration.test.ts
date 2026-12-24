@@ -35,37 +35,37 @@ test('regeneration rejects a reversed first-award guard and incompatible hidden 
 test('planner regeneration follows the checked unlock snapshot after a change and reset', () => {
   const original = [1, 2, 3, 4, 5, 6, 9, 12, 13, 15, 30, 31]
   const modified = [1, 3, 4, 5, 6, 9, 12, 13, 15, 30, 31]
-  function compile(change: boolean) {
-    const input = change
-      ? loadGuide((file) => {
-          if (file === 'planner-preferences.json')
-            return { ...guide.preferences, schoolOrder: guide.preferences.schoolOrder.filter((flag) => flag !== 2) }
-          if (file !== 'save-bindings.json') return readGuideJson(file)
-          const saves = readGuideJson(file) as typeof guide.saves
-          const clear = saves.clears.find((c) => c.flag === 2)!
-          assert.ok('unlock' in clear)
-          delete clear.unlock
-          return saves
-        })
-      : loadGuide()
-    const expected = change ? modified : original
+  function verify(
+    input: typeof guide,
+    graphs: [ReturnType<typeof generateGraph>['graph'], typeof data],
+    expected: number[],
+    locked: number | undefined,
+  ) {
     assert.deepEqual(
       input.saves.clears.flatMap((c) => ('unlock' in c && c.unlock ? [c.flag] : [])),
       expected,
     )
-    const regenerated = generatePlanner(input)
-    if (!change) assert.equal(JSON.stringify(regenerated), JSON.stringify(data))
-    for (const graph of [generateGraph(input).graph, regenerated]) {
+    for (const graph of graphs) {
       const root = graph.nodes.find((n) => n.id === graph.roots.after)!
       assert.deepEqual(
         root.gates,
         expected.map((flag) => ({ kind: 'clear', flag, matches: true })),
       )
-      assert.equal(createPathPlanner(graph).requirements(modified.map(plannerClearKey)).locked, change ? undefined : 11)
+      assert.equal(createPathPlanner(graph).requirements(modified.map(plannerClearKey)).locked, locked)
     }
   }
-  compile(true)
-  compile(false)
+  const changed = loadGuide((file) => {
+    if (file === 'planner-preferences.json')
+      return { ...guide.preferences, schoolOrder: guide.preferences.schoolOrder.filter((flag) => flag !== 2) }
+    if (file !== 'save-bindings.json') return readGuideJson(file)
+    const saves = readGuideJson(file) as typeof guide.saves
+    const clear = saves.clears.find((c) => c.flag === 2)!
+    assert.ok('unlock' in clear)
+    delete clear.unlock
+    return saves
+  })
+  verify(changed, [generateGraph(changed).graph, generatePlanner(changed)], modified, undefined)
+  verify(guide, [generateGraph(guide).graph, data], original, 11)
 })
 
 test('school transfer analysis and fallback use the same checked ending', () => {

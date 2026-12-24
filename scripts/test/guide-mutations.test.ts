@@ -9,9 +9,16 @@ import {
   classifyLeanVerifyResult,
   classifyPlannerExportResult,
   classifyValidateResult,
+  getMutationConcurrency,
   loadMutationCorpus,
+  needsPlannerGraph,
   runMutationCase,
+  runWithConcurrency,
+  shouldRunPlannerExport,
+  stageMutatedDataDir,
   summarizeResults,
+  type CommandRunner,
+  type MutationCase,
   type MutationCaseResult,
 } from '../verify/run-guide-mutations.ts'
 
@@ -131,7 +138,7 @@ test('summarizeResults computes semanticMutationDetectionRate and flags expectat
   assert.equal(withHarnessError.semanticMutationDetectionRate, 40)
 })
 
-test('mutation corpus and runner reject combining --only planner with --section', () => {
+test('mutation corpus and runner reject combining --only planner with --section', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clannad-mutation-scope-test-'))
   try {
     const badCorpusPath = path.join(tmpDir, 'bad-corpus.json')
@@ -153,7 +160,7 @@ test('mutation corpus and runner reject combining --only planner with --section'
       }),
     )
     assert.throws(() => loadMutationCorpus(badCorpusPath), /scope\.only === 'planner' cannot be combined/)
-    assert.throws(
+    await assert.rejects(
       () =>
         runMutationCase(
           {
@@ -295,4 +302,222 @@ test('stage classifiers separate semantic rejections from spawn errors, signals,
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
+})
+
+test('conditional Stage 2 gating runs planner export only when planner graph or planner-export stage is needed', async () => {
+  const corpus = loadMutationCorpus()
+  const plannerIds = corpus.mutations.filter((m) => shouldRunPlannerExport(m)).map((m) => m.id)
+  assert.deepEqual(plannerIds, [
+    'target-rule-tomoyo-0520-wrong-clear-flag',
+  ])
+
+  assert.equal(needsPlannerGraph({ scope: {} }), true)
+  assert.equal(shouldRunPlannerExport({ scope: {} }), true)
+  assert.equal(needsPlannerGraph({ scope: { only: 'planner' } }), true)
+  assert.equal(shouldRunPlannerExport({ scope: { only: 'planner' } }), true)
+  assert.equal(needsPlannerGraph({ scope: { sectionId: 'after-story', only: 'history' } }), false)
+  assert.equal(
+    shouldRunPlannerExport({ scope: { sectionId: 'after-story', only: 'history' }, expectedStage: 'lean-verify' }),
+    false,
+  )
+  assert.equal(
+    shouldRunPlannerExport({ scope: { sectionId: 'after-story', only: 'history' }, expectedStage: 'planner-export' }),
+    true,
+  )
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clannad-mutation-stage2-test-'))
+  try {
+    const dataDir = path.join(tmpDir, 'data')
+    fs.mkdirSync(path.join(dataDir, 'sections'), { recursive: true })
+    fs.writeFileSync(path.join(dataDir, 'sections', 'tomoyo.json'), JSON.stringify({ flag: 15 }) + '\n')
+
+    const runWithStub = async (entry: MutationCase, failPlannerExport = false) => {
+      const invocations: Array<{ cmd: string; args: string[] }> = []
+      const commandRunner: CommandRunner = async (cmd, args) => {
+        invocations.push({ cmd, args })
+        const script = args[0] ?? ''
+        if (script.endsWith('validate.ts')) {
+          return { exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }
+        }
+        if (script.endsWith('export-planner-graph.ts')) {
+          if (failPlannerExport) {
+            return { exitCode: 1, signal: null, error: null, stdout: '', stderr: 'planner export invariant failed\n' }
+          }
+          return { exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }
+        }
+        const reportIdx = args.indexOf('--json')
+        if (reportIdx !== -1 && args[reportIdx + 1]) {
+          fs.writeFileSync(
+            args[reportIdx + 1],
+            JSON.stringify({ results: [{ kind: 'check', id: 'ok', status: 'PASS', message: '' }] }),
+          )
+        }
+        return { exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }
+      }
+
+      const result = await runMutationCase(entry, {
+        corpusPath: path.join(tmpDir, 'corpus.json'),
+        verifyBin: path.join(tmpDir, 'clannad-verify'),
+        dataDir,
+        commandRunner,
+      })
+      return { result, invocations }
+    }
+
+    const baseCase: Omit<MutationCase, 'scope' | 'expected' | 'expectedStage'> = {
+      id: 'stage2-gating-case',
+      family: 'targetRule',
+      description: 'test stage 2 gating',
+      file: 'sections/tomoyo.json',
+      patches: [{ op: 'replace', path: '/flag', value: 14 }],
+    }
+
+    // Non-planner scoped case skips Stage 2 and omits --planner-graph.
+    const nonPlanner = await runWithStub({
+      ...baseCase,
+      scope: { sectionId: 'tomoyo', only: 'history' },
+      expected: 'known-gap',
+    })
+    assert.equal(nonPlanner.result.actual, 'passed')
+    assert.equal(nonPlanner.invocations.length, 2)
+    assert.ok(nonPlanner.invocations[0].args[0].endsWith('validate.ts'))
+    assert.ok(!nonPlanner.invocations.some((c) => c.args[0]?.endsWith('export-planner-graph.ts')))
+    assert.ok(!nonPlanner.invocations[1].args.includes('--planner-graph'))
+
+    // Planner-scoped case runs Stage 2 and passes --planner-graph.
+    const planner = await runWithStub({
+      ...baseCase,
+      scope: { only: 'planner' },
+      expected: 'known-gap',
+    })
+    assert.equal(planner.result.actual, 'passed')
+    assert.equal(planner.invocations.length, 3)
+    assert.ok(planner.invocations[1].args[0].endsWith('export-planner-graph.ts'))
+    assert.ok(planner.invocations[2].args.includes('--planner-graph'))
+
+    // Non-planner scope with expectedStage === 'planner-export' still runs Stage 2.
+    const plannerExpected = await runWithStub(
+      {
+        ...baseCase,
+        scope: { sectionId: 'tomoyo', only: 'history' },
+        expected: 'rejected',
+        expectedStage: 'planner-export',
+      },
+      true,
+    )
+    assert.equal(plannerExpected.result.actual, 'rejected')
+    assert.equal(plannerExpected.result.stage, 'planner-export')
+    assert.equal(plannerExpected.result.matchedExpectation, true)
+    assert.equal(plannerExpected.invocations.length, 2)
+    assert.ok(plannerExpected.invocations[1].args[0].endsWith('export-planner-graph.ts'))
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('stageMutatedDataDir symlinks unmodified entries and never mutates source data', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clannad-mutation-stage-test-'))
+  try {
+    const sourceDataDir = path.join(tmpDir, 'source-data')
+    fs.mkdirSync(path.join(sourceDataDir, 'sections', 'public'), { recursive: true })
+    fs.mkdirSync(path.join(sourceDataDir, 'locales', 'en'), { recursive: true })
+
+    const originalTarget = JSON.stringify({ sectionId: 'after-story', flag: 8 }, null, 2) + '\n'
+    const originalSibling = JSON.stringify({ sectionId: 'kotomi' }, null, 2) + '\n'
+    const originalManifest = JSON.stringify({ schemaVersion: 2 }, null, 2) + '\n'
+    const originalPublic = JSON.stringify({ sectionId: 'public/apr-15' }, null, 2) + '\n'
+    const originalLocale = JSON.stringify({ ok: true }, null, 2) + '\n'
+
+    fs.writeFileSync(path.join(sourceDataDir, 'manifest.json'), originalManifest)
+    fs.writeFileSync(path.join(sourceDataDir, 'sections', 'after-story.json'), originalTarget)
+    fs.writeFileSync(path.join(sourceDataDir, 'sections', 'kotomi.json'), originalSibling)
+    fs.writeFileSync(path.join(sourceDataDir, 'sections', 'public', 'apr-15.json'), originalPublic)
+    fs.writeFileSync(path.join(sourceDataDir, 'locales', 'en', 'common.json'), originalLocale)
+
+    const mutatedDataDir = path.join(tmpDir, 'staged-data')
+    const patchedTarget = JSON.stringify({ sectionId: 'after-story', flag: 7 }, null, 2) + '\n'
+    const stagedPath = stageMutatedDataDir(sourceDataDir, mutatedDataDir, 'sections/after-story.json', patchedTarget)
+
+    assert.equal(stagedPath, path.join(mutatedDataDir, 'sections', 'after-story.json'))
+    // Real parent directory created along entry.file, real file written for patched target.
+    assert.equal(fs.lstatSync(path.join(mutatedDataDir, 'sections')).isDirectory(), true)
+    assert.equal(fs.lstatSync(path.join(mutatedDataDir, 'sections')).isSymbolicLink(), false)
+    assert.equal(fs.lstatSync(stagedPath).isFile(), true)
+    assert.equal(fs.lstatSync(stagedPath).isSymbolicLink(), false)
+    assert.equal(fs.readFileSync(stagedPath, 'utf8'), patchedTarget)
+
+    // Unmodified sibling files and directories are symlinked.
+    assert.equal(fs.lstatSync(path.join(mutatedDataDir, 'manifest.json')).isSymbolicLink(), true)
+    assert.equal(fs.lstatSync(path.join(mutatedDataDir, 'locales')).isSymbolicLink(), true)
+    assert.equal(fs.lstatSync(path.join(mutatedDataDir, 'sections', 'kotomi.json')).isSymbolicLink(), true)
+    assert.equal(fs.lstatSync(path.join(mutatedDataDir, 'sections', 'public')).isSymbolicLink(), true)
+
+    // Symlinked entries are readable with original content.
+    assert.equal(fs.readFileSync(path.join(mutatedDataDir, 'manifest.json'), 'utf8'), originalManifest)
+    assert.equal(fs.readFileSync(path.join(mutatedDataDir, 'sections', 'kotomi.json'), 'utf8'), originalSibling)
+    assert.equal(
+      fs.readFileSync(path.join(mutatedDataDir, 'sections', 'public', 'apr-15.json'), 'utf8'),
+      originalPublic,
+    )
+    assert.equal(fs.readFileSync(path.join(mutatedDataDir, 'locales', 'en', 'common.json'), 'utf8'), originalLocale)
+
+    // Removing staged directory leaves source data completely untouched.
+    fs.rmSync(mutatedDataDir, { recursive: true, force: true })
+    assert.equal(fs.readFileSync(path.join(sourceDataDir, 'sections', 'after-story.json'), 'utf8'), originalTarget)
+    assert.equal(fs.readFileSync(path.join(sourceDataDir, 'sections', 'kotomi.json'), 'utf8'), originalSibling)
+    assert.equal(fs.readFileSync(path.join(sourceDataDir, 'sections', 'public', 'apr-15.json'), 'utf8'), originalPublic)
+    assert.equal(fs.readFileSync(path.join(sourceDataDir, 'locales', 'en', 'common.json'), 'utf8'), originalLocale)
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('runWithConcurrency bounds parallelism and preserves deterministic corpus ordering', async () => {
+  assert.equal(getMutationConcurrency(0, 8), 0)
+  assert.equal(getMutationConcurrency(9, 16), 4)
+  assert.equal(getMutationConcurrency(9, 4), 4)
+  assert.equal(getMutationConcurrency(9, 2), 2)
+  assert.equal(getMutationConcurrency(2, 8), 2)
+
+  const items = [
+    { id: 'case-0', delayMs: 45 },
+    { id: 'case-1', delayMs: 5 },
+    { id: 'case-2', delayMs: 30 },
+    { id: 'case-3', delayMs: 1 },
+    { id: 'case-4', delayMs: 20 },
+    { id: 'case-5', delayMs: 10 },
+  ]
+  const completionOrder: string[] = []
+  let active = 0
+  let maxActive = 0
+
+  const results = await runWithConcurrency(items, 3, async (item, index) => {
+    active++
+    maxActive = Math.max(maxActive, active)
+    await new Promise((resolve) => setTimeout(resolve, item.delayMs))
+    completionOrder.push(item.id)
+    active--
+    return `${index}:${item.id}`
+  })
+
+  assert.equal(maxActive, 3)
+  assert.notDeepEqual(
+    completionOrder,
+    items.map((item) => item.id),
+  )
+  assert.deepEqual(results, ['0:case-0', '1:case-1', '2:case-2', '3:case-3', '4:case-4', '5:case-5'])
+})
+
+test('validate-stage schema mutation is classified as rejected rather than harness error', async () => {
+  const corpus = loadMutationCorpus()
+  const entry = corpus.mutations.find((m) => m.id === 'condition-basis-kotomi-0650-counter-to-source-guard')
+  assert.ok(entry, 'Expected condition-basis-kotomi-0650-counter-to-source-guard in guide-mutations.json')
+  const result = await runMutationCase(entry, {
+    corpusPath: '/tmp/unused-corpus.json',
+    verifyBin: '/tmp/unused-verify-bin',
+  })
+  assert.equal(result.actual, 'rejected')
+  assert.equal(result.stage, 'validate')
+  assert.equal(result.matchedExpectation, true)
+  assert.match(result.diagnostic ?? '', /conditionBasis cannot be declared alongside/)
 })

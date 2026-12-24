@@ -70,8 +70,7 @@
               true,
               false,
               false
-            ],
-            "eventNoteId": "node.kotomi_0020.comment.optionNote.0"
+            ]
           }
         ]
       }
@@ -505,8 +504,7 @@
               true,
               false,
               false
-            ],
-            "eventNoteId": "node.kotomi_0250.comment.optionNote.0"
+            ]
           }
         ]
       }
@@ -703,8 +701,7 @@
               true,
               false,
               false
-            ],
-            "eventNoteId": "node.kotomi_0370.comment.optionNote.0"
+            ]
           }
         ]
       }
@@ -1227,8 +1224,7 @@
               true,
               false,
               false
-            ],
-            "eventNoteId": "node.kotomi_0620.comment.optionNote.0"
+            ]
           }
         ]
       }
@@ -1260,7 +1256,6 @@
     {
       "id": "kotomi_0650",
       "kind": "condition",
-      "conditionBasis": "counter",
       "textId": "node.kotomi_0650.text",
       "jumps": [],
       "clicks": {
@@ -1269,150 +1264,6 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "comment": {
-        "summaryId": "node.kotomi_0650.comment.summary",
-        "cautionId": "node.kotomi_0650.comment.caution",
-        "eventNoteId": "node.kotomi_0650.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0080"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0090"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0420"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0430"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0450"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0470"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0020"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0030"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0250"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0270"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0370"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0390"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0620"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0630"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0290"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0270"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0300"
-          }
-        ],
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": [],
-        "rules": [
-          {
-            "kind": "checklist",
-            "textId": "node.kotomi_0650.comment.rule.0",
-            "date": "4/15–16"
-          },
-          {
-            "kind": "checklist",
-            "textId": "node.kotomi_0650.comment.rule.1",
-            "date": "4/19"
-          },
-          {
-            "kind": "checklist",
-            "textId": "node.kotomi_0650.comment.rule.2",
-            "date": "4/19"
-          },
-          {
-            "kind": "checklist",
-            "textId": "node.kotomi_0650.comment.rule.3",
-            "date": "4/20"
-          },
-          {
-            "kind": "checklist",
-            "textId": "node.kotomi_0650.comment.rule.4",
-            "date": "4/21"
-          },
-          {
-            "kind": "checklist",
-            "textId": "node.kotomi_0650.comment.rule.5",
-            "date": "4/29"
-          },
-          {
-            "kind": "checklist",
-            "textId": "node.kotomi_0650.comment.rule.6",
-            "date": "5/5"
-          },
-          {
-            "kind": "outcome",
-            "textId": "node.kotomi_0650.comment.rule.7"
-          }
-        ]
-      },
       "scriptPoints": [
         {
           "scene": "seen4505.ss",
@@ -1897,7 +1748,6 @@
           "line": 359
         }
       ],
-      "conditionBasis": "sourceGuard",
       "conditionFormula": {
         "kind": "not",
         "expr": {

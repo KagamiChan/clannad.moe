@@ -3,11 +3,12 @@ import type { History } from '@clannad/core/planner-transition'
 import { createPathPlanner, isKeyChoice } from '@clannad/core/path-planner'
 import type { PlannerNode, PlannerGraph } from '@clannad/core/planner-types'
 import { plannerClearKey, setOrbCount } from '@clannad/core/progress-keys'
-import { guide } from './guide-fixture.ts'
+import { readGuideJson } from '../planner/guide-loader.ts'
 import { data } from './planner-snapshot.ts'
 
 export const planner = createPathPlanner(data)
-export const unlocked = guide.saves.clears.flatMap((c) => ('unlock' in c && c.unlock ? [plannerClearKey(c.flag)] : []))
+const saves = readGuideJson('save-bindings.json') as { clears: { flag: number; unlock?: boolean }[] }
+export const unlocked = saves.clears.flatMap((c) => ('unlock' in c && c.unlock ? [plannerClearKey(c.flag)] : []))
 
 export function prerequisites(id: string) {
   const school = {

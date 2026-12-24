@@ -164,7 +164,6 @@
     {
       "id": "apr19_0080",
       "kind": "condition",
-      "conditionBasis": "routeState",
       "textId": "node.apr19_0080.text",
       "jumps": [],
       "clicks": {
@@ -629,8 +628,7 @@
               true,
               false,
               false
-            ],
-            "eventNoteId": "node.apr19_0420.comment.optionNote.0"
+            ]
           }
         ]
       }
@@ -693,8 +691,7 @@
               true,
               false,
               false
-            ],
-            "eventNoteId": "node.apr19_0450.comment.optionNote.0"
+            ]
           }
         ]
       }

@@ -74,26 +74,26 @@ private def TestSuite.needsPlanner : TestSuite → Bool
 
 private def TestSuite.weight : TestSuite → Nat
   | .planner => 190
-  | .savedSchool => 60
+  | .worklistHistory => 136
   | .auditCorpusFree => 55
-  | .audit => 45
-  | .worklistHistory => 20
-  | .basketball => 15
-  | .hidden => 12
-  | .successor => 10
-  | .endingCard => 8
-  | .history => 6
-  | .formula => 5
-  | .skipCauses => 5
+  | .audit => 50
+  | .savedSchool => 46
+  | .formula => 45
+  | .skipCauses => 26
+  | .reference => 15
+  | .badges => 13
+  | .basketball => 7
+  | .hidden => 5
   | .saveBindings => 5
-  | .badges => 5
-  | .reference => 5
-  | .kappeiSkipped => 5
   | .tomoyoCat => 5
-  | .prompt => 4
   | .criteria => 4
+  | .history => 2
   | .conditionRetirement => 2
   | .diagnostics => 2
+  | .successor => 1
+  | .kappeiSkipped => 1
+  | .endingCard => 1
+  | .prompt => 1
 
 private def allTestSuites : Array TestSuite := #[
   .criteria,
@@ -311,7 +311,8 @@ private def runTests (opts : TestOptions) : IO Unit :=
     -- Prioritize heavy suites only after sharding. Logs retain the selected suite order.
     let (heavy, rest) := (Array.range suites.size).partition fun i =>
       match suites[i]! with
-      | .planner | .savedSchool | .audit | .auditCorpusFree | .worklistHistory | .basketball => true
+      | .planner | .savedSchool | .audit | .auditCorpusFree | .worklistHistory | .basketball
+      | .formula | .skipCauses => true
       | _ => false
     runSuitesParallel actions (heavy ++ rest)
 

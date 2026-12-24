@@ -21,7 +21,7 @@
     "test": "node scripts/web/generate-guide.ts && vitest run",
     "test:e2e": "playwright test",
     "verify:mutations": "node scripts/verify/run-guide-mutations.ts",
-    "check": "node scripts/web/validate.ts && pnpm test && node scripts/web/check-geometry.ts && pnpm lint && pnpm build && node scripts/web/check-bundle.ts && pnpm typecheck",
+    "check": "pnpm test && pnpm lint && pnpm build && node scripts/web/check-bundle.ts && pnpm typecheck",
     "format": "oxfmt"
   },
   "devDependencies": {

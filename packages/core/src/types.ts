@@ -16,6 +16,7 @@ type GuideJump = {
 }
 export type NodeRef = { kind: 'node'; sectionId: string; nodeId: string }
 export type ChoiceRef = { sectionId: string; nodeId: string }
+export type ConditionBasis = 'counter' | 'aggregate' | 'routeState' | 'sourceGuard' | 'retired'
 export type ConditionFormula =
   | { kind: 'picked'; ref: ChoiceRef }
   | { kind: 'observed'; ref: ChoiceRef }
@@ -39,6 +40,13 @@ export type CommentRule = {
   kind: 'require' | 'exclude' | 'case' | 'checklist' | 'outcome'
   date?: string
   textId: string
+}
+export type ShrinkingQuiz = {
+  menus: [string, string, string]
+  winningChoices: [string, string, string]
+  wrongChoices: [string, string]
+  goodEnding: string
+  badEnding: string
 }
 export type RouteEffect = 'enter' | 'exit' | 'untrigger'
 
@@ -115,7 +123,7 @@ export type Section = {
 export type NeutralComment = {
   titleId?: string
   summaryId: string
-  cautionId: string
+  cautionId?: string
   eventNoteId?: string
   selectId?: string
   rules?: CommentRule[]
@@ -124,7 +132,7 @@ export type NeutralComment = {
   optionGroups: {
     choices: { style: '+' | '-'; choiceRef?: ChoiceRef; textId?: string }[]
     events: boolean[]
-    eventNoteId: string
+    eventNoteId?: string
   }[]
 }
 export type NeutralNode = Omit<
@@ -146,6 +154,7 @@ export type NeutralNode = Omit<
   asideNoteIds: string[]
   asideRefs?: CommentSelectRef[]
   comment?: NeutralComment
+  shrinkingQuiz?: ShrinkingQuiz
 }
 export type NeutralSection = Omit<Section, 'title' | 'nodes' | 'subgraphs'> & {
   clearAwards?: { cardId: string; flag: number; scene: string; line: number }[]
