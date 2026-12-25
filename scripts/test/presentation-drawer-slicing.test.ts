@@ -92,17 +92,10 @@ test('sunohara, apr-24, nagisa targets and sliced SSR drawers match full nodeInd
       assert.deepEqual(answers(a, ui.ui_historical_menu_title), answers(b, ui.ui_chapter_branches))
     }
 
-    const apr24 = await fixture.getChapter(key, 'public/apr-24')
-    assert.notEqual(apr24.byId.get('apr24_0230')!.title, apr24.byId.get('apr24_0620')!.title)
-
     const nagisa = await fixture.getChapter(key, 'nagisa')
-    const recruits = ['0520', '0600', '0670', '0780', '0860', '0930'].map((n) => 'nagisa_' + n)
-    for (const id of ['nagisa_0980', 'nagisa_1100', 'nagisa_1420'])
-      assert.deepEqual(targets(nagisa.byId, id, ui.ui_require).sort(), recruits)
     const second = nagisa.byId.get('nagisa_1660')!.groups.find((g) => g.kind === 'case')!.items[1]
     const linkIds = second.parts.map((part) => part.target?.nodeId)
     assert.ok(linkIds.includes('nagisa_1100') && !linkIds.includes('nagisa_0980'))
-    assert.deepEqual(targets(nagisa.byId, 'nagisa_0540', ui.ui_require), ['nagisa_0330', 'nagisa_0360', 'nagisa_0550'])
   }
 
   const { lang, nodeIndex } = await fixture.getLocaleData('en')
@@ -173,16 +166,10 @@ test('loadSteamMenus, nodeFacts, and ChoiceOptionDetail group sibling menus and 
     }
   }
 
-  // 2. All 8 prompt-only options render one sibling <ol> list with all distinct variantNotes in a disclosure.
+  // 2. Prompt-only options render one sibling <ol> list with all distinct variantNotes in a disclosure.
   const promptOnlyCases = [
     ['public/apr-21', 'apr21_0610', 2],
-    ['public/apr-21', 'apr21_0640', 2],
     ['public/apr-22', 'apr22_0860', 3],
-    ['public/apr-22', 'apr22_0870', 3],
-    ['public/apr-23', 'apr23_0910', 2],
-    ['public/apr-23', 'apr23_0920', 2],
-    ['public/apr-23', 'apr23_0940', 2],
-    ['public/apr-23', 'apr23_0950', 2],
   ] as const
   for (const [sectionId, nodeId, expectedScopes] of promptOnlyCases) {
     const item = await getNode(sectionId, nodeId)

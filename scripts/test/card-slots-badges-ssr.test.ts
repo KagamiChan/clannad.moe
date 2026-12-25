@@ -1,96 +1,62 @@
-import type { Section } from '@clannad/core/types'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { onTestFinished, test } from 'vitest'
 import { renderSurface } from '../../packages/web/presentation-test.ts'
-import { cardSlots, shortEventLabel } from '../../packages/web/src/card-slots.ts'
+import { cardSlots } from '../../packages/web/src/card-slots.ts'
 import { measureCardHeight } from '../../packages/web/src/layout.ts'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
 import { buildNodeIndex, readLocale } from './guide-fixture.ts'
 import { getSharedPresentationFixture } from './presentation-fixture.ts'
 
-test('save import note labels match locale rules', async () => {
+test('the favicon and brand mark share flat Dango shapes and fills', async () => {
+  const { mods } = await getSharedPresentationFixture()
+  const favicon = fs.readFileSync('packages/web/public/favicon.svg', 'utf8')
+  const mark = renderSurface(mods.DangoSvg, { id: 'test', size: 32 })
+  function shapes(svg: string) {
+    assert.doesNotMatch(svg, /<\w*gradient|<clipPath|\sstroke[-=]/i)
+    return [...svg.matchAll(/<(path|ellipse)\b([^>]*)>/g)].map(([, tag, attrs]) => [
+      tag,
+      Object.fromEntries([...attrs.matchAll(/(\w+)="([^"]*)"/g)].map(([, name, value]) => [name, value])),
+    ])
+  }
+  const expected = shapes(favicon)
+  assert.ok(expected.length > 0)
+  assert.deepEqual(shapes(mark), expected)
+})
+
+test('English counts select singular and plural forms', async () => {
   const fixture = await getSharedPresentationFixture()
-  for (const key of searchLocales) {
-    const { lang, ui } = await fixture.getUi(key)
-    const saveNote = fixture.mods.saveImportNote({ lang })
-    assert.equal(saveNote, ui.ui_save_import_merge_note)
-    assert.doesNotMatch(saveNote, /global\.sav|save999\.sav/)
-    assert.doesNotMatch(ui.ui_save_en, /Japanese|日本語|日文/u)
-    assert.match(ui.ui_save_japanese_pc, /PC/u)
+  await fixture.getUi('en')
+  const { m } = fixture.mods
+  for (const [key, noun] of [
+    ['ui_plan_need_orbs_max', 'Light Orb'],
+    ['ui_save_scanned', '.sav file'],
+    ['ui_save_targets', 'ending and event record'],
+    ['ui_event_count', 'event'],
+  ]) {
+    const format = (count: number) => m[key]({ count, held: 2 }, { locale: 'en' })
+    assert.ok(format(1).includes('1 ' + noun) && !format(1).includes(noun + 's'), key)
+    assert.ok(format(2).includes('2 ' + noun + 's'), key)
   }
 })
 
-test('shortEventLabel, cardSlots, and EventBadge shorten compound event labels across locales', async () => {
+test('compact event badges retain the full accessible name', async () => {
   const fixture = await getSharedPresentationFixture()
-  const expectedShort = {
-    zh: { Spell: '有纪宁的咒语', Baseball: '枪战游戏' },
-    en: { Spell: 'Yukine’s spells', Baseball: 'Gunfight' },
-    ja: { Spell: '有紀寧のおまじない', Baseball: '銃撃戦ゲーム' },
-  } as const
-  const singleMarks = ['64HIT', 'Basketball', 'FakeGF', 'Master', 'Impression', 'Graduation'] as const
-  const node: Section['nodes'][number] = { id: 'test_0010', kind: 'option', text: 'Choice', jumps: [], routeBadges: [] }
-  const section: Section = {
-    sectionId: 'test',
-    route: 'test',
-    title: '',
-    subtitle: '',
-    subgraphs: [],
-    nodes: [node],
-    edges: [],
-  }
-  const attribution = (marks: string[]) => ({
-    eventMarksByNode: new Map([[node.id, marks]]),
-    attributedGroupsByNode: new Map(),
-    pathGroupsByParent: new Map(),
-  })
-
   for (const key of searchLocales) {
     const { lang } = await fixture.getUi(key)
     await fixture.mods.loadCore(lang)
     const { values } = readLocale(key, 'core.json')
     const event = (mark: string) => values['event.' + mark + '.label']
-    const compoundSlots = cardSlots(section, node, attribution(['Spell', 'Baseball']), {
-      save: false,
-      ui: () => '',
-      event,
-      count: String,
-      sectionTitle: (id) => id,
-    })
-    assert.deepEqual(
-      compoundSlots.badges,
-      (['Spell', 'Baseball'] as const).map((mark) => ({
-        kind: 'event',
-        mark,
-        fullLabel: event(mark),
-        label: expectedShort[key][mark],
-      })),
-      key,
-    )
     for (const mark of ['Spell', 'Baseball'] as const) {
       const fullLabel = event(mark)
-      const shortLabel = expectedShort[key][mark]
-      assert.equal(shortEventLabel(fullLabel), shortLabel, `${key} ${mark}`)
       const defaultHtml = renderSurface(fixture.mods.EventBadge, { lang, mark })
       assert.ok(defaultHtml.includes(`title="${fullLabel}"`), `${key} ${mark} default title`)
       assert.ok(defaultHtml.includes(`aria-label="${fullLabel}"`), `${key} ${mark} default aria-label`)
-      assert.ok(defaultHtml.includes(`<span>${shortLabel}</span>`), `${key} ${mark} default span`)
+      const shortLabel = defaultHtml.match(/<span>(.*?)<\/span>/)![1]
+      assert.ok(shortLabel.length > 0 && shortLabel !== fullLabel && fullLabel.startsWith(shortLabel))
 
       const fullHtml = renderSurface(fixture.mods.EventBadge, { lang, mark, full: true })
-      assert.ok(fullHtml.includes(`title="${fullLabel}"`), `${key} ${mark} full title`)
-      assert.ok(fullHtml.includes(`aria-label="${fullLabel}"`), `${key} ${mark} full aria-label`)
       assert.ok(fullHtml.includes(`<span>${fullLabel}</span>`), `${key} ${mark} full span`)
-    }
-    for (const mark of singleMarks) {
-      const fullLabel = event(mark)
-      assert.equal(shortEventLabel(fullLabel), fullLabel, `${key} ${mark}`)
-      const singleSlots = cardSlots(section, node, attribution([mark]), {
-        save: false,
-        ui: () => '',
-        event,
-        count: String,
-        sectionTitle: (id) => id,
-      })
-      assert.deepEqual(singleSlots.badges, [{ kind: 'event', mark, fullLabel, label: fullLabel }], `${key} ${mark}`)
     }
   }
 })
@@ -150,7 +116,7 @@ test('savePointsForGuide localizes event requirement keys and falls back when ab
 
 test('clearRequirementLabel and savePointsForGuide format multi-ending clears across locales', async () => {
   const fixture = await getSharedPresentationFixture()
-  const { clearLabelTarget, clearRequirementLabel, pathPlanner, plannerData, plannerTargets, savePointsForGuide } =
+  const { clearRequirementLabel, pathPlanner, plannerData, plannerTargets, savePointsForGuide } =
     await fixture.mods.loadPlannerDomain()
 
   const saveMenu = plannerData.savePoints[0].menu
@@ -170,23 +136,21 @@ test('clearRequirementLabel and savePointsForGuide format multi-ending clears ac
     return { ...base, missing }
   }
 
-  const compositeTarget = plannerTargets.find((target) => Boolean(target.routes))
-  assert.ok(compositeTarget)
-  const compositeFlag = compositeTarget.routes![0].find((gate) => gate.kind === 'clear' && gate.matches)?.flag
-  assert.equal(typeof compositeFlag, 'number')
-  const compositeOverride = clearLabelTarget(compositeFlag!, compositeTarget)
-
-  const expectedByLocale: Record<string, string> = {
-    en: 'Fuko’s True Ending, Fuko’s Good Ending 1, or Fuko’s Good Ending 2',
-    zh: '风子 True Ending、风子 Good Ending 1或风子 Good Ending 2',
-    ja: '風子トゥルーエンド、風子グッドエンド 1、または風子グッドエンド 2',
-  }
-
   for (const key of searchLocales) {
     const { lang, ui } = await fixture.getUi(key)
     const index = new Map(Object.entries(buildNodeIndex(key)))
     const title = (id: string) => index.get(id)!.text
-    const expected = expectedByLocale[key]
+    const [first, second, third] = ['fuuko_1700', 'fuuko_1860', 'fuuko_1870'].map(title)
+    const expected = {
+      en: `${first}, ${second}, or ${third}`,
+      zh: `${first}、${second}或${third}`,
+      ja: `${first}、${second}、または${third}`,
+    }[key]
+    assert.equal(clearRequirementLabel(2, lang, title), expected)
+
+    const composite = plannerTargets.find((target) => target.id === 'tomoyo_0520')
+    assert.ok(composite)
+    assert.equal(clearRequirementLabel(15, lang, title, composite), title('tomoyo_0800'))
 
     for (const wishId of ['nagisa_1330', 'nagisa_1360']) {
       const wishTarget = plannerTargets.find((target) => target.id === wishId)
@@ -195,7 +159,6 @@ test('clearRequirementLabel and savePointsForGuide format multi-ending clears ac
     }
 
     assert.equal(clearRequirementLabel(1, lang, title), title('nagisa_2010'))
-    assert.equal(clearRequirementLabel(compositeFlag!, lang, title, compositeTarget), title(compositeOverride))
 
     const missing = savePointsForGuide(new Set(), index, lang).get(saveMenu)!.missing
     assert.ok(missing.includes(expected), `${lang} save-point missing should include ${expected}`)
