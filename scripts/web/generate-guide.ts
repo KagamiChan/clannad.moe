@@ -7,7 +7,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { languages, loadGuide } from '../planner/guide-loader.ts'
 import { generatePlanner } from '../planner/generate-planner.ts'
 import { generateSearchIndexes } from './generate-search.ts'
+import { localizedNodeIndexes } from '../planner/guide-index.ts'
 import { checkSkipCauses } from './validate-skip-causes.ts'
+import { optionTopics } from '@clannad/core/option-events'
 import { classifyDetailNode } from '@clannad/core/node-schema'
 import { isReplay, visualKind, type ReferenceCard } from '../../packages/web/src/node-schema.ts'
 import { liveChoiceNodes, optionStyle } from '../../packages/web/src/localize-guide.ts'
@@ -57,7 +59,8 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   const scopeFormulas = Object.fromEntries(buildScopeFormulaIndex(sections.values()))
   emit('menus', { ...menuTable, exits: guide.exits, scopeFormulas })
 
-  const search = generateSearchIndexes(guide, messages)
+  const indexes = localizedNodeIndexes(guide, planner.endingSummaries)
+  const search = generateSearchIndexes(guide, messages, indexes)
   const live = new Set(
     boundMenus(menuTable)
       .filter((menu) => menu.role === 'live-choice')
@@ -84,10 +87,11 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   const parents = choiceParents(menuTable)
   const allDerivedAsides = deriveSkillAsideKeys(sections.values(), menuTable)
   for (const lang of languages) {
-    const index = guide.buildNodeIndex(lang)
+    const index = indexes[lang]
+    const core = guide.chunkValues(lang, 'core')
     emit('node-index-' + lang, compactNodeIndex(index))
     emit('guide-search-' + lang, compactSearchIndex(search[lang]))
-    emit('resume-index-' + lang, buildResumeIndex(index, planner.targets, guide.chunkValues(lang, 'core')))
+    emit('resume-index-' + lang, buildResumeIndex(index, planner.targets, core))
     for (const [sectionId, section] of sections) {
       const externalLabels: Record<string, NodeIndexEntry> = {}
       const refs = new Set<string>()
@@ -101,7 +105,6 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
         jumps,
         asideRefs,
         comment,
-        endingMeta,
         routeDeadlines,
         endingExclusions,
         shrinkingQuiz,
@@ -151,10 +154,21 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
           ])
             refs.add(refId)
         }
-        for (const ref of [...(comment?.selectRefs ?? []), ...(asideRefs ?? []), ...(endingMeta?.guideNoteRefs ?? [])])
+        for (const ref of [...(comment?.selectRefs ?? []), ...(asideRefs ?? [])])
           if (ref.kind === 'node') refs.add(ref.nodeId)
+        if (index[id].endingMeta) refs.add(id)
         for (const group of comment?.optionGroups ?? []) {
           for (const choice of group.choices) if (choice.choiceRef) refs.add(choice.choiceRef.nodeId)
+          for (const key of optionTopics(group, guide.manifest.assets?.eventMarks)) {
+            if (key !== 'Basketball' && key !== 'Baseball' && key !== 'Impression')
+              refs.add(guide.manifest.assets!.optionLinks![key].nodeId)
+          }
+          for (const role of group.eventRoles ?? []) {
+            if (role.role !== 'alternative') continue
+            refs.add(role.bypass.nodeId)
+            const parent = parents.get(role.bypass.nodeId)
+            if (parent) refs.add(parent)
+          }
         }
       }
       const references = Object.fromEntries(

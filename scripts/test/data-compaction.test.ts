@@ -12,13 +12,16 @@ import {
   searchLocales,
   type CompactSearchIndex,
 } from '../../packages/web/src/search-types.ts'
+import { localizedNodeIndexes } from '../planner/guide-index.ts'
 import { generateSearchIndexes } from '../web/generate-search.ts'
 import { guide } from './guide-fixture.ts'
 import { data as plannerData } from './planner-snapshot.ts'
 
+const labels = localizedNodeIndexes(guide, plannerData.endingSummaries)
+
 test('compactNodeIndex round-trips to the exact NodeIndexEntry map for zh, en, and ja', () => {
   for (const lang of searchLocales) {
-    const raw = guide.buildNodeIndex(lang)
+    const raw = labels[lang]
     const compact = compactNodeIndex(raw)
     const hydrated = hydrateNodeIndex(JSON.parse(JSON.stringify(compact)))
     assert.deepEqual(hydrated, new Map(Object.entries(raw)), lang)
@@ -29,7 +32,7 @@ test('compactNodeIndex round-trips to the exact NodeIndexEntry map for zh, en, a
 })
 
 test('compactSearchIndex round-trips to the exact SearchIndex with schemaVersion 8 for zh, en, and ja', () => {
-  const indexes = generateSearchIndexes(guide)
+  const indexes = generateSearchIndexes(guide, undefined, labels)
   for (const lang of searchLocales) {
     const raw = indexes[lang]
     assert.equal(raw.schemaVersion, 8, lang)
@@ -37,6 +40,14 @@ test('compactSearchIndex round-trips to the exact SearchIndex with schemaVersion
     assert.equal(compact.schemaVersion, 8, lang)
     const hydrated = hydrateSearchIndex(compact)
     assert.deepEqual(hydrated, JSON.parse(JSON.stringify(raw)), lang)
+    const docs = new Map(hydrated.docs.map((doc) => [doc.nodeId, doc]))
+    for (const { id } of plannerData.endingSummaries) {
+      const { guideNote } = labels[lang][id].endingMeta!
+      assert.ok(
+        guideNote && docs.get(id)?.fields?.some((field) => field.kind === 'catalog' && field.text === guideNote),
+        lang + '/' + id + ' ending summary missing from search',
+      )
+    }
     const rawBytes = Buffer.byteLength(JSON.stringify(raw))
     const compactBytes = Buffer.byteLength(JSON.stringify(compact))
     assert.ok(compactBytes <= rawBytes * 0.65, `${lang} guide-search reduction < 35%: ${compactBytes} vs ${rawBytes}`)
@@ -45,7 +56,7 @@ test('compactSearchIndex round-trips to the exact SearchIndex with schemaVersion
 
 test('resume-index resolves all planner targets, node sections, and section titles under 5 KiB for zh, en, and ja', () => {
   for (const lang of searchLocales) {
-    const raw = guide.buildNodeIndex(lang)
+    const raw = labels[lang]
     const core = guide.chunkValues(lang, 'core')
     const resume = buildResumeIndex(raw, plannerData.targets, core)
     const bytes = Buffer.byteLength(JSON.stringify(resume))

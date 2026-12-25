@@ -10,7 +10,6 @@
     "node.fujibayashi_0050.text": "占いで椋との関係を選ぶ（1）",
     "node.fujibayashi_0060.text": "共通バッドエンド 3",
     "node.fujibayashi_0060.safeTag": "4/25・校門前で待つ椋",
-    "node.fujibayashi_0060.guideNote": "放課後に{0}を選ぶと共通バッドエンド 3へ。",
     "node.fujibayashi_0070.text": "友達",
     "node.fujibayashi_0080.text": "恋人",
     "node.fujibayashi_0090.text": "夫婦",
@@ -20,7 +19,6 @@
     "node.fujibayashi_0130.text": "だから付き合うのは…",
     "node.fujibayashi_0140.text": "共通バッドエンド 2",
     "node.fujibayashi_0140.safeTag": "4/26・椋への返事",
-    "node.fujibayashi_0140.guideNote": "{0}で{1}を選ぶと共通バッドエンド 2へ。",
     "node.fujibayashi_0150.text": "4月28日",
     "node.fujibayashi_0160.text": "通学途中でボタンに会う",
     "node.fujibayashi_0170.text": "このまま立ち去る",
@@ -53,7 +51,6 @@
     "node.fujibayashi_0460.text": "5月4日、椋が選んだペンダントの石",
     "node.fujibayashi_0490.text": "椋グッドエンド",
     "node.fujibayashi_0490.safeTag": "5/5・椋の分岐",
-    "node.fujibayashi_0490.guideNote": "{0}、{1}、{2}を選ぶと5月7日を待たずに椋グッドエンドへ。",
     "node.fujibayashi_0500.text": "5月7日",
     "node.fujibayashi_0510.text": "杏が春原に告白",
     "node.fujibayashi_0510.comment.summary": "違和感を覚えた朋也が放課後に中庭へ行くと、杏が春原に告白している。",
@@ -71,10 +68,8 @@
     "node.fujibayashi_0660.text": "杏の光の玉",
     "node.fujibayashi_0670.text": "共通バッドエンド 1",
     "node.fujibayashi_0670.safeTag": "5/7・中庭",
-    "node.fujibayashi_0670.guideNote": "5月7日まで進んで{0}を選ぶと5月13日に共通バッドエンド 1。{1}でも4月28日の{2}、5月3日の{3}、4日の{4}、5日の{5}の条件を一つでも外すと同じ結末に。",
     "node.fujibayashi_0680.text": "杏グッドエンド",
     "node.fujibayashi_0680.safeTag": "5/7・杏の分岐",
-    "node.fujibayashi_0680.guideNote": "それまでの条件を四つとも満たし、{0}を選ぶ。{1}が未獲得なら、ここで入手できる。",
     "node.fujibayashi_0510.comment.select": "• 5月7日に{0}を選び、4月28日と5月3～5日の判定をすべて通れば{2}へ。\n• {1}を選ぶか判定に一つでも失敗すると5月13日に{3}へ。"
   }
 }

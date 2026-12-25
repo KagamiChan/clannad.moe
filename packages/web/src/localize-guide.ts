@@ -11,7 +11,8 @@ import {
   scopeFormulaKey,
   type ScopeFormulaIndex,
 } from '@clannad/core/condition-formula'
-import { deriveOptionEventNote } from '@clannad/core/option-events'
+import { optionTopics } from '@clannad/core/option-events'
+import { manifest } from '@clannad/core/manifest-data'
 import { boundMenus, choiceParents, type BoundMenu, type MenuTable } from '@clannad/core/menu-table'
 import type {
   CommentSelectRef,
@@ -19,6 +20,7 @@ import type {
   ConditionFormula,
   GraphNode,
   NeutralComment,
+  OptionEventLinks,
   NeutralSection,
   Section,
 } from '@clannad/core/types'
@@ -171,12 +173,19 @@ export function optionStyle(section: NeutralSection, id: string, choices: Readon
 type CommentContext = {
   nodeIndex?: ReadonlyMap<
     string,
-    { text: string; parentId?: string; choiceRef?: GraphNode['choiceRef']; sourceKind?: GraphNode['sourceKind'] }
+    {
+      text: string
+      parentId?: string
+      choiceRef?: GraphNode['choiceRef']
+      sourceKind?: GraphNode['sourceKind']
+      endingMeta?: GraphNode['endingMeta']
+    }
   >
   routeText?: (routeId: string) => string
   core?: Readonly<Record<string, string>>
   lang?: LangKey
   eventMarks?: readonly string[]
+  optionLinks?: OptionEventLinks
 }
 
 function selectRefText(ref: CommentSelectRef, context: CommentContext): string {
@@ -227,12 +236,7 @@ export function localizeComment(
         ref: choice.choiceRef,
       })),
       events: group.events,
-      ...(group.eventNoteId
-        ? eventNote(group.eventNoteId)
-        : {
-            eventNote: deriveOptionEventNote(group.events, context.core, context.eventMarks),
-            eventNoteSegments: undefined,
-          }),
+      ...(group.eventNoteId ? eventNote(group.eventNoteId) : optionNote(group, context)),
     })),
   }
 }
@@ -283,6 +287,73 @@ function nodeSegmentFor(ref: { sectionId: string; nodeId: string }, context: Com
     ref: { kind: 'node', sectionId: ref.sectionId, nodeId: ref.nodeId },
     text: resolveNodeLabel(context.nodeIndex, ref) ?? '',
   }
+}
+
+function optionNote(group: NeutralComment['optionGroups'][number], context: CommentContext) {
+  const { core, optionLinks = manifest.assets!.optionLinks! } = context
+  if (!core) return { eventNote: '' }
+  const topics = optionTopics(group, context.eventMarks)
+  if (topics.includes('Impression')) {
+    return { eventNote: core['formula.atLeastPoint'].replace('{event}', core['event.Impression.label']) }
+  }
+  const literal = (text: string): CommentSelectSegment => ({ kind: 'text', text })
+  const link = (key: (typeof topics)[number]): CommentSelectSegment | CommentSelectSegment[] => {
+    if (key === 'Baseball') return literal(core['option.baseball'])
+    if (key === 'Basketball' || key === 'Impression') return literal(core['event.' + key + '.label'])
+    const ref = nodeSegmentFor(optionLinks[key], context)
+    return key === 'Storage' ? renderTemplateSegments(core['option.storage'], [ref]) : ref
+  }
+  const clauses: CommentSelectSegment[][] = []
+  const add = (key: string, ...slots: (CommentSelectSegment | CommentSelectSegment[])[]) =>
+    clauses.push(renderTemplateSegments(core['option.' + key], slots))
+  const required = new Set<string>(
+    group.eventRoles?.filter((role) => role.role !== 'alternative').map((role) => role.event),
+  )
+  const affected: CommentSelectSegment[][] = []
+  const possible: CommentSelectSegment[][] = []
+  const certain: CommentSelectSegment[][] = []
+  const people = group.participants?.map((actor) => core['badge.' + actor + '.label']).join(core['option.peopleSep'])
+  for (const topic of topics) {
+    const event = topic === 'Storage' ? 'Spell' : topic
+    if (event === 'Graduation' || required.has(event) || group.sistersScene) continue
+    const label = link(topic)
+    if (event === 'Master' && group.participants?.includes('fuko')) {
+      add('starts', label)
+      continue
+    }
+    // Meeting Nagisa adds hits by Tomoyo. It does not make Nagisa an attacker.
+    const indirect = !people || (event === '64HIT' && group.participants?.includes('nagisa'))
+    const list = indirect ? affected : group.appearances?.some((mark) => mark === event) ? certain : possible
+    list.push(Array.isArray(label) ? label : [label])
+  }
+  const list = (items: CommentSelectSegment[][]) => {
+    const sep = core['hint.listSep']
+    if (items.length < 2 || context.lang !== 'en') return joinSegmentLists(items, sep)
+    return joinSegmentLists([joinSegmentLists(items.slice(0, -1), sep), items.at(-1)!], core['option.peopleSep'])
+  }
+  if (affected.length) add('affects', list(affected))
+  if (people && possible.length) add('candidate', literal(people), list(possible))
+  if (people && certain.length) add('appears', literal(people), list(certain))
+  if (group.sistersScene) add('sisters.' + group.sistersScene, link('Storage'), link('FakeGF'))
+  if (group.graduationGuest && !required.has('Graduation')) {
+    const certainty = group.appearances?.includes('Graduation') ? 'Confirmed' : ''
+    add('graduation.' + group.graduationGuest + certainty, link('Graduation'))
+  }
+  for (const role of group.eventRoles ?? []) {
+    if (role.role === 'alternative') {
+      const via = nodeSegmentFor(role.bypass, context)
+      if (group.graduationGuest === 'koukoStory') add('bypass.school', via)
+      else {
+        const parent = context.nodeIndex?.get(role.bypass.nodeId)?.parentId
+        if (!parent) continue
+        const menu = nodeSegmentFor({ sectionId: role.bypass.sectionId, nodeId: parent }, context)
+        add('bypass.' + role.event, menu, via)
+      }
+    } else if (role.event === 'Graduation') add('requiredRecruitment', link('Graduation'))
+    else add(role.role, link(role.event))
+  }
+  const eventNoteSegments = joinSegmentLists(clauses, '\n')
+  return { eventNote: selectSegmentText(eventNoteSegments), eventNoteSegments }
 }
 
 function formatSimpleCondition(
@@ -705,7 +776,7 @@ export function localizeSection(
         jumps: jumps.map(({ retry, ...jump }) =>
           retry ? { ...jump, retry: { kind: retry.kind, text: text(values, retry.textId) } } : jump,
         ),
-        ...nodeLabels({ endingMeta }, values, (ref) => selectRefText(ref, context)),
+        ...nodeLabels({ endingMeta }, values, context.nodeIndex?.get(node.id)?.endingMeta),
         formulaRules,
         sourceKind: context.nodeIndex?.get((node.choiceRef ?? node.conditionRef)?.nodeId ?? '')?.sourceKind,
         optionStyle:

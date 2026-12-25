@@ -178,14 +178,17 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) (table : Guide
           if active then
             if let some ev := Guide.eventMarkNames[ei]? then
               if ev == "Graduation" then
-                if let some guest := attendanceFor claim then
+                if let some guest := claim.group.graduationGuest then
                   let ids := routes[graduationStart]?.getD #[]
                   unless ids.contains guest.card do
                     routes := routes.insert graduationStart (ids.push guest.card)
                 continue
-              for dst in eventTargets ev do
-                let ids := routes[src]?.getD #[]
-                unless ids.contains dst do routes := routes.insert src (ids.push dst)
+              let bypasses := (claim.group.eventRoles.getD #[]).filterMap fun role =>
+                if role.event == ev then role.bypass.map (·.nodeId) else none
+              for source in #[src] ++ bypasses do
+                for dst in eventTargets ev do
+                  let ids := routes[source]?.getD #[]
+                  unless ids.contains dst do routes := routes.insert source (ids.push dst)
   for ch in book do
     for n in ch.nodes do
       let dests := routes[n.id]?.getD #[] ++ (n.jumps.filter (·.kind == .transition)).map (·.target.nodeId)
@@ -1042,7 +1045,7 @@ def writeTapes (tapes : Array Trace) (file : System.FilePath) : IO Unit := do
 abbrev Proved := Std.HashMap (String × String) Hit
 
 inductive Domain where
-  | graph | history | persistent | menus | jumps | badges | planner
+  | graph | history | persistent | menus | jumps | badges | planner | deadlines
   deriving DecidableEq, Inhabited
 
 structure VerifyOptions where
@@ -1075,6 +1078,8 @@ def VerifyOptions.checkCorpusModes (opts : VerifyOptions) : Except String Unit :
     throw "--corpus and --save-corpus are mutually exclusive"
   if opts.only == some .planner && opts.sectionId.isSome then
     throw "--only planner cannot be combined with --section"
+  if opts.only == some .deadlines && opts.sectionId.isSome then
+    throw "--only deadlines cannot be combined with --section"
   if opts.targetId.isSome && opts.only != some .planner then
     throw "--target requires --only planner"
 
@@ -1094,6 +1099,7 @@ def parseOptions (args : List String) : Except String VerifyOptions := do
         | "badges" => pure Domain.badges
         | "jumps" => pure Domain.jumps
         | "planner" => pure Domain.planner
+        | "deadlines" => pure Domain.deadlines
         | _ => throw s!"unknown verification domain {value}"
       parse {opts with only := some domain} rest
     | "--strict-gaps" :: rest => parse {opts with strict := true} rest

@@ -47,6 +47,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     ("tomoyo-group", "target/tomoyo_0520", .target (some "tomoyo_0520")),
     ("apr22-exactly-one", "target/apr22_0870", .target (some "apr22_0870")),
     ("apr22-exclude", "target/apr22_0870", .target (some "apr22_0870")),
+    ("ending-condition", "endingSummary/after_story_0590", .endingSummary),
     ("event-key", "event/fuuko_0850", .target (some "fuuko_0850")),
     ("event-register", "event/tomoyo_0520", .target (some "tomoyo_0520"))
   ]
@@ -177,6 +178,66 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
       ({g with endingSummaries := g.endingSummaries.map fun s =>
         if s.id == "misae_0140" then {s with awards := s.awards.map fun a => {a with spend := some true}} else s},
         "endingSummary/misae_0140", .endingSummary),
+      -- The last shot can be bypassed, but only one answer can lead
+      -- to this ending if the choice is offered.
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "nagisa_1710" then
+          {s with gates := s.gates.map fun gt =>
+            if gt.menuId == some "nagisa_1630" then
+              {gt with choiceIds := some #[none, some "nagisa_1650"]}
+            else gt}
+        else s},
+        "endingSummary/nagisa_1710", .endingSummary),
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "nagisa_1710" then
+          {s with gates := s.gates.map fun gt =>
+            if gt.menuId == some "nagisa_1630" then
+              {gt with choiceIds := some #[some "nagisa_1640"]}
+            else gt}
+        else s},
+        "endingSummary/nagisa_1710", .endingSummary),
+      -- Both optional orbs need the school wish and the park choice.
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "after_story_1860" then
+          {s with awards := s.awards.map fun a =>
+            if a.cardId == "after_story_1830" then
+              {a with via := some #[("after_story_1770", "after_story_1780"),
+                                    ("after_story_1800", "after_story_1820")]}
+            else a}
+        else s},
+        "endingSummary/after_story_1860", .endingSummary),
+      -- The orb on Tomoyo's route depends on an earlier, separate clear.
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "tomoyo_0950" then
+          {s with awards := s.awards.map fun a => {a with requiredEnding := none}}
+        else s},
+        "endingSummary/tomoyo_0950", .endingSummary),
+      -- Remove the spend guard at both the choice and the condition.
+      ({g with nodes := g.nodes.map fun n =>
+        let keep := fun (gate : Gate) => gate.kind != "clear" || gate.flag != some 32
+        if n.id == "nagisa_1330" || n.id == "nagisa_1270" then
+          {n with gates := n.gates.map (·.filter keep)
+                  edges := n.edges.map fun ed => {ed with gates := ed.gates.map (·.filter keep)}}
+        else n},
+        "endingSummary/nagisa_1330", .endingSummary),
+      -- A real observation shares the history representation of a
+      -- choice, but is neither a menu nor an answer to that menu.
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "gunfight_0760" then
+          {s with gates := s.gates.map fun gt =>
+            if gt.kind == "observed" then
+              {kind := "choice", menuId := some "gunfight_0270", choiceIds := some #[some "gunfight_0270"]}
+            else gt}
+        else s},
+        "endingSummary/gunfight_0760", .endingSummary),
+      ({g with menus := g.menus.map fun m =>
+        if m.parentId == "after_story_0430" then
+          {m with choiceNodes := m.choiceNodes.filter (· != some "after_story_0450")}
+        else m},
+        "endingSummary/after_story_0590", .endingSummary),
+      ({g with nodes := g.nodes.map fun n =>
+        if n.id == "gunfight_0270" then {n with seen := none} else n},
+        "endingSummary/gunfight_0760", .endingSummary),
       -- Reject fake choice gate using existing nodes not on paths to target
       ({g with endingSummaries := g.endingSummaries.map fun s =>
         if s.id == "kappei_0270" then
@@ -220,6 +281,15 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
           {s with conditionCards := s.conditionCards.push {cardId := "after_story_1620", branchId := "after_story_1640"}}
         else s},
         "endingSummary/after_story_1860", .endingSummary),
+      -- Reaching the replay menu through an unguarded second edge is
+      -- different from simply observing the clear guard somewhere.
+      (mutate "after_story_1650" (fun edges =>
+        edges.push {to := "after_story_1680", gates := none, unresolved := none}),
+        "endingSummary/after_story_1860", .endingSummary),
+      -- The first clear cannot be automatic if another choice intervenes.
+      ({g with nodes := g.nodes.map fun n =>
+        if n.id == "after_story_1710" then {n with pick := some ("after_story_1680", "after_story_1690")}
+        else n}, "endingSummary/after_story_1740", .endingSummary),
       -- Reject replay-only choice gate presented as unconditional on Ushio Ending
       ({g with endingSummaries := g.endingSummaries.map fun s =>
         if s.id == "after_story_1860" then

@@ -91,6 +91,15 @@ const cases: Record<string, FaultCase> = {
     replacement: "for (const id of target.id === 'apr22_0870' ? [] : (rule.exclude ?? [])) tests.push(not(picked(id)))",
     recompilesGraph: true,
   },
+  'ending-condition': {
+    file: 'ending-projection.ts',
+    original: 'return summaries',
+    replacement: `const summary = summaries.find((s) => s.id === 'after_story_0590')!
+      const gate = summary.conditionCards.find((c) => c.cardId === 'after_story_0460')!
+      gate.cardId = 'after_story_0390'
+      return summaries`,
+    recompilesGraph: true,
+  },
   'event-key': {
     file: 'export-planner-graph.ts',
     original: 'key: e.key,',
@@ -145,10 +154,10 @@ function installHooks() {
 }
 
 function compiled(data: Record<string, unknown>, skipHintsAndResumes = false) {
-  const { nodes, targets, events, questions, forks, resumes, clears } = data
+  const { nodes, targets, events, questions, forks, resumes, clears, endingSummaries } = data
   return skipHintsAndResumes
-    ? { nodes, targets, events, questions, forks, clears }
-    : { nodes, targets, events, questions, forks, resumes, clears }
+    ? { nodes, targets, events, questions, forks, clears, endingSummaries }
+    : { nodes, targets, events, questions, forks, resumes, clears, endingSummaries }
 }
 
 type Guide = ReturnType<typeof loadGuide>

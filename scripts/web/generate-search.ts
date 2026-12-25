@@ -22,6 +22,8 @@ import {
   type SearchLocale,
   type SearchSection,
 } from '../../packages/web/src/search-types.ts'
+import { localizedNodeIndexes } from '../planner/guide-index.ts'
+import { generateGraph } from '../planner/generate-planner.ts'
 import type { GraphNode, NeutralSection, NodeIndexEntry } from '@clannad/core/types'
 
 function check(condition: unknown, message: string): asserts condition {
@@ -35,9 +37,14 @@ type LocaleSource = {
   nodeIndex: Map<string, NodeIndexEntry>
 }
 
-function loadSource(guide: ReturnType<typeof loadGuide>, lang: SearchLocale, sections: NeutralSection[]): LocaleSource {
+function loadSource(
+  guide: ReturnType<typeof loadGuide>,
+  lang: SearchLocale,
+  sections: NeutralSection[],
+  labels: Record<string, NodeIndexEntry>,
+): LocaleSource {
   const values = new Map(sections.map(({ sectionId }) => [sectionId, guide.chunkValues(lang, 'sections/' + sectionId)]))
-  const nodeIndex = new Map(Object.entries(guide.buildNodeIndex(lang)))
+  const nodeIndex = new Map(Object.entries(labels))
   for (const { sectionId, nodes } of sections) {
     const texts = values.get(sectionId)!
     for (const node of nodes) {
@@ -48,7 +55,6 @@ function loadSource(guide: ReturnType<typeof loadGuide>, lang: SearchLocale, sec
           comment.summaryId,
           comment.cautionId,
           comment.eventNoteId,
-          ...comment.optionGroups.map((group) => group.eventNoteId),
           ...(comment.rules?.map((rule) => rule.textId) ?? []),
         ]
         for (const key of [comment.titleId, ...templates]) {
@@ -220,6 +226,7 @@ function addMenuFields(doc: SearchDoc, menu: SteamMenu, direct: boolean) {
 export function generateSearchIndexes(
   guide = loadGuide(),
   messageRoot = new URL('../../packages/web/messages/', import.meta.url),
+  indexesByLocale = localizedNodeIndexes(guide, generateGraph(guide).graph.endingSummaries),
 ): Record<SearchLocale, SearchIndex> {
   const { manifest, searchAliases: editorial, menuTable } = guide
   const neutralSections = [...guide.sections.values()]
@@ -229,9 +236,9 @@ export function generateSearchIndexes(
   const choices = liveChoiceNodes(menuTable)
   const parents = choiceParents(menuTable)
   const sources = {
-    zh: loadSource(guide, 'zh', neutralSections),
-    en: loadSource(guide, 'en', neutralSections),
-    ja: loadSource(guide, 'ja', neutralSections),
+    zh: loadSource(guide, 'zh', neutralSections, indexesByLocale.zh),
+    en: loadSource(guide, 'en', neutralSections, indexesByLocale.en),
+    ja: loadSource(guide, 'ja', neutralSections, indexesByLocale.ja),
   }
   const routeTerms = new Map(
     manifest.routes.map(({ id, labelId }) => [
@@ -280,6 +287,7 @@ export function generateSearchIndexes(
           nodeIndex,
           routeText: routeTextResolver(source.core),
           eventMarks: manifest.assets?.eventMarks,
+          optionLinks: manifest.assets?.optionLinks,
         })
       } catch (error) {
         throw new Error(`Search index: unable to localize ${lang}/${section.sectionId}`, { cause: error })

@@ -130,6 +130,8 @@ structure EndingSummaryAward where
   spend : Option Bool := none
   firstClearOnly : Option Bool := none
   conditional : Option Bool := none
+  requiredEnding : Option String := none
+  via : Option (Array (String × String)) := none
   deriving FromJson, Inhabited
 
 structure EndingSummaryConditionCard where
@@ -968,7 +970,7 @@ private def evalObservationRange (prep : PreparedCorpus) (g : Export) (nodes : N
 outcome labels. An award shared by divergent endings or an exit from this
 section does not belong to either ending's summary. -/
 private def exclusiveToEnding (nodes : Nodes) (onPath : Std.HashSet String)
-    (award ending : String) : Bool := Id.run do
+    (award ending : String) (automatic : Bool := false) : Bool := Id.run do
   let mut todo := [award]
   let mut seen : Std.HashSet String := {}
   while !todo.isEmpty do
@@ -978,6 +980,8 @@ private def exclusiveToEnding (nodes : Nodes) (onPath : Std.HashSet String)
     if id == ending || seen.contains id then continue
     seen := seen.insert id
     let some n := nodes[id]? | return false
+    if automatic && (n.pick.isSome || n.edges.size != 1 || !(n.gates.getD #[]).isEmpty ||
+        n.edges.any fun e => !(e.gates.getD #[]).isEmpty || e.unresolved == some true) then return false
     for edge in n.edges do todo := edge.to :: todo
   return true
 
@@ -1068,7 +1072,7 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
           if canReach.contains ed.to && !onPath.contains ed.to then
             onPath := onPath.insert ed.to
             fwdQ := fwdQ.push ed.to
-    let holdsOnEveryPathGeneral (nodePred : Node → Bool) (edgePred : Edge → Bool) : Bool := Id.run do
+    let holdsUntil (target : String) (nodePred : Node → Bool) (edgePred : Node → Edge → Bool) : Bool := Id.run do
       if entries.isEmpty then return false
       let mut visited : Std.HashSet String := {}
       let mut q : Array String := #[]
@@ -1081,15 +1085,17 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
       while head < q.size do
         let cur := q[head]!
         head := head + 1
-        if cur == s.id then return false
+        if cur == target then return false
         if let some pn := nodes[cur]? then
           for ed in pn.edges do
             if !onPath.contains ed.to || visited.contains ed.to then continue
-            if edgePred ed then continue
+            if edgePred pn ed then continue
             if nodes[ed.to]?.any nodePred then continue
             visited := visited.insert ed.to
             q := q.push ed.to
       return true
+    let holdsOnEveryPathGeneral (nodePred : Node → Bool) (edgePred : Edge → Bool) :=
+      holdsUntil s.id nodePred (fun _ => edgePred)
     let holdsOnEveryPath (gatePred : Gate → Bool) : Bool :=
       holdsOnEveryPathGeneral
         (fun pn => (pn.gates.getD #[]).any gatePred)
@@ -1142,10 +1148,26 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
       | "choice" =>
         match gt.menuId, gt.choiceIds with
         | some m, some cs =>
-          if !nodes.contains m || cs.isEmpty || cs.any (fun c => c.any (!nodes.contains ·)) then
+          -- History also records observations as (node, node). Only a
+          -- bound menu can justify a choice label. A skipped menu has no
+          -- physical answer and needs a separate history witness below.
+          let menus := g.menus.filter (·.parentId == m)
+          let valid := fun c => nodes.contains c && menus.any (·.choiceNodes.contains (some c))
+          if !nodes.contains m || menus.isEmpty || cs.isEmpty || !cs.all (·.all valid) then
             gErrs := gErrs.push s!"invalid choice gate menu={m}"
           else
             let wantSchool := gt.school.getD false
+            -- A direct menu can be absent without a downstream history
+            -- check. Require a real bypass and verify the only viable
+            -- answer on every path through that menu.
+            let optionalPick := requireUniversal && !wantSchool && cs.contains none &&
+              cs.size == 2 && onPath.contains m &&
+              !holdsOnEveryPathGeneral (fun n => n.id == m) (fun _ => false) &&
+              nodes[m]?.any fun n =>
+                n.edges.size > 1 && (n.edges.filter fun ed => onPath.contains ed.to).size == 1 &&
+                n.edges.all fun ed =>
+                  nodes[ed.to]?.bind (·.pick) == some (m, ed.to) &&
+                  onPath.contains ed.to == cs.contains (some ed.to)
             for opt in cs do
               let witnessed : Bool := match opt with
                 | some c =>
@@ -1155,19 +1177,19 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
                     pg.accepts.any (·.contains (some c))
                   isPick || isHist
                 | none =>
-                  existsOnPath fun pg =>
+                  optionalPick || existsOnPath fun pg =>
                     pg.kind == "history" && pg.key == some m && (pg.school.getD false) == wantSchool &&
                     pg.accepts.any (·.contains none)
               if !witnessed then
                 gErrs := gErrs.push s!"choice gate {m} -> {opt.getD "null"} not witnessed on paths to {s.id}"
-            if requireUniversal && !holdsOnEveryPathGeneral nodePred edgePred then
+            if requireUniversal && !optionalPick && !holdsOnEveryPathGeneral nodePred edgePred then
               gErrs := gErrs.push s!"choice gate {m} does not hold on all paths to {s.id}"
         | _, _ => gErrs := gErrs.push "malformed choice gate"
       | "observed" =>
         match gt.nodeId, gt.present with
         | some nid, some pres =>
-          if !nodes.contains nid then
-            gErrs := gErrs.push s!"unknown observed gate node {nid}"
+          if !(nodes[nid]?.any (·.seen == some true)) then
+            gErrs := gErrs.push s!"untracked observed gate node {nid}"
           else
             let wantSchool := gt.school.getD false
             let ok :=
@@ -1224,12 +1246,44 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
       | some op =>
         if op.flag != a.flag || op.orbs != a.orbs then
           errs := errs.push s!"award mismatch on {a.cardId}"
+      let mut prerequisites := #[]
+      if a.conditional == some true && a.orbs > 0 then
+        for (flag, owners) in endingsByFlag.toList do
+          let #[owner] := owners | continue
+          if nodeSection[owner]? == some expSec then continue
+          let needed := fun (pg : Gate) =>
+            pg.kind == "clear" && pg.flag == some flag && pg.matches == some true
+          if holdsUntil a.cardId (fun pn => (pn.gates.getD #[]).any needed)
+              (fun _ ed => (ed.gates.getD #[]).any needed) then
+            prerequisites := prerequisites.push owner
+      if a.requiredEnding != (if prerequisites.size == 1 then prerequisites[0]? else none) then
+        errs := errs.push s!"incorrect prior ending for award {a.cardId}"
+      -- An award-specific step must separate the award from the section
+      -- entries while leaving a path to the ending without that step.
+      let mut steps : Std.HashSet (String × String) := {}
+      if a.conditional == some true then
+        let prior := a.requiredEnding.bind fun owner => endings[owner]?
+        for src in onPath.toList do
+          let some n := nodes[src]? | continue
+          if n.edges.size < 2 || !exclusiveToEnding nodes onPath src s.id then continue
+          for edge in n.edges do
+            if (edge.gates.getD #[]).any (fun pg =>
+                pg.kind == "clear" && (pg.flag == some a.flag || pg.flag == prior)) then continue
+            let uses := fun (target : String) =>
+              holdsUntil target (fun _ => false) (fun pn ed => pn.id == src && ed.to == edge.to)
+            if uses a.cardId && !uses s.id then steps := steps.insert (src, edge.to)
+      let shown := a.via.getD #[]
+      if shown.size != steps.size || !steps.toList.all (shown.contains ·) then
+        errs := errs.push s!"wrong conditional steps for award {a.cardId}"
       if a.orbs != 0 then
         if clearAwardFlags[a.cardId]? != some a.flag then
           errs := errs.push s!"award {a.cardId} flag {a.flag} not in section clearAwards"
         let isLight := lightOutcomeSet.contains a.cardId
         if isLight && (expKind != "wish" || s.id != a.cardId) then
           errs := errs.push s!"misplaced wish spend {a.cardId}"
+        if isLight && !(holdsOnEveryPath fun pg =>
+            pg.kind == "clear" && pg.flag == some a.flag && pg.matches == some false) then
+          errs := errs.push s!"wish can repeat without an absent spend flag on {a.cardId}"
         if (a.spend == some true) != isLight then
           errs := errs.push s!"award {a.cardId} spend mismatch"
         unless out["award/" ++ a.cardId]?.any (·.status == "PASS") do
@@ -1344,8 +1398,33 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
     if s.replayBranchFlag != (if replayOnPath then some g.replayClear else none) then
       errs := errs.push s!"incorrect replay branch flag for {s.id}"
     if let some f := s.replayBranchFlag then
-      if !g.clears.contains (toString f) then
-        errs := errs.push s!"unknown replayBranchFlag {f}"
+      let owners := endingsByFlag[f]?.getD #[]
+      if owners.size != 1 || g.clears.find? (toString f) != owners[0]? then
+        errs := errs.push s!"unknown or shared replayBranchFlag {f}"
+      let replayGate := fun (value : Bool) (pg : Gate) =>
+        pg.kind == "clear" && pg.flag == some f && pg.matches == some value
+      let alternatives := (s.alternatives.getD #[]).flatMap id
+      let choices := alternatives.filter (·.kind == "choice")
+      if choices.isEmpty then errs := errs.push s!"missing replay choice for {s.id}"
+      for choice in choices do
+        let some menu := choice.menuId | continue
+        unless onPath.contains menu &&
+            holdsUntil menu (fun pn => (pn.gates.getD #[]).any (replayGate true))
+              (fun _ ed => (ed.gates.getD #[]).any (replayGate true)) do
+          errs := errs.push s!"replay menu {menu} does not require a prior clear"
+      -- The first visit is automatic only if the absent-flag arm
+      -- proceeds straight to the ending with no intervening choice.
+      if owners[0]? == some s.id then
+        let automatic := onPath.toList.any fun nid =>
+          nodes[nid]?.any fun n =>
+            n.edges.size == 2 &&
+            n.edges.any (fun e => (e.gates.getD #[]).any (replayGate true)) &&
+            n.edges.any (fun e => (e.gates.getD #[]).size == 1 &&
+              (e.gates.getD #[]).any (replayGate false) && exclusiveToEnding nodes onPath e.to s.id true) &&
+            holdsOnEveryPathGeneral (fun pn => pn.id == nid) (fun _ => false)
+        unless automatic && alternatives.any (fun gt =>
+            gt.kind == "clear" && gt.flag == some f && gt.matches == some false) do
+          errs := errs.push s!"unverified automatic first clear for {s.id}"
     if errs.isEmpty then
       out := record out fid true s!"verified {expKind} summary ({s.gates.size} gates, {s.awards.size} awards)"
     else
@@ -2442,8 +2521,8 @@ def endingSummaryPrereqs (findings : Array Finding) : Results := Id.run do
   return out
 
 /-- Evaluate `g.endingSummaries` against precomputed baseline `award/*`,
-`repeat/*`, and `clear/*` findings. Valid only when `nodes`, `endings`,
-`resumes`, and `events` are unchanged from the baseline export. -/
+`repeat/*`, and `clear/*` findings. Valid when the mutated export does not
+invalidate those baseline prerequisite verdicts. -/
 def evaluateEndingSummaries (prep : PreparedCorpus) (g : Export) (prereqs : Results) : Array Finding := Id.run do
   let nodes := buildNodes g
   let endings := Std.HashMap.ofList g.endings.toList
@@ -2666,6 +2745,10 @@ def compareTargetIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide
   if findings.isEmpty then
     throw (IO.userError s!"unknown planner target {targetId}")
   return findings
+
+def compareDeadlinesIO (g : Export) (book : Array Guide.Section) (db : Corpus) : IO (Array Finding) := do
+  let nodes := buildNodes g
+  return sortFindings (deadlineFindings book nodes db g.roots.school)
 
 def compareIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) (baseIdx : Option Tags := none) : IO (Array Finding) := do

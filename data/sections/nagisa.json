@@ -77,8 +77,7 @@
               false,
               false,
               false
-            ],
-            "eventNoteId": "node.nagisa_0020.comment.optionNote.0"
+            ]
           }
         ],
         "selectRefs": [
@@ -91,6 +90,11 @@
             "kind": "node",
             "sectionId": "nagisa",
             "nodeId": "nagisa_0060"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0030"
           }
         ]
       }
@@ -153,8 +157,7 @@
               false,
               false,
               false
-            ],
-            "eventNoteId": "node.nagisa_0050.comment.optionNote.0"
+            ]
           },
           {
             "choices": [
@@ -176,7 +179,10 @@
               false,
               false
             ],
-            "eventNoteId": "node.nagisa_0050.comment.optionNote.1"
+            "participants": [
+              "akio",
+              "nagisa"
+            ]
           }
         ],
         "selectRefs": [
@@ -184,6 +190,11 @@
             "kind": "node",
             "sectionId": "public/apr-20",
             "nodeId": "apr20_0220"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0060"
           }
         ]
       }
@@ -315,14 +326,13 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0110.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "meiAndMisae",
+            "participants": [
+              "akio"
+            ],
+            "appearances": [
+              "Graduation"
+            ]
           }
         ]
       }
@@ -508,14 +518,7 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0180.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "koukoSchool"
           }
         ]
       }
@@ -978,8 +981,7 @@
               false,
               false,
               false
-            ],
-            "eventNoteId": "node.nagisa_1010.comment.optionNote.0"
+            ]
           }
         ],
         "selectRefs": [
@@ -1007,6 +1009,11 @@
             "kind": "node",
             "sectionId": "nagisa",
             "nodeId": "nagisa_1450"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1020"
           }
         ]
       }
@@ -1310,14 +1317,10 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_1130.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "koukoSchool",
+            "appearances": [
+              "Graduation"
+            ]
           }
         ]
       }
@@ -1945,40 +1948,7 @@
       ],
       "eventMark": "Master",
       "endingMeta": {
-        "safeTagId": "node.nagisa_1330.safeTag",
-        "guideNoteId": "node.nagisa_1330.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1150"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0110"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0130"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1860"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1870"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1700"
-          }
-        ]
+        "safeTagId": "node.nagisa_1330.safeTag"
       }
     },
     {
@@ -2081,55 +2051,7 @@
       ],
       "eventMark": "Master",
       "endingMeta": {
-        "safeTagId": "node.nagisa_1360.safeTag",
-        "guideNoteId": "node.nagisa_1360.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0110"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0120"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0180"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0200"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1010"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1030"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1860"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1870"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1700"
-          }
-        ]
+        "safeTagId": "node.nagisa_1360.safeTag"
       }
     },
     {
@@ -3028,15 +2950,7 @@
       ],
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.nagisa_1700.safeTag",
-        "guideNoteId": "node.nagisa_1700.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1660"
-          }
-        ]
+        "safeTagId": "node.nagisa_1700.safeTag"
       }
     },
     {
@@ -3058,15 +2972,7 @@
       ],
       "endingKind": "good",
       "endingMeta": {
-        "safeTagId": "node.nagisa_1710.safeTag",
-        "guideNoteId": "node.nagisa_1710.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1660"
-          }
-        ]
+        "safeTagId": "node.nagisa_1710.safeTag"
       }
     },
     {
@@ -3541,15 +3447,7 @@
       ],
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.nagisa_1990.safeTag",
-        "guideNoteId": "node.nagisa_1990.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1940"
-          }
-        ]
+        "safeTagId": "node.nagisa_1990.safeTag"
       }
     },
     {
@@ -3571,15 +3469,7 @@
       ],
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.nagisa_2000.safeTag",
-        "guideNoteId": "node.nagisa_2000.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1970"
-          }
-        ]
+        "safeTagId": "node.nagisa_2000.safeTag"
       }
     },
     {
@@ -3617,15 +3507,7 @@
       ],
       "endingKind": "good",
       "endingMeta": {
-        "safeTagId": "node.nagisa_2010.safeTag",
-        "guideNoteId": "node.nagisa_2010.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1960"
-          }
-        ]
+        "safeTagId": "node.nagisa_2010.safeTag"
       }
     },
     {
@@ -3671,7 +3553,7 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0300.comment.optionNote.0"
+            "graduationGuest": "tomoyo"
           },
           {
             "choices": [
@@ -3700,24 +3582,17 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0300.comment.optionNote.1"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0110"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0120"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "misae",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "alternative",
+                "bypass": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_0120"
+                }
+              }
+            ]
           }
         ]
       },
@@ -4084,7 +3959,7 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0450.comment.optionNote.0"
+            "graduationGuest": "tomoyo"
           }
         ],
         "selectRefs": [
@@ -5060,20 +4935,20 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0830.comment.optionNote.0"
+            "graduationGuest": "misae",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "alternative",
+                "bypass": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_0120"
+                }
+              }
+            ]
           }
         ],
         "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0110"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0120"
-          },
           {
             "kind": "node",
             "sectionId": "public/apr-15",

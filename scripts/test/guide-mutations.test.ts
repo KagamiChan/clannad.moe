@@ -246,6 +246,81 @@ test('mutation corpus and runner reject combining --only planner with --section'
         }),
       /--target requires --only planner/,
     )
+
+    const badDeadlinesSectionPath = path.join(tmpDir, 'bad-deadlines-section.json')
+    fs.writeFileSync(
+      badDeadlinesSectionPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        mutations: [
+          {
+            id: 'bad-deadlines-section',
+            family: 'routeDeadlines',
+            description: 'deadlines with sectionId',
+            file: 'sections/public/apr-15.json',
+            patches: [{ op: 'test', path: '/sectionId', value: 'public/apr-15' }],
+            scope: { sectionId: 'public/apr-15', only: 'deadlines' },
+            expected: 'rejected',
+            expectedStage: 'lean-verify',
+          },
+        ],
+      }),
+    )
+    assert.throws(
+      () => loadMutationCorpus(badDeadlinesSectionPath),
+      /scope\.only === 'deadlines' cannot be combined with scope\.sectionId/,
+    )
+
+    const badDeadlinesTargetPath = path.join(tmpDir, 'bad-deadlines-target.json')
+    fs.writeFileSync(
+      badDeadlinesTargetPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        mutations: [
+          {
+            id: 'bad-deadlines-target',
+            family: 'routeDeadlines',
+            description: 'deadlines with targetId',
+            file: 'sections/public/apr-15.json',
+            patches: [{ op: 'test', path: '/sectionId', value: 'public/apr-15' }],
+            scope: { only: 'deadlines', targetId: 'apr15_0050' },
+            expected: 'rejected',
+            expectedStage: 'lean-verify',
+          },
+        ],
+      }),
+    )
+    assert.throws(
+      () => loadMutationCorpus(badDeadlinesTargetPath),
+      /scope\.targetId requires scope\.only === 'planner'/,
+    )
+
+    const badDeadlinesSectionCase: MutationCase = {
+      id: 'bad-deadlines-section',
+      family: 'routeDeadlines',
+      description: 'deadlines with sectionId',
+      file: 'sections/public/apr-15.json',
+      patches: [{ op: 'test', path: '/sectionId', value: 'public/apr-15' }],
+      scope: { sectionId: 'public/apr-15', only: 'deadlines' },
+      expected: 'rejected',
+      expectedStage: 'lean-verify',
+    }
+    await assert.rejects(
+      () =>
+        runMutationCase(badDeadlinesSectionCase, {
+          corpusPath: '/tmp/nonexistent-corpus.json',
+          verifyBin: '/tmp/nonexistent-bin',
+        }),
+      /--only deadlines cannot be combined with --section/,
+    )
+    await assert.rejects(
+      () =>
+        runMutationSuite([badDeadlinesSectionCase], {
+          corpusPath: '/tmp/nonexistent-corpus.json',
+          verifyBin: '/tmp/nonexistent-bin',
+        }),
+      /--only deadlines cannot be combined with --section/,
+    )
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
@@ -334,6 +409,91 @@ test('target-scoped planner mutations forward --target, serialize targetId, and 
     assert.deepEqual(capturedExportOptions, { skipHintsAndResumes: true })
     assert.equal(capturedManifest?.cases[0].only, 'planner')
     assert.equal(capturedManifest?.cases[0].targetId, 'tomoyo_0520')
+
+    // 2b. Deadlines-scoped mutations forward --only deadlines, include plannerGraph, and skip hints/resumes.
+    const deadlinesEntry: MutationCase = {
+      id: 'case-deadlines-only',
+      family: 'routeDeadlines',
+      description: 'deadlines-scoped check',
+      file: 'sections/tomoyo.json',
+      patches: [{ op: 'replace', path: '/flag', value: 14 }],
+      scope: { only: 'deadlines' },
+      expected: 'rejected',
+      expectedStage: 'lean-verify',
+    }
+    let capturedDeadlinesArgs: string[] = []
+    const deadlinesCaseResult = await runMutationCase(deadlinesEntry, {
+      corpusPath: path.join(tmpDir, 'corpus.json'),
+      verifyBin: path.join(tmpDir, 'clannad-verify'),
+      dataDir,
+      commandRunner: async (_cmd, args) => {
+        const script = args[0] ?? ''
+        if (script.endsWith('validate.ts')) {
+          return { exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }
+        }
+        if (script.endsWith('export-planner-graph.ts')) {
+          fs.writeFileSync(args[args.length - 1], JSON.stringify({ nodes: [] }) + '\n')
+          return { exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }
+        }
+        capturedDeadlinesArgs = args
+        const reportPath = args[args.indexOf('--json') + 1]
+        fs.writeFileSync(
+          reportPath,
+          JSON.stringify({
+            results: [
+              { kind: 'planner', id: 'deadline/apr15_0050/0:apr15_0060:kotomi', status: 'ERROR', message: 'false' },
+            ],
+          }),
+        )
+        return { exitCode: 1, signal: null, error: null, stdout: '', stderr: 'guide verification failed' }
+      },
+    })
+    assert.equal(deadlinesCaseResult.actual, 'rejected')
+    assert.equal(deadlinesCaseResult.stage, 'lean-verify')
+    assert.equal(capturedDeadlinesArgs[capturedDeadlinesArgs.indexOf('--only') + 1], 'deadlines')
+    assert.ok(capturedDeadlinesArgs.includes('--planner-graph'))
+
+    let capturedDeadlinesManifest: BatchMutationManifest | undefined
+    let capturedDeadlinesExportOptions: unknown
+    const deadlinesSuiteResults = await runMutationSuite([deadlinesEntry], {
+      corpusPath: path.join(tmpDir, 'corpus.json'),
+      verifyBin: path.join(tmpDir, 'clannad-verify'),
+      dataDir,
+      validateRunner: () => ({ outcome: { status: 'passed' }, guide: {} as never }),
+      plannerExportRunner: (_guide, outputPath, _planner, options) => {
+        capturedDeadlinesExportOptions = options
+        fs.writeFileSync(outputPath, JSON.stringify({ nodes: [] }) + '\n')
+        return { status: 'passed' }
+      },
+      commandRunner: async (_cmd, args) => {
+        const manifestPath = args[args.indexOf('--batch-mutations') + 1]
+        capturedDeadlinesManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as BatchMutationManifest
+        const c = capturedDeadlinesManifest.cases[0]
+        fs.writeFileSync(
+          c.output,
+          JSON.stringify({
+            results: [
+              { kind: 'planner', id: 'deadline/apr15_0050/0:apr15_0060:kotomi', status: 'ERROR', message: 'false' },
+            ],
+          }),
+        )
+        fs.writeFileSync(
+          capturedDeadlinesManifest.resultsOutput,
+          JSON.stringify({
+            schemaVersion: 1,
+            corpusParseMs: 1,
+            cacheHits: 0,
+            cacheMisses: 1,
+            cases: [{ id: c.id, exitCode: 1, error: 'guide verification failed', cacheHit: false, durationMs: 2 }],
+          }),
+        )
+        return { exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }
+      },
+    })
+    assert.equal(deadlinesSuiteResults[0].actual, 'rejected')
+    assert.deepEqual(capturedDeadlinesExportOptions, { skipHintsAndResumes: true })
+    assert.equal(capturedDeadlinesManifest?.cases[0].only, 'deadlines')
+    assert.ok(capturedDeadlinesManifest?.cases[0].plannerGraph?.endsWith('planner-graph.json'))
 
     // 3. buildPlannerExport with skipHintsAndResumes skips resumes & hints while preserving targets/events.
     const syntheticGuide = {
@@ -502,6 +662,8 @@ test('conditional Stage 2 gating runs planner export only when planner graph or 
   assert.equal(shouldRunPlannerExport({ scope: {} }), true)
   assert.equal(needsPlannerGraph({ scope: { only: 'planner' } }), true)
   assert.equal(shouldRunPlannerExport({ scope: { only: 'planner' } }), true)
+  assert.equal(needsPlannerGraph({ scope: { only: 'deadlines' } }), true)
+  assert.equal(shouldRunPlannerExport({ scope: { only: 'deadlines' } }), true)
   assert.equal(needsPlannerGraph({ scope: { sectionId: 'after-story', only: 'history' } }), false)
   assert.equal(
     shouldRunPlannerExport({ scope: { sectionId: 'after-story', only: 'history' }, expectedStage: 'lean-verify' }),

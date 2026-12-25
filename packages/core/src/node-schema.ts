@@ -94,10 +94,31 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
         choices: z.array(z.strictObject({ style: z.enum(['+', '-']), choiceRef: ref })).min(1),
         events: flags,
         eventRoles: z
-          .array(z.strictObject({ event: id, role: z.enum(['required', 'requiredIfVisited']) }))
+          .array(
+            z.discriminatedUnion('role', [
+              z.strictObject({
+                event: z.enum(['64HIT', 'Baseball', 'Master', 'Graduation']),
+                role: z.literal('required'),
+              }),
+              z.strictObject({ event: z.enum(['Baseball', 'Master']), role: z.literal('requiredIfVisited') }),
+              z.strictObject({ event: z.enum(['64HIT', 'Graduation']), role: z.literal('alternative'), bypass: ref }),
+            ]),
+          )
           .min(1)
           .optional(),
-        eventNoteId: id.optional(),
+        graduationGuest: z
+          .enum(['schoolTransfer', 'tomoyo', 'twins', 'meiAndMisae', 'misae', 'koukoSchool', 'koukoStory'])
+          .optional(),
+        participants: z
+          .array(z.enum(['akio', 'fuko', 'koumura', 'kyou', 'misae', 'nagisa', 'ryou', 'tomoyo', 'yoshino', 'yukine']))
+          .min(1)
+          .optional(),
+        appearances: z
+          .array(z.enum(['64HIT', 'Spell', 'FakeGF', 'Graduation']))
+          .min(1)
+          .optional(),
+        spellScene: z.enum(['spell', 'storage', 'both']).optional(),
+        sistersScene: z.enum(['standard', 'special']).optional(),
       }),
     ),
   })
@@ -130,9 +151,7 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
   const common = {
     id,
     textId: id,
-    endingMeta: z
-      .strictObject({ safeTagId: id, guideNoteId: id, guideNoteRefs: z.array(selectRef).min(1).optional() })
-      .optional(),
+    endingMeta: z.strictObject({ safeTagId: id }).optional(),
     boardId: id.optional(),
     visibility: z.enum(['visible', 'hidden']).optional(),
     clicks: z.strictObject({ box: int, line: int }),

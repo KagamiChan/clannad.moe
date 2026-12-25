@@ -3,9 +3,9 @@ import type { History } from '@clannad/core/planner-transition'
 import assert from 'node:assert/strict'
 import { test, inject } from 'vitest'
 import { createPathPlanner, type RunHistory } from '@clannad/core/path-planner'
-import { MAX_ORBS, PLANNER_CLEAR_FLAGS, plannerClearKey, setOrbCount } from '@clannad/core/save'
+import { MAX_ORBS, PLANNER_CLEAR_FLAGS, countOrbs, plannerClearKey, setOrbCount } from '@clannad/core/save'
 import { data } from './planner-snapshot.ts'
-import { planner, unlocked } from './planner-fixture.ts'
+import { planner, unlocked, prerequisites, planWithPrerequisites, sharedHistorySets } from './planner-fixture.ts'
 
 const partition = inject('partition')
 const inPartition = (_: unknown, index: number) => index % partition.count === partition.index
@@ -241,5 +241,34 @@ test('route entries and key goals never ask for a forced answer', () => {
       history,
     )
     for (const q of questions) assert.ok(q.options.length + Number(q.skip) >= 2, start + ':' + q.key)
+  }
+})
+
+test('every Avoid marker loses from the actual menu state, including composite goals', () => {
+  const sets = sharedHistorySets()
+  const nodes = new Map(data.nodes.map((n) => [n.id, n]))
+  const shards = partitionTargets(data.targets, partition.count)
+  for (const target of shards[partition.index]) {
+    const { progress, school } = prerequisites(target.id)
+    const current: Record<string, string> = planner.sectionOf(target.id) === 'after-story' ? { ...school } : {}
+    const plan = planWithPrerequisites(target.id)
+    const winning = sets.backward(target.id, target.routes?.map(sets.guards).reduce(sets.or, 0) ?? 1, undefined, true)
+    const steps = new Map(plan.choices.map((step) => [step.menu, step]))
+    let state = progress
+    for (const id of plan.path) {
+      const node = nodes.get(id)!
+      if (node.pick) current[node.pick[0]] = node.pick[1]
+      if (node.seen) current[id] = id
+      if (node.award)
+        state = setOrbCount(
+          [...state, plannerClearKey(node.award.flag)],
+          Math.min(MAX_ORBS, countOrbs(state) + node.award.orbs),
+        )
+      const step = steps.get(id)
+      if (!step) continue
+      const succeeds = (choice: string) => sets.matches(winning.get(choice) ?? 0, state, current)
+      assert.ok(succeeds(step.choice), target.id + ' via ' + step.choice)
+      for (const trap of step.traps) assert.ok(!succeeds(trap), target.id + ' via ' + trap)
+    }
   }
 })

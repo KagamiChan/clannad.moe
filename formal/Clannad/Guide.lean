@@ -73,15 +73,27 @@ structure GroupChoice where
 def eventMarkNames : Array String :=
   #["64HIT", "Spell", "Basketball", "FakeGF", "Master", "Impression", "Baseball", "Graduation"]
 
+/-- Distinguish opening the school route from changing a guest in seen6800. The two ways
+to invite Misae and Kouko use distinct school and story flags. -/
+inductive GraduationEffect where
+  | schoolTransfer | tomoyo | twins | meiAndMisae | misae | koukoSchool | koukoStory
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
 structure EventRole where
   event : String
   role : String
+  bypass : Option Ref := none
   deriving FromJson, Repr, Inhabited
 
 structure OptionGroup where
   choices : Array GroupChoice
   events : Array Bool
   eventRoles : Option (Array EventRole) := none
+  graduationGuest : Option GraduationEffect := none
+  participants : Option (Array String) := none
+  appearances : Option (Array String) := none
+  spellScene : Option String := none
+  sistersScene : Option String := none
   deriving FromJson, Repr, Inhabited
 
 structure SelectRef where

@@ -50,8 +50,8 @@ if (errors.length) {
 
 console.log(
   `OK: ${stats.routes} routes, ${stats.sections} sections, ${stats.totalNodes} nodes, ${stats.totalEdges} edges, ` +
-    `${stats.serialCount} Steam choices, ${stats.totalCommentRefs} comment refs, ${stats.totalGuideNoteRefs} guide note refs ` +
-    `(${stats.totalNodeRefs} node, ${stats.totalRouteRefs} route).`,
+    `${stats.serialCount} Steam choices, ${stats.totalCommentRefs} comment refs ` +
+    `(${stats.totalNodeRefs} node, ${stats.totalRouteRefs} route), ${planner.endingSummaries?.length ?? 0} projected ending summaries.`,
 )
 console.log(
   `Checked ${stats.coverage.conditions} deterministic conditions (${stats.coverage.formulas} formulas), ${stats.coverage.outcomes} outcomes, ` +

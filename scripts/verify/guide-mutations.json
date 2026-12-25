@@ -57,6 +57,35 @@
       "expectedStage": "lean-verify"
     },
     {
+      "id": "option-groups-apr15-0170-wrong-guest",
+      "family": "optionGroups",
+      "description": "Credit Tomoyo's invitation to the Fujibayashi twins even when they attend on both arms.",
+      "file": "sections/public/apr-15.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/16/id", "value": "apr15_0170" },
+        { "op": "test", "path": "/nodes/16/comment/optionGroups/0/graduationGuest", "value": "tomoyo" },
+        { "op": "replace", "path": "/nodes/16/comment/optionGroups/0/graduationGuest", "value": "twins" }
+      ],
+      "scope": { "sectionId": "public/apr-15", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "option-groups-apr19-0120-false-necessity",
+      "family": "optionGroups",
+      "description": "Claim that 64 HIT requires an April 19 choice that can be bypassed on April 18.",
+      "file": "sections/public/apr-19.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/11/id", "value": "apr19_0120" },
+        { "op": "test", "path": "/nodes/11/comment/optionGroups/0/eventRoles/0/role", "value": "alternative" },
+        { "op": "remove", "path": "/nodes/11/comment/optionGroups/0/eventRoles/0/bypass" },
+        { "op": "replace", "path": "/nodes/11/comment/optionGroups/0/eventRoles/0/role", "value": "required" }
+      ],
+      "scope": { "sectionId": "public/apr-19", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
       "id": "skip-causes-apr15-0140-wrong-choice",
       "family": "skipCauses",
       "description": "Point apr15_0140 skip cause to sibling choice apr15_0130 instead of apr15_0120.",
@@ -132,15 +161,19 @@
     {
       "id": "ending-meta-guide-note-after-story-0590-wrong-ref",
       "family": "endingMeta.guideNote",
-      "description": "Point after_story_0590 endingMeta.guideNoteRefs[0] to after_story_0390 instead of after_story_0460.",
+      "description": "Try to override the projected condition on after_story_0590 with the old handwritten reference.",
       "file": "sections/after-story.json",
       "patches": [
         { "op": "test", "path": "/nodes/61/id", "value": "after_story_0590" },
-        { "op": "test", "path": "/nodes/61/endingMeta/guideNoteRefs/0/nodeId", "value": "after_story_0460" },
-        { "op": "replace", "path": "/nodes/61/endingMeta/guideNoteRefs/0/nodeId", "value": "after_story_0390" }
+        {
+          "op": "add",
+          "path": "/nodes/61/endingMeta/guideNoteRefs",
+          "value": [{ "kind": "node", "sectionId": "after-story", "nodeId": "after_story_0390" }]
+        }
       ],
       "scope": { "sectionId": "after-story", "only": "history" },
-      "expected": "known-gap"
+      "expected": "rejected",
+      "expectedStage": "validate"
     },
     {
       "id": "route-commit-apr24-0130-wrong-badge",
@@ -182,7 +215,7 @@
         { "op": "remove", "path": "/nodes/4/routeDeadlines/0/lockoutBranch" },
         { "op": "remove", "path": "/nodes/4/routeDeadlines/0/laterMenu" }
       ],
-      "scope": { "only": "planner" },
+      "scope": { "only": "deadlines" },
       "expected": "rejected",
       "expectedStage": "lean-verify"
     },

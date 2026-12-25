@@ -55,6 +55,6 @@ describe('canonical guide validation', () => {
   })
 
   test('locale key parity and UI message catalogs', () => {
-    assertValid((check) => validateLocalesAndUi(guide, rootDir, check))
+    assertValid((check) => validateLocalesAndUi(guide, planner, rootDir, check))
   })
 })

@@ -996,15 +996,7 @@
       ],
       "endingKind": "good",
       "endingMeta": {
-        "safeTagId": "node.after_story_0590.safeTag",
-        "guideNoteId": "node.after_story_0590.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_0460"
-          }
-        ]
+        "safeTagId": "node.after_story_0590.safeTag"
       }
     },
     {
@@ -1310,11 +1302,6 @@
             "kind": "node",
             "sectionId": "after-story",
             "nodeId": "after_story_0970"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
           }
         ],
         "optionGroups": [
@@ -1352,7 +1339,17 @@
               false,
               true
             ],
-            "eventNoteId": "node.after_story_0670.comment.optionNote.0"
+            "graduationGuest": "koukoStory",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "alternative",
+                "bypass": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_1660"
+                }
+              }
+            ]
           }
         ]
       }
@@ -1524,19 +1521,20 @@
               false,
               true
             ],
-            "eventNoteId": "node.after_story_0760.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "koukoStory",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "alternative",
+                "bypass": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_1660"
+                }
+              }
+            ],
+            "appearances": [
+              "Graduation"
+            ]
           }
         ]
       }
@@ -2439,30 +2437,7 @@
       ],
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.after_story_1180.safeTag",
-        "guideNoteId": "node.after_story_1180.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_0830"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_0790"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_0820"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_0800"
-          }
-        ]
+        "safeTagId": "node.after_story_1180.safeTag"
       }
     },
     {
@@ -4076,35 +4051,7 @@
       ],
       "endingKind": "true",
       "endingMeta": {
-        "safeTagId": "node.after_story_1740.safeTag",
-        "guideNoteId": "node.after_story_1740.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1730"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1690"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1700"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1860"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1620"
-          }
-        ]
+        "safeTagId": "node.after_story_1740.safeTag"
       }
     },
     {
@@ -4537,25 +4484,7 @@
       ],
       "endingKind": "ending",
       "endingMeta": {
-        "safeTagId": "node.after_story_1860.safeTag",
-        "guideNoteId": "node.after_story_1860.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1700"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1740"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1620"
-          }
-        ]
+        "safeTagId": "node.after_story_1860.safeTag"
       }
     }
   ],

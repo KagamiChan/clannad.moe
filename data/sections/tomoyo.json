@@ -127,7 +127,9 @@
               false,
               false
             ],
-            "eventNoteId": "node.tomoyo_0060.comment.optionNote.0"
+            "participants": [
+              "koumura"
+            ]
           }
         ],
         "selectRefs": [
@@ -633,14 +635,12 @@
               false,
               false
             ],
-            "eventNoteId": "node.tomoyo_0380.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
+            "participants": [
+              "kyou"
+            ],
+            "appearances": [
+              "64HIT"
+            ]
           }
         ]
       }
@@ -804,25 +804,7 @@
       ],
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.tomoyo_0470.safeTag",
-        "guideNoteId": "node.tomoyo_0470.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0350"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0440"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0450"
-          }
-        ]
+        "safeTagId": "node.tomoyo_0470.safeTag"
       }
     },
     {
@@ -902,7 +884,6 @@
               false,
               false
             ],
-            "eventNoteId": "node.tomoyo_0490.comment.optionNote.0",
             "eventRoles": [
               {
                 "event": "64HIT",
@@ -1471,20 +1452,7 @@
       ],
       "endingKind": "good",
       "endingMeta": {
-        "safeTagId": "node.tomoyo_0950.safeTag",
-        "guideNoteId": "node.tomoyo_0950.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0930"
-          },
-          {
-            "kind": "route",
-            "routeId": "tomoyo",
-            "effect": "enter"
-          }
-        ]
+        "safeTagId": "node.tomoyo_0950.safeTag"
       }
     },
     {

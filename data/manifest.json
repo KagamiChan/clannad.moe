@@ -203,7 +203,33 @@
       "Impression",
       "Baseball",
       "Graduation"
-    ]
+    ],
+    "optionLinks": {
+      "64HIT": {
+        "sectionId": "tomoyo",
+        "nodeId": "tomoyo_0520"
+      },
+      "Spell": {
+        "sectionId": "public/apr-23",
+        "nodeId": "apr23_0660"
+      },
+      "Storage": {
+        "sectionId": "yukine",
+        "nodeId": "yukine_0050"
+      },
+      "FakeGF": {
+        "sectionId": "sunohara",
+        "nodeId": "sunohara_0020"
+      },
+      "Master": {
+        "sectionId": "public/apr-21",
+        "nodeId": "apr21_0300"
+      },
+      "Graduation": {
+        "sectionId": "after-story",
+        "nodeId": "after_story_1250"
+      }
+    }
   },
   "steam": {
     "menus": 401,

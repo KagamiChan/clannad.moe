@@ -140,6 +140,12 @@ export type Section = {
   subgraphs: { boardId: string; label?: string; members: string[] }[]
 }
 
+export type OptionEventLinks = Record<'64HIT' | 'Spell' | 'Storage' | 'FakeGF' | 'Master' | 'Graduation', ChoiceRef>
+export type EventRole =
+  | { event: '64HIT' | 'Baseball' | 'Master' | 'Graduation'; role: 'required' }
+  | { event: 'Baseball' | 'Master'; role: 'requiredIfVisited' }
+  | { event: 'Graduation' | '64HIT'; role: 'alternative'; bypass: ChoiceRef }
+
 // Stored graph nodes refer to text in the matching section locale.
 export type NeutralComment = {
   titleId?: string
@@ -153,7 +159,24 @@ export type NeutralComment = {
   optionGroups: {
     choices: { style: '+' | '-'; choiceRef?: ChoiceRef; textId?: string }[]
     events: boolean[]
-    eventRoles?: { event: string; role: 'required' | 'requiredIfVisited' }[]
+    graduationGuest?: 'schoolTransfer' | 'tomoyo' | 'twins' | 'meiAndMisae' | 'misae' | 'koukoSchool' | 'koukoStory'
+    eventRoles?: EventRole[]
+    participants?: (
+      | 'akio'
+      | 'fuko'
+      | 'koumura'
+      | 'kyou'
+      | 'misae'
+      | 'nagisa'
+      | 'ryou'
+      | 'tomoyo'
+      | 'yoshino'
+      | 'yukine'
+    )[]
+    spellScene?: 'spell' | 'storage' | 'both'
+    appearances?: ('64HIT' | 'Spell' | 'FakeGF' | 'Graduation')[]
+    sistersScene?: 'standard' | 'special'
+    /** Only the manual's example has a handwritten label. */
     eventNoteId?: string
   }[]
 }
@@ -163,7 +186,7 @@ export type NeutralNode = Omit<
 > & {
   textId: string
   jumps: (GuideJump & { target: { sectionId: string; nodeId: string }; retry?: NeutralRetryRule })[]
-  endingMeta?: { safeTagId: string; guideNoteId: string; guideNoteRefs?: CommentSelectRef[] }
+  endingMeta?: { safeTagId: string }
   conditionMatch?: { kind: 'stage'; matched: string } | { kind: 'inverted' }
   scriptPoints?: {
     scene: string
@@ -208,6 +231,7 @@ export type Manifest = {
   }[]
   assets?: {
     eventMarks?: string[]
+    optionLinks?: OptionEventLinks
   }
   counts?: Record<string, number>
 }
