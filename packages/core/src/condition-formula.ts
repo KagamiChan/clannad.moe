@@ -1,5 +1,6 @@
 import { localeParenPair, localeSeparator, localeSlash, type LangKey } from './language.ts'
 import { boundMenus, type MenuTable } from './menu-table.ts'
+import { clearEndings } from './manifest-data.ts'
 import type {
   ChoiceRef,
   CommentSelectSegment,
@@ -130,14 +131,30 @@ export function formulaRefs(formula: ConditionFormula): ChoiceRef[] {
   }
 }
 
+export function formulaFlags(formula: ConditionFormula): number[] {
+  switch (formula.kind) {
+    case 'flag':
+      return [formula.flag]
+    case 'picked':
+    case 'observed':
+    case 'orbs':
+      return []
+    case 'not':
+      return formulaFlags(formula.expr)
+    case 'all':
+    case 'any':
+    case 'atLeast':
+      return formula.items.flatMap(formulaFlags)
+  }
+}
+
 export function isDisplayableFormula(formula: ConditionFormula): boolean {
   switch (formula.kind) {
     case 'picked':
     case 'observed':
-      return true
     case 'flag':
     case 'orbs':
-      return false
+      return true
     case 'not':
       return isDisplayableFormula(formula.expr)
     case 'all':
@@ -149,6 +166,8 @@ export function isDisplayableFormula(formula: ConditionFormula): boolean {
 
 type Normalized =
   | { kind: 'picked' | 'observed'; ref: ChoiceRef; negative: boolean }
+  | { kind: 'flag'; flag: number; negative: boolean }
+  | { kind: 'orbs'; minimum?: number; maximum?: number; exact?: number; negative: boolean }
   | { kind: 'all' | 'any'; routes?: string[]; items: Normalized[] }
   | { kind: 'atLeast'; minimum: number; items: Normalized[] }
 
@@ -172,7 +191,14 @@ function normalize(formula: ConditionFormula, negative = false): Normalized {
     return { ...formula, kind, items: formula.items.map((item) => normalize(item, negative)) }
   }
   if (formula.kind === 'picked' || formula.kind === 'observed') return { ...formula, negative }
-  throw Error(`Unsupported formula kind in formatter: ${formula.kind}`)
+  if (formula.kind === 'flag') return { kind: 'flag', flag: formula.flag, negative }
+  if (formula.kind === 'orbs') {
+    if (!negative) return { ...formula, negative: false }
+    if ('minimum' in formula) return { kind: 'orbs', maximum: formula.minimum - 1, negative: false }
+    if ('maximum' in formula) return { kind: 'orbs', minimum: formula.maximum + 1, negative: false }
+    return { kind: 'orbs', exact: formula.exact, negative: true }
+  }
+  throw Error(`Unsupported formula kind in formatter: ${(formula as { kind: string }).kind}`)
 }
 
 type Rules = NonNullable<NonNullable<GraphNode['comment']>['rules']>
@@ -181,10 +207,15 @@ const text = (text: string): Segment => ({ kind: 'text', text })
 
 function createFormulaRenderer(
   lang: LangKey,
-  index: ReadonlyMap<string, { text: string; parentId?: string }>,
+  index: ReadonlyMap<string, { text: string; sectionId?: string; parentId?: string }>,
   core: Readonly<Record<string, string>>,
-  options?: { previousVisit?: Segment[]; contextFor?: (id: string) => Segment[] },
+  options?: {
+    previousVisit?: Segment[]
+    contextFor?: (id: string) => Segment[]
+    flagEndings?: ReadonlyMap<number, readonly string[]>
+  },
 ) {
+  const flagEndings = options?.flagEndings ?? clearEndings
   const labels = {
     and: core['formula.and'],
     or: core['formula.or'],
@@ -234,6 +265,40 @@ function createFormulaRenderer(
       if (nested) segments.push(text(closeParen))
       return segments
     }
+    if (item.kind === 'flag') {
+      const key = item.negative ? `formula.flag.${item.flag}.not` : `formula.flag.${item.flag}`
+      const template = core[key]
+      if (!template) throw Error(`Missing formula flag template ${key}`)
+      if (!/\{\d+\}/.test(template)) return [text(template)]
+      const endings = flagEndings.get(item.flag) ?? []
+      const segments: Segment[] = []
+      let cursor = 0
+      for (const match of template.matchAll(/\{(\d+)\}/g)) {
+        const start = match.index ?? 0
+        if (start > cursor) segments.push(text(template.slice(cursor, start)))
+        const nodeId = endings[Number(match[1])]
+        const target = nodeId ? index.get(nodeId) : undefined
+        if (!nodeId || !target?.sectionId) {
+          throw Error(`Missing formula flag ${item.flag} target reference {${match[1]}}`)
+        }
+        segments.push({ kind: 'ref', ref: { kind: 'node', sectionId: target.sectionId, nodeId }, text: target.text })
+        cursor = start + match[0].length
+      }
+      if (cursor < template.length) segments.push(text(template.slice(cursor)))
+      return segments
+    }
+    if (item.kind === 'orbs') {
+      const formatBound = (kind: 'minimum' | 'maximum' | 'exact' | 'notExact', count: number) => {
+        const suffix = count === 1 && core[`formula.orbs.${kind}.one`] ? '.one' : '.other'
+        const template = core[`formula.orbs.${kind}${suffix}`] ?? core[`formula.orbs.${kind}`]
+        if (!template) throw Error(`Missing formula orbs template formula.orbs.${kind}`)
+        return [text(template.replace('{count}', String(count)))]
+      }
+      if (item.minimum !== undefined) return formatBound('minimum', item.minimum)
+      if (item.maximum !== undefined) return formatBound('maximum', item.maximum)
+      if (item.exact !== undefined) return formatBound(item.negative ? 'notExact' : 'exact', item.exact)
+      throw Error('Invalid orbs formula leaf')
+    }
     const { ref, negative } = item
     const date = ref.sectionId.match(/^public\/apr-(\d+)$/)
     const segments = date ? [text('4/' + date[1] + localeSeparator(lang))] : []
@@ -263,16 +328,23 @@ function createFormulaRenderer(
 export function formatConditionFormula(
   formula: ConditionFormula,
   lang: LangKey,
-  index: ReadonlyMap<string, { text: string; parentId?: string }>,
+  index: ReadonlyMap<string, { text: string; sectionId?: string; parentId?: string }>,
   core: Readonly<Record<string, string>>,
   {
     trueBranch,
     falseBranch,
     previousVisit,
     contextFor,
-  }: { trueBranch: string; falseBranch: string; previousVisit?: Segment[]; contextFor?: (id: string) => Segment[] },
+    flagEndings,
+  }: {
+    trueBranch: string
+    falseBranch: string
+    previousVisit?: Segment[]
+    contextFor?: (id: string) => Segment[]
+    flagEndings?: ReadonlyMap<number, readonly string[]>
+  },
 ): Rules {
-  const render = createFormulaRenderer(lang, index, core, { previousVisit, contextFor })
+  const render = createFormulaRenderer(lang, index, core, { previousVisit, contextFor, flagEndings })
   const root = normalize(formula)
   if (root.kind === 'atLeast') {
     const rows: Rules = root.items.map((item) => ({
@@ -404,10 +476,11 @@ export function deriveSkillAsideKeys(
 export function formatAvailabilityFormula(
   formula: ConditionFormula,
   lang: LangKey,
-  index: ReadonlyMap<string, { text: string; parentId?: string }>,
+  index: ReadonlyMap<string, { text: string; sectionId?: string; parentId?: string }>,
   core: Readonly<Record<string, string>>,
+  options?: { flagEndings?: ReadonlyMap<number, readonly string[]> },
 ): CommentSelectSegment[] {
-  return createFormulaRenderer(lang, index, core)(normalize(formula))
+  return createFormulaRenderer(lang, index, core, options)(normalize(formula))
 }
 
 export type ScopeGuard = { scene: string; line: number; taken: boolean }

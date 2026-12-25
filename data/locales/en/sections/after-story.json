@@ -204,12 +204,9 @@
     "node.after_story_0640.comment.summary": "",
     "node.after_story_0640.comment.eventNote": "",
     "node.after_story_0640.comment.caution": "On {5}, choose {1} on April 20 to reach Yoshino’s choices and have a chance to earn {6}. If you skip {4} or choose {2}, you’ll see only a brief opening scene before the main story resumes. All four choices are skipped even if you’ve reached {0}.\nIf you replay {5}, reach {3} again and choose Yes (left) after the credits.",
-    "node.after_story_1540.comment.summary": "",
-    "node.after_story_1540.comment.caution": "",
-    "node.after_story_1540.comment.eventNote": "",
-    "node.after_story_1540.comment.select": "See {0} on {1} for the full conditions for meeting Kouko at the bakery.",
     "node.after_story_1250.comment.summary": "",
     "node.after_story_1250.comment.caution": "If you chose {3} at {4} on April 20, Kouko can attend even if you missed the condition {5}. Choose {2} at {1} in this run of AFTER STORY. You won’t need to replay School Life.\nMost guests depend on inherited School Life choices. To change those choices, replay School Life, reach {0} again and choose Yes (left) after the credits to overwrite the inherited data.",
-    "node.after_story_1250.comment.eventNote": ""
+    "node.after_story_1250.comment.eventNote": "",
+    "node.after_story_1540.comment.summary": "See {0} on {1} for the full conditions for meeting Kouko at the bakery."
   }
 }

@@ -354,6 +354,14 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       ...(node.retryAfter ?? []),
     ])
       if (id) check(owners.has(id), 'Unknown rule operand ' + id)
+    for (const deadline of node.routeDeadlines ?? []) {
+      if (deadline.kind !== 'hasLaterChance' || !deadline.lockoutBranch) continue
+      const choice = resolve(deadline.lockoutBranch, 'deadline lockout').choiceRef
+      check(
+        choice?.sectionId === sectionId && sections.get(sectionId)!.edges.some((e) => e.to === choice.nodeId),
+        'Deadline lockout must use a choice from the source section at ' + node.id,
+      )
+    }
     if (node.conditionRef) resolve(node.conditionRef, 'conditionRef')
     if (node.conditionFormula) for (const ref of formulaRefs(node.conditionFormula)) resolve(ref, 'conditionFormula')
     if (node.formulaRef) checkFormulaRef(sectionId, sections.get(sectionId)!, node, nodeIndex, check)

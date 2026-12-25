@@ -50,6 +50,24 @@ export type ShrinkingQuiz = {
 }
 export type RouteEffect = 'enter' | 'exit' | 'untrigger'
 
+export type RouteDeadline = {
+  kind: 'lastChance' | 'hasLaterChance'
+  choiceId: string
+  followUpId?: string
+  route: string
+  when?: ConditionFormula
+  laterMenu?: ChoiceRef
+  lockoutBranch?: ChoiceRef
+}
+
+export type EndingExclusion = {
+  choiceId?: string
+  excludedTargets: ChoiceRef[]
+  reachableTargets: ChoiceRef[]
+  route?: string
+  when?: ConditionFormula
+}
+
 export type NodeIndexEntry = Pick<GraphNode, 'text' | 'endingMeta'> & {
   sectionId: string
 }
@@ -73,6 +91,8 @@ export type GraphNode = {
   asideNotes?: string[]
   asideNoteSegments?: (CommentSelectSegment[] | undefined)[]
   routeBadges: { side: string; key: string; label: string; effect: RouteEffect }[]
+  routeDeadlines?: RouteDeadline[]
+  endingExclusions?: EndingExclusion[]
   jumps: (GuideJump & { target: { sectionId: string; nodeId: string }; retry?: RetryRule })[]
   conditionFormula?: ConditionFormula
   conditionRef?: { sectionId: string; nodeId: string }

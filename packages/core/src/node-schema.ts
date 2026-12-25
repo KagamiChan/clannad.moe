@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { isDisplayableFormula } from './condition-formula.ts'
 import type { ChoiceRef, ConditionFormula, Edge } from './types.ts'
 
 export function conditionFormulaSchema(zod: typeof z): z.ZodType<ConditionFormula> {
@@ -96,23 +97,13 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
       }),
     ),
   })
-  const isDisplayableFormula = (expr: ConditionFormula): boolean => {
-    switch (expr.kind) {
-      case 'picked':
-      case 'observed':
-        return true
-      case 'flag':
-      case 'orbs':
-        return false
-      case 'not':
-        return isDisplayableFormula(expr.expr)
-      case 'all':
-      case 'any':
-      case 'atLeast':
-        return expr.items.every(isDisplayableFormula)
-    }
-  }
   const formula = conditionFormulaSchema(z)
+  // Inline hints have a single connective and link to choices. Other formulas
+  // need the full condition renderer to preserve their meaning.
+  const choice = z.strictObject({ kind: z.literal('picked'), ref })
+  const literal = z.union([choice, z.strictObject({ kind: z.literal('not'), expr: choice })])
+  const group = z.strictObject({ kind: z.enum(['all', 'any']), items: z.array(literal).min(1) })
+  const hintCondition = z.union([literal, group, z.strictObject({ kind: z.literal('not'), expr: group })])
   const point = z.strictObject({ scene: id, line: int })
   const scope = point.extend({ taken: z.boolean() })
   const predicate = scope.extend({ disjunct: int.optional(), conjunct: int.optional() })
@@ -151,6 +142,41 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
         key: id,
       }),
     ),
+    routeDeadlines: z
+      .array(
+        z.discriminatedUnion('kind', [
+          z.strictObject({
+            kind: z.literal('lastChance'),
+            choiceId: id,
+            followUpId: id.optional(),
+            route: id,
+            when: hintCondition.optional(),
+          }),
+          z.strictObject({
+            kind: z.literal('hasLaterChance'),
+            choiceId: id,
+            followUpId: id.optional(),
+            route: id,
+            when: hintCondition.optional(),
+            laterMenu: ref,
+            lockoutBranch: ref.optional(),
+          }),
+        ]),
+      )
+      .min(1)
+      .optional(),
+    endingExclusions: z
+      .array(
+        z.strictObject({
+          choiceId: id.optional(),
+          excludedTargets: z.array(ref).min(1),
+          reachableTargets: z.array(ref).min(1),
+          route: id.optional(),
+          when: hintCondition.optional(),
+        }),
+      )
+      .min(1)
+      .optional(),
     jumps: z.array(
       z.discriminatedUnion('kind', [
         z.strictObject({

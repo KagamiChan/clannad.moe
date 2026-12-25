@@ -58,22 +58,32 @@ export function checkSkipCauses(
       branches.set(node.id, { source, mixed: !!node.includesSkipped })
       if (parent.conditionFormula) {
         formulaSources.add(source)
-        // A skipped menu on this formula arm requires missing a second choice.
-        // The other bypass of the menu selects the opposite result.
         const edges = nodes.get(parent.id)!.edges.filter((e) => e.to === node.id)
-        const items = data.causes[source].expr.items
-        const pick = nodes.get(items[0].ref.nodeId)?.pick
-        const matches =
-          pick &&
-          edges.some(
-            ({ gates }) =>
-              gates?.some((g) => g.kind === 'history' && g.key === source && g.accepts.includes(null)) &&
-              gates.some(
-                (g) =>
-                  g.kind === 'history' && g.key === pick[0] && g.accepts.includes(null) && !g.accepts.includes(pick[1]),
-              ),
+        if (parent.conditionFormula.kind === 'picked') {
+          const matches = edges.some(({ gates }) =>
+            gates?.some((g) => g.kind === 'history' && g.key === source && g.accepts.includes(null)),
           )
-        check(items.length === 1 && matches, node.id + ': skip cause inconsistent with formula')
+          check(matches, node.id + ': skip cause inconsistent with formula')
+        } else {
+          // A skipped menu on this formula arm requires missing a second choice.
+          // The other bypass of the menu selects the opposite result.
+          const items = data.causes[source].expr.items
+          const pick = nodes.get(items[0].ref.nodeId)?.pick
+          const matches =
+            pick &&
+            edges.some(
+              ({ gates }) =>
+                gates?.some((g) => g.kind === 'history' && g.key === source && g.accepts.includes(null)) &&
+                gates.some(
+                  (g) =>
+                    g.kind === 'history' &&
+                    g.key === pick[0] &&
+                    g.accepts.includes(null) &&
+                    !g.accepts.includes(pick[1]),
+                ),
+            )
+          check(items.length === 1 && matches, node.id + ': skip cause inconsistent with formula')
+        }
       }
     }
 

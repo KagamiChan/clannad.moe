@@ -521,15 +521,16 @@ test('sources, retries, reduced menus, borrowed notes, rules, and ending notes m
             )
           }
         }
-        const hint = Number(!!raw.comment?.selectId)
+        const hint = Number(Boolean(node.comment?.selectSegments.length))
         if (raw.kind === 'option') optionHints += hint
         assert.equal(count(html, ui.ui_choice_hint), hint, id)
         assert.equal(count(card, '**' + ui.ui_choice_hint + '**'), hint, id)
+        const parentNode = parent ? section.nodes.find((item) => item.id === parent.id) : undefined
         const borrowed =
           raw.kind === 'option' &&
           parent &&
           liveChoices.has(parent.id) &&
-          guide.nodeIndex.get(parent.id)!.node.comment?.selectId
+          Boolean(parentNode?.comment?.selectSegments.length)
         assert.equal(count(drawer, ui.ui_choice_hint), hint + Number(!!borrowed), id)
         if (facts.model.semanticKind === 'choice-option') {
           const hasReplayOutcomes = Boolean(

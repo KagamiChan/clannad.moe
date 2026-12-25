@@ -1804,39 +1804,6 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "comment": {
-        "summaryId": "node.apr22_0820.comment.summary",
-        "cautionId": "node.apr22_0820.comment.caution",
-        "eventNoteId": "node.apr22_0820.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": [],
-        "selectRefs": [
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kappei",
-            "nodeId": "kappei_0270"
-          }
-        ]
-      },
       "scriptPoints": [
         {
           "scene": "seen0422.ss",
@@ -1902,7 +1869,31 @@
             ]
           }
         ]
-      }
+      },
+      "endingExclusions": [
+        {
+          "route": "kappei",
+          "when": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-21",
+              "nodeId": "apr21_0070"
+            }
+          },
+          "excludedTargets": [
+            {
+              "sectionId": "kappei",
+              "nodeId": "kappei_0270"
+            }
+          ],
+          "reachableTargets": [
+            {
+              "sectionId": "kappei",
+              "nodeId": "kappei_0260"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "apr22_0830",

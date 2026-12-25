@@ -990,7 +990,6 @@
         "titleId": "node.apr19_0230.comment.title",
         "summaryId": "node.apr19_0230.comment.summary",
         "cautionId": "node.apr19_0230.comment.caution",
-        "selectId": "node.apr19_0230.comment.select",
         "selectRefs": [
           {
             "kind": "node",
@@ -1006,31 +1005,6 @@
             "kind": "node",
             "sectionId": "tomoyo",
             "nodeId": "tomoyo_0520"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0240"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0250"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0260"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0320"
-          },
-          {
-            "kind": "route",
-            "routeId": "yukine",
-            "effect": "enter"
           }
         ],
         "optionGroups": [
@@ -1057,7 +1031,25 @@
             "eventNoteId": "node.apr19_0230.comment.optionNote.0"
           }
         ]
-      }
+      },
+      "routeDeadlines": [
+        {
+          "choiceId": "apr19_0260",
+          "followUpId": "apr19_0320",
+          "route": "yukine",
+          "kind": "lastChance",
+          "when": {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-18",
+                "nodeId": "apr18_0560"
+              }
+            }
+          }
+        }
+      ]
     },
     {
       "id": "apr19_0240",

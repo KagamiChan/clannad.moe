@@ -2,7 +2,8 @@
 // Shared between scripts/web/validate.ts (CLI / mutation runner) and
 // scripts/test/guide-canonical-validation.test.ts (Vitest).
 import { checkSkipCauses } from './validate-skip-causes.ts'
-import { boundMenus, choiceParents } from '@clannad/core/menu-table'
+import { boundMenus, choiceParents, findRouteCommit } from '@clannad/core/menu-table'
+import { isDisplayableFormula } from '@clannad/core/condition-formula'
 import fs from 'node:fs'
 import path from 'node:path'
 import { CANONICAL, languages as LANGS, type loadGuide } from '../planner/guide-loader.ts'
@@ -672,12 +673,93 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
     // duplicated comment titles may not survive in section chunks.
     const commentTitleKeys = new Set<string>()
     const commentEventNoteKeys = new Set<string>()
+    const commentSelectKeys = new Set<string>()
+    const asideNoteKeys = new Set<string>()
     const commentRuleKeys = new Set<string>()
     for (const section of sections.values())
       for (const node of section.nodes) {
         if (node.comment?.titleId) commentTitleKeys.add(node.comment.titleId)
         if (node.comment?.eventNoteId) commentEventNoteKeys.add(node.comment.eventNoteId)
+        for (const asideId of node.asideNoteIds) asideNoteKeys.add(asideId)
         for (const rule of node.comment?.rules ?? []) commentRuleKeys.add(rule.textId)
+        if (node.routeDeadlines?.length) {
+          check(
+            !node.comment?.selectId,
+            `node ${node.id} derives its deadline hint from routeDeadlines and must not carry manual comment.selectId`,
+          )
+          for (const dl of node.routeDeadlines) {
+            const childOption = section.edges.some((edge) => edge.from === node.id && edge.to === dl.choiceId)
+            check(childOption, `node ${node.id} routeDeadline choiceId ${dl.choiceId} is not a child option`)
+            if (dl.followUpId) {
+              check(
+                section.nodes.some((item) => item.id === dl.followUpId && item.kind === 'option'),
+                `node ${node.id} routeDeadline followUpId ${dl.followUpId} is not an option in ${section.sectionId}`,
+              )
+            }
+            if (dl.kind === 'hasLaterChance') {
+              const later = nodeIndex.get(dl.laterMenu.nodeId)
+              check(
+                !!later && later.sectionId === dl.laterMenu.sectionId,
+                `node ${node.id} routeDeadline laterMenu missing: ${dl.laterMenu.sectionId}/${dl.laterMenu.nodeId}`,
+              )
+            }
+          }
+        }
+        if (node.endingExclusions?.length) {
+          const hasMultiTargetBranch = node.endingExclusions.some((ex) => ex.reachableTargets.length > 1)
+          if (!node.comment?.selectId) {
+            if (hasMultiTargetBranch && node.asideNoteIds.length > 0) {
+              check(
+                (node.asideRefs?.length ?? 0) > 0,
+                `node ${node.id} overrides multi-target endingExclusions with manual asideNoteIds and must bind structured asideRefs`,
+              )
+            } else {
+              check(
+                node.asideNoteIds.length === 0,
+                `node ${node.id} derives ending-exclusion notes from endingExclusions and must not carry manual asideNoteIds`,
+              )
+            }
+          }
+          for (const ex of node.endingExclusions) {
+            if (ex.choiceId) {
+              const childOption = section.edges.some((edge) => edge.from === node.id && edge.to === ex.choiceId)
+              check(childOption, `node ${node.id} endingExclusion choiceId ${ex.choiceId} is not a child option`)
+            }
+            for (const excl of ex.excludedTargets) {
+              const target = nodeIndex.get(excl.nodeId)
+              check(
+                !!target && target.sectionId === excl.sectionId,
+                `node ${node.id} endingExclusion excludedTarget missing: ${excl.sectionId}/${excl.nodeId}`,
+              )
+            }
+            for (const reach of ex.reachableTargets) {
+              const target = nodeIndex.get(reach.nodeId)
+              check(
+                !!target && target.sectionId === reach.sectionId,
+                `node ${node.id} endingExclusion reachableTarget missing: ${reach.sectionId}/${reach.nodeId}`,
+              )
+            }
+          }
+        }
+        if (node.comment?.selectId) {
+          commentSelectKeys.add(node.comment.selectId)
+          if (
+            node.conditionFormula &&
+            isDisplayableFormula(node.conditionFormula) &&
+            (node.comment.selectRefs?.length ?? 0) > 0
+          ) {
+            check(
+              false,
+              `node ${node.id} derives rules from conditionFormula and must not carry manual comment.selectId`,
+            )
+          }
+          if (findRouteCommit(section, node)) {
+            check(
+              false,
+              `node ${node.id} derives its route-commit hint from routeBadges/jumps and must not carry manual comment.selectId`,
+            )
+          }
+        }
       }
     for (const lang of LANGS) {
       for (const key of Object.keys(chunkValues(lang, 'core'))) {
@@ -700,6 +782,14 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
           check(
             !/^node\..+\.comment\.eventNote$/.test(key) || commentEventNoteKeys.has(key),
             `locale ${lang}/${id} keeps a dead or orphan comment.eventNote: ${key}`,
+          )
+          check(
+            !/^node\..+\.comment\.select$/.test(key) || commentSelectKeys.has(key),
+            `locale ${lang}/${id} keeps a dead or orphan comment.select: ${key}`,
+          )
+          check(
+            !/^aside\..+$/.test(key) || asideNoteKeys.has(key),
+            `locale ${lang}/${id} keeps a dead or orphan aside note: ${key}`,
           )
           check(
             !/^node\..+\.comment\.rule\.\d+$/.test(key) || commentRuleKeys.has(key),

@@ -546,3 +546,54 @@ test('NodeDetailHeader planner badges, ending safeTag card slots, and path-scope
     assert.deepEqual(facts.eventMarks, [], `${nodeId} must omit menu-header eventMarks`)
   }
 })
+
+test('nagisa_1630 and apr20 Kappei option asides preserve linked ending mappings across all locales', () => {
+  const nagisaNeutral = guide.sections.get('nagisa')!
+  const apr20Neutral = guide.sections.get('public/apr-20')!
+  const kappeiNeutral = guide.sections.get('kappei')!
+  for (const lang of ['en', 'zh', 'ja'] as const) {
+    const core = readLocale(lang, 'core.json').values
+    const nagisaValues = readLocale(lang, 'sections/nagisa.json').values
+    const apr20Values = readLocale(lang, 'sections/public/apr-20.json').values
+    const kappeiValues = readLocale(lang, 'sections/kappei.json').values
+    const nodeIndex = new Map<string, { sectionId: string; text: string }>([
+      ...nagisaNeutral.nodes.map((n) => [n.id, { sectionId: 'nagisa', text: nagisaValues[n.textId] ?? n.id }] as const),
+      ...apr20Neutral.nodes.map(
+        (n) => [n.id, { sectionId: 'public/apr-20', text: apr20Values[n.textId] ?? n.id }] as const,
+      ),
+      ...kappeiNeutral.nodes.map((n) => [n.id, { sectionId: 'kappei', text: kappeiValues[n.textId] ?? n.id }] as const),
+    ])
+
+    const localizedNagisa = localizeSection(nagisaNeutral, nagisaValues, {
+      core,
+      nodeIndex,
+      choices: liveChoiceNodes(menuTable),
+      liveMenuIds: [...liveChoices],
+    })
+    const nagisa1630 = localizedNagisa.nodes.find((item) => item.id === 'nagisa_1630')!
+    assert.equal(nagisa1630.asideNotes?.length, 1, `${lang} nagisa_1630 should have its linked manual aside`)
+    const nagisaLinkedIds = (nagisa1630.asideNoteSegments?.[0] ?? []).flatMap((seg) =>
+      seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
+    )
+    for (const id of ['nagisa_1660', 'nagisa_1700', 'nagisa_1710']) {
+      assert.ok(nagisaLinkedIds.includes(id), `${lang} nagisa_1630 aside should link ${id}`)
+    }
+
+    const localizedApr20 = localizeSection(apr20Neutral, apr20Values, {
+      core,
+      nodeIndex,
+      choices: liveChoiceNodes(menuTable),
+      liveMenuIds: [...liveChoices],
+    })
+    for (const nodeId of ['apr20_0170', 'apr20_0190', 'apr20_0230']) {
+      const node = localizedApr20.nodes.find((item) => item.id === nodeId)!
+      assert.equal(node.asideNotes?.length, 1, `${lang} ${nodeId} should have its linked manual aside`)
+      const linkedIds = (node.asideNoteSegments?.[0] ?? []).flatMap((seg) =>
+        seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
+      )
+      for (const id of ['kappei_0270', 'kappei_0250', 'kappei_0260', 'kappei_0180', 'kappei_0200', 'kappei_0190']) {
+        assert.ok(linkedIds.includes(id), `${lang} ${nodeId} aside should link ${id}`)
+      }
+    }
+  }
+})

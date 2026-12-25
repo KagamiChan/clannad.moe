@@ -157,34 +157,6 @@
         "summaryId": "node.apr15_0050.comment.summary",
         "cautionId": "node.apr15_0050.comment.caution",
         "eventNoteId": "node.apr15_0050.comment.eventNote",
-        "selectId": "node.apr15_0050.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0060"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0070"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0020"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0030"
-          },
-          {
-            "kind": "route",
-            "routeId": "kotomi",
-            "effect": "enter"
-          }
-        ],
         "events": [
           false,
           false,
@@ -196,7 +168,22 @@
           false
         ],
         "optionGroups": []
-      }
+      },
+      "routeDeadlines": [
+        {
+          "choiceId": "apr15_0060",
+          "route": "kotomi",
+          "kind": "hasLaterChance",
+          "lockoutBranch": {
+            "sectionId": "public/apr-17",
+            "nodeId": "apr17_0220"
+          },
+          "laterMenu": {
+            "sectionId": "public/apr-16",
+            "nodeId": "apr16_0260"
+          }
+        }
+      ]
     },
     {
       "id": "apr15_0060",

@@ -3530,35 +3530,6 @@
           ]
         }
       ],
-      "comment": {
-        "summaryId": "node.after_story_1540.comment.summary",
-        "cautionId": "node.after_story_1540.comment.caution",
-        "eventNoteId": "node.after_story_1540.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": [],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1660"
-          },
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          }
-        ],
-        "selectId": "node.after_story_1540.comment.select"
-      },
       "conditionFormula": {
         "kind": "any",
         "items": [
@@ -3577,6 +3548,22 @@
             }
           }
         ]
+      },
+      "comment": {
+        "summaryId": "node.after_story_1540.comment.summary",
+        "selectRefs": [
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1660"
+          },
+          {
+            "kind": "route",
+            "routeId": "nagisa",
+            "effect": "enter"
+          }
+        ],
+        "optionGroups": []
       }
     },
     {

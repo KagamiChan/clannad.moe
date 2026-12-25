@@ -1766,6 +1766,213 @@ private def evalForksIO (prep : PreparedCorpus) (g : Export) (claims : Array For
     out := mergeResults out (← IO.wait task >>= IO.ofExcept)
   return out
 
+/-- Each bit is one possible answer to one question, including the skipped
+answer. Joining histories by union forgets correlations and ignoring persistent
+gates adds paths. Only an absent path certifies an exclusion. -/
+private structure AnswerBits where
+  emptyRun : Nat := 0
+  domain : Std.HashMap String Nat := {}
+  answer : Std.HashMap (String × Option String) Nat := {}
+
+private def AnswerBits.bind (bits : AnswerBits) (key value : String) : AnswerBits := Id.run do
+  let mut bits := bits
+  for v in [none, some value] do
+    if bits.answer.contains (key, v) then continue
+    let mask := 1 <<< bits.answer.size
+    bits := {
+      emptyRun := if v.isNone then bits.emptyRun ||| mask else bits.emptyRun
+      domain := bits.domain.insert key (bits.domain[key]?.getD 0 ||| mask)
+      answer := bits.answer.insert (key, v) mask
+    }
+  return bits
+
+private def answerBits (nodes : Nodes) : AnswerBits := Id.run do
+  let mut bits := {}
+  for (_, n) in nodes do
+    if let some (key, value) := n.pick then bits := AnswerBits.bind bits key value
+    if n.seen == some true then bits := AnswerBits.bind bits n.id n.id
+  return bits
+
+private def AnswerBits.set (bits : AnswerBits) (state : Nat) (key value : String) : Nat :=
+  (state ^^^ (state &&& bits.domain[key]!)) ||| bits.answer[(key, some value)]!
+
+private def AnswerBits.restrict (bits : AnswerBits) (history : Nat) (gates : Array Gate) :
+    Option Nat := do
+  let mut state := history
+  for gate in gates do
+    if gate.kind != "history" || gate.school == some true then continue
+    let some key := gate.key | continue
+    let some domain := bits.domain[key]? | continue
+    let some allowed := gate.accepts | continue
+    let mask := allowed.foldl (fun acc v => acc ||| bits.answer[(key, v)]?.getD 0) 0
+    let keep := state &&& mask
+    guard (keep != 0)
+    state := (state ^^^ (state &&& domain)) ||| keep
+  return state
+
+/-- Least fixed point of possible histories immediately before each node. Both
+edge and destination guards consume the history after the source update. -/
+private def possibleHistories (nodes : Nodes) (bits : AnswerBits) (start : String) (initial : Nat)
+    (avoid : Array String := #[]) : Std.HashMap String Nat := Id.run do
+  let mut byId : Std.HashMap String Nat := ({} : Std.HashMap String Nat).insert start initial
+  let mut queue := #[start]
+  let mut pending : Std.HashSet String := {start}
+  let mut i := 0
+  while i < queue.size do
+    let id := queue[i]!
+    i := i + 1
+    pending := pending.erase id
+    if avoid.contains id then continue
+    let some n := nodes[id]? | continue
+    let mut state := byId[id]!
+    if let some (key, value) := n.pick then state := bits.set state key value
+    if n.seen == some true then state := bits.set state id id
+    for edge in n.edges do
+      let some dest := nodes[edge.to]? | continue
+      let some across := bits.restrict state (edge.gates.getD #[]) | continue
+      let some inc := bits.restrict across (dest.gates.getD #[]) | continue
+      let old := byId[edge.to]?
+      let joined := old.getD 0 ||| inc
+      if old == some joined then continue
+      byId := byId.insert edge.to joined
+      unless pending.contains edge.to do
+        pending := pending.insert edge.to
+        queue := queue.push edge.to
+  return byId
+
+/-- Extract only facts implied by the context. Leave disjunctions unconstrained. -/
+private def contextPicks : Guide.ConditionFormula → Array String × Array String
+  | .picked r => (#[r.nodeId], #[])
+  | .not (.picked r) => (#[], #[r.nodeId])
+  | .all xs => xs.attach.foldl (fun acc x =>
+    have := Array.sizeOf_lt_of_mem x.property
+    let (yes, no) := contextPicks x.val
+    (acc.1 ++ yes, acc.2 ++ no)) (#[], #[])
+  | _ => (#[], #[])
+
+private def excludesTargets (nodes : Nodes) (root : String) (bits : AnswerBits) (prefixes : Std.HashMap String Nat)
+    (src : String) (targets : Array String) (context : Option Guide.ConditionFormula := none)
+    (avoid : Array String := #[]) :
+    Bool := Id.run do
+  let (yes, no) := context.map contextPicks |>.getD (#[], #[])
+  let before := if no.isEmpty then prefixes else possibleHistories nodes bits root bits.emptyRun no
+  let some state := before[src]? | return false
+  let mut init := state
+  for id in yes do
+    let some (key, value) := nodes[id]?.bind (·.pick) | return false
+    if state &&& bits.answer[(key, some value)]! == 0 then return false
+    init := bits.set init key value
+  let after := possibleHistories nodes bits src init avoid
+  return targets.all fun dst => nodes.contains dst && !after.contains dst
+
+/-- Verify declared route deadlines (`lastChance` / `hasLaterChance`) against
+both the VM corpus and the compiled planner graph. -/
+def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : Corpus) (root : String) : Results := Id.run do
+  let mut out : Results := {}
+  let bits := answerBits nodes
+  let prefixes := possibleHistories nodes bits root bits.emptyRun
+  for ch in book do
+    for claim in commitClaims ch do
+      let others := schoolRouteKeys.filter (! (sectionRouteKeys claim.targetSection).contains ·)
+      let targets := others.flatMap routeTargets
+      let cut := excludesTargets nodes root bits prefixes claim.optionId targets
+      out := record out s!"commit/{claim.optionId}" cut (if cut then "other School Life routes excluded after commitment" else "no exclusive route cut")
+    for n in ch.nodes do
+      for (idx, ex) in (n.endingExclusions.getD #[]).toList.enum do
+        let src := ex.choiceId.getD n.id
+        let cut := excludesTargets nodes root bits prefixes src (ex.excludedTargets.map (·.nodeId)) ex.«when»
+        out := record out s!"exclusion/{n.id}/{idx}" cut
+          (if cut then "excluded endings are cut off" else s!"no graph cut from {src} to excluded endings")
+      for (idx, dl) in (n.routeDeadlines.getD #[]).toList.enum do
+        let key := s!"deadline/{n.id}/{idx}:{dl.choiceId}:{dl.route}"
+        let targets := Std.HashSet.ofList (routeTargets dl.route).toList
+        if targets.isEmpty then
+          out := record out key false s!"unknown route key {dl.route}"
+          continue
+        let siblings := ((ch.edges.filter (·.fromId == n.id)).map (·.to)).filter fun id =>
+          id != dl.choiceId && ch.nodes.any (fun c => c.id == id && c.kind == "option")
+        let mut sawKeepReach := false
+        let mut sawLaterVia := false
+        let mut skipCounterexample : Option (Nat × String × String) := none
+        for (tIdx, rowsObs) in db.observations.toList.enum do
+          let mut seen : Std.HashSet String := {}
+          let mut mode : Nat := 0
+          let mut sibId : String := ""
+          let mut hitLater := false
+          let mut hitFollowUp := dl.followUpId.isNone
+          for row in rowsObs do
+            match row with
+            | .enter _ =>
+              seen := {}
+              mode := 0
+              sibId := ""
+              hitLater := false
+              hitFollowUp := dl.followUpId.isNone
+            | .cards _ ids _ =>
+              if mode == 0 && dl.«when».all (evalSeenFormula seen) then
+                if ids.contains dl.choiceId then
+                  mode := 1
+                else if let some s := siblings.find? ids.contains then
+                  mode := 2
+                  sibId := s
+              if mode == 1 then
+                if dl.followUpId.any ids.contains then hitFollowUp := true
+                if hitFollowUp && ids.any targets.contains then sawKeepReach := true
+              if mode == 2 then
+                if dl.laterMenu.any (fun r => ids.contains r.nodeId) then hitLater := true
+                if let some t := ids.find? targets.contains then
+                  if skipCounterexample.isNone then skipCounterexample := some (tIdx, sibId, t)
+                  if hitLater then sawLaterVia := true
+              for id in ids do
+                seen := seen.insert id
+            | _ => pure ()
+        if dl.kind == "lastChance" then
+          let mut misses := siblings
+          if let some follow := dl.followUpId then
+            let some (menu, _) := nodes[follow]?.bind (·.pick) |
+              out := record out key false "follow-up has no menu"
+              continue
+            if let some m := nodes[menu]? then
+              misses := misses ++ (m.edges.map (·.to)).filter (· != follow)
+          let bypass := misses.find? fun sib =>
+            !excludesTargets nodes root bits prefixes sib targets.toArray dl.«when»
+          match skipCounterexample, bypass with
+          | some (tIdx, sibId, t), _ =>
+            out := record out key false s!"false last-chance deadline: trace {tIdx} took sibling {sibId} and still reached {t}"
+          | none, some sib =>
+            out := record out key false s!"missing graph cut for {dl.route} from sibling {sib}"
+          | none, none =>
+            if sawKeepReach then
+              out := record out key true s!"last chance for {dl.route}: VM witness and no bypass in the planner graph"
+            else
+              out := expect out key
+        else if dl.kind == "hasLaterChance" then
+          if let some branch := dl.lockoutBranch then
+            let opt := (book.find? (·.sectionId == branch.sectionId)).bind fun chapter =>
+              (chapter.nodes.find? (·.id == branch.nodeId)).bind (·.choiceRef)
+            let cut := opt.any fun ref =>
+              excludesTargets nodes root bits prefixes n.id targets.toArray (some (.picked ref)) &&
+              excludesTargets nodes root bits prefixes branch.nodeId targets.toArray
+            let reached := db.observations.any fun rows => rows.any fun
+              | .cards _ ids _ => ids.contains branch.nodeId
+              | _ => false
+            out := record out (key ++ "/lockout") (cut && reached)
+              (if cut && reached then "checked later route lockout" else "missing route lockout or VM witness")
+          if dl.«when».isNone then
+            let last := dl.laterMenu.any fun later =>
+              excludesTargets nodes root bits prefixes dl.choiceId #[later.nodeId] &&
+              siblings.all fun sib => excludesTargets nodes root bits prefixes sib targets.toArray none #[later.nodeId]
+            out := record out (key ++ "/later") last
+              (if last then "last remaining entry menu after skipping the first opportunity"
+               else "later menu is optional or also occurs on the first path")
+          if sawKeepReach && sawLaterVia then
+            out := record out key true s!"verified skipping {dl.choiceId} still reaches {dl.route} via {dl.laterMenu.map (·.nodeId) |>.getD "?"}"
+          else
+            out := record out key false s!"expected later entry path to {dl.route} after skipping {dl.choiceId}"
+        else
+          out := record out key false s!"unknown deadline kind {dl.kind}"
+  return out
+
 def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all) : Array Finding := Id.run do
   match scope with
   | .award cardId =>
@@ -1787,6 +1994,7 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all
       (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
     out := mergeResults out (evalForksPure prep g (associations g))
     out := mergeResults out (evalTargets prep g none)
+    out := mergeResults out (deadlineFindings prep.book nodes prep.db g.roots.school)
     return sortFindings out
 
 def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
@@ -1820,6 +2028,7 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
     let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
     let awardTask ← IO.asTask (IO.lazyPure fun _ => evalAwardsFiltered prep nodes (eventFlagMap g) none)
     let targetTask ← IO.asTask (IO.lazyPure fun _ => evalTargets prep g none)
+    let deadlineTask ← IO.asTask (IO.lazyPure fun _ => deadlineFindings prep.book nodes prep.db g.roots.school)
     let n := prep.db.observations.size
     let chunkSize := max 1 ((n + 7) / 8)
     let mut obsTasks := #[]
@@ -1836,6 +2045,7 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
       out := mergeResults out (← IO.wait task >>= IO.ofExcept)
     out := mergeResults out forkOut
     out := mergeResults out (← IO.wait targetTask >>= IO.ofExcept)
+    out := mergeResults out (← IO.wait deadlineTask >>= IO.ofExcept)
     return sortFindings out
 
 structure ComparePhase1 where
@@ -1862,6 +2072,7 @@ structure ComparePhase2 where
   claims : Array Fork
   obsTasks : Array (_root_.Task (Except IO.Error Results))
   awardEvalTask : _root_.Task (Except IO.Error Results)
+  deadlineTask : _root_.Task (Except IO.Error Results)
   forkTasks : Array (_root_.Task (Except IO.Error Results))
   targetTask : _root_.Task (Except IO.Error Results)
 
@@ -1918,11 +2129,13 @@ def advanceComparePhase2 (ph1 : ComparePhase1) : IO ComparePhase2 := do
     (groupForkMenus ph1.table ph1.claims).mapM fun group =>
       IO.asTask (IO.lazyPure fun _ =>
         evalForkGroup ph1.program ph1.catalog ph1.exportData ph1.clearAwards extra ph1.db tapes group)
-  return ⟨ph1.baseOut, ph1.claims, ph1.obsTasks, awardEvalTask, forkTasks, ph1.targetTask⟩
+  let deadlineTask ← IO.asTask (IO.lazyPure fun _ => deadlineFindings ph1.book ph1.nodes ph1.db ph1.exportData.roots.school)
+  return ⟨ph1.baseOut, ph1.claims, ph1.obsTasks, awardEvalTask, deadlineTask, forkTasks, ph1.targetTask⟩
 
 /-- Join all remaining planner leaf tasks on the main thread and assemble sorted findings. -/
 def joinCompare (ph2 : ComparePhase2) : IO (Array Finding) := do
   let mut out := mergeResults ph2.baseOut (← IO.wait ph2.awardEvalTask >>= IO.ofExcept)
+  out := mergeResults out (← IO.wait ph2.deadlineTask >>= IO.ofExcept)
   for task in ph2.obsTasks do
     out := mergeResults out (← IO.wait task >>= IO.ofExcept)
   let mut forkOut : Results := {}
