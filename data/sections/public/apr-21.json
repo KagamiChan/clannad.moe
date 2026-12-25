@@ -129,8 +129,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "summaryId": "node.apr21_0050.comment.summary",
-        "cautionId": "node.apr21_0050.comment.caution",
         "optionGroups": [
           {
             "choices": [
@@ -152,38 +150,6 @@
               false,
               false
             ]
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0060"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0820"
-          },
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
           }
         ]
       }

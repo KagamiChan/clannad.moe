@@ -111,6 +111,7 @@ def loadGuide (dataDir : System.FilePath) :
   let manifest ← IO.ofExcept (Json.parse (← IO.FS.readFile (dataDir / "manifest.json")))
   let assets ← IO.ofExcept (manifest.getObjVal? "assets")
   let marks ← IO.ofExcept (assets.getObjValAs? (Array String) "eventMarks")
+  let links ← IO.ofExcept (assets.getObjValAs? OptionLinks "optionLinks")
   unless marks == eventMarkNames do
     throw (IO.userError s!"manifest.assets.eventMarks must match the verifier slot order {eventMarkNames}")
   let file := dataDir / "menus.json"
@@ -124,6 +125,7 @@ def loadGuide (dataDir : System.FilePath) :
   let bindingsFile := dataDir / "save-bindings.json"
   let bindingsDoc ← IO.ofExcept (Json.parse (← IO.FS.readFile bindingsFile))
   let bindings ← IO.ofExcept ((fromJson? (α := SaveBindings) bindingsDoc).mapError fun e => s!"{bindingsFile}: {e}")
-  return (← loadFiles (dataDir / "sections") fromJson?, ← IO.ofExcept (decodeMenus doc), skipCauses, ⟨achievements, bindings⟩)
+  let table ← IO.ofExcept (decodeMenus doc)
+  return (← loadFiles (dataDir / "sections") fromJson?, {table with optionLinks := some links}, skipCauses, ⟨achievements, bindings⟩)
 
 end Clannad

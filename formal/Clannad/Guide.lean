@@ -211,6 +211,7 @@ instance : FromJson ConditionMatch where
 
 structure RuleKind where
   kind : String
+  flag : Option Nat := none
   deriving FromJson, Repr, Inhabited
 
 inductive ProgressRequirement where
@@ -318,6 +319,8 @@ structure Node where
   routeBadges : Array Badge
   routeDeadlines : Option (Array RouteDeadline) := none
   routeGuidance : Option RouteGuidance := none
+  eventMark : Option String := none
+  formulaRef : Option Ref := none
   endingExclusions : Option (Array EndingExclusion) := none
   comment : Option Comment := none
   shrinkingQuiz : Option ShrinkingQuiz := none
@@ -393,6 +396,7 @@ structure PromptSource where
 structure Variant where
   promptSource : Option PromptSource := none
   id : String
+  partnerNodeId : String
   active : Bool
   choices : Array Choice
   deriving FromJson, Repr, Inhabited
@@ -455,7 +459,16 @@ structure NodeAvailability where
   target : Option String := none
   deriving Repr, Inhabited
 
+structure OptionLinks where
+  Spell : Ref
+  Storage : Ref
+  FakeGF : Ref
+  Graduation : Ref
+  «64HIT» : Ref
+  deriving FromJson, Repr, Inhabited
+
 structure Menus where
+  optionLinks : Option OptionLinks := none
   bindings : Array Menu := #[]
   hidden : Array HiddenMenu := #[]
   refs : Std.HashMap String (Array String) := {}

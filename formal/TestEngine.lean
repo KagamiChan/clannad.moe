@@ -216,7 +216,9 @@ open Lean.Json in
 private def guideReloadTest : IO Unit := IO.FS.withTempDir fun dir => do
   let sectionDir := dir / "sections" / "route"
   IO.FS.createDirAll sectionDir
-  let manifest := json% {assets: {eventMarks: $(Guide.eventMarkNames)}}
+  let link := json% {sectionId: "route", nodeId: "event"}
+  let links := mkObj (["Spell","Storage","FakeGF","Graduation","64HIT","Master"].map fun k => (k, link))
+  let manifest := json% {assets: {eventMarks: $(Guide.eventMarkNames), optionLinks: $(links)}}
   IO.FS.writeFile (dir / "manifest.json") manifest.compress
   for id in ["first", "edited"] do
     let chapter := json% {schemaVersion: 2, sectionId: $(id), route: "route", subgraphs: [], nodes: [], edges: []}
@@ -236,7 +238,7 @@ private def guideReloadTest : IO Unit := IO.FS.withTempDir fun dir => do
         skipCauses.causes.isEmpty && saveData.achievements.isEmpty && saveData.bindings.clears.isEmpty do
       throw (IO.userError "guide loader did not read the current section and menu files")
 
-  let swapped := json% {assets: {eventMarks: $(Guide.eventMarkNames.swapIfInBounds 0 1)}}
+  let swapped := json% {assets: {eventMarks: $(Guide.eventMarkNames.swapIfInBounds 0 1), optionLinks: $(links)}}
   IO.FS.writeFile (dir / "manifest.json") swapped.compress
   if (← (loadGuide dir).toBaseIO).isOk then
     throw (IO.userError "guide loader accepted reordered event marks")

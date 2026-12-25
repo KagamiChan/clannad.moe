@@ -2,6 +2,169 @@
   "schemaVersion": 1,
   "mutations": [
     {
+      "id": "cast-spell-priority",
+      "family": "routeGuidance",
+      "description": "Swap the April 22 answers that give Tomoyo priority over Nagisa during the spell.",
+      "file": "sections/public/apr-23.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/102/id", "value": "apr23_0750" },
+        { "op": "replace", "path": "/nodes/102/choiceRef/nodeId", "value": "apr22_0140" },
+        { "op": "test", "path": "/nodes/103/id", "value": "apr23_0760" },
+        { "op": "replace", "path": "/nodes/103/choiceRef/nodeId", "value": "apr22_0130" }
+      ],
+      "scope": { "sectionId": "public/apr-23", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "cast-team-priority",
+      "family": "routeGuidance",
+      "description": "Let declining Yoshino's request take priority over helping him when no teammate was found.",
+      "file": "sections/nagisa.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/193/id", "value": "nagisa_1460" },
+        { "op": "replace", "path": "/nodes/193/choiceRef/nodeId", "value": "apr20_0230" },
+        { "op": "test", "path": "/nodes/194/id", "value": "nagisa_1470" },
+        { "op": "replace", "path": "/nodes/194/choiceRef/nodeId", "value": "apr20_0220" }
+      ],
+      "scope": { "sectionId": "nagisa", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "cast-tomoyo-guest",
+      "family": "routeGuidance",
+      "description": "Require the opposite April 22 choice for Tomoyo's attendance after recruitment.",
+      "file": "sections/after-story.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/135/id", "value": "after_story_1270" },
+        { "op": "replace", "path": "/nodes/135/choiceRef/nodeId", "value": "apr22_0200" },
+        { "op": "test", "path": "/nodes/136/id", "value": "after_story_1280" },
+        { "op": "replace", "path": "/nodes/136/choiceRef/nodeId", "value": "apr22_0190" }
+      ],
+      "scope": { "sectionId": "after-story", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "cast-misae-unlock",
+      "family": "routeGuidance",
+      "description": "Offer Misae after declining Yukine only if the player did not speak to Misae on April 15.",
+      "file": "sections/nagisa.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/182/id", "value": "nagisa_0880" },
+        { "op": "replace", "path": "/nodes/182/choiceRef/nodeId", "value": "apr15_0310" },
+        { "op": "test", "path": "/nodes/183/id", "value": "nagisa_0890" },
+        { "op": "replace", "path": "/nodes/183/choiceRef/nodeId", "value": "apr15_0300" }
+      ],
+      "scope": { "sectionId": "nagisa", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "cast-recovery",
+      "family": "routeGuidance",
+      "description": "Offer Nagisa after the April 21 exit on the failed spell branch and block the successful recovery.",
+      "file": "sections/sunohara.json",
+      "patches": [
+        { "op": "test", "path": "/edges/31/id", "value": "sunohara_0220--sunohara_0280" },
+        { "op": "replace", "path": "/edges/31/to", "value": "sunohara_0240" },
+        { "op": "replace", "path": "/edges/31/id", "value": "sunohara_0220--sunohara_0240" },
+        { "op": "test", "path": "/edges/32/id", "value": "sunohara_0230--sunohara_0240" },
+        { "op": "replace", "path": "/edges/32/to", "value": "sunohara_0280" },
+        { "op": "replace", "path": "/edges/32/id", "value": "sunohara_0230--sunohara_0280" }
+      ],
+      "scope": { "sectionId": "sunohara", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "cast-akio-substitute",
+      "family": "routeGuidance",
+      "description": "Send the successful Nagisa branch to Akio and the fallback to Nagisa.",
+      "file": "sections/yukine.json",
+      "patches": [
+        { "op": "test", "path": "/edges/33/id", "value": "yukine_0170--yukine_0190" },
+        { "op": "replace", "path": "/edges/33/to", "value": "yukine_0200" },
+        { "op": "replace", "path": "/edges/33/id", "value": "yukine_0170--yukine_0200" },
+        { "op": "test", "path": "/edges/34/id", "value": "yukine_0180--yukine_0200" },
+        { "op": "replace", "path": "/edges/34/to", "value": "yukine_0190" },
+        { "op": "replace", "path": "/edges/34/id", "value": "yukine_0180--yukine_0190" }
+      ],
+      "scope": { "sectionId": "yukine", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "cast-fuko-substitute",
+      "family": "routeGuidance",
+      "description": "Make declining Fuko lead directly to Sunohara B and naming her continue the search.",
+      "file": "sections/yukine.json",
+      "patches": [
+        { "op": "test", "path": "/edges/42/id", "value": "yukine_0250--yukine_0440" },
+        { "op": "replace", "path": "/edges/42/to", "value": "yukine_0270" },
+        { "op": "replace", "path": "/edges/42/id", "value": "yukine_0250--yukine_0270" },
+        { "op": "test", "path": "/edges/41/id", "value": "yukine_0260--yukine_0270" },
+        { "op": "replace", "path": "/edges/41/to", "value": "yukine_0440" },
+        { "op": "replace", "path": "/edges/41/id", "value": "yukine_0260--yukine_0440" }
+      ],
+      "scope": { "sectionId": "yukine", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "cast-twins",
+      "family": "routeGuidance",
+      "description": "Let meeting Misae satisfy the shared prerequisite for both of Kyou's scenes.",
+      "file": "sections/yukine.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/56/id", "value": "yukine_0400" },
+        { "op": "replace", "path": "/nodes/56/conditionRef/nodeId", "value": "apr23_0850" }
+      ],
+      "scope": { "sectionId": "yukine", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "cast-shot-partner",
+      "family": "routeGuidance",
+      "description": "Bind the active shot variant to a recruited player who cannot reach the last shot.",
+      "file": "menus.json",
+      "patches": [
+        { "op": "test", "path": "/menus/6430:4376/variants/4/id", "value": "kyou" },
+        { "op": "replace", "path": "/menus/6430:4376/variants/4/partnerNodeId", "value": "nagisa_0860" }
+      ],
+      "scope": { "sectionId": "nagisa", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "cast-orb-story",
+      "family": "routeGuidance",
+      "description": "Substitute the dishonest response in the story sequence required for Yoshino's orb.",
+      "file": "sections/after-story.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/72/id", "value": "after_story_0670" },
+        { "op": "replace", "path": "/nodes/72/comment/optionGroups/0/choices/0/choiceRef/nodeId", "value": "after_story_0690" }
+      ],
+      "scope": { "sectionId": "after-story", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "cast-manual",
+      "family": "routeGuidance",
+      "description": "Attempt to replace generated candidate recovery guidance with a manual summary.",
+      "file": "sections/public/apr-21.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/4/id", "value": "apr21_0050" },
+        { "op": "add", "path": "/nodes/4/comment/summaryId", "value": "node.apr21_0050.text" }
+      ],
+      "scope": { "sectionId": "public/apr-21", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
       "id": "prank-swap-entry",
       "family": "menuLoop",
       "description": "Swap both arms in the recap of the April 24 choice before the April 26 menu.",

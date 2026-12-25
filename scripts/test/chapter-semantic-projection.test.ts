@@ -45,12 +45,26 @@ test('School Life guidance keeps the dated paths, scoped visits and route altern
   const expected = [
     [
       'apr15_0110',
-      ['4/15', undefined, undefined],
-      ['apr15_0120', 'apr15_0160', 'apr15_0270', 'kotomi', 'tomoyo_0950', 'nagisa', 'fuuko', 'tomoyo_0520'],
+      ['4/15', undefined, undefined, undefined],
+      [
+        'apr15_0120',
+        'apr15_0160',
+        'apr15_0270',
+        'kotomi',
+        'tomoyo_0950',
+        'nagisa',
+        'fuuko',
+        'tomoyo_0520',
+        'yukine_0050',
+        'yukine_0140',
+        'yukine_0160',
+        'yukine_0190',
+        'yukine_0200',
+      ],
     ],
     [
       'apr17_0450',
-      ['4/16', '4/17', '4/18'],
+      ['4/16', '4/17', '4/18', undefined],
       [
         'apr16_0410',
         'apr16_0420',
@@ -61,6 +75,9 @@ test('School Life guidance keeps the dated paths, scoped visits and route altern
         'apr18_0310',
         'apr18_0350',
         'fuuko',
+        'yukine_0050',
+        'yukine_0250',
+        'yukine_0440',
       ],
     ],
     [
@@ -870,9 +887,9 @@ test('detail panel aligns orb gating, rule order, and non-condition note order w
   // 2. Non-condition multi-rule menus keep summary and paths before premise-first rules (no outcome hoisting).
   for (const [sectionId, id, expectedKinds] of [
     ['misae', 'misae_0020', ['case', 'case', 'outcome']],
-    ['public/apr-15', 'apr15_0110', ['checklist', 'outcome', 'outcome']],
-    ['public/apr-17', 'apr17_0450', ['case', 'checklist', 'outcome']],
-    ['nagisa', 'nagisa_0290', ['case', 'case', 'case', 'case', 'case', 'outcome']],
+    ['public/apr-15', 'apr15_0110', ['checklist', 'outcome', 'outcome', 'outcome']],
+    ['public/apr-17', 'apr17_0450', ['case', 'checklist', 'outcome', 'outcome']],
+    ['nagisa', 'nagisa_0290', ['case', 'case', 'case', 'case', 'case', 'outcome', 'outcome']],
   ] as const) {
     const { node, facts, html } = await renderDrawer(sectionId, id)
     assert.deepEqual(

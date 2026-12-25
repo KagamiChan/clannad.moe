@@ -619,7 +619,7 @@ export function validateLocalesAndUi(
         }
         if (node.comment) {
           if (node.comment.titleId) referenced.add(node.comment.titleId)
-          referenced.add(node.comment.summaryId)
+          if (node.comment.summaryId) referenced.add(node.comment.summaryId)
           if (node.comment.cautionId) referenced.add(node.comment.cautionId)
           if (node.comment.optionGroups.length > 0) {
             check(

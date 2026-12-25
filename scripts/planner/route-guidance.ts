@@ -1,11 +1,19 @@
 import { formulaBranches, formulaRefs } from '@clannad/core/condition-formula'
 import { addSaveGuidance } from './save-guidance.ts'
 import { addSkillGuidance } from './skill-guidance.ts'
+import { addCastGuidance } from './cast-guidance.ts'
 import type { MenuTable } from '@clannad/core/menu-table'
 import type { SaveBindings } from './guide-loader.ts'
 import { parseSelectTemplate, routeIdForBadge, routeTextResolver } from '@clannad/core/node-labels'
 import type { StoredSection } from '@clannad/core/node-schema'
-import type { ChoiceRef, CommentSelectRef, GuidanceRule, NodeIndexEntry, RouteGuidance } from '@clannad/core/types'
+import type {
+  ChoiceRef,
+  CommentSelectRef,
+  GuidanceRule,
+  NodeIndexEntry,
+  OptionEventLinks,
+  RouteGuidance,
+} from '@clannad/core/types'
 
 type Node = StoredSection['nodes'][number]
 type Row = {
@@ -22,6 +30,7 @@ function guidanceContext(
   parents: ReadonlyMap<string, string>,
   saves: SaveBindings,
   menuTable: MenuTable,
+  links: OptionEventLinks,
   check: (ok: unknown, message: string) => asserts ok,
 ) {
   const result = new Map<string, Row[]>()
@@ -50,7 +59,7 @@ function guidanceContext(
     }
     result.set(id, [...(result.get(id) ?? []), ...rows])
   }
-  return { sections, nodes, parents, saves, menuTable, check, result, get, ref, route, date, one, related, note }
+  return { sections, nodes, parents, saves, menuTable, links, check, result, get, ref, route, date, one, related, note }
 }
 
 export type GuidanceContext = ReturnType<typeof guidanceContext>
@@ -288,7 +297,16 @@ export function compileRouteGuidance(...args: Parameters<typeof guidanceContext>
         key: gated ? 'comboBoth' : group.length === 1 ? 'path' : 'comboEither',
         refs: [...group.map(ref), ...(gated ? [ref(clear.id)] : []), ref(effect.id)],
       })
-      if (gated || group.length > 1) continue
+      if (gated) {
+        const question = parents.get(group[0])
+        check(
+          question && get(question).comment?.optionGroups.some((g) => g.participants?.includes('koumura')),
+          'Missing Koumura combo choice at ' + group[0],
+        )
+        note(question, { kind: 'summary', key: 'koumuraCombo', refs: [ref(group[0]), ref(clear.id), ref(target)] })
+        continue
+      }
+      if (group.length > 1) continue
       const choice = group[0]
       for (const { node } of nodes.values()) {
         if (node.comment?.optionGroups.some((g) => g.choices.at(-1)?.choiceRef.nodeId === choice))
@@ -299,6 +317,7 @@ export function compileRouteGuidance(...args: Parameters<typeof guidanceContext>
   }
   addSaveGuidance(ctx)
   addSkillGuidance(ctx)
+  addCastGuidance(ctx)
   return { rules: result, counts }
 }
 

@@ -104,8 +104,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "summaryId": "node.tomoyo_0060.comment.summary",
-        "cautionId": "node.tomoyo_0060.comment.caution",
         "optionGroups": [
           {
             "choices": [
@@ -130,18 +128,6 @@
             "participants": [
               "koumura"
             ]
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0800"
           }
         ]
       }

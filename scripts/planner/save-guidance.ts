@@ -115,6 +115,7 @@ export function addSaveGuidance(ctx: GuidanceContext) {
     last.id,
   )
   const gain = award(next(branch(revisit.id, path.at(-1)!).id).id)
+  note(first.id, { kind: 'summary', key: 'yoshinoStory', refs: [ref(path[0]), ref(bypass.bypass.nodeId), ref(gain)] })
   const savedEnd = one(
     saves.targets.filter((t) => after.nodes.some((n) => n.id === t.id && n.endingKind === 'ending')),
     starts.id,
