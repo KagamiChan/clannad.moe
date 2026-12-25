@@ -28,6 +28,21 @@ test('chapter negotiation defers HTML and returns plain text for missing Markdow
   }
 })
 
+test('chapter Markdown localizes node-kind labels for event and orb cards', async () => {
+  const fixture = await getSharedPresentationFixture()
+  const labels = {
+    tomoyo_0720: { zh: '剧情事件', en: 'Story Event', ja: 'ストーリーイベント' },
+    tomoyo_0940: { zh: '光玉', en: 'Light Orb', ja: '光の玉' },
+  }
+  for (const prefix of ['zh', 'en', 'ja'] as const) {
+    const output = await fixture.getMarkdownHttp(prefix, 'tomoyo')
+    for (const [id, names] of Object.entries(labels)) {
+      const label = names[prefix]
+      assert.ok(output.includes('`' + id + '` · ' + label + ' · '), prefix + ' ' + id + ' -> ' + label)
+    }
+  }
+})
+
 test('live savePoints layering does not mutate cached chapter content', async () => {
   const fixture = await getSharedPresentationFixture()
   const { nodeIndex } = await fixture.getLocaleData('en')

@@ -220,8 +220,12 @@ export async function expectRedirect(
 
 export async function entryAssets(request: APIRequestContext) {
   const html = await get(request, '/en/')
+  const jsPath = html.match(/(?:src|href)="(\/assets\/[^"]+\.js)"/)?.[1]
+  if (!jsPath) throw new Error('Missing entry JS asset in /en/ HTML')
+  const cssPath = html.match(/href="(\/assets\/[^"]+\.css)"/)?.[1]
+  if (!cssPath) throw new Error('Missing entry CSS asset in /en/ HTML')
   return [
-    [html.match(/(?:src|href)="(\/assets\/[^"]+\.js)"/)?.[1], /javascript/],
-    [html.match(/href="(\/assets\/[^"]+\.css)"/)?.[1], /^text\/css\b/],
+    [jsPath, /javascript/],
+    [cssPath, /^text\/css\b/],
   ] as const
 }
