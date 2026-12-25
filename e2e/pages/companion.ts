@@ -51,7 +51,20 @@ export class CompanionPanel {
     if (!(await this.panel.isVisible())) await this.trigger.click()
     await expect(this.panel).toBeVisible()
     if (tab && (await this.tab(tab).getAttribute('aria-selected')) !== 'true') await this.tab(tab).click()
-    if (tab === 'progress') await expect(this.orbInput()).toBeVisible()
+    if (tab === 'progress') await expect(this.panel.locator('[data-summary-orbs]')).toBeVisible()
+  }
+
+  async editProgress() {
+    await this.panel.locator('[data-manual-progress] > summary').click()
+    await expect(this.orbInput()).toBeVisible()
+  }
+
+  async openCatalog() {
+    const open = this.panel.locator('[data-open-catalog]')
+    const categories = this.panel.locator('[data-category=ending]')
+    await expect(open.or(categories)).toBeVisible()
+    if (await open.isVisible()) await open.click()
+    await expect(categories).toBeVisible()
   }
 
   async openChecklist() {
@@ -62,6 +75,7 @@ export class CompanionPanel {
 
   async openAchievements() {
     await this.open('plan')
+    await this.openCatalog()
     await this.panel.locator('[data-category=achievement]').click()
     await expect(this.achievements).toBeVisible()
   }
@@ -69,7 +83,8 @@ export class CompanionPanel {
   target(id: string) {
     return this.panel.locator(`[data-pick-target="${id}"]`)
   }
-  pickTarget(id: string) {
+  async pickTarget(id: string) {
+    await this.openCatalog()
     return this.target(id).click()
   }
   selectHistory(menuId: string, value: string) {

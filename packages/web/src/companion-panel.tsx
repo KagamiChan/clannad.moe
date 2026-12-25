@@ -21,6 +21,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DisclosureCard } from '@/components/ui/disclosure'
 import { Link } from '@tanstack/react-router'
 import {
+  ArrowLeft,
   ArrowRight,
   Check,
   CheckCircle2,
@@ -99,6 +100,37 @@ function EndingNote({ item, model }: { item: PlannerTarget; model: PlannerTabPro
 }
 
 export function PlannerTab({ model, planner, picker, onTabChange }: PlannerTabProps) {
+  if (picker?.home) {
+    const { lang, orbCount, progress } = model
+    const domain = model.domain!
+    const locale = { locale: lang }
+    return (
+      <>
+        {orbCount < MAX_ORBS && domain.orbTargets.every((item) => domain.isCompleted(item, progress)) && (
+          <Alert variant="warm" data-orb-mismatch>
+            {m.ui_plan_mismatch({}, locale)}
+          </Alert>
+        )}
+        <SmartRecommendations model={model} school={planner.history.school} />
+        <ChapterGoals model={model} focus={planner.focus} />
+        <Button
+          data-open-catalog
+          className="w-full h-auto py-2 justify-start whitespace-normal text-left"
+          onClick={() => model.browse('ending')}
+        >
+          <Search size={15} aria-hidden="true" />
+          <span>
+            {m.ui_plan_pick({}, locale)}
+            <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
+              {[m.ui_detail_ending, m.ui_light_orbs, m.ui_plan_event, m.ui_steam]
+                .map((label) => label({}, locale))
+                .join(localeSeparator(lang))}
+            </span>
+          </span>
+        </Button>
+      </>
+    )
+  }
   if (picker)
     return <TargetPicker focus={planner.focus} model={model} picker={picker} school={planner.history.school} />
   const domain = model.domain!
@@ -270,7 +302,7 @@ function OrbRoute({
 
 function TargetPicker({ model, picker, school, focus }: PickerProps) {
   const domain = model.domain!
-  const { pathPlanner, orbTargets, eventTargets, endingTargets, isCompleted, chapterGoals } = domain
+  const { pathPlanner, orbTargets, eventTargets, endingTargets, isCompleted } = domain
   const { lang, choose, displayTitle, chapterTitle, progress } = model
   const { group, query, setQuery, filter, setFilter } = picker
   const locale = { locale: lang }
@@ -302,7 +334,6 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
   }
 
   const idle = !query && filter === 'all' && group === 'ending'
-  const goals = idle ? chapterGoals(focus) : []
   const announce = useAnnounce()
   const filteredCount =
     group === 'achievement' ? filterAchievements(model, query, filter === 'incomplete').length : visibleTargets.length
@@ -328,6 +359,10 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
 
   return (
     <>
+      <Button variant="ghost" size="sm" data-show-next onClick={() => model.browse('next')}>
+        <ArrowLeft size={14} aria-hidden="true" />
+        {m.ui_guide_next({}, locale)}
+      </Button>
       <div className="space-y-2">
         {/* Multiple mode keeps button semantics. The controlled value always contains one selection. */}
         <ToggleGroup
@@ -392,48 +427,7 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
         </ToggleGroup>
       </div>
       {group !== 'achievement' && !visibleTargets.length && <p>{m.ui_plan_no_results({}, locale)}</p>}
-      {idle && model.orbCount < 13 && orbTargets.every(isTargetCompleted) && (
-        <Alert variant="warm">{m.ui_plan_mismatch({}, locale)}</Alert>
-      )}
-      {goals.length > 0 && (
-        <DisclosureCard
-          data-chapter-goals
-          className="grid gap-2 p-2.5 text-xs"
-          summary={m.ui_plan_current({ route: routeLabel(lang, routeOf(domain, focus)) }, locale)}
-        >
-          {goals.map((item) => (
-            <div key={item.id} className="grid gap-1 rounded-lg bg-white p-2">
-              <div className="flex items-center gap-1.5 font-medium">
-                <TargetBadge target={item} lang={lang} />
-                {displayTitle(item.id)}
-              </div>
-              <EndingNote item={item} model={model} />
-              <div className="flex flex-wrap gap-x-3 gap-y-1">
-                <button
-                  type="button"
-                  className={linkClass}
-                  data-entry-target={item.id}
-                  onClick={() => choose(item.id, 'entry')}
-                >
-                  {(pathPlanner.sectionOf(item.id) === 'after-story' ? m.ui_plan_entry_after : m.ui_plan_entry)(
-                    {},
-                    locale,
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className={linkClass}
-                  data-here-target={item.id}
-                  onClick={() => choose(item.id, 'focus')}
-                >
-                  {m.ui_plan_here({ card: displayTitle(focus) }, locale)}
-                </button>
-              </div>
-            </div>
-          ))}
-        </DisclosureCard>
-      )}
-      {idle && <SmartRecommendations model={model} school={school} />}
+      {idle && <ChapterGoals model={model} focus={focus} />}
       <div className="space-y-3" data-target-picker={group}>
         {group === 'achievement' && (
           <AchievementList model={model} query={query} incomplete={filter === 'incomplete'} />
@@ -503,6 +497,50 @@ function TargetPicker({ model, picker, school, focus }: PickerProps) {
   )
 }
 
+function ChapterGoals({ model, focus }: Pick<PickerProps, 'model' | 'focus'>) {
+  const { lang, choose, displayTitle } = model
+  const domain = model.domain!
+  const { pathPlanner, chapterGoals } = domain
+  const goals = chapterGoals(focus)
+  const locale = { locale: lang }
+  if (!goals.length) return null
+  return (
+    <DisclosureCard
+      data-chapter-goals
+      className="grid gap-2 p-2.5 text-xs"
+      summary={m.ui_plan_current({ route: routeLabel(lang, routeOf(domain, focus)) }, locale)}
+    >
+      {goals.map((item) => (
+        <div key={item.id} className="grid gap-1 rounded-lg bg-white p-2">
+          <div className="flex items-center gap-1.5 font-medium">
+            <TargetBadge target={item} lang={lang} />
+            {displayTitle(item.id)}
+          </div>
+          <EndingNote item={item} model={model} />
+          <div className="flex flex-wrap gap-x-3 gap-y-1">
+            <button
+              type="button"
+              className={linkClass}
+              data-entry-target={item.id}
+              onClick={() => choose(item.id, 'entry')}
+            >
+              {(pathPlanner.sectionOf(item.id) === 'after-story' ? m.ui_plan_entry_after : m.ui_plan_entry)({}, locale)}
+            </button>
+            <button
+              type="button"
+              className={linkClass}
+              data-here-target={item.id}
+              onClick={() => choose(item.id, 'focus')}
+            >
+              {m.ui_plan_here({ card: displayTitle(focus) }, locale)}
+            </button>
+          </div>
+        </div>
+      ))}
+    </DisclosureCard>
+  )
+}
+
 function SmartRecommendations({ model, school }: Omit<PickerProps, 'picker' | 'focus'>) {
   const domain = model.domain!
   const { recommendations, orbTargets, isCompleted, plannerClears, endingAfter } = domain
@@ -513,66 +551,73 @@ function SmartRecommendations({ model, school }: Omit<PickerProps, 'picker' | 'f
     [recommendations, progress, school, orbCount],
   )
   if (!smartRecommendations.items.length) {
+    if (smartRecommendations.mode === 'explore') return <p className="text-sm">{m.ui_guide_complete({}, locale)}</p>
     return smartRecommendations.mode === 'orbs' && !orbTargets.every((item) => isCompleted(item, progress)) ? (
       <p role="status">{m.ui_plan_no_orb({}, locale)}</p>
     ) : null
   }
-  return (
-    <DisclosureCard
-      data-smart-next={smartRecommendations.mode}
-      className="p-2.5"
-      open={smartRecommendations.mode !== 'school'}
-      summary={
-        <span className="flex items-start gap-1.5 text-balance text-xs text-[var(--accent-sky-deep)]">
-          <Sparkles size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <span>
-            {smartRecommendations.mode === 'school'
-              ? m.ui_companion_next_school({ left: smartRecommendations.left }, locale)
-              : smartRecommendations.mode === 'orbs'
-                ? m.ui_companion_next_orbs({}, locale)
-                : smartRecommendations.mode === 'true'
-                  ? m.ui_companion_next_true({}, locale)
-                  : m.ui_companion_next_explore({}, locale)}
-          </span>
-        </span>
-      }
-    >
-      <div className="mt-2 grid gap-1.5">
-        {smartRecommendations.items[0]?.id === plannerClears[spend.flag] && (
-          <p className="m-0 text-xs">{m.ui_plan_wish({}, locale)}</p>
-        )}
-        {smartRecommendations.items.map((item) => {
-          const ending = endingAfter(item)
-          const isTrue = smartRecommendations.mode === 'true'
-          return (
-            <div key={item.id}>
-              <button
-                type="button"
-                data-recommend-target={item.id}
-                onClick={() => choose(item.id)}
-                className={targetRow}
-              >
-                <span className="min-w-0 text-[0.82rem] font-medium">
-                  <span className="flex items-center gap-1.5">
-                    <TargetBadge target={item} lang={lang} />
-                    {isTrue ? m.ui_companion_go_true({}, locale) : displayTitle(item.id)}
-                  </span>
-                  <EndingNote item={item} model={model} />
-                </span>
-                <ArrowRight size={14} className="shrink-0 text-[var(--accent-sky)]" aria-hidden="true" />
-              </button>
-              {ending && (
-                <button type="button" className={cn(linkClass, 'px-2 py-1 text-xs')} onClick={() => choose(ending.id)}>
-                  {m.ui_plan_route_ending({}, locale)}
-                  {localeSeparator(lang)}
-                  {displayTitle(ending.id)}
-                </button>
-              )}
-            </div>
+  const [first, ...others] = smartRecommendations.items
+  const reason =
+    smartRecommendations.mode === 'school'
+      ? smartRecommendations.laterOrb
+        ? m.ui_guide_later_orb(
+            {
+              orb: displayTitle(smartRecommendations.laterOrb.id),
+              route: routeLabel(lang, routeOf(domain, smartRecommendations.laterOrb.id)),
+            },
+            locale,
           )
-        })}
+        : m.ui_companion_next_school({ left: smartRecommendations.left }, locale)
+      : smartRecommendations.mode === 'orbs'
+        ? m.ui_companion_next_orbs({}, locale)
+        : smartRecommendations.mode === 'true'
+          ? m.ui_companion_next_true({}, locale)
+          : m.ui_companion_next_explore({}, locale)
+  function recommendation(item: PlannerTarget, primary = false) {
+    const ending = endingAfter(item)
+    return (
+      <div key={item.id}>
+        <Button
+          data-recommend-target={item.id}
+          variant={primary ? 'default' : 'outline'}
+          className="h-auto w-full justify-between py-3 text-left whitespace-normal"
+          onClick={() => choose(item.id)}
+        >
+          <span className="min-w-0 wrap-anywhere">
+            {smartRecommendations.mode === 'true' ? m.ui_companion_go_true({}, locale) : displayTitle(item.id)}
+            {ending && (
+              <span className="block text-xs font-normal">
+                {m.ui_plan_includes({ ending: displayTitle(ending.id) }, locale)}
+              </span>
+            )}
+          </span>
+          <ArrowRight size={16} aria-hidden="true" />
+        </Button>
+        {ending && (
+          <button type="button" className={cn(linkClass, 'px-2 py-1 text-xs')} onClick={() => choose(ending.id)}>
+            {m.ui_plan_route_ending({}, locale)}
+            {localeSeparator(lang)}
+            {displayTitle(ending.id)}
+          </button>
+        )}
       </div>
-    </DisclosureCard>
+    )
+  }
+  return (
+    <section data-smart-next={smartRecommendations.mode} className="grid gap-2 pb-2">
+      {recommendation(first, true)}
+      <p className="m-0 text-xs text-[var(--ink-secondary)]">
+        {first.id === plannerClears[spend.flag] ? m.ui_plan_wish({}, locale) : reason}
+      </p>
+      {others.length > 0 && (
+        <details>
+          <summary className="cursor-pointer py-1.5 text-xs font-medium text-[var(--accent-sky-deep)]">
+            {m.ui_guide_more_routes({}, locale)}
+          </summary>
+          <div className="grid gap-2 pt-1">{others.map((item) => recommendation(item))}</div>
+        </details>
+      )}
+    </section>
   )
 }
 
@@ -1025,7 +1070,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
             <Toggle
               data-planner-overlay-toggle
               pressed={overlay}
-              className="flex-1 rounded-lg font-semibold whitespace-nowrap"
+              className="rounded-lg text-xs whitespace-nowrap"
               onPressedChange={onOverlay}
             >
               {overlay ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}

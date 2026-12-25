@@ -57,7 +57,7 @@ export type CompanionModel = {
   displayTitle: (id: string) => string
   chapterTitle: (section: string) => string
   schoolLabel: (id: string) => string
-  browse: (group?: TargetGroup) => void
+  browse: (group?: TargetGroup | 'next') => void
   choose: (id: string, from?: 'entry' | 'focus') => void
   onToggle: (key: string) => void
   markSchool: (marked: boolean) => void
@@ -68,6 +68,7 @@ export type CompanionModel = {
 export type OrbPreview = { id: string; query: string; filter: PickerState['filter'] }
 
 export type PickerState = {
+  home: boolean
   preview?: string
   setPreview: (id: string | undefined) => void
   group: TargetGroup

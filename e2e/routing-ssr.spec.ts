@@ -587,6 +587,7 @@ for (const lang of ['zh', 'en', 'ja']) {
     )
     await page.reload()
     await companion.open()
+    await companion.openCatalog()
     await page.locator('[data-category=event]').click()
     await expect(page.locator('[data-pick-target]')).toHaveCount(14)
     const incomplete = page.locator('[data-plan-filter=incomplete]')

@@ -59,6 +59,7 @@ test('first search loads only the active index and restores visited cards', asyn
   await guide.closeDrawer()
   await companion.open()
   await companion.tab('progress').click()
+  await companion.editProgress()
   await page.getByLabel('当前光玉数', { exact: true }).fill('1')
   await guide.closeDrawer()
 })

@@ -117,7 +117,7 @@ test('Steam upload persists achievement progress', async ({ page, guide, compani
   expect((await companion.readProgress()).sort()).toEqual(keys.sort())
   await page.getByRole('button', { name: '按最新进度推荐下一条路线' }).click()
   const recommendations = companion.panel.locator('[data-smart-next=school]')
-  await expect(recommendations.locator('summary')).toBeFocused()
+  await expect(recommendations.locator('[data-recommend-target]').first()).toBeFocused()
   await expect(recommendations.locator('[data-recommend-target]').first()).toBeInViewport()
 })
 
@@ -170,6 +170,7 @@ test.describe(() => {
       await page.screenshot({ path: path.join(screens, 'reallive-folder-import.png') })
     }
     await companion.open('plan')
+    await companion.openCatalog()
     await page.getByRole('button', { name: /^光玉（/ }).click()
     await companion.pickTarget('after_story_0630')
     await expect(page.locator('.planner-panel[data-plan-status=reachable]')).toBeVisible()
@@ -194,6 +195,7 @@ test.describe(() => {
   test('dropping loose files asks for a folder and preserves progress', async ({ page, guide, companion }) => {
     await guide.gotoChapter('zh', 'after-story')
     await companion.open('progress')
+    await companion.editProgress()
     await companion.orbInput().fill('7')
     const before = await companion.readProgress()
     await companion.panel.evaluate(
@@ -228,6 +230,7 @@ test.describe(() => {
 
     await guide.gotoChapter('zh', 'after-story')
     await companion.open('progress')
+    await companion.editProgress()
     await companion.orbInput().fill('7')
     const before = await companion.readProgress()
     const input = page.locator('.save-import input[webkitdirectory]')
@@ -337,6 +340,7 @@ test.describe(() => {
       await page.screenshot({ path: path.join(screens, 'folder-import-result.png') })
     }
     await companion.open('plan')
+    await companion.openCatalog()
     await page.getByRole('button', { name: /^光玉（/ }).click()
     await companion.pickTarget('after_story_0630')
     await expect(page.locator('.planner-panel[data-plan-status=reachable]')).toBeVisible()
@@ -741,6 +745,8 @@ test('global import syncs tabs, orb thresholds and chart outcomes', async ({ pag
     .locator('[data-orb-source]')
     .first()
     .evaluate((input) => (input.closest('details')!.open = true))
+  await companion.editProgress()
+  await otherTab.editProgress()
   const syncCount = page.getByRole('button', { name: 'Sync count to checked sources (1)' })
   await second.locator('[data-orb-source]').first().check()
   await expect(syncCount).toBeVisible()
@@ -775,6 +781,7 @@ test('global import syncs tabs, orb thresholds and chart outcomes', async ({ pag
 
   // The two verified orb thresholds change the chart independently.
   await companion.open('progress')
+  await companion.editProgress()
   await page.getByLabel(LANGS[1].orbLabel, { exact: true }).fill('11')
   await expect(companion.orbInput()).toHaveValue('11')
   await guide.closeDrawer()
@@ -782,6 +789,7 @@ test('global import syncs tabs, orb thresholds and chart outcomes', async ({ pag
   await assertNodeMet(page, 'after_story_1620', false, LANGS[1].met)
 
   await companion.open('progress')
+  await companion.editProgress()
   await page.getByLabel(LANGS[1].orbLabel, { exact: true }).fill('13')
   await expect(companion.orbInput()).toHaveValue('13')
   await guide.closeDrawer()
@@ -823,6 +831,7 @@ test('global import changes planner eligibility without reloading', async ({ pag
   await companion.applySave()
   await expect(companion.orbInput()).toHaveValue('11')
   await expect(page.locator('[data-planner-node=critical]').first()).toBeVisible()
+  await companion.editProgress()
   await page.getByLabel(LANGS[1].orbLabel, { exact: true }).fill('10')
   await expect(companion.orbInput()).toHaveValue('10')
   await expect(page.locator('[data-planner-node]')).toHaveCount(0)
@@ -878,6 +887,7 @@ test('reset cancels pending imports and blank saves do not report updates', asyn
   })
   await page.waitForFunction(() => Boolean(window.releaseSaveRead))
   await expect(companion.orbInput()).toHaveValue('1')
+  await companion.editProgress()
   const reset = page.getByRole('button', { name: 'Reset progress' })
   await reset.click()
   await page.getByRole('button', { name: 'Confirm reset' }).click()
@@ -947,6 +957,7 @@ test('light orb input shows explicit range validation feedback and recovers clea
   await guide.gotoChapter('en', 'public/apr-14')
   await companion.open('progress')
 
+  await companion.editProgress()
   const orbInput = companion.orbInput()
   const alert = companion.panel.getByRole('alert')
 

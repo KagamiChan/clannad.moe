@@ -128,7 +128,7 @@ export function CompanionTabs({
   tracking,
   save,
   retry,
-  initialGroup = 'ending',
+  initialGroup,
   initialPreview,
 }: {
   lang: Lang
@@ -158,8 +158,9 @@ export function CompanionTabs({
   const afterStoryUnlocked = schoolClearsCount >= AFTER_STORY_CLEAR_FLAGS.length
   const [query, setQuery] = useState(initialPreview?.query ?? '')
   const [filter, setFilter] = useState<OrbPreview['filter']>(initialPreview?.filter ?? 'all')
-  const [browsing, setBrowsing] = useState<TargetGroup | undefined>(initialPreview ? 'orb' : undefined)
+  const [browsing, setBrowsing] = useState<TargetGroup | 'next' | undefined>(initialPreview ? 'orb' : initialGroup)
   const [previewId, setPreviewId] = useState(initialPreview?.id)
+  const home = browsing === 'next' || (!chosen && !browsing)
   const picking = !chosen || browsing !== undefined
   const switching = !!chosen && picking
   const body = useRef<HTMLDivElement>(null)
@@ -173,26 +174,28 @@ export function CompanionTabs({
     const frame = requestAnimationFrame(() => {
       const panel = body.current
       if (!panel) return
-      const recommendations =
-        destination === 'recommendations' && panel.querySelector<HTMLDetailsElement>('[data-smart-next]')
-      if (recommendations) recommendations.open = true
-      const planControl = '[data-resume-target], [data-change-target], [data-category][aria-pressed=true]'
+      const planControl =
+        '[data-resume-target], [data-change-target], [data-recommend-target], [data-open-catalog], [data-category][aria-pressed=true]'
       const control = panel.querySelector<HTMLElement>(
         {
           plan: planControl,
-          recommendations: recommendations ? '[data-smart-next] summary' : planControl,
+          recommendations: '[data-recommend-target], [data-open-catalog]',
           save: '[data-save-heading]',
           events: '[data-events-back]',
           'edit-events': '[data-edit-events]',
         }[destination],
       )
-      if (destination === 'save' || destination === 'edit-events' || recommendations)
+      if (destination === 'edit-events') {
+        const manual = control?.closest('details')
+        if (manual) manual.open = true
+      }
+      if (destination === 'save' || destination === 'edit-events' || destination === 'recommendations')
         control?.scrollIntoView({ block: 'start' })
       else panel.scrollTo(0, 0)
       control?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(frame)
-  }, [tab, picking, switching, target, editingEvents])
+  }, [tab, picking, switching, target, editingEvents, home])
   const labels = variantChoiceLabels(planner.steamMenus?.menus ?? [], planner.plan?.path ?? [], history.current)
   const displayTitle = (id: string) => {
     return labels.get(id) ?? index?.get(id)?.text ?? id
@@ -209,7 +212,7 @@ export function CompanionTabs({
       displayTitle,
     )
 
-  const showPlan = (group?: TargetGroup) => {
+  const showPlan = (group?: TargetGroup | 'next') => {
     setPreviewId(undefined)
     setBrowsing(group)
     setQuery('')
@@ -217,10 +220,10 @@ export function CompanionTabs({
     onTabChange('plan')
   }
 
-  const browse = (group?: TargetGroup) => {
-    if (tab === 'progress') focusAfterChange.current = 'recommendations'
-    else if (!picking) focusAfterChange.current = 'plan'
-    showPlan(group ?? (achievement ? 'achievement' : domain && item ? domain.groupOf(item) : initialGroup))
+  const browse: CompanionModel['browse'] = (group) => {
+    if (group === 'next') focusAfterChange.current = 'recommendations'
+    else if (!picking || home) focusAfterChange.current = 'plan'
+    showPlan(group ?? (achievement ? 'achievement' : domain && item ? domain.groupOf(item) : 'ending'))
   }
 
   const choose: CompanionModel['choose'] = (id, from) => {
@@ -322,7 +325,7 @@ export function CompanionTabs({
               <div className="grid gap-1">
                 <span className="flex items-center gap-1 text-[#754911]" data-summary-orbs={orbCount}>
                   <Sparkles size={13} aria-hidden="true" />
-                  {m.ui_light_orbs({}, locale)}
+                  {m.ui_light_orbs_count_label({}, locale)}
                   <strong className="ml-auto">{orbCount}/13</strong>
                 </span>
                 <Progress tone="gold" aria-label={m.ui_light_orbs({}, locale)} value={orbCount} max={13} />
@@ -358,55 +361,55 @@ export function CompanionTabs({
           data-active-target={picking ? undefined : chosen.id}
           data-plan-status={picking ? 'idle' : (planner.plan?.status ?? 'idle')}
         >
-          <div className="flex items-center justify-between gap-2">
-            {switching && index ? (
-              <>
-                <Button
-                  data-resume-target
-                  variant="ghost"
-                  size="sm"
-                  className="h-auto min-w-0 justify-start px-1 text-left whitespace-normal text-[var(--accent-sky-deep)]"
-                  onClick={() => choose(target)}
-                >
-                  <ArrowLeft size={14} aria-hidden="true" />
-                  <span className="wrap-anywhere">
-                    {m.ui_plan_resume(
-                      { target: achievement ? steamAchievementTitle(achievement, lang) : displayTitle(target) },
-                      locale,
-                    )}
-                  </span>
-                </Button>
-                <Button
-                  data-end-plan
-                  variant="ghost"
-                  size="sm"
-                  className="shrink-0 text-xs text-[var(--ink-secondary)]"
-                  onClick={() => choose('')}
-                >
-                  {m.ui_companion_end_plan({}, locale)}
-                </Button>
-              </>
-            ) : (
-              <>
-                <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
-                  {(picking ? m.ui_plan_pick : m.ui_companion_current_target)({}, locale)}
-                </h3>
-                <Button
-                  data-import-save
-                  size="sm"
-                  variant="mast"
-                  onClick={() => {
-                    focusAfterChange.current = 'save'
-                    onTabChange('progress')
-                  }}
-                >
-                  <FileUp size={13} aria-hidden="true" />
-                  {m.ui_companion_import_save({}, locale)}
-                </Button>
-              </>
-            )}
-          </div>
-          {marked && !switching && (
+          {(home || switching) && (
+            <div className="flex items-center justify-between gap-2">
+              {switching && index ? (
+                <>
+                  <Button
+                    data-resume-target
+                    variant="ghost"
+                    size="sm"
+                    className="h-auto min-w-0 justify-start px-1 text-left whitespace-normal text-[var(--accent-sky-deep)]"
+                    onClick={() => choose(target)}
+                  >
+                    <ArrowLeft size={14} aria-hidden="true" />
+                    <span className="wrap-anywhere">
+                      {m.ui_plan_resume(
+                        { target: achievement ? steamAchievementTitle(achievement, lang) : displayTitle(target) },
+                        locale,
+                      )}
+                    </span>
+                  </Button>
+                  <Button
+                    data-end-plan
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0 text-xs text-[var(--ink-secondary)]"
+                    onClick={() => choose('')}
+                  >
+                    {m.ui_companion_end_plan({}, locale)}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <h3 className="text-sm font-semibold text-[var(--ink-primary)]">{m.ui_guide_next({}, locale)}</h3>
+                  <Button
+                    data-import-save
+                    size="sm"
+                    variant="mast"
+                    onClick={() => {
+                      focusAfterChange.current = 'save'
+                      onTabChange('progress')
+                    }}
+                  >
+                    <FileUp size={13} aria-hidden="true" />
+                    {m.ui_companion_import_save({}, locale)}
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
+          {marked && (home || !picking) && (
             <div className="flex items-center rounded-lg border border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)]">
               <button
                 type="button"
@@ -435,7 +438,7 @@ export function CompanionTabs({
                 aria-label={m.ui_bookmark_remove({}, locale)}
                 onClick={() => {
                   setBookmark('')
-                  body.current?.querySelector<HTMLElement>('[data-import-save]')?.focus()
+                  body.current?.querySelector<HTMLElement>('[data-import-save], [data-change-target]')?.focus()
                 }}
               >
                 <X size={14} aria-hidden />
@@ -465,7 +468,8 @@ export function CompanionTabs({
               picker={
                 picking
                   ? {
-                      group: browsing ?? initialGroup,
+                      home,
+                      group: browsing && browsing !== 'next' ? browsing : 'ending',
                       preview: previewId,
                       setPreview: setPreviewId,
                       query,
@@ -479,7 +483,7 @@ export function CompanionTabs({
             />
           )}
         </TabsContent>
-        <TabsContent value="progress" className="progress-panel flex min-w-0 flex-col gap-4">
+        <TabsContent value="progress" className="progress-panel flex min-w-0 flex-col gap-2">
           {editingEvents ? (
             <>
               <Button

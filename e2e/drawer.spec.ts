@@ -86,6 +86,7 @@ test.describe(() => {
 
     await companion.open()
     await expect(companion.panel).toBeVisible()
+    await companion.openCatalog()
     await page.locator('[data-category=event]').click()
     await expect(page.locator('[data-pick-target]')).toHaveCount(14)
   })
@@ -337,6 +338,7 @@ test('AFTER STORY shows late conditions, ending notes and recaps', async ({ guid
   }
   await guide.openChapterReading()
   await companion.open('plan')
+  await companion.openCatalog()
   await expect(companion.target('after_story_1740')).toContainText(titles.get('after_story_1740')!)
   await guide.closeDrawer()
 })
@@ -436,6 +438,7 @@ test('Shift+Tab keeps focused controls unobstructed in chapter reading and My Gu
 
   // 2. My Guide drawer: Plan tab & Progress tab
   await companion.open('plan')
+  await companion.openCatalog()
   const sheetBodySelector = '.drawer .companion-panel .overflow-auto'
   const tabHeaderSelector = '.drawer .companion-panel > div:first-child'
   await expect(companion.panel.locator('[data-pick-target]').first()).toBeVisible()
@@ -452,10 +455,11 @@ test('Shift+Tab keeps focused controls unobstructed in chapter reading and My Gu
   })
   expect(await page.locator(sheetBodySelector).evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   await companion.tab('progress').click()
-  await expect(companion.orbInput()).toBeVisible()
+  await expect(companion.orbInput()).toBeHidden()
   expect(await page.locator(sheetBodySelector).evaluate((el) => el.scrollTop)).toBe(0)
 
   // Progress tab reverse Shift+Tab including "Prior-run assumptions" summary
+  await companion.editProgress()
   const lastProgressControl = page.locator(sheetBodySelector).locator('button, a, input, select, summary').last()
   await lastProgressControl.scrollIntoViewIfNeeded()
   await lastProgressControl.focus()
@@ -488,6 +492,7 @@ test('Shift+Tab keeps focused controls unobstructed in chapter reading and My Gu
   })
   await page.setViewportSize({ width: 390, height: 844 })
   await companion.open('plan')
+  await companion.openCatalog()
   await expect(companion.panel.locator('[data-pick-target]').first()).toBeVisible()
   const mobileScroll = await page.locator(sheetBodySelector).evaluate((el) => ({
     scrollHeight: el.scrollHeight,

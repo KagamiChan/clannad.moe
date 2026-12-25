@@ -33,6 +33,7 @@ test('static Alert notices and interactive reset banner omit live roles while Li
   await expect(warning).not.toHaveAttribute('role')
 
   // Interactive reset confirmation banner has no live role; confirming announces politely.
+  await companion.editProgress()
   await page.getByRole('button', { name: 'Reset progress' }).click()
   const confirmButton = page.getByRole('button', { name: 'Confirm reset' })
   await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
@@ -122,6 +123,7 @@ test('Search Spotlight and Companion Target Picker announce debounced counts and
 
   // Companion Target Picker
   await companion.open('plan')
+  await companion.openCatalog()
   const pickerInput = page.locator('[data-plan-target]')
   await pickerInput.focus()
   await pickerInput.fill('Nagisa')

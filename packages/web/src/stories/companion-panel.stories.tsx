@@ -157,7 +157,7 @@ function CompanionSheetDemo({
         <CompanionTabs
           lang={lang}
           tab={tab}
-          initialGroup={achievements ? 'achievement' : 'ending'}
+          initialGroup={achievements ? 'achievement' : undefined}
           initialPreview={previewOrb ? { id: previewOrb, query: '', filter: 'all' } : undefined}
           onTabChange={setTab}
           companion={companion}

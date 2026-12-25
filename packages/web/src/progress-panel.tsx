@@ -2,7 +2,6 @@ import { Alert } from '@/components/ui/alert'
 import { useAnnounce } from '@/components/ui/live-announcer'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import { useHydrated } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -15,7 +14,6 @@ import {
   Minus,
   Plus,
   RotateCcw,
-  Sparkles,
   Target,
   Trash2,
 } from 'lucide-react'
@@ -100,15 +98,20 @@ export function ProgressTab({ model, save, dragging, onEditEvents }: ProgressPro
     <>
       {model.domain && model.nodeIndex && <OrbSources model={model} domain={model.domain} />}
       <SaveImportCard model={model} save={save} dragging={dragging} />
-      <Separator />
-      <LightOrbTracker model={model} />
-      {model.domain && model.nodeIndex && <Milestones model={model} domain={model.domain} />}
-      <Separator />
-      <Button variant="outline" size="sm" data-edit-events onClick={onEditEvents}>
-        {m.ui_edit_events({}, { locale: model.lang })}
-      </Button>
-      <Separator />
-      <ResetProgressControl lang={model.lang} save={save} />
+      <details data-manual-progress className="border-t border-border pt-2">
+        <summary className="cursor-pointer py-2 text-sm font-medium text-[var(--accent-sky-deep)]">
+          {m.ui_guide_edit_progress({}, { locale: model.lang })}
+        </summary>
+        <div className="grid gap-4 pt-2">
+          <LightOrbTracker model={model} />
+          {model.domain && model.nodeIndex && <Milestones model={model} domain={model.domain} />}
+          <Button variant="outline" size="sm" data-edit-events onClick={onEditEvents}>
+            {m.ui_edit_events({}, { locale: model.lang })}
+          </Button>
+          <Separator />
+          <ResetProgressControl lang={model.lang} save={save} />
+        </div>
+      </details>
     </>
   )
 }
@@ -177,9 +180,9 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <Alert variant="warm" className="mb-2" data-save-warning>
+        <CardDescription className="mb-2" data-save-warning>
           {saveImportNote(model)}
-        </Alert>
+        </CardDescription>
         <details className="mb-2 text-xs">
           <summary className="cursor-pointer font-semibold text-[var(--accent-sky-deep)]">
             {m.ui_save_location({}, locale)}
@@ -642,7 +645,7 @@ function SaveSyncResult({ model, saveReport }: ReportProps) {
           size="sm"
           variant="outline"
           className="mt-2.5 w-full justify-center gap-1.5 text-xs"
-          onClick={() => browse('ending')}
+          onClick={() => browse('next')}
         >
           <Target size={13} aria-hidden="true" />
           <span>{m.ui_companion_save_cta_next({}, locale)}</span>
@@ -669,15 +672,6 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
   const isInvalid = badInput || (draft !== undefined && draft !== '')
   return (
     <section>
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="m-0 inline-flex items-center gap-1.5 text-[0.84rem] font-semibold text-[var(--ink-primary)]">
-          <Sparkles size={14} strokeWidth={2} className="text-[var(--accent-gold)]" aria-hidden="true" />
-          <span>{m.ui_light_orbs({}, locale)}</span>
-        </h3>
-        <span className="text-xs font-semibold tabular-nums text-[#9c6510]" aria-hidden="true">
-          {orbCount} / 13
-        </span>
-      </div>
       <div className="orb-count flex items-center justify-between gap-2.5 rounded-xl border border-border bg-[var(--accent-gold-soft)]/40 px-3 py-2 text-[0.82rem] text-foreground">
         <label htmlFor={orbInputId}>{m.ui_light_orbs_count_label({}, locale)}</label>
         <span className="inline-flex items-center gap-1.5">
@@ -747,8 +741,7 @@ function LightOrbTracker({ model }: { model: CompanionModel }) {
           {m.ui_light_orbs_count_error({}, locale)}
         </Alert>
       )}
-      <Progress aria-label={m.ui_light_orbs({}, locale)} tone="gold" className="my-2.5" value={orbCount} max={13} />
-      <p className="m-0 text-[0.74rem] leading-relaxed text-muted-foreground" id="orb-count-hint">
+      <p className="mt-2 text-[0.74rem] leading-relaxed text-muted-foreground" id="orb-count-hint">
         {m.ui_light_orbs_count_hint({}, locale)}
       </p>
       {domain && <OrbAdjustments model={model} domain={domain} />}
@@ -808,7 +801,6 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
   const obtained = orbTargets.filter((item) => item.flag !== undefined && progress.includes(plannerClearKey(item.flag)))
   return (
     <DisclosureCard
-      className="mb-2"
       summary={
         <>
           <span>
@@ -817,7 +809,7 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
             {m.ui_companion_orb_list_toggle({}, locale)}
           </span>
           {obtained.length > 0 && (
-            <span className="mt-1 block font-normal text-[var(--accent-leaf)] group-open:hidden">
+            <span className="mt-1 line-clamp-2 font-normal text-[var(--accent-leaf)] group-open:hidden">
               {obtained.map((item) => displayTitle(item.id)).join(localeSeparator(lang))}
             </span>
           )}
