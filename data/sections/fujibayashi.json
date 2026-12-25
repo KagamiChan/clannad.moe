@@ -116,14 +116,15 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.fujibayashi_0060.safeTag",
-        "guideNoteId": "node.fujibayashi_0060.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0030"
+        "endingSpec": {
+          "requires": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "fujibayashi",
+              "nodeId": "fujibayashi_0030"
+            }
           }
-        ]
+        }
       }
     },
     {
@@ -254,19 +255,15 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.fujibayashi_0140.safeTag",
-        "guideNoteId": "node.fujibayashi_0140.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0110"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0130"
+        "endingSpec": {
+          "requires": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "fujibayashi",
+              "nodeId": "fujibayashi_0130"
+            }
           }
-        ]
+        }
       }
     },
     {
@@ -905,24 +902,34 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.fujibayashi_0490.safeTag",
-        "guideNoteId": "node.fujibayashi_0490.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0220"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0330"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0410"
+        "endingSpec": {
+          "requires": {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fujibayashi",
+                  "nodeId": "fujibayashi_0220"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fujibayashi",
+                  "nodeId": "fujibayashi_0330"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fujibayashi",
+                  "nodeId": "fujibayashi_0410"
+                }
+              }
+            ]
           }
-        ]
+        }
       }
     },
     {
@@ -1473,39 +1480,77 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.fujibayashi_0670.safeTag",
-        "guideNoteId": "node.fujibayashi_0670.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0530"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0520"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0200"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0280"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0320"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0400"
+        "endingSpec": {
+          "requires": {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fujibayashi",
+                  "nodeId": "fujibayashi_0530"
+                }
+              },
+              {
+                "kind": "all",
+                "items": [
+                  {
+                    "kind": "picked",
+                    "ref": {
+                      "sectionId": "fujibayashi",
+                      "nodeId": "fujibayashi_0520"
+                    }
+                  },
+                  {
+                    "kind": "any",
+                    "items": [
+                      {
+                        "kind": "not",
+                        "expr": {
+                          "kind": "picked",
+                          "ref": {
+                            "sectionId": "fujibayashi",
+                            "nodeId": "fujibayashi_0210"
+                          }
+                        }
+                      },
+                      {
+                        "kind": "not",
+                        "expr": {
+                          "kind": "picked",
+                          "ref": {
+                            "sectionId": "fujibayashi",
+                            "nodeId": "fujibayashi_0290"
+                          }
+                        }
+                      },
+                      {
+                        "kind": "not",
+                        "expr": {
+                          "kind": "picked",
+                          "ref": {
+                            "sectionId": "fujibayashi",
+                            "nodeId": "fujibayashi_0340"
+                          }
+                        }
+                      },
+                      {
+                        "kind": "not",
+                        "expr": {
+                          "kind": "picked",
+                          "ref": {
+                            "sectionId": "fujibayashi",
+                            "nodeId": "fujibayashi_0410"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
           }
-        ]
+        }
       }
     },
     {
@@ -1528,19 +1573,56 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.fujibayashi_0680.safeTag",
-        "guideNoteId": "node.fujibayashi_0680.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0520"
+        "endingSpec": {
+          "requires": {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fujibayashi",
+                  "nodeId": "fujibayashi_0210"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fujibayashi",
+                  "nodeId": "fujibayashi_0290"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fujibayashi",
+                  "nodeId": "fujibayashi_0340"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fujibayashi",
+                  "nodeId": "fujibayashi_0410"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "fujibayashi",
+                  "nodeId": "fujibayashi_0520"
+                }
+              }
+            ]
           },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0660"
+          "orbAward": {
+            "kind": "firstClear",
+            "cardRef": {
+              "sectionId": "fujibayashi",
+              "nodeId": "fujibayashi_0660"
+            },
+            "flag": 4
           }
-        ]
+        }
       }
     }
   ],

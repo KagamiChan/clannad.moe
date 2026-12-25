@@ -264,19 +264,43 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.misae_0140.safeTag",
-        "guideNoteId": "node.misae_0140.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "route",
-            "routeId": "tomoyo",
-            "effect": "enter"
+        "endingSpec": {
+          "requires": {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "misae",
+                  "nodeId": "misae_0030"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "misae",
+                  "nodeId": "misae_0070"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "misae",
+                  "nodeId": "misae_0110"
+                }
+              }
+            ]
           },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0930"
+          "orbAward": {
+            "kind": "deferred",
+            "routeId": "tomoyo",
+            "cardRef": {
+              "sectionId": "tomoyo",
+              "nodeId": "tomoyo_0930"
+            },
+            "flag": 31
           }
-        ]
+        }
       }
     },
     {
@@ -299,7 +323,37 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.misae_0150.safeTag",
-        "guideNoteId": "node.misae_0150.guideNote"
+        "endingSpec": {
+          "requires": {
+            "kind": "not",
+            "expr": {
+              "kind": "all",
+              "items": [
+                {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "misae",
+                    "nodeId": "misae_0030"
+                  }
+                },
+                {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "misae",
+                    "nodeId": "misae_0070"
+                  }
+                },
+                {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "misae",
+                    "nodeId": "misae_0110"
+                  }
+                }
+              ]
+            }
+          }
+        }
       }
     }
   ],

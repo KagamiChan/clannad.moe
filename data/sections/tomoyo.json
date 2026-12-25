@@ -805,24 +805,27 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.tomoyo_0470.safeTag",
-        "guideNoteId": "node.tomoyo_0470.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0350"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0440"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0450"
+        "endingSpec": {
+          "requires": {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "tomoyo",
+                  "nodeId": "tomoyo_0350"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "tomoyo",
+                  "nodeId": "tomoyo_0450"
+                }
+              }
+            ]
           }
-        ]
+        }
       }
     },
     {
@@ -1466,19 +1469,16 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.tomoyo_0950.safeTag",
-        "guideNoteId": "node.tomoyo_0950.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0930"
-          },
-          {
-            "kind": "route",
-            "routeId": "tomoyo",
-            "effect": "enter"
+        "endingSpec": {
+          "orbAward": {
+            "kind": "optional",
+            "cardRef": {
+              "sectionId": "tomoyo",
+              "nodeId": "tomoyo_0930"
+            },
+            "flag": 31
           }
-        ]
+        }
       }
     },
     {

@@ -399,7 +399,11 @@ export function localizeSection(
         jumps: jumps.map(({ retry, ...jump }) =>
           retry ? { ...jump, retry: { kind: retry.kind, text: text(values, retry.textId) } } : jump,
         ),
-        ...nodeLabels({ endingMeta }, values, (ref) => selectRefText(ref, context)),
+        ...nodeLabels(
+          { endingMeta },
+          values,
+          context.lang && context.nodeIndex ? { lang: context.lang, nodeIndex: context.nodeIndex, core } : undefined,
+        ),
         formulaRules,
         sourceKind: context.nodeIndex?.get((node.choiceRef ?? node.conditionRef)?.nodeId ?? '')?.sourceKind,
         optionStyle:

@@ -176,22 +176,6 @@ export function checkCommentTemplates(comment: NeutralComment, values: Record<st
   for (let i = 0; i < refs.length; i++) check(used.has(i), `drops selectRefs[${i}]`)
 }
 
-export function checkGuideNoteTemplate(
-  endingMeta: NonNullable<NeutralNode['endingMeta']>,
-  values: Record<string, string>,
-  check: Check,
-) {
-  const refs = endingMeta.guideNoteRefs ?? []
-  const used = new Set<number>()
-  const id = endingMeta.guideNoteId
-  const template = values[id]
-  check(typeof template === 'string', `missing guideNote template ${id}`)
-  if (typeof template !== 'string') return
-  check(!!template.trim(), `empty guideNote ${id}`)
-  checkTemplatePlaceholders(id, template, refs.length, used, check)
-  for (let i = 0; i < refs.length; i++) check(used.has(i), `drops guideNoteRefs[${i}]`)
-}
-
 export function checkAsideTemplates(
   node: Pick<NeutralNode, 'asideNoteIds' | 'asideRefs'>,
   values: Record<string, string>,

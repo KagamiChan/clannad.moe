@@ -130,17 +130,18 @@
       "expected": "known-gap"
     },
     {
-      "id": "ending-meta-guide-note-after-story-0590-wrong-ref",
-      "family": "endingMeta.guideNote",
-      "description": "Point after_story_0590 endingMeta.guideNoteRefs[0] to after_story_0390 instead of after_story_0460.",
+      "id": "ending-meta-ending-spec-after-story-0590-wrong-ref",
+      "family": "endingMeta.endingSpec",
+      "description": "Point after_story_0590 endingMeta.endingSpec.requires.items[0].ref.nodeId to after_story_0480 (No) instead of after_story_0470 (Yes).",
       "file": "sections/after-story.json",
       "patches": [
         { "op": "test", "path": "/nodes/61/id", "value": "after_story_0590" },
-        { "op": "test", "path": "/nodes/61/endingMeta/guideNoteRefs/0/nodeId", "value": "after_story_0460" },
-        { "op": "replace", "path": "/nodes/61/endingMeta/guideNoteRefs/0/nodeId", "value": "after_story_0390" }
+        { "op": "test", "path": "/nodes/61/endingMeta/endingSpec/requires/items/0/ref/nodeId", "value": "after_story_0470" },
+        { "op": "replace", "path": "/nodes/61/endingMeta/endingSpec/requires/items/0/ref/nodeId", "value": "after_story_0480" }
       ],
       "scope": { "sectionId": "after-story", "only": "history" },
-      "expected": "known-gap"
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
     }
   ]
 }

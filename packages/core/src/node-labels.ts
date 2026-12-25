@@ -1,3 +1,5 @@
+import { formatEndingSpec, type EndingNodeIndex } from './ending-spec.ts'
+import type { LangKey } from './language.ts'
 import type { CommentSelectRef, CommentSelectSegment, GraphNode, NeutralNode } from './types.ts'
 
 export type SelectRefText = (ref: CommentSelectRef) => string
@@ -42,25 +44,35 @@ export function routeTextResolver(core: Readonly<Record<string, string>>): (rout
   }
 }
 
+export type EndingFormatContext = {
+  lang: LangKey
+  nodeIndex: EndingNodeIndex
+  core: Readonly<Record<string, string>>
+}
+
 export function nodeLabels(
   node: Pick<NeutralNode, 'endingMeta'>,
   values: Record<string, string>,
-  refText?: SelectRefText,
+  endingContext?: EndingFormatContext,
 ) {
   const labels: Pick<GraphNode, 'endingMeta'> = {}
   const meta = node.endingMeta
   if (meta) {
     const safeTag = values[meta.safeTagId]
-    const template = values[meta.guideNoteId]
-    if (meta.guideNoteRefs?.length && refText) {
-      const guideNoteSegments = parseSelectTemplate(template, meta.guideNoteRefs, refText)
+    if (endingContext) {
+      const formatted = formatEndingSpec(
+        meta.endingSpec,
+        endingContext.lang,
+        endingContext.nodeIndex,
+        endingContext.core,
+      )
       labels.endingMeta = {
         safeTag,
-        guideNote: selectSegmentText(guideNoteSegments),
-        guideNoteSegments,
+        guideNote: formatted.text,
+        ...(formatted.segments.some((s) => s.kind === 'ref') && { guideNoteSegments: formatted.segments }),
       }
     } else {
-      labels.endingMeta = { safeTag, guideNote: template }
+      labels.endingMeta = { safeTag, guideNote: '' }
     }
   }
   return labels

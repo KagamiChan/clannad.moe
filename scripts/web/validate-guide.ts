@@ -2,6 +2,7 @@
 // Shared between scripts/web/validate.ts (CLI / mutation runner) and
 // scripts/test/guide-canonical-validation.test.ts (Vitest).
 import { checkSkipCauses } from './validate-skip-causes.ts'
+import { endingSpecRefs, endingSpecRoutes } from '@clannad/core/ending-spec'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -14,7 +15,6 @@ import {
   checkRouteTitleFormat,
   checkCommentTemplates,
   checkTemplatePlaceholders,
-  checkGuideNoteTemplate,
   checkAsideTemplates,
 } from './validate-ui.ts'
 import {
@@ -302,24 +302,31 @@ export function validateReferencesAndCanonicalCounts(guide: LoadedGuide, check: 
     totalNodes += section.nodes.length
     totalEdges += section.edges.length
     for (const node of section.nodes) {
-      for (const [label, refs] of [
-        ['comment', node.comment?.selectRefs ?? []],
-        ['guideNote', node.endingMeta?.guideNoteRefs ?? []],
-      ] as const) {
-        for (const [index, ref] of refs.entries()) {
-          if (label === 'comment') totalCommentRefs++
-          else totalGuideNoteRefs++
-          if (ref.kind === 'node') {
-            totalNodeRefs++
-            const target = nodeIndex.get(ref.nodeId)!
-            check(validCommentTarget(target.node.kind), `${label} ref cannot target ${target.node.kind} ${ref.nodeId}`)
-          } else {
-            totalRouteRefs++
-            check(
-              routeIds.has(ref.routeId),
-              `${label} ref unknown route ${ref.routeId} from ${sectionId}/${node.id}[${index}]`,
-            )
-          }
+      for (const [index, ref] of (node.comment?.selectRefs ?? []).entries()) {
+        totalCommentRefs++
+        if (ref.kind === 'node') {
+          totalNodeRefs++
+          const target = nodeIndex.get(ref.nodeId)!
+          check(validCommentTarget(target.node.kind), `comment ref cannot target ${target.node.kind} ${ref.nodeId}`)
+        } else {
+          totalRouteRefs++
+          check(
+            routeIds.has(ref.routeId),
+            `comment ref unknown route ${ref.routeId} from ${sectionId}/${node.id}[${index}]`,
+          )
+        }
+      }
+      if (node.endingMeta) {
+        for (const ref of endingSpecRefs(node.endingMeta.endingSpec)) {
+          totalGuideNoteRefs++
+          totalNodeRefs++
+          const target = nodeIndex.get(ref.nodeId)!
+          check(validCommentTarget(target.node.kind), `endingSpec ref cannot target ${target.node.kind} ${ref.nodeId}`)
+        }
+        for (const routeId of endingSpecRoutes(node.endingMeta.endingSpec)) {
+          totalGuideNoteRefs++
+          totalRouteRefs++
+          check(routeIds.has(routeId), `endingSpec ref unknown route ${routeId} from ${sectionId}/${node.id}`)
         }
       }
       for (const [index, ref] of (node.asideRefs ?? []).entries()) {
@@ -626,7 +633,6 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
         for (const badge of node.routeBadges) referenced.add(`badge.${badge.key}.label`)
         if (node.endingMeta) {
           referenced.add(node.endingMeta.safeTagId)
-          referenced.add(node.endingMeta.guideNoteId)
           endingGuideNotes.push({ node, endingMeta: node.endingMeta })
         }
         if (node.comment) {
@@ -835,30 +841,26 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
       }
     }
     for (const { node, endingMeta } of endingGuideNotes) {
-      const refs = endingMeta.guideNoteRefs ?? []
+      const refs = endingSpecRefs(endingMeta.endingSpec)
       for (const ref of refs) {
-        if (ref.kind === 'route') continue
         const target = nodeIndex.get(ref.nodeId)?.node
         for (const lang of LANGS) {
           check(
             !!nodeIndices[lang][ref.nodeId]?.text,
-            `node index ${lang} missing ending guideNoteRef target ${ref.sectionId}/${ref.nodeId} from ${node.id}`,
+            `node index ${lang} missing ending endingSpec target ${ref.sectionId}/${ref.nodeId} from ${node.id}`,
           )
           if (target && !target.choiceRef && nodeIndices[lang][ref.nodeId]?.text !== undefined)
             check(
               nodeIndices[lang][ref.nodeId].text === values[lang][target.textId],
-              `node index ${lang} text for ending guideNoteRef target ${ref.nodeId} does not match its locale source`,
+              `node index ${lang} text for ending endingSpec target ${ref.nodeId} does not match its locale source`,
             )
         }
       }
       for (const lang of LANGS) {
-        checkGuideNoteTemplate(endingMeta, values[lang], (ok, message) =>
-          check(ok, `locale ${lang} ending ${node.id} ${message}`),
-        )
         const indexed = nodeIndices[lang][node.id]?.endingMeta
         check(
-          !!indexed && !/\{\d+\}/.test(indexed.guideNote),
-          `node index ${lang} ending ${node.id} guideNote retains unresolved placeholder`,
+          !!indexed && !!indexed.guideNote.trim() && !/\{[a-zA-Z0-9_]+\}/.test(indexed.guideNote),
+          `node index ${lang} ending ${node.id} derived ending summary is empty or retains unresolved placeholder`,
         )
       }
     }

@@ -1832,14 +1832,15 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kotomi_0890.safeTag",
-        "guideNoteId": "node.kotomi_0890.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0420"
+        "endingSpec": {
+          "requires": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "kotomi",
+              "nodeId": "kotomi_0420"
+            }
           }
-        ]
+        }
       }
     },
     {
@@ -1862,14 +1863,30 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kotomi_0900.safeTag",
-        "guideNoteId": "node.kotomi_0900.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0460"
+        "endingSpec": {
+          "requires": {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "not",
+                "expr": {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "kotomi",
+                    "nodeId": "kotomi_0420"
+                  }
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "kotomi",
+                  "nodeId": "kotomi_0460"
+                }
+              }
+            ]
           }
-        ]
+        }
       }
     },
     {
@@ -1892,19 +1909,15 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kotomi_0910.safeTag",
-        "guideNoteId": "node.kotomi_0910.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0580"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0590"
+        "endingSpec": {
+          "requires": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "kotomi",
+              "nodeId": "kotomi_0590"
+            }
           }
-        ]
+        }
       }
     },
     {
@@ -1927,29 +1940,39 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kotomi_0920.safeTag",
-        "guideNoteId": "node.kotomi_0920.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0640"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0630"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0680"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0690"
+        "endingSpec": {
+          "requires": {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "any",
+                "items": [
+                  {
+                    "kind": "picked",
+                    "ref": {
+                      "sectionId": "kotomi",
+                      "nodeId": "kotomi_0640"
+                    }
+                  },
+                  {
+                    "kind": "picked",
+                    "ref": {
+                      "sectionId": "kotomi",
+                      "nodeId": "kotomi_0630"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "kotomi",
+                  "nodeId": "kotomi_0690"
+                }
+              }
+            ]
           }
-        ]
+        }
       }
     },
     {
@@ -1972,14 +1995,15 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kotomi_0930.safeTag",
-        "guideNoteId": "node.kotomi_0930.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0800"
+        "endingSpec": {
+          "requires": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "kotomi",
+              "nodeId": "kotomi_0800"
+            }
           }
-        ]
+        }
       }
     },
     {
@@ -2002,19 +2026,27 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kotomi_0940.safeTag",
-        "guideNoteId": "node.kotomi_0940.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0830"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0860"
+        "endingSpec": {
+          "requires": {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "kotomi",
+                  "nodeId": "kotomi_0830"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "kotomi",
+                  "nodeId": "kotomi_0860"
+                }
+              }
+            ]
           }
-        ]
+        }
       }
     },
     {
@@ -2037,14 +2069,42 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.kotomi_0950.safeTag",
-        "guideNoteId": "node.kotomi_0950.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "kotomi",
-            "nodeId": "kotomi_0880"
+        "endingSpec": {
+          "requires": {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "kotomi",
+                  "nodeId": "kotomi_0810"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "kotomi",
+                  "nodeId": "kotomi_0840"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "kotomi",
+                  "nodeId": "kotomi_0870"
+                }
+              }
+            ]
+          },
+          "orbAward": {
+            "kind": "firstClear",
+            "cardRef": {
+              "sectionId": "kotomi",
+              "nodeId": "kotomi_0880"
+            },
+            "flag": 5
           }
-        ]
+        }
       }
     }
   ],

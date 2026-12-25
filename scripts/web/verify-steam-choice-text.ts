@@ -9,7 +9,9 @@
 // docs/steam-script-audit.md. Exits non-zero when a label, chart card, node
 // index entry, search entry or linked quotation differs from the game text,
 // or when a source comparison is missing.
+import { endingSpecRefs } from '@clannad/core/ending-spec'
 import { boundMenus } from '@clannad/core/menu-table'
+import type { EndingSpec } from '@clannad/core/types'
 import { loadGuide } from '../planner/guide-loader.ts'
 import { generateSearchIndexes } from './generate-search.ts'
 import fs from 'node:fs'
@@ -50,7 +52,7 @@ interface SectionNode {
   textId: string
   choiceRef?: { sectionId: string; nodeId: string }
   endingMeta?: {
-    guideNoteRefs?: CommentSelectRef[]
+    endingSpec: EndingSpec
   }
   comment?: {
     selectRefs?: CommentSelectRef[]
@@ -385,7 +387,12 @@ for (const lang of languages) {
       // target label itself must match the official Steam choice text.
       for (const [label, refs] of [
         ['comment selectRef', node.comment?.selectRefs ?? []],
-        ['ending guideNoteRef', node.endingMeta?.guideNoteRefs ?? []],
+        [
+          'ending endingSpec ref',
+          (node.endingMeta ? endingSpecRefs(node.endingMeta.endingSpec) : []).map(
+            (ref) => ({ kind: 'node', ...ref }) as CommentSelectRef,
+          ),
+        ],
       ] as const) {
         for (const [index, ref] of refs.entries()) {
           if (ref.kind !== 'node' || !ref.nodeId) continue

@@ -13,6 +13,7 @@ import { isReplay, visualKind, type ReferenceCard } from '../../packages/web/src
 import { liveChoiceNodes, optionStyle } from '../../packages/web/src/localize-guide.ts'
 import { sourceKind } from '../../packages/web/src/presentation.ts'
 import { buildScopeFormulaIndex, deriveSkillAsideKeys, formulaRefs } from '@clannad/core/condition-formula'
+import { endingSpecRefs } from '@clannad/core/ending-spec'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import { buildResumeIndex, compactNodeIndex } from '../../packages/web/src/data-codec.ts'
 import { compactSearchIndex } from '../../packages/web/src/search-types.ts'
@@ -77,6 +78,13 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   emit('reference-cards', cards)
   const sources = new Set([...live, ...choices])
   const parents = choiceParents(menuTable)
+  const conditionParents = new Map<string, string>()
+  for (const section of sections.values()) {
+    const byId = new Map(section.nodes.map((n) => [n.id, n]))
+    for (const edge of section.edges) {
+      if (byId.get(edge.from)?.kind === 'condition') conditionParents.set(edge.to, edge.from)
+    }
+  }
   const allDerivedAsides = deriveSkillAsideKeys(sections.values(), menuTable)
   for (const lang of languages) {
     const index = guide.buildNodeIndex(lang)
@@ -126,7 +134,14 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
           ])
             refs.add(refId)
         }
-        for (const ref of [...(comment?.selectRefs ?? []), ...(asideRefs ?? []), ...(endingMeta?.guideNoteRefs ?? [])])
+        if (endingMeta) {
+          for (const { nodeId } of endingSpecRefs(endingMeta.endingSpec)) {
+            refs.add(nodeId)
+            const parent = parents.get(nodeId) ?? conditionParents.get(nodeId)
+            if (parent) refs.add(parent)
+          }
+        }
+        for (const ref of [...(comment?.selectRefs ?? []), ...(asideRefs ?? [])])
           if (ref.kind === 'node') refs.add(ref.nodeId)
         for (const group of comment?.optionGroups ?? []) {
           for (const choice of group.choices) if (choice.choiceRef) refs.add(choice.choiceRef.nodeId)
@@ -137,7 +152,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
           key,
           {
             ...index[key],
-            parentId: parents.get(key),
+            parentId: parents.get(key) ?? conditionParents.get(key),
             sourceKind: sourceKind(guide.nodeIndex.get(key)!.node, sources.has(key)),
           },
         ]),

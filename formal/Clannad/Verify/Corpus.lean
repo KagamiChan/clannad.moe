@@ -50,6 +50,7 @@ structure FormulaEventSet where
 
 structure FormulaEvents where
   regs : Store := {}
+  entryRegs : Store := {}
   current : FormulaEventSet := {}
   saved : FormulaEventSet := {}
   loaded : FormulaEventSet := {}
@@ -62,8 +63,8 @@ def FormulaEvents.record (events : FormulaEvents) (card : CardSite) : FormulaEve
       picked := if card.site.action matches some (.choose _) then events.current.picked.insert card.id
                 else events.current.picked } }
 
-def FormulaEvents.onEnter (events : FormulaEvents) : FormulaEvents :=
-  { saved := events.saved }
+def FormulaEvents.onEnter (events : FormulaEvents) (entryRegs : Store := {}) : FormulaEvents :=
+  { entryRegs, saved := events.saved }
 
 def FormulaEvents.transfer (events : FormulaEvents) (save : Bool) : FormulaEvents :=
   if save then { events with saved := events.current }
@@ -76,6 +77,17 @@ def formulaRefs : Guide.ConditionFormula → List (Guide.Ref × Bool)
   | .not e => formulaRefs e
   | .all xs | .any xs | .atLeast _ xs =>
     xs.attach.toList.flatMap fun x => have := Array.sizeOf_lt_of_mem x.property; formulaRefs x.val
+
+def endingSpecRefs (spec : Guide.EndingSpec) : List (Guide.Ref × Bool) :=
+  let req := spec.requires.map formulaRefs |>.getD []
+  let rb := match spec.replayBranch with
+    | none => []
+    | some branch =>
+      (branch.firstClear.requires.map formulaRefs |>.getD []) ++
+      (branch.firstClear.outcomeRef.map (fun r => [(r, false)]) |>.getD []) ++
+      formulaRefs branch.replay.requires ++
+      (branch.replay.alternate.map (fun alt => [(alt.choiceRef, true)]) |>.getD [])
+  req ++ rb
 
 structure Tags where
   formulaArms : Std.HashSet String := {}
@@ -156,6 +168,13 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) (table : Guide
         for (r,_) in formulaRefs f do formulaAtoms := formulaAtoms.insert r.nodeId
         for e in ch.edges do
           if e.fromId == n.id then formulaArms := formulaArms.insert e.to
+      if let some meta := n.endingMeta then
+        formulaArms := formulaArms.insert n.id
+        for (r,_) in endingSpecRefs meta.endingSpec do formulaAtoms := formulaAtoms.insert r.nodeId
+        for e in ch.edges do
+          if e.to == n.id then formulaAtoms := formulaAtoms.insert e.fromId
+        if let some alt := meta.endingSpec.replayBranch.bind (·.replay.alternate) then
+          formulaArms := formulaArms.insert alt.endingRef.nodeId
       for pos in nodeHistorySites c n do
         historySites := historySites.insert pos
       let some ref := n.conditionRef | continue
@@ -596,7 +615,7 @@ private structure IndexCtx where
   let ⟨db, _, _, rows, events, mem, features, _, dirty⟩ := ctx
   let st := current.state.toState
   ⟨db.addTitle ⟨st, current.moves⟩, {}, {}, rows.push (.enter st.regs),
-    events.onEnter, mem, features, {}, dirty⟩
+    events.onEnter (st.regs.filter (·.1.bank == .g)), mem, features, {}, dirty⟩
 
 @[noinline] private def indexDirtyInterrupt (p : Program) (ctx : IndexCtx) (s : FastState)
     (pos : Cursor) (moves : Moves) : IndexCtx :=

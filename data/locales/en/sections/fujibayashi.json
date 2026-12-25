@@ -10,7 +10,6 @@
     "node.fujibayashi_0050.text": "Fortune teller: status with Ryou (1)",
     "node.fujibayashi_0060.text": "Common Bad Ending 3",
     "node.fujibayashi_0060.safeTag": "Apr 25 · Ryou at the school gate",
-    "node.fujibayashi_0060.guideNote": "Choose {0} after school to reach Common Bad Ending 3.",
     "node.fujibayashi_0070.text": "Friends",
     "node.fujibayashi_0080.text": "Lovers",
     "node.fujibayashi_0090.text": "Married",
@@ -20,7 +19,6 @@
     "node.fujibayashi_0130.text": "It'd honestly be difficult",
     "node.fujibayashi_0140.text": "Common Bad Ending 2",
     "node.fujibayashi_0140.safeTag": "Apr 26 · Ryou’s question",
-    "node.fujibayashi_0140.guideNote": "Choose {1} at {0} to reach Common Bad Ending 2.",
     "node.fujibayashi_0150.text": "April 28",
     "node.fujibayashi_0160.text": "Meeting Botan on the way to school",
     "node.fujibayashi_0170.text": "Just walk away",
@@ -53,7 +51,6 @@
     "node.fujibayashi_0460.text": "May 4: The gemstone in Ryou’s pendant",
     "node.fujibayashi_0490.text": "Ryou’s Good Ending",
     "node.fujibayashi_0490.safeTag": "May 5 · Ryou’s branch",
-    "node.fujibayashi_0490.guideNote": "Choosing {0}, {1} and {2} leads to Ryou’s Good Ending before May 7.",
     "node.fujibayashi_0500.text": "May 7",
     "node.fujibayashi_0510.text": "Kyou confesses to Sunohara",
     "node.fujibayashi_0510.comment.summary": "Something feels off, so Tomoya checks the courtyard after school and finds Kyou confessing her feelings to Sunohara.",
@@ -71,10 +68,8 @@
     "node.fujibayashi_0660.text": "Kyou’s Light Orb",
     "node.fujibayashi_0670.text": "Common Bad Ending 1",
     "node.fujibayashi_0670.safeTag": "May 7 · Courtyard",
-    "node.fujibayashi_0670.guideNote": "If you reach May 7, {0} leads to Common Bad Ending 1 on May 13. So does {1} if you miss any check on April 28 ({2}), May 3 ({3}), May 4 ({4}) or May 5 ({5}).",
     "node.fujibayashi_0680.text": "Kyou’s Good Ending",
     "node.fujibayashi_0680.safeTag": "May 7 · Kyou’s branch",
-    "node.fujibayashi_0680.guideNote": "Choose {0} and pass all four earlier checks to earn {1} if you haven’t collected it yet.",
     "node.fujibayashi_0510.comment.select": "• Choose {0} on May 7 and pass all checks for April 28 and May 3–5 to reach {2}.\n• Choosing {1} or failing any check leads to {3} on May 13."
   }
 }

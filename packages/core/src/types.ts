@@ -28,6 +28,35 @@ export type ConditionFormula =
   | { kind: 'all'; clauseId?: string; routes?: string[]; items: ConditionFormula[] }
   | { kind: 'any'; clauseId?: string; routes?: string[]; items: ConditionFormula[]; contextChoice?: string }
   | { kind: 'atLeast'; minimum: number; items: ConditionFormula[] }
+export type EndingOrbAward =
+  | { kind: 'firstClear'; cardRef: ChoiceRef; flag: number }
+  | { kind: 'deferred'; routeId: string; cardRef: ChoiceRef; flag: number }
+  | { kind: 'optional'; cardRef: ChoiceRef; flag: number }
+  | { kind: 'spend'; flag: number; minOrbs: number }
+  | { kind: 'noneOnReplay'; routeId: string; flag: number }
+
+export type EndingReplayBranch = {
+  clearFlag: number
+  clearEndingRef: ChoiceRef
+  firstClear: {
+    requires?: ConditionFormula
+    outcomeRef?: ChoiceRef
+  }
+  replay: {
+    requires: ConditionFormula
+    alternate?: {
+      choiceRef: ChoiceRef
+      endingRef: ChoiceRef
+    }
+  }
+}
+
+export type EndingSpec = {
+  requires?: ConditionFormula
+  orbAward?: EndingOrbAward
+  replayBranch?: EndingReplayBranch
+}
+
 export type CommentSelectRef = NodeRef | { kind: 'route'; routeId: string; effect: 'enter' }
 export type CommentSelectSegment =
   | { kind: 'text'; text: string }
@@ -142,7 +171,7 @@ export type NeutralNode = Omit<
 > & {
   textId: string
   jumps: (GuideJump & { target: { sectionId: string; nodeId: string }; retry?: NeutralRetryRule })[]
-  endingMeta?: { safeTagId: string; guideNoteId: string; guideNoteRefs?: CommentSelectRef[] }
+  endingMeta?: { safeTagId: string; endingSpec: EndingSpec }
   conditionMatch?: { kind: 'stage'; matched: string } | { kind: 'inverted' }
   scriptPoints?: {
     scene: string

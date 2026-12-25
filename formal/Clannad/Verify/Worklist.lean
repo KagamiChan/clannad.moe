@@ -4,6 +4,7 @@ import Clannad.Verify.Explore
 import Clannad.Verify.Graph
 import Clannad.Verify.History
 import Clannad.Verify.Formula
+import Clannad.Verify.EndingSpec
 import Clannad.Verify.SkipCauses
 import Clannad.Verify.Menus
 import Clannad.Verify.Persistent
@@ -30,7 +31,8 @@ def workItems (p : Program) (book : Array Guide.Section) (c : Catalog)
     for n in ch.nodes do
       work := work ++ jumpTasks p c ch n histories localHistory scope
       work := work ++ historyTasks p c ch n scope
-      if scope.includes .history then work := work ++ formulaTasks p c n
+      if scope.includes .history then
+        work := work ++ formulaTasks p c n ++ endingSpecTasks p c n
   if let some causes := skipCauses then
     if scope.includes .history then work := work ++ skipCausesTasks p c book causes scope
   return work

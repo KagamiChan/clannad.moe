@@ -997,14 +997,32 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.after_story_0590.safeTag",
-        "guideNoteId": "node.after_story_0590.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_0460"
+        "endingSpec": {
+          "requires": {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "observed",
+                "ref": {
+                  "sectionId": "after-story",
+                  "nodeId": "after_story_0470"
+                }
+              },
+              {
+                "kind": "orbs",
+                "minimum": 11
+              }
+            ]
+          },
+          "orbAward": {
+            "kind": "firstClear",
+            "cardRef": {
+              "sectionId": "after-story",
+              "nodeId": "after_story_0560"
+            },
+            "flag": 7
           }
-        ]
+        }
       }
     },
     {
@@ -2440,29 +2458,27 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.after_story_1180.safeTag",
-        "guideNoteId": "node.after_story_1180.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_0830"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_0790"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_0820"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_0800"
+        "endingSpec": {
+          "requires": {
+            "kind": "any",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "after-story",
+                  "nodeId": "after_story_0800"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "after-story",
+                  "nodeId": "after_story_0830"
+                }
+              }
+            ]
           }
-        ]
+        }
       }
     },
     {
@@ -4090,34 +4106,44 @@
       "endingKind": "true",
       "endingMeta": {
         "safeTagId": "node.after_story_1740.safeTag",
-        "guideNoteId": "node.after_story_1740.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1730"
+        "endingSpec": {
+          "requires": {
+            "kind": "orbs",
+            "exact": 13
           },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1690"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1700"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1860"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1620"
+          "replayBranch": {
+            "clearFlag": 43,
+            "clearEndingRef": {
+              "sectionId": "after-story",
+              "nodeId": "after_story_1740"
+            },
+            "firstClear": {
+              "outcomeRef": {
+                "sectionId": "after-story",
+                "nodeId": "after_story_1730"
+              }
+            },
+            "replay": {
+              "requires": {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "after-story",
+                  "nodeId": "after_story_1690"
+                }
+              },
+              "alternate": {
+                "choiceRef": {
+                  "sectionId": "after-story",
+                  "nodeId": "after_story_1700"
+                },
+                "endingRef": {
+                  "sectionId": "after-story",
+                  "nodeId": "after_story_1860"
+                }
+              }
+            }
           }
-        ]
+        }
       }
     },
     {
@@ -4551,24 +4577,45 @@
       "endingKind": "ending",
       "endingMeta": {
         "safeTagId": "node.after_story_1860.safeTag",
-        "guideNoteId": "node.after_story_1860.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1700"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1740"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1620"
+        "endingSpec": {
+          "replayBranch": {
+            "clearFlag": 43,
+            "clearEndingRef": {
+              "sectionId": "after-story",
+              "nodeId": "after_story_1740"
+            },
+            "firstClear": {
+              "requires": {
+                "kind": "not",
+                "expr": {
+                  "kind": "orbs",
+                  "exact": 13
+                }
+              }
+            },
+            "replay": {
+              "requires": {
+                "kind": "any",
+                "items": [
+                  {
+                    "kind": "not",
+                    "expr": {
+                      "kind": "orbs",
+                      "exact": 13
+                    }
+                  },
+                  {
+                    "kind": "picked",
+                    "ref": {
+                      "sectionId": "after-story",
+                      "nodeId": "after_story_1700"
+                    }
+                  }
+                ]
+              }
+            }
           }
-        ]
+        }
       }
     }
   ],

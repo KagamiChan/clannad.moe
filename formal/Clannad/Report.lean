@@ -112,6 +112,7 @@ private structure DomainPhase1 where
   prefixJobs : PrefixCacheJobs
   badgesTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   formulaTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  endingSpecTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   skipCausesTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   persistentTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   saveBindingsTask : Option (_root_.Task (Except IO.Error (Array Finding)))
@@ -134,6 +135,7 @@ private structure DomainPhase2 where
   graphWorkers : Array (_root_.Task (Except IO.Error (Array Finding)))
   historyJobs : Array (_root_.Task (Except IO.Error (Array Finding)))
   formulaTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  endingSpecTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   skipCausesTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   persistentTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   saveBindingsTask : Option (_root_.Task (Except IO.Error (Array Finding)))
@@ -164,6 +166,10 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
   let formulaTask ← if opts.includes .history then
     some <$> IO.asTask (IO.lazyPure fun _ =>
       chapters.flatMap fun ch => ch.nodes.flatMap fun n => formulaFindings p c n d.db)
+  else pure none
+  let endingSpecTask ← if opts.includes .history then
+    some <$> IO.asTask (IO.lazyPure fun _ =>
+      chapters.flatMap fun ch => ch.nodes.flatMap fun n => endingSpecFindings p c ch n d.db)
   else pure none
   let skipCausesTask ← if opts.includes .history then
     match skipCauses with
@@ -202,7 +208,7 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
   let downstreamJobs ← if opts.includes .menus || lights then
     some <$> launchDownstream p graph c book table d.db (opts.includes .menus) lights {}
   else pure none
-  return ⟨p, c, chapters, table, menus, d, opts, lights, prefixJobs, badgesTask, formulaTask,
+  return ⟨p, c, chapters, table, menus, d, opts, lights, prefixJobs, badgesTask, formulaTask, endingSpecTask,
     skipCausesTask, persistentTask, saveBindingsTask, promptTask, menuAvailabilityTask, menuOutcomeTask, menuLoopTask, jumpWorkers, choiceJobs, downstreamJobs⟩
 
 /-- Join `TracePrefixCache` on the main thread and immediately launch
@@ -221,7 +227,7 @@ private def advanceDomainPhase2 (ph1 : DomainPhase1) : IO DomainPhase2 := do
     launchChapterHistory ph1.p ph1.c ph1.chapters ph1.d.db ph1.d.proved choices cache
   else pure #[]
   return ⟨ph1.c, ph1.chapters, ph1.table, ph1.d, ph1.opts, ph1.lights, ph1.badgesTask,
-    graphWorkers, historyJobs, ph1.formulaTask, ph1.skipCausesTask, ph1.persistentTask, ph1.saveBindingsTask, ph1.promptTask,
+    graphWorkers, historyJobs, ph1.formulaTask, ph1.endingSpecTask, ph1.skipCausesTask, ph1.persistentTask, ph1.saveBindingsTask, ph1.promptTask,
     ph1.menuAvailabilityTask, menuOptionJobs, ph1.menuOutcomeTask, ph1.menuLoopTask, ph1.jumpWorkers, ph1.downstreamJobs⟩
 
 /-- Join all remaining domain leaf tasks on the main thread in deterministic
@@ -241,6 +247,8 @@ private def joinDomains (ph2 : DomainPhase2) : IO Report := do
   if ph2.opts.includes .history then
     rows := rows ++ (← joinChapterHistory ph2.historyJobs)
     if let some task := ph2.formulaTask then
+      rows := rows ++ (← IO.wait task >>= IO.ofExcept)
+    if let some task := ph2.endingSpecTask then
       rows := rows ++ (← IO.wait task >>= IO.ofExcept)
     if let some task := ph2.skipCausesTask then
       rows := rows ++ (← IO.wait task >>= IO.ofExcept)
@@ -364,6 +372,9 @@ def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
     jobs := jobs.push (← IO.asTask (historyOpenGaps p c chapters db proved))
     jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
       (chapters.flatMap fun ch => ch.nodes.flatMap fun n => formulaFindings p c n db).filterMap fun f =>
+        if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none))
+    jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
+      (chapters.flatMap fun ch => ch.nodes.flatMap fun n => endingSpecFindings p c ch n db).filterMap fun f =>
         if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none))
     if let some causes := skipCauses then
       jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
@@ -514,6 +525,10 @@ def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
   | "conditionFormula" =>
     match c.nodes[id]? with
     | some n => (formulaFindings p c n db).any (·.status == "EVIDENCE_GAP")
+    | none => true
+  | "endingSpec" =>
+    match findNodeChapter c chapters id with
+    | some (ch, n) => (endingSpecFindings p c ch n db).any (·.status == "EVIDENCE_GAP")
     | none => true
   | "skippedOnly" | "skipCause" => skipCausesGaps.get.contains (kind, id)
   | "steamAchievement" | "saveTarget" | "saveEvent" | "saveClear" => saveBindingsGaps.get.contains (kind, id)

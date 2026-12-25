@@ -214,6 +214,88 @@ structure ShrinkingQuiz where
   badEnding : String
   deriving FromJson, Repr, Inhabited, DecidableEq
 
+inductive EndingKind where
+  | good | «true» | bad | ending
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+inductive EndingOrbAward where
+  | firstClear (cardRef : Ref) (flag : Nat)
+  | deferred (routeId : String) (cardRef : Ref) (flag : Nat)
+  | optional (cardRef : Ref) (flag : Nat)
+  | spend (flag : Nat) (minOrbs : Nat)
+  | noneOnReplay (routeId : String) (flag : Nat)
+  deriving Repr, Inhabited, DecidableEq
+
+instance : FromJson EndingOrbAward where
+  fromJson? j := do
+    match ← j.getObjValAs? String "kind" with
+    | "firstClear" =>
+      return .firstClear (← j.getObjValAs? Ref "cardRef") (← j.getObjValAs? Nat "flag")
+    | "deferred" =>
+      return .deferred (← j.getObjValAs? String "routeId") (← j.getObjValAs? Ref "cardRef") (← j.getObjValAs? Nat "flag")
+    | "optional" =>
+      return .optional (← j.getObjValAs? Ref "cardRef") (← j.getObjValAs? Nat "flag")
+    | "spend" =>
+      let flag ← j.getObjValAs? Nat "flag"
+      let minOrbs ← j.getObjValAs? Nat "minOrbs"
+      if minOrbs == 0 then throw "expected minOrbs >= 1 in spend orbAward"
+      return .spend flag minOrbs
+    | "noneOnReplay" =>
+      return .noneOnReplay (← j.getObjValAs? String "routeId") (← j.getObjValAs? Nat "flag")
+    | k => throw s!"unknown endingSpec orbAward kind {k}"
+
+structure EndingReplayAlternate where
+  choiceRef : Ref
+  endingRef : Ref
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+structure EndingReplayFirstClear where
+  requires : Option ConditionFormula := none
+  outcomeRef : Option Ref := none
+  deriving FromJson, Repr, Inhabited
+
+structure EndingReplayStep where
+  requires : ConditionFormula
+  alternate : Option EndingReplayAlternate := none
+  deriving FromJson, Repr, Inhabited
+
+structure EndingReplayBranch where
+  clearFlag : Nat
+  clearEndingRef : Ref
+  firstClear : EndingReplayFirstClear
+  replay : EndingReplayStep
+  deriving Repr, Inhabited
+
+instance : FromJson EndingReplayBranch where
+  fromJson? j := do
+    let clearFlag ← j.getObjValAs? Nat "clearFlag"
+    let clearEndingRef ← j.getObjValAs? Ref "clearEndingRef"
+    let firstClear ← j.getObjValAs? EndingReplayFirstClear "firstClear"
+    if firstClear.requires.isNone && firstClear.outcomeRef.isNone then
+      throw "expected requires or outcomeRef in endingSpec replayBranch.firstClear"
+    let replay ← j.getObjValAs? EndingReplayStep "replay"
+    return ⟨clearFlag, clearEndingRef, firstClear, replay⟩
+
+structure EndingSpec where
+  requires : Option ConditionFormula := none
+  orbAward : Option EndingOrbAward := none
+  replayBranch : Option EndingReplayBranch := none
+  deriving Repr, Inhabited
+
+instance : FromJson EndingSpec where
+  fromJson? j := do
+    let requires : Option ConditionFormula ← fromJson? ((j.getObjVal? "requires").toOption.getD Json.null)
+    let orbAward : Option EndingOrbAward ← fromJson? ((j.getObjVal? "orbAward").toOption.getD Json.null)
+    let replayBranch : Option EndingReplayBranch ← fromJson? ((j.getObjVal? "replayBranch").toOption.getD Json.null)
+    if requires.isNone && orbAward.isNone && replayBranch.isNone then
+      throw "expected requires, orbAward, or replayBranch in endingSpec"
+    return ⟨requires, orbAward, replayBranch⟩
+
+structure EndingMeta where
+  safeTagId : String
+  endingSpec : EndingSpec
+  deriving FromJson, Repr, Inhabited
+
 structure Node where
   persistentGuard : Option RuleKind := none
   conditionMatch : Option ConditionMatch := none
@@ -227,6 +309,8 @@ structure Node where
   persistentPoints : Option (Array ScriptPoint) := none
   id : String
   kind : String
+  endingKind : Option EndingKind := none
+  endingMeta : Option EndingMeta := none
   dateRole : Option String := none
   includesSkipped : Option Bool := none
   skippedOnly : Option Bool := none

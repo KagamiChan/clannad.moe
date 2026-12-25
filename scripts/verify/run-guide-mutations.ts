@@ -28,7 +28,7 @@ export const DECLARATION_FAMILIES = [
   'steam-achievements.json',
   'targetRule',
   'comment.rules',
-  'endingMeta.guideNote',
+  'endingMeta.endingSpec',
 ] as const
 
 export type DeclarationFamily = (typeof DECLARATION_FAMILIES)[number]

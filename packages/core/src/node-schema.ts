@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { ChoiceRef, ConditionFormula, Edge } from './types.ts'
+import type { ChoiceRef, ConditionFormula, Edge, EndingSpec } from './types.ts'
 
 export function conditionFormulaSchema(zod: typeof z): z.ZodType<ConditionFormula> {
   const z = zod
@@ -113,6 +113,45 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
     }
   }
   const formula = conditionFormulaSchema(z)
+  const endingOrbAward = z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('firstClear'), cardRef: ref, flag: int }),
+    z.strictObject({ kind: z.literal('deferred'), routeId: id, cardRef: ref, flag: int }),
+    z.strictObject({ kind: z.literal('optional'), cardRef: ref, flag: int }),
+    z.strictObject({ kind: z.literal('spend'), flag: int, minOrbs: int.min(1) }),
+    z.strictObject({ kind: z.literal('noneOnReplay'), routeId: id, flag: int }),
+  ])
+  const endingReplayBranch = z.strictObject({
+    clearFlag: int,
+    clearEndingRef: ref,
+    firstClear: z
+      .strictObject({
+        requires: formula.optional(),
+        outcomeRef: ref.optional(),
+      })
+      .refine(
+        (fc) => fc.requires !== undefined || fc.outcomeRef !== undefined,
+        'Expected firstClear requires or outcomeRef',
+      ),
+    replay: z.strictObject({
+      requires: formula,
+      alternate: z
+        .strictObject({
+          choiceRef: ref,
+          endingRef: ref,
+        })
+        .optional(),
+    }),
+  })
+  const endingSpec: z.ZodType<EndingSpec> = z
+    .strictObject({
+      requires: formula.optional(),
+      orbAward: endingOrbAward.optional(),
+      replayBranch: endingReplayBranch.optional(),
+    })
+    .refine(
+      (s) => s.requires !== undefined || s.orbAward !== undefined || s.replayBranch !== undefined,
+      'Expected requires, orbAward, or replayBranch in endingSpec',
+    ) as unknown as z.ZodType<EndingSpec>
   const point = z.strictObject({ scene: id, line: int })
   const scope = point.extend({ taken: z.boolean() })
   const predicate = scope.extend({ disjunct: int.optional(), conjunct: int.optional() })
@@ -135,9 +174,7 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
   const common = {
     id,
     textId: id,
-    endingMeta: z
-      .strictObject({ safeTagId: id, guideNoteId: id, guideNoteRefs: z.array(selectRef).min(1).optional() })
-      .optional(),
+    endingMeta: z.strictObject({ safeTagId: id, endingSpec }).optional(),
     boardId: id.optional(),
     visibility: z.enum(['visible', 'hidden']).optional(),
     clicks: z.strictObject({ box: int, line: int }),

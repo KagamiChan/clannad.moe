@@ -428,29 +428,30 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kappei_0250.safeTag",
-        "guideNoteId": "node.kappei_0250.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0210"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0230"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kappei",
-            "nodeId": "kappei_0180"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kappei",
-            "nodeId": "kappei_0200"
+        "endingSpec": {
+          "requires": {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "not",
+                "expr": {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-20",
+                    "nodeId": "apr20_0220"
+                  }
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "kappei",
+                  "nodeId": "kappei_0200"
+                }
+              }
+            ]
           }
-        ]
+        }
       }
     },
     {
@@ -468,19 +469,15 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.kappei_0260.safeTag",
-        "guideNoteId": "node.kappei_0260.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "kappei",
-            "nodeId": "kappei_0180"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kappei",
-            "nodeId": "kappei_0190"
+        "endingSpec": {
+          "requires": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "kappei",
+              "nodeId": "kappei_0190"
+            }
           }
-        ]
+        }
       }
     },
     {
@@ -503,29 +500,27 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.kappei_0270.safeTag",
-        "guideNoteId": "node.kappei_0270.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0210"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0220"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kappei",
-            "nodeId": "kappei_0180"
-          },
-          {
-            "kind": "node",
-            "sectionId": "kappei",
-            "nodeId": "kappei_0200"
+        "endingSpec": {
+          "requires": {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-20",
+                  "nodeId": "apr20_0220"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "kappei",
+                  "nodeId": "kappei_0200"
+                }
+              }
+            ]
           }
-        ]
+        }
       }
     },
     {

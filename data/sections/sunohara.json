@@ -303,14 +303,23 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.sunohara_0560.safeTag",
-        "guideNoteId": "node.sunohara_0560.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0550"
+        "endingSpec": {
+          "requires": {
+            "kind": "observed",
+            "ref": {
+              "sectionId": "sunohara",
+              "nodeId": "sunohara_0550"
+            }
+          },
+          "orbAward": {
+            "kind": "firstClear",
+            "cardRef": {
+              "sectionId": "sunohara",
+              "nodeId": "sunohara_0550"
+            },
+            "flag": 9
           }
-        ]
+        }
       }
     },
     {
@@ -338,14 +347,17 @@
       "endingKind": "good",
       "endingMeta": {
         "safeTagId": "node.sunohara_0570.safeTag",
-        "guideNoteId": "node.sunohara_0570.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "route",
+        "endingSpec": {
+          "requires": {
+            "kind": "flag",
+            "flag": 9
+          },
+          "orbAward": {
+            "kind": "noneOnReplay",
             "routeId": "sunohara",
-            "effect": "enter"
+            "flag": 9
           }
-        ]
+        }
       }
     },
     {

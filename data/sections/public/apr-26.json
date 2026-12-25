@@ -656,34 +656,33 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.apr26_0140.safeTag",
-        "guideNoteId": "node.apr26_0140.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0340"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0790"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0330"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0780"
+        "endingSpec": {
+          "requires": {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "not",
+                "expr": {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-18",
+                    "nodeId": "apr18_0350"
+                  }
+                }
+              },
+              {
+                "kind": "not",
+                "expr": {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-24",
+                    "nodeId": "apr24_0800"
+                  }
+                }
+              }
+            ]
           }
-        ]
+        }
       }
     },
     {
@@ -906,44 +905,37 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.apr26_0220.safeTag",
-        "guideNoteId": "node.apr26_0220.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0350"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0790"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-26",
-            "nodeId": "apr26_0180"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0330"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0780"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-26",
-            "nodeId": "apr26_0130"
+        "endingSpec": {
+          "requires": {
+            "kind": "all",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-18",
+                  "nodeId": "apr18_0350"
+                }
+              },
+              {
+                "kind": "not",
+                "expr": {
+                  "kind": "picked",
+                  "ref": {
+                    "sectionId": "public/apr-24",
+                    "nodeId": "apr24_0800"
+                  }
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-26",
+                  "nodeId": "apr26_0180"
+                }
+              }
+            ]
           }
-        ]
+        }
       }
     },
     {
@@ -1085,19 +1077,15 @@
       "endingKind": "bad",
       "endingMeta": {
         "safeTagId": "node.apr26_0260.safeTag",
-        "guideNoteId": "node.apr26_0260.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "route",
-            "routeId": "gunfight",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-26",
-            "nodeId": "apr26_0230"
+        "endingSpec": {
+          "requires": {
+            "kind": "observed",
+            "ref": {
+              "sectionId": "public/apr-26",
+              "nodeId": "apr26_0230"
+            }
           }
-        ]
+        }
       }
     }
   ],

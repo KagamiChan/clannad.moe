@@ -1,5 +1,6 @@
 import Clannad.Generated.Program
 import Clannad.Verify.Formula
+import Clannad.Verify.EndingSpec
 import Clannad.Verify.History
 
 namespace Clannad.Verify
@@ -83,6 +84,50 @@ def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit 
   for id in ["fuuko_1660","nagisa_0980","nagisa_1100","nagisa_1600"] do
     let some f := c.nodes[id]!.conditionFormula | throw (IO.userError id)
     reject id (.not f)
-  IO.println s!"{nodes.size} condition formulas: both outcomes replayed, all corpus guards agree, mutations rejected."
+  -- EndingSpec parsing, full-book PASS, and negative mutation checks.
+  for bad in [
+    Json.mkObj [],
+    Json.mkObj [("orbAward", Json.mkObj [("kind", toJson "unknown")])],
+    Json.mkObj [("orbAward", Json.mkObj [("kind", toJson "spend"), ("flag", toJson 32), ("minOrbs", toJson 0)])]
+  ] do
+    if (fromJson? (α := EndingSpec) bad).isOk then
+      throw (IO.userError s!"accepted malformed EndingSpec {bad.compress}")
+  let mut endingCount := 0
+  for ch in book do
+    for n in ch.nodes do
+      if n.endingMeta.isSome then
+        endingCount := endingCount + 1
+        let #[row] := endingSpecFindings program c ch n db
+          | throw (IO.userError s!"missing endingSpec finding for {n.id}")
+        unless row.status == "PASS" do
+          throw (IO.userError s!"endingSpec {n.id}: {row.status} {row.message}")
+  unless endingCount == 51 do
+    throw (IO.userError s!"unexpected endingSpec count {endingCount}")
+  let rejectEnding := fun (sectionId id : String) (mutate : EndingSpec → EndingSpec) => do
+    let some ch := book.find? (·.sectionId == sectionId)
+      | throw (IO.userError s!"missing section {sectionId}")
+    let some n := ch.nodes.find? (·.id == id)
+      | throw (IO.userError s!"missing node {id}")
+    let some meta := n.endingMeta
+      | throw (IO.userError s!"missing endingMeta on {id}")
+    let rows := endingSpecFindings program c ch { n with endingMeta := some { meta with endingSpec := mutate meta.endingSpec } } db
+    unless rows.any (·.status == "ERROR") do
+      throw (IO.userError s!"endingSpec mutation not rejected for {id}")
+  rejectEnding "after-story" "after_story_0590" fun spec =>
+    { spec with requires := some (.observed ⟨"after-story", "after_story_0480"⟩) }
+  rejectEnding "after-story" "after_story_0590" fun spec =>
+    { spec with requires := some (.orbs (some 14) none none) }
+  rejectEnding "after-story" "after_story_0590" fun spec =>
+    { spec with orbAward := some (.firstClear ⟨"after-story", "after_story_0560"⟩ 8) }
+  rejectEnding "fujibayashi" "fujibayashi_0680" fun spec =>
+    { spec with requires := some (.picked ⟨"fujibayashi", "fujibayashi_0420"⟩) }
+  rejectEnding "sunohara" "sunohara_0570" fun spec =>
+    { spec with orbAward := some (.noneOnReplay "nagisa" 9) }
+  rejectEnding "after-story" "after_story_1740" fun spec =>
+    match spec.replayBranch with
+    | some rb =>
+      { spec with replayBranch := some { rb with replay := { rb.replay with requires := .picked ⟨"after-story", "after_story_1700"⟩ } } }
+    | none => spec
+  IO.println s!"{nodes.size} condition formulas and {endingCount} ending specs: all verified, mutations rejected."
 
 end Clannad.Verify
