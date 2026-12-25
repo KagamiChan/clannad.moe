@@ -6,22 +6,23 @@ import { sections } from './guide-fixture.ts'
 import { getSharedPresentationFixture, sliceHtml, sliceMd } from './presentation-fixture.ts'
 
 test('chapter negotiation defers HTML and returns plain text for missing Markdown', async () => {
-  const {
-    mods: { chapterMarkdown, negotiateChapter },
-  } = await getSharedPresentationFixture()
+  const fixture = await getSharedPresentationFixture()
+  const { chapterMarkdown, negotiateChapter } = fixture.mods
+  const { ui } = await fixture.getUi('zh')
   const negotiate = (lang: string, route: string, accept: string) =>
     negotiateChapter(new Request(`https://clannad.moe/${lang}/guide/${route}`, { headers: { Accept: accept } }), {
       lang,
       route,
     })
   assert.equal(negotiate('en', 'nagisa', 'text/html'), undefined)
-  for (const [lang, route] of [
-    ['en', 'missing'],
-    ['fr', 'nagisa'],
+  for (const [lang, route, body] of [
+    ['zh', 'missing', ui.ui_not_found],
+    ['fr', 'nagisa', 'Chapter not found'],
   ]) {
     for (const response of [await chapterMarkdown(lang, route), await negotiate(lang, route, 'text/markdown')]) {
       assert.ok(response)
       assert.equal(response.status, 404)
+      assert.equal(await response.text(), body)
       assert.equal(response.headers.get('content-type'), 'text/plain; charset=utf-8')
     }
   }

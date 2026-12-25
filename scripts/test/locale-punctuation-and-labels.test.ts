@@ -6,7 +6,7 @@ import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
 import { parseSelectTemplate, qualifyCommentLinks, selectSegmentText } from '../../packages/web/src/comment-template.ts'
 import { chapterTitles, sourceKind } from '../../packages/web/src/presentation.ts'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
-import { buildNodeIndex, sections } from './guide-fixture.ts'
+import { buildNodeIndex, guide, sections } from './guide-fixture.ts'
 
 test('source labels distinguish endings, live choices and events', () => {
   assert.equal(sourceKind({ kind: 'quit' }, true), 'ui_source_ending')
@@ -214,6 +214,20 @@ test('chapter Markdown pairs answers with forks and keeps variants and retries n
     { id: 'b', from: 'example_0010', to: 'no', source: 'test' },
     { id: 'c', from: 'yes', to: 'next', source: 'test' },
   ])
+  const labels = guide.catalogs.en.markdown
+  const [header, ...cards] = markdown.split('\n## ')
+  assert.deepEqual(header.trim().split('\n\n').slice(1), [
+    '> ' + labels.warning,
+    '> ' + labels.credit,
+    '> ' + labels.llmPolicyNotice,
+    [
+      '- ' + labels.locale + ': `en`',
+      '- ' + labels.sectionId + ': `example`',
+      '- ' + labels.route + ': Common Route',
+      '- ' + labels.canonicalSource + ': `https://clannad.moe/en/guide/example`',
+    ].join('\n'),
+  ])
+  assert.doesNotMatch(cards.join('\n'), /\]\([^)]*\/guide\//)
   const next = markdown.split('<a id="next"></a>')[1]
   const url = 'https://clannad.moe/en/guide-markdown/example#'
   assert.ok(next.includes(`[Decide](${url}example_0010) → [Yes](${url}yes)`))

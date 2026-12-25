@@ -140,9 +140,17 @@ test('clearRequirementLabel and savePointsForGuide format multi-ending clears ac
     const { lang, ui } = await fixture.getUi(key)
     const index = new Map(Object.entries(buildNodeIndex(key)))
     const title = (id: string) => index.get(id)!.text
-    const expected = clearRequirementLabel(2, lang, title)
-    for (const id of ['fuuko_1700', 'fuuko_1860', 'fuuko_1870']) assert.ok(expected.includes(title(id)))
-    assert.ok(!expected.includes(title('fuuko_1850')))
+    const [first, second, third] = ['fuuko_1700', 'fuuko_1860', 'fuuko_1870'].map(title)
+    const expected = {
+      en: `${first}, ${second}, or ${third}`,
+      zh: `${first}、${second}或${third}`,
+      ja: `${first}、${second}、または${third}`,
+    }[key]
+    assert.equal(clearRequirementLabel(2, lang, title), expected)
+
+    const composite = plannerTargets.find((target) => target.id === 'tomoyo_0520')
+    assert.ok(composite)
+    assert.equal(clearRequirementLabel(15, lang, title, composite), title('tomoyo_0800'))
 
     for (const wishId of ['nagisa_1330', 'nagisa_1360']) {
       const wishTarget = plannerTargets.find((target) => target.id === wishId)

@@ -4,7 +4,7 @@ import { test } from 'vitest'
 import { renderSurface } from '../../packages/web/presentation-test.ts'
 import { cardSlots } from '../../packages/web/src/card-slots.ts'
 import { visualKind } from '../../packages/web/src/node-schema.ts'
-import { guide, sections } from './guide-fixture.ts'
+import { guide, menuTable, sections } from './guide-fixture.ts'
 import {
   count,
   esc,
@@ -18,6 +18,8 @@ test('sources, retries, reduced menus, borrowed notes, rules, and ending notes m
   const key = 'en'
   const fixture = await getSharedPresentationFixture()
   const { lang, ui, nodeIndex } = await fixture.getLocaleData(key)
+  const menus = menuTable.bindings.filter((binding) => binding.role === 'live-choice')
+  const liveSources = new Set(menus.flatMap((menu) => [menu.parentId, ...menu.choiceNodes]))
   const upstream = guide.catalogs[key].markdown.upstream
 
   for (const { sectionId } of sections) {
@@ -39,9 +41,26 @@ test('sources, retries, reduced menus, borrowed notes, rules, and ending notes m
       const html = sliceHtml(full, id)
       const drawer = await fixture.getDrawerHtml(key, sectionId, id)
 
-      const expected = facts.source?.target
+      const rawParent = parent && guide.nodeIndex.get(parent.id)!.node
+      const formula = rawParent?.conditionFormula
+      const context = node.skipBadge && formula?.kind === 'any' && formula.contextChoice
+      const menu = context && menus.find((binding) => binding.choiceNodes.includes(context))
+      const expected =
+        raw.choiceRef ??
+        raw.conditionRef ??
+        (rawParent?.kind === 'condition' ? rawParent.conditionRef : undefined) ??
+        (menu ? { sectionId: guide.owners.get(menu.parentId)!, nodeId: menu.parentId } : undefined)
+      assert.deepEqual(facts.source?.target, expected, id)
       assert.equal(source.length, Number(!!expected), id)
       if (expected) {
+        const target = guide.nodeIndex.get(expected.nodeId)!.node
+        const label =
+          target.kind === 'quit'
+            ? ui.ui_source_ending
+            : liveSources.has(target.id)
+              ? ui.ui_condition_source
+              : ui.ui_source_event
+        assert.equal(source[0].label, label, id)
         assert.deepEqual(
           source[0].items.map((row) => [row.id, row.parts[0].target]),
           [[facts.source!.id, expected]],
@@ -134,6 +153,11 @@ test('sources, retries, reduced menus, borrowed notes, rules, and ending notes m
         assert.ok(!drawer.includes('data-option-direct-outcome='), `${id}: non-choice-option omits direct outcome card`)
       }
 
+      assert.deepEqual(
+        entry.notes.filter((note) => !note.id.endsWith(':guideNote')).map((note) => note.text),
+        node.asideNotes ?? [],
+        id,
+      )
       const cn = groups.find((g) => g.kind === 'commentNote')
       if (node.comment?.summary) {
         assert.ok(cn && (cn.note || cn.noteParts?.length || cn.items.length > 0), id + ' missing comment.summary')
