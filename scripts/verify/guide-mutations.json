@@ -143,7 +143,8 @@
         { "op": "replace", "path": "/nodes/51/targetRule/clear", "value": 14 }
       ],
       "scope": { "only": "planner", "targetId": "tomoyo_0520" },
-      "expected": "known-gap"
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
     },
     {
       "id": "comment-rules-apr15-0110-wrong-kind",
