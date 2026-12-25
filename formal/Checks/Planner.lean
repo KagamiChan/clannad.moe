@@ -310,7 +310,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
 
       let result ← IO.wait batchTask >>= IO.ofExcept
       unless result.exitCode == 0 do throw (IO.userError s!"fault regeneration failed: {result.stderr}")
-      let outputs ← runIndexed faults.size (Array.range faults.size) 3 fun i => do
+      let outputs ← runIndexed faults.size (Array.range faults.size) 4 fun i => do
         let (fault,id,scope) := faults[i]!
         let file := dir / s!"candidate-{i}.json"
         let candidate ← Planner.load file
