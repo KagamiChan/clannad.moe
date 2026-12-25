@@ -1,5 +1,5 @@
 import Clannad.AutoDag
-import Clannad.KleeneLoop
+import Clannad.CounterLoop
 import Steam.Opportunities
 import Steam.Diagram
 import Clannad
@@ -123,20 +123,13 @@ private def runNegativeTests : CommandElabM Unit := withoutModifyingEnv do
 
 run_cmd do
   let roots := [
-    ``Clannad.AutoDag.certified,
-    ``Clannad.AutoDag.decreases,
-    ``Clannad.AutoDag.segment_bound,
-    ``Clannad.AutoDag.interrupt_exit,
     ``Clannad.AutoDag.automatic_total_or_stuck,
-    ``Clannad.KleeneLoop.Factors.unique,
+    ``Clannad.AutoDag.interrupt_exit,
     ``Clannad.KleeneLoop.first_return_decomposition,
-    ``Clannad.KleeneLoop.kleene,
-    ``Clannad.KleeneLoop.Scene1003.away_decreases,
-    ``Clannad.KleeneLoop.Scene1003.avoiding_bound,
-    ``Clannad.KleeneLoop.Scene1003.loop_reset,
-    ``Clannad.KleeneLoop.Scene1003.collapse,
     ``Clannad.KleeneLoop.Scene1003.reduced_paths,
     ``Clannad.KleeneLoop.Scene1003.can_repeat,
+    ``Clannad.KleeneLoop.Scene1503.collapse,
+    ``Clannad.KleeneLoop.Scene1503.repeatable,
     ``Clannad.Verify.checkFormulaWitness_sound,
     ``Clannad.Verify.checkSkippedOnlyWitness_sound,
     ``Clannad.Verify.checkSkipBypassWitness_sound,
@@ -180,6 +173,7 @@ run_cmd do
     ``Clannad.checkCertificate_sound,
     ``Clannad.checkMapped_sound,
     ``Clannad.checkFork_sound,
+    ``Clannad.ArmExclusion.dispatch_decreases,
     ``Clannad.ArmExclusion.excludes_sound,
     ``Clannad.ReadFlow.check_sound,
     ``Clannad.checkDirect_sound,

@@ -1,5 +1,5 @@
 import Clannad.AutoDag
-import Clannad.KleeneLoop
+import Clannad.CounterLoop
 import Clannad
 import Clannad.Verify
 import Checks.ControlFlow
@@ -459,8 +459,54 @@ private def automaticMutants : Test Unit := do
   expect (!(KleeneLoop.Scene1003.check (mutate 34 (.set ⟨.f,100⟩ (.lit 0)))))
     "accepted a write that breaks first-return stuttering"
 
+  let menu := Cursor.mk 1003 31
+  let bypass := fun p => ArmExclusion.excludes p menu ⟨1003,33⟩ { cursor := some menu } 1
+  expect (bypass program) "lost a certified dispatch bypass"
+  expect (!(bypass (mutate 32 (.go 32)))) "accepted a cyclic dispatch"
+
+/-- Both arms call the same deep helper chain. Only one continuation
+retries. A recursive call without a base case cannot reach either one. -/
+private def retrySummaries : Test Unit := do
+  let test := fun n => Op.test (.bin .eq (.read (f 0)) (.lit n))
+  let menu := Scene.mk 1 #[] (.flat #[
+    ⟨1,.menu (f 0) #[⟨2,none⟩,⟨3,none⟩]⟩,⟨4,test 0 4⟩,
+    ⟨5,.call 2 0⟩,⟨6,.go 0⟩,⟨7,test 1 7⟩,⟨8,.call 2 0⟩,⟨9,.ret⟩,⟨10,.ret⟩])
+  let helpers := (List.range 32).map fun i =>
+    Scene.mk (i+2) #[] (.flat #[⟨1,.call (i+3) 0⟩,⟨2,.ret⟩])
+  let scan := fun last =>
+    let leaf := Scene.mk 34 #[] (.flat #[⟨1,last⟩])
+    let p := { (default : Program) with sceneTable := menu :: helpers ++ [leaf] }
+    (Verify.directLoopSites p).map (·.index)
+  expect (scan .ret == #[0]) "deep call lost its matching retry continuation"
+  expect (scan (.call 2 0) == #[]) "recursive helper has no finite return"
+
+/-- Execute the real initialization and both returns. On the third
+increment the VM must reach the other menu, without a retry. -/
+private def counterLoop : Test Unit := do
+  let initial ← atSource 1503 1306
+  let first ← step (← step initial)
+  let retry := fun (s : State) n =>
+    (replay program s (.choose 1 :: List.replicate n .advance)).elim (Except.error "illegal retry") Except.ok
+  let second ← retry first 8
+  let third ← retry second 8
+  let exit ← retry third 11
+  expect (first.cursor == some ⟨1503,420⟩ && second.cursor == first.cursor &&
+    third.cursor == first.cursor && exit.cursor == some ⟨1503,447⟩ &&
+    [first,second,third,exit].map KleeneLoop.Scene1503.count == [0,1,2,3])
+    "incorrect retry counter or guard"
+  let some scene := program.findScene? 1503 | throw "missing counter scene"
+  let accepts := fun n =>
+    let changed := { scene with stream := Code.flat (scene.code.set! 441
+      ⟨1385,.test (.bin .eq (.read (f 800)) (.lit n)) 452⟩) }
+    KleeneLoop.Scene1503.check { program with sceneTable := program.sceneList.map fun sc =>
+      if sc.id == scene.id then changed else sc }
+  expect (accepts 3) "rejected the original counter guard"
+  expect (!(accepts 5)) "accepted a guard distinguishing overflow values"
+
 def main (_args : List String) : IO Unit := do
   IO.ofExcept automaticMutants
+  IO.ofExcept retrySummaries
+  IO.ofExcept counterLoop
   guideReloadTest
   tagsCacheKeyTest
   verifyBatchMutationsTest

@@ -29,7 +29,7 @@ def localOk (d : Table) (sc pc : Nat) (i : Instr) : Bool :=
 def check (p : Program) (d : Table) : Bool :=
   checkProgramAt p (localOk d) (fun sc b n => (d sc).span b (b+n))
 
-private theorem local_sound {p : Program} {d : Table} {c : Cursor} {i : Instr}
+theorem local_sound {p : Program} {d : Table} {c : Cursor} {i : Instr}
     (ok : check p d = true) (fetched : p.fetch c = some i) :
     localOk d c.scene c.pc i = true :=
   checkProgramAt_sound ok (fun _ _ _ _ h l r _ _ =>
