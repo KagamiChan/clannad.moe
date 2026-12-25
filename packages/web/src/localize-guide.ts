@@ -762,7 +762,7 @@ export function localizeSection(
               cautionSegments: derivedQuiz.cautionSegments ?? localizedComment.cautionSegments,
             }
           : localizedComment
-      const { rules, caution } = context.routeRules?.[node.id] ?? {}
+      const { rules, summary, select, caution } = context.routeRules?.[node.id] ?? {}
       function ensureComment() {
         return (comment ??= {
           title: nodeText,
@@ -775,12 +775,18 @@ export function localizeSection(
         })
       }
       if (rules?.length) ensureComment()
+      if (summary) {
+        const target = ensureComment()
+        target.summary = selectSegmentText(summary)
+        target.summarySegments = summary
+      }
       if (caution) {
         const target = ensureComment()
         target.caution = selectSegmentText(caution)
         target.cautionSegments = caution
       }
-      if (!node.comment?.selectId) {
+      if (select) ensureComment().selectSegments = select
+      else if (!node.comment?.selectId) {
         const derivedSegments =
           loopHint(node.id) ??
           deriveDeadlineHint(section, node, label, context, core) ??

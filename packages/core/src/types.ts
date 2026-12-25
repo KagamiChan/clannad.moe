@@ -43,6 +43,8 @@ export type GuidanceRule = {
 }
 export type RouteGuidance = {
   rules?: GuidanceRule[]
+  summary?: CommentSelectSegment[]
+  select?: CommentSelectSegment[]
   caution?: CommentSelectSegment[]
 }
 export type ShrinkingQuiz = {

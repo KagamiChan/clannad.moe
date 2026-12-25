@@ -224,7 +224,8 @@ private def guideReloadTest : IO Unit := IO.FS.withTempDir fun dir => do
       "0001:1": {scene: "seen0001.ss", menuLine: 1, choices: [], visibility: "hidden", sectionId: $(id)}}}
     let skips := json% {causes: {}}
     let achievements := json% []
-    let bindings := json% {clears: [], targets: [], events: []}
+    let bindings := json% {clears: [], targets: [], events: [],
+      school: {requires: 0, overwriteAnswer: true, records: []}}
     IO.FS.writeFile (sectionDir / "chapter.json") chapter.compress
     IO.FS.writeFile (dir / "menus.json") table.compress
     IO.FS.writeFile (dir / "skip-causes.json") skips.compress
@@ -345,7 +346,7 @@ private def verifyBatchMutationsTest : IO Unit := do
       "    { \"id\": \"a_node\", \"edges\": [] },",
       "    { \"id\": \"other_node\", \"edges\": [] }",
       "  ],",
-      "  \"school\": { \"requires\": 0, \"records\": [] },",
+      "  \"school\": { \"requires\": 0, \"overwriteAnswer\": true, \"records\": [] },",
       "  \"transfers\": { \"keys\": [], \"runs\": [] },",
       "  \"endings\": [],",
       "  \"resumes\": [],",
