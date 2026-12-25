@@ -11,6 +11,7 @@ import Checks.Display
 import Checks.Segment
 import Checks.DenseVM
 import Checks.WorklistHistory
+import Checks.GlobalInvariants
 import Lean.Data.Json.Elab
 
 open Clannad Clannad.Generated
@@ -448,6 +449,7 @@ def main (_args : List String) : IO Unit := do
   Clannad.Verify.persistentTest
   Checks.checkBatchThreeCorrectness
   Checks.DenseVM.run
+  Checks.GlobalInvariants.run
   Clannad.Verify.diagnosticsTest
   let (sections, table, skipCauses, saveData) ← loadGuide "../data"
   if saveData.achievements.size != 22 then

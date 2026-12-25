@@ -1,0 +1,100 @@
+import Clannad.GlobalInvariants
+
+namespace Checks.GlobalInvariants
+
+open Clannad Clannad.Generated Clannad.GlobalInvariants
+
+private def expect (ok : Bool) (msg : String) : IO Unit := do
+  unless ok do throw (IO.userError s!"GlobalInvariants check failed: {msg}")
+
+private def withExtraScene (p : Program) (sc : Scene) : Program :=
+  { p with sceneTable := sc :: p.sceneList }
+
+private def replaceScene (p : Program) (id : Nat) (sc : Scene) : Program :=
+  { p with sceneTable := p.sceneList.map fun s => if s.id == id then sc else s }
+
+private def syntheticScene (id : Nat) (ops : Array Op) : Scene :=
+  Scene.mk id #[] (.flat (ops.map fun op => Instr.mk 1 op))
+
+/-- Positive and negative regression tests for all 4 layers of `Clannad.GlobalInvariants`:
+monotonicity, Steam achievements, Light Orb conservation, and ending/title-mode prerequisites. -/
+def run : IO Unit := do
+  let base := Generated.program
+  -- 1. Positive checks on the real Steam build 6751983 program
+  expect (checkMonotone base) "checkMonotone should accept Generated.program"
+  expect (checkAchievements base) "checkAchievements should accept Generated.program"
+  expect (checkLightOrbs base) "checkLightOrbs should accept Generated.program"
+  expect (checkEndings base) "checkEndings should accept Generated.program"
+
+  -- 2. Layer 1 (Monotonicity) negative regressions
+  let resetClear := withExtraScene base (syntheticScene 99001 #[.set ⟨.g, 1⟩ (.lit 0), .returnmenu])
+  expect (!checkMonotone resetClear) "checkMonotone must reject resetting clear flag G[1] := 0"
+
+  let nonBinaryOrb := withExtraScene base (syntheticScene 99002 #[.set ⟨.g, 3⟩ (.lit 2), .returnmenu])
+  expect (!checkMonotone nonBinaryOrb) "checkMonotone must reject non-binary G[3] := 2"
+
+  let menuOverwrite := withExtraScene base (syntheticScene 99003 #[.menu ⟨.g, 1⟩ #[⟨1, none⟩], .returnmenu])
+  expect (!checkMonotone menuOverwrite) "checkMonotone must reject menu write to monotone G[1]"
+
+  let badMode := { base with mode := ⟨.g, 1⟩ }
+  expect (!checkMonotone badMode) "checkMonotone must reject title mode targeting monotone G[1]"
+
+  -- 3. Layer 2 (Steam Achievements) negative regressions
+  let jumpAchInterior := withExtraScene base (syntheticScene 99004 #[.jump 4800 94])
+  expect (!checkAchievements jumpAchInterior) "checkAchievements must reject external jump into achievement interior 4800:94"
+
+  let jumpAch9079 := withExtraScene base (syntheticScene 99004 #[.jump 9079 9])
+  expect (!checkAchievements jumpAch9079) "checkAchievements must reject external jump into achievement interior 9079:9"
+
+  let directPlat := withExtraScene base (syntheticScene 99005 #[.set ⟨.g, 102⟩ (.lit 1), .returnmenu])
+  expect (!checkAchievements directPlat) "checkAchievements must reject unguarded G[102] := 1"
+
+  let directCounter := withExtraScene base (syntheticScene 99006 #[.set ⟨.g, 123⟩ (.lit 21), .returnmenu])
+  expect (!checkAchievements directCounter) "checkAchievements must reject unguarded G[123] write"
+
+  -- 4. Layer 3 (Light Orbs) negative regressions
+  let directOrbWrite := withExtraScene base (syntheticScene 99007 #[.set ⟨.g, 0⟩ (.lit 13), .returnmenu])
+  expect (!checkLightOrbs directOrbWrite) "checkLightOrbs must reject unguarded G[0] := 13"
+
+  let bypassSpendGuard := withExtraScene base (syntheticScene 99008 #[.jump 6429 149])
+  expect (!checkLightOrbs bypassSpendGuard) "checkLightOrbs must reject jumping into Fuko spend window"
+
+  let jumpOrbInterior := withExtraScene base (syntheticScene 99009 #[.jump 2511 740])
+  expect (!checkLightOrbs jumpOrbInterior) "checkLightOrbs must reject jumping into Light Orb gain interior"
+
+  let bypassWish10 := withExtraScene base (syntheticScene 99010 #[.jump 6802 2623])
+  expect (!checkLightOrbs bypassWish10) "checkLightOrbs must reject jumping directly into wish-10 guarded window"
+
+  let badSpendOp := replaceScene base 6429 (syntheticScene 6429 #[
+    .set ⟨.g, 32⟩ (.lit 1),
+    .set ⟨.g, 0⟩ (.bin .sub (.read ⟨.g, 0⟩) (.lit 2)),
+    .returnmenu
+  ])
+  expect (!checkLightOrbs badSpendOp) "checkLightOrbs must reject corrupted spend block in scene 6429"
+
+  -- 5. Layer 4 (Endings, All-Lights, True End, Title Mode) negative regressions
+  let unguardedTrueEnd := withExtraScene base (syntheticScene 99011 #[.jump 6803 0])
+  expect (!checkEndings unguardedTrueEnd) "checkEndings must reject unguarded jump to True End scene 6803"
+
+  let unguardedGate6801 := withExtraScene base (syntheticScene 99012 #[.jump 6801 2105])
+  expect (!checkEndings unguardedGate6801) "checkEndings must reject jumping directly to 6801:2105 gate"
+
+  let directAllLights := withExtraScene base (syntheticScene 99013 #[.set ⟨.g, 115⟩ (.lit 1), .returnmenu])
+  expect (!checkEndings directAllLights) "checkEndings must reject unguarded G[115] := 1"
+
+  let directTrueEndFlag := withExtraScene base (syntheticScene 99014 #[.set ⟨.g, 45⟩ (.lit 1), .returnmenu])
+  expect (!checkEndings directTrueEndFlag) "checkEndings must reject unguarded G[45] := 1"
+
+  let directModeWrite := withExtraScene base (syntheticScene 99015 #[.set ⟨.g, 1007⟩ (.lit 3), .returnmenu])
+  expect (!checkEndings directModeWrite) "checkEndings must reject direct write to title mode G[1007]"
+
+  let forgedPromo3 := { base with promotions := base.promotions.push ⟨1, .lit 1, 3⟩ }
+  expect (!checkEndings forgedPromo3) "checkEndings must reject unguarded promotion to title mode 3"
+
+  let forgedPromo2 := { base with promotions := base.promotions.push ⟨1, .lit 1, 2⟩ }
+  expect (!checkEndings forgedPromo2) "checkEndings must reject unguarded promotion to title mode 2"
+
+  let forgedEntry6803 := { base with entries := base.entries.push ⟨1, 6803, .lit 1⟩ }
+  expect (!checkEndings forgedEntry6803) "checkEndings must reject title entry directly into scene 6803"
+
+end Checks.GlobalInvariants

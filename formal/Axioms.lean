@@ -184,7 +184,27 @@ run_cmd do
     ``Clannad.Ending.all_presentations,
     ``Clannad.Ending.every_presentation_reachable,
     ``Clannad.Ending.afterStory_reached,
-    ``Clannad.Mutation.blocked_afterStory]
+    ``Clannad.Mutation.blocked_afterStory,
+    ``Clannad.GlobalInvariants.checkMonotone_sound,
+    ``Clannad.GlobalInvariants.progress_monotone,
+    ``Clannad.GlobalInvariants.progress_binary,
+    ``Clannad.GlobalInvariants.checkAchievements_sound,
+    ``Clannad.GlobalInvariants.achievements_bounds,
+    ``Clannad.GlobalInvariants.achievements_conservation,
+    ``Clannad.GlobalInvariants.checkLightOrbs_sound,
+    ``Clannad.GlobalInvariants.lightOrbs_bounds,
+    ``Clannad.GlobalInvariants.lightOrbs_conservation,
+    ``Clannad.GlobalInvariants.thirteen_orbs_permanent_gen,
+    ``Clannad.GlobalInvariants.thirteen_orbs_permanent,
+    ``Clannad.GlobalInvariants.checkEndings_sound,
+    ``Clannad.GlobalInvariants.allLights_requires_13_orbs,
+    ``Clannad.GlobalInvariants.trueEnd_scene_requires_13_orbs,
+    ``Clannad.GlobalInvariants.trueEnd_requires_13_orbs,
+    ``Clannad.GlobalInvariants.trueEnd_flag_requires_clear,
+    ``Clannad.GlobalInvariants.titleMode_prerequisites,
+    ``Clannad.Verify.checkPersistentSpan_sound,
+    ``Clannad.Verify.checkOrderedRunFrom_sound,
+    ``Clannad.Verify.checkPersistent_sound]
   let (rootCount, audited) ← auditEnv roots isAuditedModule
   runNegativeTests
   logInfo m!"Audited {rootCount} roots and {audited} game and verification theorems."
