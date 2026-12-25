@@ -174,6 +174,15 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let some start := replayStart program cert.names cert.history false
     | throw (IO.userError "missing Graduation history")
   guestAttributionTests c start.state
+  let both ← IO.ofExcept (extract db program ogProved[("optionGroup","apr23_1100/0:Graduation")]!)
+  let some pair := replay program {names := both.names} both.history
+    | throw (IO.userError "missing Mei and Misae ceremony")
+  let meiOnly := {pair with regs := pair.regs.write ⟨.f,21⟩ 0}
+  let misaeOnly := {pair with regs := pair.regs.write ⟨.f,17⟩ 0}
+  let neither := {meiOnly with regs := meiOnly.regs.write ⟨.f,17⟩ 0}
+  let paired := fun alt => guestDifference program c .meiAndMisae true pair alt {} {}
+  unless paired neither && !paired meiOnly && !paired misaeOnly do
+    throw (IO.userError "the combined invitation must change both guests' attendance")
   eventRequirementTests sections c ogTasks ogProved db
   let some checkFrom := tomoyo.acceptsFrom | throw (IO.userError "missing Graduation replay checker")
   let missingSave := {start with choices := {start.choices with loaded := none}}

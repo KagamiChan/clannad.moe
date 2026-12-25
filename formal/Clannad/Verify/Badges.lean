@@ -660,6 +660,9 @@ private def runSchoolToTransferTitle (p : Program) (tape : InputTape) (sInit : S
       s := t
   return none
 
+private def companionCard (guest : GraduationEffect) : Option String :=
+  if guest == .meiAndMisae then some "after_story_1430" else none
+
 /-- Complete the ceremony through the first subsequent menu. Neither a
 failed transfer nor a premature return to the title establishes absence. -/
 private def ceremony (p : Program) (c : Catalog) (guest : GraduationEffect) (tape : InputTape)
@@ -668,13 +671,17 @@ private def ceremony (p : Program) (c : Catalog) (guest : GraduationEffect) (tap
   let flags := guest.flags.all fun (n, v) => start.regs.read ⟨.f, n⟩ == v
   let mut s := start
   let mut present := false
+  let mut companion := false
+  let other := companionCard guest
   for _ in [:100000] do
     let pos ← s.cursor
     let ins ← p.fetch pos
     if ins.op matches .menu .. then
       guard (matchesCard c graduationEnd s (.choose 0) {})
+      guard (other.isNone || companion == present)
       return (flags, present)
     if matchesCard c guest.card s .advance {} then present := true
+    if other.any (fun card => matchesCard c card s .advance {}) then companion := true
     s ← transition p s .advance
   none
 
@@ -749,7 +756,7 @@ def graduationTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
   let choices := claim.group.choices
   let owned := ownsChoices c claim
   let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
-  let required := if guest == .meiAndMisae then ["after_story_1430"] else []
+  let required := (companionCard guest).toList
   let plans := (objectives c (graduationStart :: required ++ [guest.card])).toOption.getD []
   let hits := fun (db : Corpus) => db.jumps[(graduationStart, guest.card)]?.getD #[]
   let check := fun (names : NameMode) (start : EdgeStart) (actions : List Action) (target : State) =>
