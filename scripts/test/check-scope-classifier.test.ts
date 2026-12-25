@@ -133,7 +133,7 @@ test('check.yml wires scope gate, non-web-checks, build-once dist artifact, brow
   assert.match(workflow, /run:\s*pnpm exec tsc -p tsconfig\.scripts\.json --noEmit/)
   assert.match(
     workflow,
-    /run:\s*pnpm exec vitest run scripts\/test\/boundaries\.test\.ts scripts\/test\/lean-scope-classifier\.test\.ts scripts\/test\/guide-mutations\.test\.ts/,
+    /run:\s*pnpm exec vitest run scripts\/test\/boundaries\.test\.ts scripts\/test\/lean-boundaries\.test\.ts scripts\/test\/lean-scope-classifier\.test\.ts scripts\/test\/guide-mutations\.test\.ts/,
   )
   assert.match(workflow, /run:\s*pnpm --filter web exec vite build/)
   assert.doesNotMatch(workflow, /run:\s*pnpm build\b/)
