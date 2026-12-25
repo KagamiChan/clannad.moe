@@ -23,15 +23,15 @@ export async function checkViewportGeometry(page: Page, lang: string, width: num
     )
     expect(paragraphs.length).toBe(2)
     expect(
-      paragraphs[1].top - paragraphs[0].bottom >= 8,
+      paragraphs[1].top - paragraphs[0].bottom,
       lang + ' mobile intro paragraphs have a visible gap',
-    ).toBeTruthy()
+    ).toBeGreaterThanOrEqual(8)
     const top = await page.locator('.home-actions').evaluate((el) => el.getBoundingClientRect().top)
-    expect(paragraphs.every((rect) => rect.bottom <= top)).toBeTruthy()
+    for (const rect of paragraphs) expect(rect.bottom).toBeLessThanOrEqual(top)
   }
   const home = await geometry()
   expect(home.length).toBe(7)
-  expect(home[2][0]).toBeTruthy()
+  expect(home[2][0]).toMatch(/\S/)
   expect(home[2][1]).toBe('/' + lang + '/guide/intro')
   if (width === 320) {
     await expect(page.locator('.home-actions a').first()).toBeInViewport({ ratio: 1 })
@@ -59,12 +59,11 @@ export async function checkViewportGeometry(page: Page, lang: string, width: num
       else {
         for (const desktop of [1440, width]) {
           await page.setViewportSize({ width: desktop, height })
-          expect(
-            await page.locator('table').evaluate((table) => {
-              const wrapper = table.parentElement!
-              return wrapper.scrollWidth <= wrapper.clientWidth
-            }),
-          ).toBeTruthy()
+          const tableFit = await page.locator('table').evaluate((table) => {
+            const wrapper = table.parentElement!
+            return { scrollWidth: wrapper.scrollWidth, clientWidth: wrapper.clientWidth }
+          })
+          expect(tableFit.scrollWidth).toBeLessThanOrEqual(tableFit.clientWidth)
         }
       }
     }
@@ -85,35 +84,43 @@ export async function checkViewportGeometry(page: Page, lang: string, width: num
     if (path.startsWith('guide/'))
       await expect(header.locator('nav a[aria-current=page]')).toHaveAttribute('href', '/' + lang + '/guide/intro')
     await expect(header.locator('.search, .mast-btn')).toHaveCount(0)
-    expect(
-      await header.evaluate((el) => {
-        const links = [...el.querySelectorAll('nav a')]
-        return (
-          document.documentElement.scrollWidth <= innerWidth &&
-          links.every((link) => {
+    const headerFit = await header.evaluate((el) => {
+      const links = [...el.querySelectorAll('nav a')]
+      return {
+        docScrollWidth: document.documentElement.scrollWidth,
+        innerWidth,
+        badLinks: links
+          .filter((link) => {
             const rect = link.getBoundingClientRect()
-            return rect.width > 0 && rect.right <= innerWidth + 0.5 && !link.textContent?.includes('↗')
+            return rect.width <= 0 || rect.right > innerWidth + 0.5 || Boolean(link.textContent?.includes('↗'))
           })
-        )
-      }),
-      lang + '/' + path + ' at ' + width,
-    ).toBeTruthy()
+          .map((link) => link.textContent),
+      }
+    })
+    expect(headerFit.docScrollWidth, lang + '/' + path + ' at ' + width).toBeLessThanOrEqual(headerFit.innerWidth)
+    expect(headerFit.badLinks, lang + '/' + path + ' nav links at ' + width).toEqual([])
   }
   if (width === 320) {
     await expect(page.locator('.node').first()).toBeVisible()
-    expect(
-      await page.evaluate(() => {
-        const mast = document.querySelector('.mast')!
-        const row = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().top
-        return (
-          document.documentElement.scrollHeight === innerHeight &&
-          mast.scrollWidth <= innerWidth &&
-          Math.abs(row('.search') - row('.companion-btn')) < 3 &&
-          row('.search') > row('.menu')
-        )
-      }),
-      lang + ' fits two header rows and one viewport',
-    ).toBeTruthy()
+    const compact = await page.evaluate(() => {
+      const mast = document.querySelector('.mast')!
+      const row = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().top
+      return {
+        scrollHeight: document.documentElement.scrollHeight,
+        innerHeight,
+        mastScrollWidth: mast.scrollWidth,
+        innerWidth,
+        searchTop: row('.search'),
+        companionTop: row('.companion-btn'),
+        menuTop: row('.menu'),
+      }
+    })
+    expect(compact.scrollHeight, lang + ' fits one viewport').toBe(compact.innerHeight)
+    expect(compact.mastScrollWidth, lang + ' mast fits viewport').toBeLessThanOrEqual(compact.innerWidth)
+    expect(Math.abs(compact.searchTop - compact.companionTop), lang + ' search and companion share a row').toBeLessThan(
+      3,
+    )
+    expect(compact.searchTop, lang + ' search sits on second header row').toBeGreaterThan(compact.menuTop)
   }
   expect(
     await page.locator('.mast').evaluate((bar) => {
@@ -140,48 +147,51 @@ export async function checkViewportGeometry(page: Page, lang: string, width: num
       )
     }),
     lang + ' toolbar at ' + width,
-  ).toBeTruthy()
+  ).toBe(true)
 }
 
 async function checkStaffLayout(page: Page, lang: string, width: number, height: number) {
   if (width === 1024 && lang === 'en') {
-    expect(
-      await page
-        .locator('article em')
-        .first()
-        .evaluate(async (title) => {
-          await document.fonts.ready
-          return (
-            getComputedStyle(title).fontStyle === 'italic' &&
-            [...document.fonts].some(
-              (face) =>
-                face.family.replace(/["']/g, '') === 'IBM Plex Sans' &&
-                face.style === 'italic' &&
-                face.status === 'loaded',
-            )
-          )
-        }),
-      'English titles use a loaded IBM Plex Sans italic face',
-    ).toBeTruthy()
+    const italicFace = await page
+      .locator('article em')
+      .first()
+      .evaluate(async (title) => {
+        await document.fonts.ready
+        return {
+          fontStyle: getComputedStyle(title).fontStyle,
+          hasLoadedItalic: [...document.fonts].some(
+            (face) =>
+              face.family.replace(/["']/g, '') === 'IBM Plex Sans' &&
+              face.style === 'italic' &&
+              face.status === 'loaded',
+          ),
+        }
+      })
+    expect(italicFace, 'English titles use a loaded IBM Plex Sans italic face').toEqual({
+      fontStyle: 'italic',
+      hasLoadedItalic: true,
+    })
   }
   const widths = width === 320 ? [width] : [375, 640, 960, 1280, width]
   for (const staffWidth of widths) {
     if (width !== 320) await page.setViewportSize({ width: staffWidth, height })
-    expect(
-      await page.evaluate(async () => {
-        await document.fonts.ready
-        const links = [...document.querySelectorAll('.site-header nav a')]
-        return (
-          document.documentElement.scrollWidth <= innerWidth &&
-          links.length === 5 &&
-          links.every((link) => link.getBoundingClientRect().top === links[0].getBoundingClientRect().top) &&
-          [...document.querySelectorAll('.site-header, .site-header nav, .editorial-table')].every(
-            (element) => element.scrollWidth <= element.clientWidth,
-          )
-        )
-      }),
-      lang + ' staff page, navigation and tables fit at ' + staffWidth,
-    ).toBeTruthy()
+    const staffFit = await page.evaluate(async () => {
+      await document.fonts.ready
+      const links = [...document.querySelectorAll('.site-header nav a')]
+      return {
+        docScrollWidth: document.documentElement.scrollWidth,
+        innerWidth,
+        linkCount: links.length,
+        singleRowNav: links.every((link) => link.getBoundingClientRect().top === links[0].getBoundingClientRect().top),
+        overflowing: [...document.querySelectorAll('.site-header, .site-header nav, .editorial-table')].filter(
+          (element) => element.scrollWidth > element.clientWidth,
+        ).length,
+      }
+    })
+    expect(staffFit.docScrollWidth, lang + ' staff page fits at ' + staffWidth).toBeLessThanOrEqual(staffFit.innerWidth)
+    expect(staffFit.linkCount, lang + ' staff nav links at ' + staffWidth).toBe(5)
+    expect(staffFit.singleRowNav, lang + ' staff nav stays single-row at ' + staffWidth).toBe(true)
+    expect(staffFit.overflowing, lang + ' staff tables fit at ' + staffWidth).toBe(0)
   }
   if (width === 320) return
   await page.locator('.staff-jumps a[href="#film"]').click()
@@ -200,8 +210,5 @@ export async function checkTimeline(page: Page) {
     }),
   )
   expect(offsets.length).toBeGreaterThan(0)
-  expect(
-    offsets.every((offset) => Math.abs(offset) <= 1),
-    'Timeline dots centered on rail',
-  ).toBeTruthy()
+  for (const offset of offsets) expect(Math.abs(offset), 'Timeline dots centered on rail').toBeLessThanOrEqual(1)
 }

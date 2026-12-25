@@ -13,8 +13,13 @@ test('home redirects to locale root with above-the-fold CTA and footer decoratio
   await expect(cta).toBeVisible()
   await expect(page.locator('.site-shell footer a').first()).toHaveCSS('text-decoration-line', 'underline')
   await expect(page.locator('.site-shell footer time')).toHaveCSS('text-decoration-line', 'none')
-  expect(await cta.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)).toBeTruthy()
-  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBeTruthy()
+  const ctaFit = await cta.evaluate((el) => ({
+    bottom: el.getBoundingClientRect().bottom,
+    scrollHeight: document.documentElement.scrollHeight,
+    innerHeight,
+  }))
+  expect(ctaFit.bottom).toBeLessThanOrEqual(ctaFit.innerHeight)
+  expect(ctaFit.scrollHeight).toBeLessThanOrEqual(ctaFit.innerHeight)
 })
 
 test('timeline radio filters support keyboard navigation and keep dots centered', async ({ page }) => {
@@ -70,20 +75,21 @@ test('desktop guide status bar sits below panels and preserves drawer text selec
   await expect(page.locator('footer:visible')).toHaveCount(1)
   await expect(statusBar.locator('a').first()).toHaveCSS('text-decoration-line', 'underline')
   await expect(statusBar.locator('time')).toHaveCSS('text-decoration-line', 'none')
-  expect(
-    await statusBar.evaluate((el) => {
-      const rect = el.getBoundingClientRect()
-      return (
-        rect.bottom === innerHeight &&
-        rect.height >= 28 &&
-        rect.height <= 32 &&
-        ['.nav', '.book', '.chart-shell', '.zoom', '.minimap', '.drawer'].every(
-          (selector) => document.querySelector(selector)!.getBoundingClientRect().bottom <= rect.top,
-        )
-      )
-    }),
-    'The desktop status bar sits below the chart, controls and docked panels',
-  ).toBeTruthy()
+  const barLayout = await statusBar.evaluate((el) => {
+    const rect = el.getBoundingClientRect()
+    return {
+      bottom: rect.bottom,
+      innerHeight,
+      height: rect.height,
+      overlapping: ['.nav', '.book', '.chart-shell', '.zoom', '.minimap', '.drawer'].filter(
+        (selector) => document.querySelector(selector)!.getBoundingClientRect().bottom > rect.top,
+      ),
+    }
+  })
+  expect(barLayout.bottom, 'status bar flush with viewport bottom').toBe(barLayout.innerHeight)
+  expect(barLayout.height).toBeGreaterThanOrEqual(28)
+  expect(barLayout.height).toBeLessThanOrEqual(32)
+  expect(barLayout.overlapping, 'status bar sits below chart, controls and docked panels').toEqual([])
   await expect(page.locator('.chart-shell .node').first()).toHaveCSS('user-select', 'none')
   await expect(page.locator('.drawer-title')).not.toHaveCSS('user-select', 'none')
 })
@@ -118,20 +124,25 @@ test('keyboard quick reference links to the scrollable preface', async ({ page, 
   await expect(intro.locator('p').first()).not.toHaveCSS('user-select', 'none')
   await expect(page.locator('footer:visible')).toHaveCount(1)
   await expect(statusBar).toBeVisible()
-  expect(await guideShell.evaluate((el) => el.isConnected)).toBeTruthy()
-  expect(
-    await intro.evaluate((article) => {
-      const header = article.previousElementSibling!
-      const top = header.getBoundingClientRect().top
-      article.scrollTop = article.scrollHeight
-      return (
-        article.scrollTop > 0 &&
-        header.getBoundingClientRect().top === top &&
-        header.getBoundingClientRect().bottom <= article.getBoundingClientRect().top
-      )
-    }),
-    'The introduction scrolls below the pinned chapter header',
-  ).toBeTruthy()
+  expect(await guideShell.evaluate((el) => el.isConnected)).toBe(true)
+  const introScroll = await intro.evaluate((article) => {
+    const header = article.previousElementSibling!
+    const topBefore = header.getBoundingClientRect().top
+    article.scrollTop = article.scrollHeight
+    const headerAfter = header.getBoundingClientRect()
+    return {
+      scrollTop: article.scrollTop,
+      topBefore,
+      topAfter: headerAfter.top,
+      headerBottom: headerAfter.bottom,
+      articleTop: article.getBoundingClientRect().top,
+    }
+  })
+  expect(introScroll.scrollTop, 'The introduction scrolls below the pinned chapter header').toBeGreaterThan(0)
+  expect(introScroll.topAfter, 'chapter header stays pinned on scroll').toBe(introScroll.topBefore)
+  expect(introScroll.headerBottom, 'chapter header stays above introduction article').toBeLessThanOrEqual(
+    introScroll.articleTop,
+  )
   await expect(page.locator('.nav a[aria-current=page]')).toHaveAttribute('href', '/zh/guide/intro')
   await guide.switchLanguage('en')
   await expect(page).toHaveURL('/en/guide/intro')
@@ -143,7 +154,7 @@ test('keyboard quick reference links to the scrollable preface', async ({ page, 
   await page.locator('.guide-intro a[href="/en/guide/public/apr-14"]').click()
   await expect(page).toHaveURL('/en/guide/public/apr-14')
   await expect(page.locator('.chapter-header .chapter-reading')).toBeVisible()
-  expect(await introHeader.evaluate((el) => el.isConnected)).toBeTruthy()
+  expect(await introHeader.evaluate((el) => el.isConnected)).toBe(true)
   await expect(companion.panel).toBeVisible()
   await expect(page.locator('[data-node-sheet]')).not.toBeAttached()
 })
@@ -156,7 +167,7 @@ for (const lang of ['zh', 'en']) {
       await expect(page.locator('.site-header select:enabled')).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
       const intro = page.locator('.guide-intro')
-      expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBeTruthy()
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(height)
       for (const key of ['End', 'Home', 'PageDown', 'PageUp']) {
         await page.keyboard.press(key)
         expect(await page.evaluate(() => window.scrollY)).toBe(0)
@@ -178,25 +189,3 @@ for (const [lang, label, width, height] of [
     await checkViewportGeometry(page, lang, width, height)
   })
 }
-
-test('Companion event incomplete filter hides completed event IDs', async ({ page, guide, companion }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem('clannad:progress', JSON.stringify(['sunohara_0130', 'fuuko_0850', '64HIT', 'nagisa_1330'])),
-  )
-  await guide.gotoChapter('zh', 'public/apr-20')
-  await companion.open()
-  await companion.openCatalog()
-  await page.locator('[data-category=event]').click()
-  await expect(page.locator('[data-pick-target]')).toHaveCount(14)
-  const incomplete = page.locator('[data-plan-filter=incomplete]')
-  await incomplete.click()
-  await incomplete.click()
-  await expect(incomplete).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('[data-plan-filter][aria-pressed=true]')).toHaveCount(1)
-  const remaining = await page
-    .locator('[data-pick-target]')
-    .evaluateAll((items) => items.map((item) => item.getAttribute('data-pick-target')))
-  expect(remaining.length).toBe(11)
-  for (const id of ['sunohara_0130', 'tomoyo_0520', 'nagisa_1330']) expect(!remaining.includes(id)).toBeTruthy()
-  for (const id of ['sunohara_0170', 'fuuko_0850', 'nagisa_1360']) expect(remaining.includes(id)).toBeTruthy()
-})

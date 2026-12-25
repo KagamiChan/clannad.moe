@@ -76,7 +76,7 @@ test('Shift+Tab keeps focused controls unobstructed in chapter reading and My Gu
   // Local fragment click scrolls target <li> below fixed header without hiding heading
   const localFragment = readingBody.locator('a[href^="#"]:not([data-chart])').first()
   const fragmentHref = await localFragment.getAttribute('href')
-  expect(fragmentHref).toBeTruthy()
+  expect(fragmentHref).toMatch(/^#\S/)
   await localFragment.click()
   const targetId = fragmentHref!.slice(1)
   const fragmentCheck = await page.evaluate((id) => {
