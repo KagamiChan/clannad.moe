@@ -235,7 +235,7 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
     throw (IO.userError s!"unexpected commitExclusivity results: count={ceRows.size}, failed={(ceRows.filter (·.status != "PASS")).map (·.id)}")
   let apr24 := c.chapters[c.sectionsByNode["apr24_0140"]!]!
   let wrongCommitTarget := {apr24 with nodes := apr24.nodes.map fun n =>
-    if n.id == "apr24_0140" then
+    if n.id == "apr24_0160" then
       {n with jumps := n.jumps.map fun j =>
         if j.kind == .transition then {j with target := {j.target with sectionId := "nagisa"}} else j}
     else n}

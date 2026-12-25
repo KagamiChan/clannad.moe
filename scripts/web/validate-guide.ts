@@ -3,8 +3,7 @@
 // scripts/test/guide-canonical-validation.test.ts (Vitest).
 import { checkSkipCauses } from './validate-skip-causes.ts'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
-import { isDisplayableFormula } from '@clannad/core/condition-formula'
-import { findRouteCommit } from '../../packages/web/src/localize-guide.ts'
+import { findRouteCommit, isDisplayableFormula } from '@clannad/core/condition-formula'
 import fs from 'node:fs'
 import path from 'node:path'
 import { CANONICAL, languages as LANGS, type loadGuide } from '../planner/guide-loader.ts'

@@ -12,7 +12,12 @@ import { classifyDetailNode } from '@clannad/core/node-schema'
 import { isReplay, visualKind, type ReferenceCard } from '../../packages/web/src/node-schema.ts'
 import { liveChoiceNodes, optionStyle } from '../../packages/web/src/localize-guide.ts'
 import { sourceKind } from '../../packages/web/src/presentation.ts'
-import { buildScopeFormulaIndex, deriveSkillAsideKeys, formulaFlags, formulaRefs } from '@clannad/core/condition-formula'
+import {
+  buildScopeFormulaIndex,
+  deriveSkillAsideKeys,
+  formulaFlags,
+  formulaRefs,
+} from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import { buildResumeIndex, compactNodeIndex } from '../../packages/web/src/data-codec.ts'
 import { compactSearchIndex } from '../../packages/web/src/search-types.ts'
