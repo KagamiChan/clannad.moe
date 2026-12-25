@@ -1252,8 +1252,12 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
         let branchOnPath := onPath.contains cc.branchId
         let otherOnPath := edges.any fun ed => ed.to != cc.branchId && onPath.contains ed.to
         let hasExcludedBranch := edges.any fun ed => ed.to != cc.branchId && !onPath.contains ed.to
+        let cardOnEveryPath := holdsOnEveryPathGeneral (fun pn => pn.id == cc.cardId) (fun _ => false)
+        let branchOnEveryPath := holdsOnEveryPathGeneral (fun pn => pn.id == cc.branchId) (fun _ => false)
         if !hasBranch || !branchOnPath || otherOnPath || !hasExcludedBranch then
           errs := errs.push s!"invalid conditionCard polarity {cc.cardId} -> {cc.branchId} for {s.id}"
+        else if !cardOnEveryPath || !branchOnEveryPath then
+          errs := errs.push s!"conditionCard {cc.cardId} -> {cc.branchId} does not hold on all paths to {s.id}"
     if let some f := s.repeatOnlyFlag then
       match g.clears.find? (toString f) with
       | none => errs := errs.push s!"unknown repeatOnlyFlag {f}"

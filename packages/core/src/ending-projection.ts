@@ -529,12 +529,14 @@ export function projectEndingSummaries(
     const conditionCards: EndingSummaryConditionCard[] = [...conditionCardSet]
       .sort()
       .flatMap((cardId) => {
-        if (!onPath.has(cardId)) return []
+        if (!onPath.has(cardId) || !doms.has(cardId)) return []
         const pn = nodeMap.get(cardId)
         const allBranches = [...new Set((pn?.edges ?? []).map((e) => e.to))]
         const onPathBranches = allBranches.filter((branchId) => onPath.has(branchId))
         if (onPathBranches.length !== 1 || onPathBranches.length >= allBranches.length) return []
-        return [{ cardId, branchId: onPathBranches[0] }]
+        const branchId = onPathBranches[0]
+        if (!doms.has(branchId)) return []
+        return [{ cardId, branchId }]
       })
       .slice(0, MAX_CONDITION_CARDS)
 

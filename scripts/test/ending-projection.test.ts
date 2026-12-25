@@ -59,7 +59,11 @@ describe('ending summary projection', () => {
     )
 
     const kotomiBad = byId.get('kotomi_0920')!
-    assert.deepEqual(kotomiBad.conditionCards, [{ cardId: 'kotomi_0650', branchId: 'kotomi_0660' }])
+    assert.deepEqual(
+      kotomiBad.conditionCards,
+      [],
+      'kotomi_0920 must omit kotomi_0650 because it can be bypassed via kotomi_0620 -> kotomi_0640',
+    )
 
     const afterStoryGood = byId.get('after_story_0590')!
     assert.deepEqual(afterStoryGood.conditionCards, [{ cardId: 'after_story_0460', branchId: 'after_story_0470' }])
@@ -313,6 +317,7 @@ describe('ending summary projection', () => {
     assert.equal(misaeOrb.firstClearOnly, undefined)
 
     const kotomiBad = byId.get('kotomi_0920')!
+    const afterStoryGood = byId.get('after_story_0590')!
 
     for (const lang of ['zh', 'en', 'ja'] as LangKey[]) {
       const core = guide.chunkValues(lang, 'core')
@@ -339,10 +344,23 @@ describe('ending summary projection', () => {
       )
 
       const kotomiText = formatEndingSummary(kotomiBad, lang, indexMap, core).text
-      assert.ok(kotomiText.includes(condCardPrefix), `${lang}:kotomi_0920 missing conditionCards clause: ${kotomiText}`)
       assert.ok(
-        kotomiText.includes(`${indexMap.get('kotomi_0650')!.text} → ${indexMap.get('kotomi_0660')!.text}`),
-        `${lang}:kotomi_0920 must preserve No branch polarity (kotomi_0650 → kotomi_0660): ${kotomiText}`,
+        !kotomiText.includes(condCardPrefix),
+        `${lang}:kotomi_0920 must not list bypassable kotomi_0650 as a universal condition: ${kotomiText}`,
+      )
+      assert.ok(
+        kotomiText.includes(indexMap.get('kotomi_0690')!.text),
+        `${lang}:kotomi_0920 must retain decisive choice kotomi_0690: ${kotomiText}`,
+      )
+
+      const akioText = formatEndingSummary(afterStoryGood, lang, indexMap, core).text
+      assert.ok(
+        akioText.includes(condCardPrefix),
+        `${lang}:after_story_0590 missing conditionCards clause: ${akioText}`,
+      )
+      assert.ok(
+        akioText.includes(`${indexMap.get('after_story_0460')!.text} → ${indexMap.get('after_story_0470')!.text}`),
+        `${lang}:after_story_0590 must preserve universal Yes branch polarity (after_story_0460 → after_story_0470): ${akioText}`,
       )
     }
   })

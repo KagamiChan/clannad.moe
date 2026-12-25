@@ -184,13 +184,19 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
             {s with conditionCards := s.conditionCards.push {cardId := "kotomi_0650", branchId := "kotomi_0660"}}
           else s},
           "endingSummary/kotomi_0890", .endingSummary),
-        -- Reject inverted conditionCard polarity on Kotomi Bad Ending 4 (Yes branch 0670 instead of No branch 0660)
+        -- Reject non-universal conditionCard on Kotomi Bad Ending 4 (kotomi_0650 can be bypassed via kotomi_0620 -> kotomi_0640)
         ({g with endingSummaries := g.endingSummaries.map fun s =>
           if s.id == "kotomi_0920" then
-            {s with conditionCards := s.conditionCards.map fun cc =>
-              if cc.cardId == "kotomi_0650" then {cc with branchId := "kotomi_0670"} else cc}
+            {s with conditionCards := s.conditionCards.push {cardId := "kotomi_0650", branchId := "kotomi_0660"}}
           else s},
           "endingSummary/kotomi_0920", .endingSummary),
+        -- Reject inverted conditionCard polarity on a universal conditionCard (after_story_0460 -> No 0480 instead of Yes 0470)
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_0590" then
+            {s with conditionCards := s.conditionCards.map fun cc =>
+              if cc.cardId == "after_story_0460" then {cc with branchId := "after_story_0480"} else cc}
+          else s},
+          "endingSummary/after_story_0590", .endingSummary),
         -- Reject ambiguous conditionCard polarity on Ushio Ending (both Yes 1630 and No 1640 reach after_story_1860)
         ({g with endingSummaries := g.endingSummaries.map fun s =>
           if s.id == "after_story_1860" then
