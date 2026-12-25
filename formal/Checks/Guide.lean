@@ -621,8 +621,9 @@ def savedSchoolTest (sections : Array Guide.Section) (table : Guide.Menus)
         !(others.any fun o => savedVisit p others o g cert) do
       throw (IO.userError "the other school choice matched the loaded run")
     return s!"{id}: overwrite={overwrite}, G56={school.state.regs.read ⟨.g,56⟩}, {steps} steps"
-  for task in overwriteTasks do
-    IO.println (← IO.wait task >>= IO.ofExcept)
+  let overwriteResults ← overwriteTasks.mapM fun task => IO.wait task
+  for res in overwriteResults do
+    IO.println (← IO.ofExcept res)
   let lookup := db.atSite
   let mut savedNodes : Array Guide.Node := #[]
   for ch in sections do
@@ -689,10 +690,14 @@ def savedSchoolTest (sections : Array Guide.Section) (table : Guide.Menus)
     discard <| runIndexed repeatEdges.size (Array.range repeatEdges.size) 4 fun i => do
       let (src,dst) := repeatEdges[i]!
       discard <| IO.ofExcept (edgeFromTrace p c chapter db src dst)
-  IO.ofExcept (← IO.wait missingTask)
-  IO.ofExcept (← IO.wait repeatTask)
-  IO.ofExcept (← IO.wait removedMissingTask)
-  IO.ofExcept (← IO.wait yoshinoTask)
+  let missingRes ← IO.wait missingTask
+  let repeatRes ← IO.wait repeatTask
+  let removedMissingRes ← IO.wait removedMissingTask
+  let yoshinoRes ← IO.wait yoshinoTask
+  IO.ofExcept missingRes
+  IO.ofExcept repeatRes
+  IO.ofExcept removedMissingRes
+  IO.ofExcept yoshinoRes
 
 set_option compiler.extract_closed false in
 def successorTest (sections : Array Guide.Section) (table : Guide.Menus)

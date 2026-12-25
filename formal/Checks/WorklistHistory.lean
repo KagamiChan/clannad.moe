@@ -292,17 +292,21 @@ def worklistHistoryTest (sections : Array Guide.Section) (table : Guide.Menus) (
   let fukoTask ← IO.asTask (fukoMasterExitsTest sections table db)
   let parityTask ← IO.asTask (acceptsFromParityTest sections table db)
   let inventoryTask ← IO.asTask (inventoryProfileTestLogs sections table db runs)
-  let unitTask ← IO.asTask do
+  let unitRes ← (do
     traceStartTests
     sliceCacheTest
     multiHitReplayCacheTest
     slicedHistoryTest
     savedProfileTest
     bridgeRunTest
-  IO.ofExcept (← IO.wait fukoTask)
-  let parityLog ← IO.wait parityTask >>= IO.ofExcept
-  IO.ofExcept (← IO.wait unitTask)
-  let inventoryLogs ← IO.wait inventoryTask >>= IO.ofExcept
+  ).toBaseIO
+  let fukoRes ← IO.wait fukoTask
+  let parityRes ← IO.wait parityTask
+  let inventoryRes ← IO.wait inventoryTask
+  IO.ofExcept fukoRes
+  let parityLog ← IO.ofExcept parityRes
+  IO.ofExcept unitRes
+  let inventoryLogs ← IO.ofExcept inventoryRes
   IO.println parityLog
   for line in inventoryLogs do
     IO.println line
