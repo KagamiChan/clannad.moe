@@ -1557,7 +1557,7 @@ private theorem flagSum_eq_length_imp_all_one {fs : List Nat} {r : Store}
   · have := flagSum_le_sub_one hf hbin hz; omega
   · exact ho
 
-private theorem flagSum_of_all_one {fs : List Nat} {r : Store}
+theorem flagSum_of_all_one {fs : List Nat} {r : Store}
     (hall : ∀ f ∈ fs, r.read ⟨.g, f⟩ = 1) :
     flagSum fs r = Int.ofNat fs.length := by
   induction fs with
@@ -3449,7 +3449,7 @@ private theorem orbPending_step_zero_of_all_one {p : Program} {a b : State}
             simp only [hcb, beq_iff_eq] at hcurB
             exact (not_orbInterior_implies hcurB).1
 
-private theorem lightOrbs_at_13_gen {p : Program} {names : NameMode} {s : State}
+theorem lightOrbs_at_13_gen {p : Program} {names : NameMode} {s : State}
     (hok : checkLightOrbs p = true)
     (reach : Reachable p {names} s)
     (h13 : s.regs.read ⟨.g, 0⟩ = 13) :

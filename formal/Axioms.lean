@@ -202,6 +202,9 @@ run_cmd do
     ``Clannad.GlobalInvariants.trueEnd_requires_13_orbs,
     ``Clannad.GlobalInvariants.trueEnd_flag_requires_clear,
     ``Clannad.GlobalInvariants.titleMode_prerequisites,
+    ``Clannad.EntryBound.route_bound,
+    ``Clannad.EntryBound.afterStory_entries,
+    ``Clannad.EntryBound.trueEnd_title_entries,
     ``Clannad.Verify.checkPersistentSpan_sound,
     ``Clannad.Verify.checkOrderedRunFrom_sound,
     ``Clannad.Verify.checkPersistent_sound]

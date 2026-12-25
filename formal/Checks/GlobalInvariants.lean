@@ -1,4 +1,5 @@
 import Clannad.GlobalInvariants
+import Clannad.EntryBound
 
 namespace Checks.GlobalInvariants
 
@@ -25,6 +26,10 @@ def run : IO Unit := do
   expect (checkAchievements base) "checkAchievements should accept Generated.program"
   expect (checkLightOrbs base) "checkLightOrbs should accept Generated.program"
   expect (checkEndings base) "checkEndings should accept Generated.program"
+
+  -- A call must not mint a second credit while the caller retains its own.
+  let doubleCredit := withExtraScene base (syntheticScene 99016 #[.call 6514 0])
+  expect (!EntryBound.valid EntryBound.routes doubleCredit) "call into a paid region must fail"
 
   -- 2. Layer 1 (Monotonicity) negative regressions
   let resetClear := withExtraScene base (syntheticScene 99001 #[.set ⟨.g, 1⟩ (.lit 0), .returnmenu])
