@@ -1,3 +1,5 @@
+import Clannad.AutoDag
+import Clannad.KleeneLoop
 import Clannad
 import Clannad.Verify
 import Checks.ControlFlow
@@ -442,7 +444,23 @@ private def verifyBatchMutationsTest : IO Unit := do
     unless deadlinesFindingIds == #["deadline/a_node/0:a_node:unknown_route"] do
       throw (IO.userError s!"expected only deadline finding, got {repr deadlinesFindingIds}")
 
+private def automaticMutants : Test Unit := do
+  let some scene := program.findScene? 1003 | throw "missing loop scene"
+  let mutate := fun (pc : Nat) (op : Op) =>
+    let changed := { scene with stream := Code.flat (scene.code.set! pc ⟨0,op⟩) }
+    { program with sceneTable := program.sceneList.map fun sc =>
+        if sc.id == scene.id then changed else sc }
+  -- Keep the representation identical in the positive and negative controls.
+  let flat := mutate 35 (.go 30)
+  expect (AutoDag.check flat AutoDag.certificate) "rejected the original countdown"
+  expect (!(AutoDag.check (mutate 35 (.go 35)) AutoDag.certificate))
+    "accepted an automatic self-loop"
+  expect (KleeneLoop.Scene1003.check flat) "rejected the original loop"
+  expect (!(KleeneLoop.Scene1003.check (mutate 34 (.set ⟨.f,100⟩ (.lit 0)))))
+    "accepted a write that breaks first-return stuttering"
+
 def main (_args : List String) : IO Unit := do
+  IO.ofExcept automaticMutants
   guideReloadTest
   tagsCacheKeyTest
   verifyBatchMutationsTest

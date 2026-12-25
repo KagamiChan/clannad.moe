@@ -1,3 +1,5 @@
+import Clannad.AutoDag
+import Clannad.KleeneLoop
 import Steam.Opportunities
 import Steam.Diagram
 import Clannad
@@ -121,6 +123,20 @@ private def runNegativeTests : CommandElabM Unit := withoutModifyingEnv do
 
 run_cmd do
   let roots := [
+    ``Clannad.AutoDag.certified,
+    ``Clannad.AutoDag.decreases,
+    ``Clannad.AutoDag.segment_bound,
+    ``Clannad.AutoDag.interrupt_exit,
+    ``Clannad.AutoDag.automatic_total_or_stuck,
+    ``Clannad.KleeneLoop.Factors.unique,
+    ``Clannad.KleeneLoop.first_return_decomposition,
+    ``Clannad.KleeneLoop.kleene,
+    ``Clannad.KleeneLoop.Scene1003.away_decreases,
+    ``Clannad.KleeneLoop.Scene1003.avoiding_bound,
+    ``Clannad.KleeneLoop.Scene1003.loop_reset,
+    ``Clannad.KleeneLoop.Scene1003.collapse,
+    ``Clannad.KleeneLoop.Scene1003.reduced_paths,
+    ``Clannad.KleeneLoop.Scene1003.can_repeat,
     ``Clannad.Verify.checkFormulaWitness_sound,
     ``Clannad.Verify.checkSkippedOnlyWitness_sound,
     ``Clannad.Verify.checkSkipBypassWitness_sound,
