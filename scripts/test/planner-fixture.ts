@@ -1,12 +1,45 @@
 import assert from 'node:assert/strict'
 import type { History } from '@clannad/core/planner-transition'
-import { createPathPlanner, isKeyChoice } from '@clannad/core/path-planner'
+import { createPathPlanner, isKeyChoice, type RunHistory } from '@clannad/core/path-planner'
 import type { PlannerNode, PlannerGraph } from '@clannad/core/planner-types'
 import { plannerClearKey, setOrbCount } from '@clannad/core/progress-keys'
+import { activeSavePoints } from '../../packages/web/src/save-points.ts'
+import { historySets } from '../planner/generate-planner.ts'
 import { readGuideJson } from '../planner/guide-loader.ts'
 import { data } from './planner-snapshot.ts'
 
 export const planner = createPathPlanner(data)
+let cachedHistorySets: ReturnType<typeof historySets> | undefined
+export function sharedHistorySets() {
+  return (cachedHistorySets ??= historySets(data))
+}
+
+export function saveHints(history: RunHistory = {}, plan?: ReturnType<typeof planner.plan>) {
+  const points = activeSavePoints(
+    data,
+    () => false,
+    (id, route) => route ?? id,
+    JSON.stringify,
+    String,
+    plan ?? planner.requirements([], history.school),
+  )
+  return new Map(
+    [...points].map(([menu, point]) => [
+      menu,
+      {
+        ...point,
+        arms: point.arms.map((arm) => ({
+          ...arm,
+          destinations: arm.destinations.map((d) => ({
+            ...d,
+            prior: d.prior.map((r) => r.label),
+            outcome: d.prior.filter((r) => r.outcome).map((r) => r.label),
+          })),
+        })),
+      },
+    ]),
+  )
+}
 const saves = readGuideJson('save-bindings.json') as { clears: { flag: number; unlock?: boolean }[] }
 export const unlocked = saves.clears.flatMap((c) => ('unlock' in c && c.unlock ? [plannerClearKey(c.flag)] : []))
 
