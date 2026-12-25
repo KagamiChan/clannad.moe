@@ -1,5 +1,5 @@
 import Clannad.ReadFlow
-import Clannad.Semantics
+import Clannad.AutoDag
 
 namespace Clannad.ArmExclusion
 
@@ -204,43 +204,72 @@ private theorem dispatch_sound {p : Program} {s t : State} {slot : Slot} {v : In
     (nameCheck := fun _ _ _ _ _ h _ => by simp only [dispatchNext] at h; contradiction)
     h active
 
-private def exits (p : Program) (m w : Cursor) (slot : Slot) (v : Int) (c : Cursor) : Nat → Bool
-  | 0 => outside m w c
-  | fuel+1 => outside m w c || (c != w && ((p.fetch c).bind fun i =>
-      dispatchNext slot v c i.op).any fun next => exits p m w slot v next fuel)
+private def height := AutoDag.weight AutoDag.certificate
+
+/-- Dispatch does not change the stack. The static inequality covers either
+test outcome, including a branch selected by symbolic specialization. -/
+theorem dispatch_decreases {c dest : Cursor} {i : Instr} {slot : Slot} {v : Int}
+    (f : Generated.program.fetch c = some i) (hop : dispatchNext slot v c i.op = some dest) :
+    height dest < height c := by
+  have lt := AutoDag.local_sound AutoDag.certified f
+  cases op : i.op <;> simp [dispatchNext, op, AutoDag.localOk] at hop lt
+  all_goals try subst dest; exact lt
+  split at hop <;> simp at hop
+  subst dest
+  unfold height AutoDag.weight
+  split <;> simp only <;> omega
+
+/-- Non-certified programs must also pass the strict descent test for
+each internal hop. An exit needs only the independent closure proof. -/
+private def exits (p : Program) (m w : Cursor) (slot : Slot) (v : Int) (c : Cursor) : Bool :=
+  if outside m w c then true
+  else if c == w then false
+  else match (p.fetch c).bind (fun i => dispatchNext slot v c i.op) with
+    | none => false
+    | some d =>
+      if outside m w d then true
+      else if height d < height c then exits p m w slot v d else false
+termination_by height c
 
 private theorem exits_sound {m w : Cursor} {p : Program} {s : State} {slot : Slot}
-    {v : Int} {c : Cursor} {fuel : Nat}
+    {v : Int} {c : Cursor}
     (bound : m.pc < w.pc) (cut : closed p m w = true)
     (hs : s.stack.all (outside m w) = true) (val : s.regs.read slot = v)
-    (cur : s.cursor = some c) (ok : exits p m w slot v c fuel = true) : ¬ CanWrite p m w s := by
-  induction fuel generalizing s c with
-  | zero => exact noWriteOutside bound cut ⟨by simpa [cur] using ok,hs⟩
-  | succ fuel ih =>
-    simp only [exits,Bool.or_eq_true,Bool.and_eq_true,bne_iff_ne] at ok
-    rcases ok with safe | ⟨diff,hop⟩
-    · exact noWriteOutside bound cut ⟨by simpa [cur] using safe,hs⟩
-    intro path
-    cases path with
-    | hit pos => exact diff (Option.some.inj (cur.symm.trans pos))
-    | @step _ _ i _ t atC _ ins step tail =>
-      cases Option.some.inj (cur.symm.trans atC)
-      simp only [ins,Option.bind_some] at hop
-      have someNext {x : Option Cursor} {f : Cursor → Bool} (h : x.any f = true) :
-          ∃ d, x = some d ∧ f d = true := by cases x <;> simp_all
-      obtain ⟨dest,next,cont⟩ := someNext hop
+    (cur : s.cursor = some c) (ok : exits p m w slot v c = true) : ¬ CanWrite p m w s := by
+  intro path
+  induction path generalizing c with
+  | hit pos =>
+    cases Option.some.inj (cur.symm.trans pos)
+    simp [exits,outside,bound] at ok
+  | @step s a i act t atC diff ins step tail ih =>
+    cases Option.some.inj (cur.symm.trans atC)
+    unfold exits at ok
+    split at ok
+    · rename_i safe
+      exact noWriteOutside bound cut ⟨by simpa [cur] using safe,hs⟩
+        (.step atC diff ins step tail)
+    split at ok
+    · contradiction
+    simp only [ins,Option.bind_some] at ok
+    split at ok
+    · contradiction
+    next dest next =>
       obtain ⟨d,active⟩ : ∃ d, t.cursor = some d := by cases tail with
         | hit h => exact ⟨_,h⟩
         | step h _ _ _ _ => exact ⟨_,h⟩
       obtain ⟨rfl,stack,value⟩ := dispatch_sound val next step active
-      exact ih (stack ▸ hs) value active cont tail
+      rw [← stack] at hs
+      split at ok
+      · rename_i safe
+        exact noWriteOutside bound cut ⟨by simpa [active] using safe,hs⟩ tail
+      split at ok
+      · exact ih hs value active ok
+      · contradiction
 
-/-- Check the rejected arm against arbitrary subsequent inputs. The fuel bounds
-only the symbolic dispatch prefix. Success requires an exit into the closed
-region's complement, with every real return address outside that region. -/
+/-- Check the rejected arm against arbitrary subsequent inputs. -/
 private def check (p : Program) (m w : Cursor) (slot : Slot) (arm : Nat) (stack : List Cursor) :=
   m.scene == w.scene && m.pc < w.pc && stack.all (outside m w) &&
-    exits p m w slot arm ⟨m.scene,m.pc+1⟩ (w.pc-m.pc+1) && closed p m w
+    exits p m w slot arm ⟨m.scene,m.pc+1⟩ && closed p m w
 
 private theorem check_sound {p m w slot arm stack s}
     (ok : check p m w slot arm stack = true)

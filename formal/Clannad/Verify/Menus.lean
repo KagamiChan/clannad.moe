@@ -1,3 +1,4 @@
+import Clannad.AutoDag
 import Clannad.Hidden
 import Clannad.Locale
 import Clannad.Verify.Formula
@@ -799,42 +800,51 @@ def menuExitWitness? (p : Program) (db : Corpus) (menu : Cursor) (index : Nat) :
   firstCallerReturn p cert.target.stack.length caller cert.target.stack.tail
     cert.target 0 (trace.slice hit.stop total)
 
-/-- Exact control-flow scan from one option branch. Calls carry a concrete return
-stack; jumps follow their target; `ret` restores the saved continuation; menus,
-dialogs and title returns stop the automatic path. The depth/fuel caps are
-candidate-discovery limits, not an exclusion proof; the corpus continuation
-remains the existential evidence. -/
-private def scanLoop (p : Program) (pos : Cursor) (start : Nat) : Bool := Id.run do
-  let mut fuel := 50000
-  let mut pending : List (Nat × Nat × List (Nat × Nat)) := [(pos.scene,start,[])]
-  let mut seen : Std.HashSet (Nat × Nat × List (Nat × Nat)) := {}
-  while !pending.isEmpty && fuel > 0 do
-    fuel := fuel-1
-    let (scene,pc,stack) := pending.head!
-    pending := pending.tail!
-    let key := (scene,pc,stack)
-    unless seen.contains key do
-      seen := seen.insert key
-      if scene == pos.scene && pc == pos.pc then
-        return true
-      if let some ins := p.fetch ⟨scene,pc⟩ then
-        match ins.op with
-        | .test _ off =>
-          pending := (scene,pc+1,stack)::(scene,off,stack)::pending
-        | .go next =>
-          pending := (scene,next,stack)::pending
-        | .jump id next =>
-          pending := (id,next,stack)::pending
-        | .call id next =>
-          if stack.length < 30 then
-            pending := (id,next,(scene,pc+1)::stack)::pending
-        | .ret =>
-          match stack with
-          | [] => pure ()
-          | dest :: rest => pending := (dest.1,dest.2,rest)::pending
-        | .menu _ _ | .dialog _ | .returnmenu => pure ()
-        | _ => pending := (scene,pc+1,stack)::pending
-  return false
+/-- First menus reachable without another input, plus the possibility of
+returning to the caller without an input. Bit i names graph vertex i. -/
+private structure FirstMenus where
+  sites : Nat := 0
+  returns : Bool := false
+  deriving Inhabited, BEq
+
+private def firstMenusAt (i : Nat) (node : Solver.Node) (table : Array FirstMenus) :
+    FirstMenus :=
+  let next := table[node.next]!
+  let dest := table[node.dest]!
+  match node.ins.op with
+  | .menu .. => { sites := 1 <<< i }
+  | .dialog .. | .returnmenu => {}
+  | .ret => { returns := true }
+  | .go .. | .jump .. => dest
+  | .test .. => ⟨next.sites ||| dest.sites, next.returns || dest.returns⟩
+  | .call .. =>
+    -- Instantiate the callee's return only at this call's continuation.
+    if dest.returns then ⟨dest.sites ||| next.sites, next.returns⟩ else dest
+  | _ => next
+
+/-- Evaluate all options together, in ascending automatic rank. Both test
+successors and both parts of a call rank below the instruction. For other
+programs (including recursive fixtures) a newly learned bit invalidates
+already processed parents. Each bit can be added only once. -/
+private def firstMenus (g : Solver.Graph) : Array FirstMenus := Id.run do
+  let n := g.nodes.size
+  let ranked := g.nodes.map fun node => AutoDag.weight AutoDag.certificate node.pos
+  let mut queue := (Array.range n).qsort fun i j => ranked[i]! < ranked[j]!
+  let mut pending := Array.mkArray n true
+  let mut table := Array.mkArray (n+1) ({} : FirstMenus)
+  let mut head := 0
+  while head < queue.size do
+    let i := queue[head]!
+    head := head + 1
+    pending := pending.set! i false
+    let summary := firstMenusAt i g.nodes[i]! table
+    if summary != table[i]! then
+      table := table.set! i summary
+      for parent in g.pred[i]! do
+        unless pending[parent]! do
+          pending := pending.set! parent true
+          queue := queue.push parent
+  return table
 
 /-- A structurally located first-decision loop option. The scan is over the VM
 control flow, not a page list or a table of known menu ids. -/
@@ -847,12 +857,14 @@ structure LoopSite where
   deriving Inhabited, Repr
 
 def directLoopSites (p : Program) (menus : Array GameMenu := gameMenus p) : Array LoopSite := Id.run do
+  let g := Solver.buildGraph p #[]
+  let table := firstMenus g
   let mut sites := #[]
   for m in menus do
     let some boundary := menuDispatchEnd? p m.cursor | continue
     for i in [:m.choices.size] do
       let some entry := menuOptionEntry? p m.cursor i | continue
-      if scanLoop p m.cursor entry then
+      if table[g.vertex ⟨m.cursor.scene,entry⟩]!.sites.testBit (g.vertex m.cursor) then
         sites := sites.push ⟨m.cursor,m.line,i,entry,boundary⟩
   return sites
 
