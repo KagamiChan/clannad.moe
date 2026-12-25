@@ -69,7 +69,7 @@ test('Save Hints filter AFTER STORY prerequisites by recorded history', async ({
   await page.evaluate(() => localStorage.removeItem('clannad:plannerHistory'))
 })
 
-test('Save Hints in the plan follow the selected target and checked progress', async ({ page, guide, companion }) => {
+test('Save Hints in the plan follow the selected target and saved progress', async ({ page, guide, companion }) => {
   await guide.gotoChapter('zh', 'public/apr-18')
   await guide.toggleSaveHints()
   await companion.open()
@@ -80,11 +80,8 @@ test('Save Hints in the plan follow the selected target and checked progress', a
   await companion.change.click()
   await page.locator('[data-category=event]').click()
   await companion.pickTarget('tomoyo_0520')
-  await companion.tab('progress').click()
-  await companion.editProgress()
-  await page.locator('details:not([data-manual-progress]):has([data-plan-clear="15"]) > summary').click()
-  await page.locator('[data-plan-clear="15"]').check()
-  await companion.tab('plan').click()
+  await companion.seedProgress(['clear:15', 'orb:1'])
+  await companion.open('plan')
   await companion.openChecklist()
   await expect(page.locator('[data-plan-step] [data-plan-node="apr18_0310"]')).toBeVisible()
   await expect(page.locator('[data-save-here="apr18_0290"]')).toHaveCount(0)

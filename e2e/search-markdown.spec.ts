@@ -57,10 +57,9 @@ test('first search loads only the active index and restores visited cards', asyn
   await expect(page).toHaveURL(visitedUrl)
   await expect(guide.drawer.locator('input[type=checkbox]')).toHaveCount(0)
   await guide.closeDrawer()
-  await companion.open()
-  await companion.tab('progress').click()
-  await companion.editProgress()
-  await page.getByLabel('当前光玉数', { exact: true }).fill('1')
+  await companion.open('progress')
+  await expect(companion.panel.getByRole('spinbutton')).toHaveCount(0)
+  await expect(companion.panel.getByRole('checkbox')).toHaveCount(0)
   await guide.closeDrawer()
 })
 

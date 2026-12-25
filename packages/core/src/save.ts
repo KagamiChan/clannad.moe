@@ -612,22 +612,13 @@ export function describeSave(save: ParsedSave): SaveReport {
  * decremented when an orb is spent (seen6429.ss:414, seen6729.ss:322), tested
  * as light < 11 at seen6800.ss:10667 and light == 13 at seen6801.ss:5055.
  */
-export function derivedOrbCount(progress: readonly string[], sources: ReadonlySet<string>): number {
+export function derivedOrbCount(progress: readonly string[]): number {
   let count = progress.includes(spendKey) ? -1 : 0
-  for (const key of sources) if (progress.includes(key)) count++
+  for (const key of orbKeys) if (progress.includes(key)) count++
   return Math.max(0, Math.min(MAX_ORBS, count))
 }
 
-export function setSchoolClears(old: string[], marked: boolean, sources: ReadonlySet<string>): string[] {
-  const school = AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)
-  const next = old.filter(
-    (key) => !school.includes(key) && key !== derivedFukoClear && (marked || !FUKO_ENDINGS.has(key)),
-  )
-  if (marked) next.push(...school)
-  return countOrbs(old) === derivedOrbCount(old, sources) ? setOrbCount(next, derivedOrbCount(next, sources)) : next
-}
-
-export function toggleProgressMark(old: string[], key: string, sources: ReadonlySet<string>): string[] {
+export function toggleProgressMark(old: string[], key: string): string[] {
   const next = old.includes(key) ? old.filter((item) => item !== key) : [...old, key]
   if (key === fukoClear) {
     return next.filter((item) => item !== derivedFukoClear && (next.includes(fukoClear) || !FUKO_ENDINGS.has(item)))
@@ -639,10 +630,10 @@ export function toggleProgressMark(old: string[], key: string, sources: Readonly
     }
     return next
   }
-  if (!sources.has(key) && key !== spendKey) return next
-  // A different held count may come from a save or a manual adjustment.
-  if (countOrbs(old) !== derivedOrbCount(old, sources)) return next
-  return setOrbCount(next, derivedOrbCount(next, sources))
+  if (!orbKeys.has(key) && key !== spendKey) return next
+  // Preserve an imported balance when the known sources do not account for it.
+  if (countOrbs(old) !== derivedOrbCount(old)) return next
+  return setOrbCount(next, derivedOrbCount(next))
 }
 
 export function isSaveFileName(name: string): boolean {

@@ -1,5 +1,5 @@
 import { variantChoiceLabels } from './localize-guide'
-import { getSteamAchievement, steamAchievementTitle } from './steam-achievements'
+import { getSteamAchievement, steamAchievementTitle, toggleGoal } from './steam-achievements'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -24,7 +24,7 @@ export type CompanionBundle = {
   domain: PlannerDomain
 }
 import { droppedSaves } from './save-files'
-import { AFTER_STORY_CLEAR_FLAGS, countOrbs, setOrbCount, setSchoolClears } from '@clannad/core/save'
+import { AFTER_STORY_CLEAR_FLAGS, countOrbs } from '@clannad/core/save'
 import {
   applyReviewedSaveAtom,
   importSaveAtom,
@@ -244,17 +244,7 @@ export function CompanionTabs({
     browse,
     choose,
     onJumpStep: planner.onJumpStep,
-    onToggle: (key) =>
-      update((old) => {
-        const item = getSteamAchievement(key)
-        if (item && domain) return domain.toggleAchievement(old, item)
-        if (domain) return domain.toggleProgress(old, key)
-        return old.includes(key) ? old.filter((k) => k !== key) : [...old, key]
-      }),
-    onOrbCountChange: (next) => update((old) => setOrbCount(old, next)),
-    markSchool: (marked) => {
-      if (domain) update((old) => setSchoolClears(old, marked, domain.orbKeys))
-    },
+    onToggle: (key) => update((old) => toggleGoal(old, key)),
   }
 
   return (
@@ -467,7 +457,6 @@ export function CompanionTabs({
                     }
                   : undefined
               }
-              onTabChange={onTabChange}
             />
           )}
         </TabsContent>

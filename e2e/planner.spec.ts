@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test'
 import { AFTER_STORY_CLEAR_FLAGS } from '@clannad/core/save'
 import messages from '../packages/web/messages/en.json' with { type: 'json' }
 import { loadGuide } from '../scripts/planner/guide-loader.ts'
-import { syntheticGlobal } from '../scripts/test/save-fixture.ts'
 import { test, expect } from './fixtures.ts'
 import { nodeIndex, waitForHydration } from './helpers.ts'
 
@@ -155,7 +154,6 @@ test.describe(() => {
     const change = companion.change
     const button = (name: string | RegExp) => panel.getByRole('button', { name })
     const tick = active.locator('[data-plan-step] input').first()
-    const orbs = companion.orbInput()
     await guide.gotoChapter('zh', 'after-story', 'after_story_0010')
     await companion.open()
     expect(
@@ -206,8 +204,8 @@ test.describe(() => {
     expect(
       await (await chooser).element().evaluate((input) => input instanceof HTMLInputElement && input.webkitdirectory),
     ).toBeTruthy()
-    await companion.editProgress()
-    await orbs.fill('1')
+    await companion.uploadGlobal('first.sav', [1])
+    await companion.applySave()
     await plan.click()
     async function checkWishes(unlocked: boolean) {
       await panel.locator('[data-category=event]').click()
@@ -245,12 +243,11 @@ test.describe(() => {
     await expect(active.getByRole('listitem')).toContainText(nodeIndex('zh').tomoyo_0800.text)
     await expect(active.locator('[data-plan-pivot=nagisa_1690]')).toBeVisible()
     await progress.click()
-    await companion.editProgress()
-    const schoolSummary = panel.locator('details:not([data-manual-progress]):has([data-plan-clear="15"]) > summary')
-    await schoolSummary.click()
-    const clear = (flag: number) => panel.locator('[data-plan-clear="' + flag + '"]')
-    await clear(2).check()
-    await clear(15).check()
+    const save = new Array<number>(120).fill(0)
+    save[0] = 1
+    save[2] = save[15] = 1
+    await companion.uploadGlobal('school.sav', save)
+    await companion.applySave()
     await plan.click()
     const steps = active.locator('[data-plan-step] [data-plan-node]')
     const combo = await steps.evaluateAll((items) => items.map((item) => item.getAttribute('data-plan-node')))
@@ -268,16 +265,10 @@ test.describe(() => {
     expect(combo.includes('apr18_0560') || combo.includes('apr19_0260')).toBeTruthy()
     await change.click()
     await checkWishes(true)
-    await progress.click()
-    await companion.editProgress()
-    if (!(await clear(2).isVisible())) await schoolSummary.click()
-    await clear(2).uncheck()
-    await clear(15).uncheck()
-    await schoolSummary.click()
   })
 })
 
-test('manual orbs unlock AFTER STORY and replay restores step checks', async ({ page, guide, companion }) => {
+test('saved clears unlock AFTER STORY and replay restores step checks', async ({ page, guide, companion }) => {
   const panel = companion.panel
   const active = companion.active
   const progress = companion.tab('progress')
@@ -285,16 +276,8 @@ test('manual orbs unlock AFTER STORY and replay restores step checks', async ({ 
   const change = companion.change
   const button = (name: string | RegExp) => panel.getByRole('button', { name })
   const tick = active.locator('[data-plan-step] input').first()
-  const orbs = companion.orbInput()
   await guide.gotoChapter('zh', 'after-story', 'after_story_0010')
-  await companion.open()
-  await progress.click()
-  await companion.editProgress()
-  await orbs.fill('13')
-  const meters = panel.locator('.companion-summary').getByRole('progressbar')
-  await expect(meters.first()).toHaveAttribute('aria-valuenow', '13')
-  await expect(button(/同步标记已解锁/)).toBeVisible()
-  await expect(panel.locator('[data-orb-source]:checked')).toHaveCount(0)
+  await companion.open('progress')
   await button('重置进度').click()
   await expect(button('确认重置')).toBeVisible()
   await plan.click()
@@ -307,7 +290,17 @@ test('manual orbs unlock AFTER STORY and replay restores step checks', async ({ 
   await expect(card.locator('[data-plan-pivot]')).toHaveCount(12)
   await expect(page.locator('.companion-active-dot')).toHaveCount(0)
   await expect(card.locator('details[open]')).toHaveCount(0)
-  await card.locator('> button').click()
+  const fields = new Array<number>(120).fill(0)
+  for (const flag of AFTER_STORY_CLEAR_FLAGS) fields[flag] = 1
+  fields[0] = 13
+  fields[56] = 2
+  async function syncProgress(name: string) {
+    await progress.click()
+    await companion.uploadGlobal(name, fields)
+    await companion.applySave()
+    await plan.click()
+  }
+  await syncProgress('school.sav')
   await expect(panel.locator('[data-plan-status=reachable]')).toBeVisible()
   await companion.openChecklist()
   await expect(tick).toBeVisible()
@@ -333,27 +326,11 @@ test('manual orbs unlock AFTER STORY and replay restores step checks', async ({ 
   await panel.locator('[data-plan-completion]').click()
   await expect(tick).toBeChecked()
   await expect(companion.status.getByRole('button')).toHaveCount(0)
-  await progress.click()
-  await companion.editProgress()
-  await expect(button('确认重置')).toHaveCount(0)
-  await expect(orbs).toHaveValue('13')
-  await expect(panel.locator('[data-orb-source]')).toHaveCount(14)
-  await panel.locator('details:not([data-manual-progress]):has([data-plan-clear="43"]) > summary').click()
-  expect(
-    await panel
-      .locator('[data-plan-clear]:visible')
-      .evaluateAll((elements) => elements.map((el) => el.getAttribute('data-plan-clear'))),
-  ).toEqual(['32', '43'])
   const tabs = panel.locator('[role=tablist]').locator('..')
   expect(await tabs.evaluate((el) => el.clientWidth === el.parentElement!.parentElement!.clientWidth)).toBeTruthy()
-  await panel.locator('details:not([data-manual-progress]):has([data-plan-clear="15"]) > summary').click()
-  await button('清除全部 12 项').click()
-  await button(/同步标记已解锁/).click()
-  await expect(orbs).toHaveValue('13')
-  await orbs.fill('12')
-  await panel.locator('[data-orb-list=edit] > summary').click()
-  for (const flag of [8, 11, 7, 14]) await panel.locator('[data-orb-source="' + flag + '"]').check()
-  await plan.click()
+  fields[0] = 12
+  for (const flag of [8, 11, 7, 14]) fields[flag] = 1
+  await syncProgress('after.sav')
   await change.click()
   await panel.locator('[data-show-next]').click()
   await expect(panel.locator('[data-recommend-target=nagisa_1330]')).toBeVisible()
@@ -367,10 +344,9 @@ test('manual orbs unlock AFTER STORY and replay restores step checks', async ({ 
   await expect(active.locator('li')).toHaveCount(1)
   await expect(active.locator('[data-plan-pivot=nagisa_1330]')).toBeVisible()
   await active.locator('[data-plan-pivot=nagisa_1330]').click()
-  await progress.click()
-  await companion.editProgress()
-  await panel.locator('[data-plan-clear="32"]').check()
-  await plan.click()
+  fields[32] = 1
+  fields[0] = 11
+  await syncProgress('wish.sav')
   await companion.status.getByRole('button').click()
   await companion.openChecklist()
   await expect(tick).toBeVisible()
@@ -391,17 +367,12 @@ test('import recommendations retain manual answers and flag orb discrepancies', 
   await companion.pickTarget('nagisa_1330')
   await progress.click()
   const flags = new Array<number>(120).fill(0)
-  flags[0] = 13
+  flags[0] = 12
   flags[56] = 2 // Unknown carryover keeps the manual question available.
   flags[32] = 1
-  await companion.editProgress()
   await button('重置进度').click()
   for (const flag of AFTER_STORY_CLEAR_FLAGS) flags[flag] = 1
-  await companion.uploadSaves({
-    name: 'replay.sav',
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.from(syntheticGlobal(flags)),
-  })
+  await companion.uploadGlobal('replay.sav', flags)
   await expect(panel.locator('.save-result[data-kind=global]')).toBeVisible()
   await companion.applySave()
   await expect(button('确认重置')).toHaveCount(0)
@@ -416,8 +387,7 @@ test('import recommendations retain manual answers and flag orb discrepancies', 
   await question.selectOption('nagisa_1800')
   await expect(active.locator('[data-plan-rewind]')).toBeVisible()
   await progress.click()
-  await companion.editProgress()
-  await companion.orbInput().fill('12')
+
   await button('按最新进度推荐下一条路线').click()
   await companion.pickTarget('after_story_1860')
   await expect(active.locator('[data-answer=nagisa_1780]')).toBeVisible()
@@ -449,13 +419,8 @@ test('import recommendations retain manual answers and flag orb discrepancies', 
 
   await companion.open()
   await progress.click()
-  flags[0] = 12
   for (const flag of [7, 8, 10, 11, 14, 33]) flags[flag] = 1
-  await companion.uploadSaves({
-    name: 'all.sav',
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.from(syntheticGlobal(flags)),
-  })
+  await companion.uploadGlobal('all.sav', flags)
   await expect(panel.locator('.save-result[data-file="all.sav"]')).toBeVisible()
   await companion.applySave()
   await button('按最新进度推荐下一条路线').click()
@@ -469,40 +434,21 @@ test('import recommendations retain manual answers and flag orb discrepancies', 
   await expect(mismatch).toHaveCount(0)
 })
 
-test('manual event progress filters individual scenes independently', async ({ guide, companion }) => {
-  await guide.gotoChapter('zh', 'public/apr-18')
-  const event = companion.panel.locator('[data-event-target=sunohara_0130]')
-  for (const completed of [true, false]) {
-    await companion.open('progress')
-    await companion.editProgress()
-    await event.setChecked(completed)
-    await companion.open('plan')
-    await companion.openCatalog()
-    await companion.panel.locator('[data-category=event]').click()
-    await companion.panel.locator('[data-plan-filter=incomplete]').click()
-    await expect(companion.target('sunohara_0130')).toHaveCount(completed ? 0 : 1)
-    await expect(companion.target('sunohara_0170')).toBeVisible()
-  }
-})
-
-test('persisted progress restores checked controls and home continue link', async ({ page, guide, companion }) => {
+test('persisted progress restores the summary, individual event filters and home continue link', async ({
+  page,
+  guide,
+  companion,
+}) => {
   await guide.gotoChapter('zh', 'public/apr-21')
-  await companion.seedProgress(['apr26_0010', 'apr21_0080', '光玉 1', 'sunohara_0130'])
+  await companion.seedProgress(['sunohara_0130', 'apr26_0010', 'apr21_0080', '光玉 1'])
   await companion.open('progress')
-  await expect(companion.orbInput()).toBeHidden()
-  await expect(companion.panel.locator('[data-plan-clear="32"]')).toBeHidden()
-  const event = companion.panel.locator('[data-event-target=sunohara_0130]')
-  await expect(event).toBeHidden()
-  await companion.editProgress()
-  await expect(page.getByLabel('当前光玉数', { exact: true })).toBeVisible()
-  await expect(page.getByLabel('当前光玉数', { exact: true })).toHaveValue('1')
-  await expect(event).toBeChecked()
-  await event.uncheck()
-  await companion.panel.locator('[data-manual-progress] > summary').click()
-  await expect(event).toBeHidden()
-  await companion.editProgress()
-  await expect(event).not.toBeChecked()
-  await expect.poll(() => companion.readProgress()).not.toContain('sunohara_0130')
+  await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '1')
+  await companion.open('plan')
+  await companion.openCatalog()
+  await companion.panel.locator('[data-category=event]').click()
+  await companion.panel.locator('[data-plan-filter=incomplete]').click()
+  await expect(companion.target('sunohara_0130')).toHaveCount(0)
+  await expect(companion.target('sunohara_0170')).toBeVisible()
   await guide.closeDrawer()
   // Returning players see a client-side continue link on the homepage with zero hydration mismatch.
   await page.goto('/zh/')
@@ -629,10 +575,7 @@ test('previewing a cross-route Light Orb separates a prior clear from this run a
   await panel.locator('[data-resume-target]').click()
   await expect(companion.active).toHaveAttribute('data-active-target', 'kotomi_0950')
   expect(await state()).toEqual(before)
-  await companion.open('progress')
-  await companion.editProgress()
-  await panel.locator('details:not([data-manual-progress]):has([data-plan-clear="13"]) > summary').click()
-  await panel.locator('[data-plan-clear="13"]').check()
+  await companion.seedProgress(['clear:13'])
   await companion.open('plan')
   await companion.change.click()
   await panel.locator('[data-category=orb]').click()

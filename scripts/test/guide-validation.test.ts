@@ -11,10 +11,10 @@ import {
   achievementKey,
   achievementTargetKey,
   isAchievementUnlocked,
-  orbKeys,
   presentAchievement,
   unlockedAchievementCount,
 } from '../../packages/web/src/steam-achievements.ts'
+import { orbKeys } from '@clannad/core/save'
 import { generateGraph } from '../planner/generate-planner.ts'
 import { checkSkipCauses } from '../web/validate-skip-causes.ts'
 import { countSchoolClears, visitedCount } from '@clannad/core/progress'

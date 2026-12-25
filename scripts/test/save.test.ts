@@ -16,7 +16,6 @@ import {
   parseSaveBuffer,
   parseSaveFolder,
   SaveFormatError,
-  setSchoolClears,
   slotSectionId,
   setOrbCount,
   summarizeSaveSync,
@@ -135,7 +134,7 @@ test('verified counts replace held orbs while manual events and visits survive',
 
 test('spending and retrospective awards respect manual counts and the orb cap', () => {
   const sources = new Set([3, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 30, 31, 33].map(plannerClearKey))
-  const toggle = (progress: string[], flag: number) => toggleProgressMark(progress, plannerClearKey(flag), sources)
+  const toggle = (progress: string[], flag: number) => toggleProgressMark(progress, plannerClearKey(flag))
   const spentAtZero = toggle([], 32)
   assert.equal(countOrbs(spentAtZero), 0)
   assert.deepEqual(toggle(spentAtZero, 32), [], 'undoing a spend at zero cannot grant an orb')
@@ -796,26 +795,19 @@ test('verified false event states clear stale marks in Siglus and RealLive while
   )
 })
 
-test('removing clear:2 strips Fuko ending keys across toggle, school reset, and save import', () => {
-  const sources = new Set([plannerClearKey(3)])
-  const withDerived = toggleProgressMark([], 'fuuko_1700', sources)
+test('removing clear:2 strips Fuko ending keys across toggle and save import', () => {
+  const withDerived = toggleProgressMark([], 'fuuko_1700')
   assert.ok(
     withDerived.includes('fuuko_1700') && withDerived.includes('clear:2') && withDerived.includes('derived:clear:2'),
   )
 
   // Unchecking clear:2 strips all Fuko ending keys and derived:clear:2.
-  const withMultiple = toggleProgressMark(withDerived, 'fuuko_1860', sources)
-  assert.deepEqual(toggleProgressMark(withMultiple, 'clear:2', sources), [])
+  const withMultiple = toggleProgressMark(withDerived, 'fuuko_1860')
+  assert.deepEqual(toggleProgressMark(withMultiple, 'clear:2'), [])
 
   // Checking clear:2 preserves existing Fuko ending keys and promotes to explicit clear.
-  const promoted = toggleProgressMark(['fuuko_1700'], 'clear:2', sources)
+  const promoted = toggleProgressMark(['fuuko_1700'], 'clear:2')
   assert.deepEqual(promoted, ['fuuko_1700', 'clear:2'])
-
-  // setSchoolClears(false) strips Fuko endings; setSchoolClears(true) preserves them.
-  assert.deepEqual(setSchoolClears(withMultiple, false, sources), [])
-  const markedAll = setSchoolClears(withDerived, true, sources)
-  assert.ok(markedAll.includes('fuuko_1700') && markedAll.includes('clear:2'))
-  assert.equal(markedAll.includes('derived:clear:2'), false)
 
   // Importing a fresh save (G[2] === 0) strips Fuko endings along with clear:2.
   const zeroReport = blankGlobal()

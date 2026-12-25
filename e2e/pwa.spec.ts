@@ -77,7 +77,7 @@ test.describe('Offline browsing', () => {
       buffer: Buffer.from(syntheticGlobal(fields)),
     })
     await companion.applySave()
-    await expect(companion.orbInput()).toHaveValue('11')
+    await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '11')
 
     const fallback = await page.goto('/en/guide/misae')
     expect(fallback?.fromServiceWorker()).toBe(true)

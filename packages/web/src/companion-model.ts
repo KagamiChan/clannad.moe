@@ -6,7 +6,7 @@ import type { PlannerDomain, TargetGroup } from './planner-domain'
 import type { LoadedSaveReport, SaveImportError, SaveReview } from './save-actions'
 import type { SaveSource } from './save-files'
 import type { SteamMenus } from './data'
-import type { CompanionTab, SaveSync } from './state'
+import type { SaveSync } from './state'
 
 export type SaveControls = {
   lastSync: SaveSync | null
@@ -60,8 +60,6 @@ export type CompanionModel = {
   browse: (group?: TargetGroup | 'next') => void
   choose: (id: string, from?: 'entry' | 'focus') => void
   onToggle: (key: string) => void
-  markSchool: (marked: boolean) => void
-  onOrbCountChange: (next: number) => void
   onJumpStep: PlannerControls['onJumpStep']
 }
 
@@ -82,7 +80,6 @@ export type PlannerTabProps = {
   model: CompanionModel
   planner: PlannerControls
   picker: PickerState | undefined
-  onTabChange: (next: CompanionTab) => void
 }
 
 export const linkClass =

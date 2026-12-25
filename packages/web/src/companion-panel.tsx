@@ -99,7 +99,7 @@ function EndingNote({ item, model }: { item: PlannerTarget; model: PlannerTabPro
   ) : null
 }
 
-export function PlannerTab({ model, planner, picker, onTabChange }: PlannerTabProps) {
+export function PlannerTab({ model, planner, picker }: PlannerTabProps) {
   if (picker?.home) {
     const { lang, orbCount, progress } = model
     const domain = model.domain!
@@ -141,15 +141,7 @@ export function PlannerTab({ model, planner, picker, onTabChange }: PlannerTabPr
   const resolvedTargetId = resolveTargetId(planner.target)
   const chosen = domain.plannerTargets.find((item) => item.id === resolvedTargetId)
   if (!chosen || !planner.plan) return null
-  return (
-    <ActivePlanView
-      model={model}
-      planner={planner}
-      chosen={chosen}
-      activePlan={planner.plan}
-      onTabChange={onTabChange}
-    />
-  )
+  return <ActivePlanView model={model} planner={planner} chosen={chosen} activePlan={planner.plan} />
 }
 
 type PickerProps = Pick<PlannerTabProps, 'model'> & {
@@ -818,12 +810,12 @@ function AchievementOverviewView({ model, item, school }: AchievementProps & Pic
   )
 }
 
-type ActiveProps = Pick<PlannerTabProps, 'model' | 'planner' | 'onTabChange'> & {
+type ActiveProps = Pick<PlannerTabProps, 'model' | 'planner'> & {
   chosen: PlannerTarget
   activePlan: NonNullable<PlannerControls['plan']>
 }
 
-function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: ActiveProps) {
+function ActivePlanView({ model, planner, chosen, activePlan }: ActiveProps) {
   const domain = model.domain!
   const {
     pathPlanner,
@@ -836,8 +828,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
     completionKeys,
     schoolOrder,
   } = domain
-  const { lang, progress, choose, displayTitle, chapterTitle, schoolLabel, schoolClearsCount, markSchool, onToggle } =
-    model
+  const { lang, progress, choose, displayTitle, chapterTitle, schoolLabel, schoolClearsCount, onToggle } = model
   const { focus, target, history, onHistory, overlay, onOverlay, replayTarget, setReplayTarget } = planner
   const locale = { locale: lang }
   const colon = lang === 'en' ? ': ' : '：'
@@ -911,14 +902,13 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
     }
     const req = gate.requirement
     if (req.kind === 'event') {
+      const event = plannerTargets.find((item) => item.eventKey === req.key)
       return (
         <div className="flex w-full items-center justify-between gap-2">
           <span>
             {m.ui_plan_event_need({ event: coreValue(lang, 'event.' + req.key + '.label', req.key) }, locale)}
           </span>
-          <button type="button" className={pivotClass} onClick={() => onTabChange('progress')}>
-            {m.ui_companion_tab_progress({}, locale)} →
-          </button>
+          {event && event.id !== chosen.id && pivot(event.id)}
         </div>
       )
     }
@@ -1246,14 +1236,6 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
       {unlock && (
         <Alert variant="warm" role="group" data-plan-unlock className="space-y-2">
           <AlertTitle>{m.ui_plan_unlock_title({ done: schoolClearsCount }, locale)}</AlertTitle>
-          <Button
-            type="button"
-            size="sm"
-            className="h-auto w-full whitespace-normal py-2 text-xs"
-            onClick={() => markSchool(true)}
-          >
-            {m.ui_plan_unlock_after_story({}, locale)}
-          </Button>
           <details>
             <summary className="cursor-pointer py-1 font-medium">{m.ui_plan_remaining({}, locale)}</summary>
             <ul className="divide-y divide-[var(--accent-gold-border)]/70">

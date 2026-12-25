@@ -13,7 +13,6 @@ import {
   parseSaveBuffer,
   plannerClearKey,
   setOrbCount,
-  setSchoolClears,
   countOrbs,
   toggleProgressMark,
 } from '@clannad/core/save'
@@ -501,8 +500,7 @@ test('both wishes require a Fuko clear even with a manual orb', () => {
 })
 
 test('manual Fuko endings share a route clear until the last mark is removed', () => {
-  const sources = new Set(data.targets.flatMap((t) => (t.kind === 'orb' ? [plannerClearKey(t.flag!)] : [])))
-  const toggle = (progress: string[], key: string) => toggleProgressMark(progress, key, sources)
+  const toggle = toggleProgressMark
   const initial = setOrbCount([], 1)
   for (const ending of ['fuuko_1700', 'fuuko_1860', 'fuuko_1870']) {
     const marked = toggle(initial, ending)
@@ -524,7 +522,6 @@ test('manual Fuko endings share a route clear until the last mark is removed', (
   // Explicit clears survive undoing the last ending mark. Removing the clear removes all three ending marks.
   const checked = toggle(initial, 'clear:2')
   assert.deepEqual(toggle(toggle(checked, 'fuuko_1860'), 'fuuko_1860'), checked)
-  assert.ok(toggle(setSchoolClears(first, true, sources), 'fuuko_1860').includes('clear:2'))
   const syncedCleared = applySaveImport(first, { inspectOnly: false, events: [], clears: [{ flag: 2, cleared: true }] })
   assert.ok(syncedCleared.includes('fuuko_1860') && syncedCleared.includes('clear:2'))
   assert.equal(syncedCleared.includes('derived:clear:2'), false)

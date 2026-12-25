@@ -112,7 +112,6 @@ test('ResetProgressControl preserves focus across open, cancel, Escape, and conf
   await companion.open()
   await companion.tab('progress').click()
 
-  await companion.editProgress()
   const resetBtn = page.getByRole('button', { name: 'Reset progress' })
   await resetBtn.scrollIntoViewIfNeeded()
   await resetBtn.focus()

@@ -10,7 +10,8 @@ for (const width of [390, 1024, 1440]) {
     await page.setViewportSize({ width, height: 844 })
     await guide.gotoChapter('zh', 'public/apr-18')
     await companion.open('progress')
-    await companion.editProgress()
+    const list = companion.panel.locator('[data-orb-list]')
+    await list.locator('summary').click()
     await guide.openNode('apr18_0010')
     const detail = page.locator('[data-node-sheet]')
     await expect(detail).toBeVisible()
@@ -26,13 +27,13 @@ for (const width of [390, 1024, 1440]) {
     }
     await detail.locator('.close').click()
     await expect(detail).not.toBeAttached()
-    await expect(companion.orbInput()).toBeInViewport()
+    await expect(list.getByRole('listitem').first()).toBeInViewport()
     if (width === 1440) {
       await page.locator('a[href="/zh/guide/public/apr-19"]:visible').first().click()
       await expect(page).toHaveURL(/apr-19$/)
-      await expect(companion.orbInput()).toBeInViewport()
+      await expect(list.getByRole('listitem').first()).toBeInViewport()
       await page.goBack()
-      await expect(companion.orbInput()).toBeInViewport()
+      await expect(list.getByRole('listitem').first()).toBeInViewport()
       await guide.openNode('apr18_0010')
       await companion.tab('progress').press('Escape')
       await expect(companion.panel).not.toBeAttached()
@@ -332,7 +333,7 @@ test('AFTER STORY badges and references link to named targets', async ({ page, g
   await field.press('Escape')
   await field.press('Escape')
   await companion.open('progress')
-  const orbList = companion.panel.locator('[data-orb-list=view]')
+  const orbList = companion.panel.locator('[data-orb-list]')
   await orbList.locator('summary').click()
   await expect(orbList.getByRole('listitem')).toHaveCount(14)
   await expect(orbList.getByRole('checkbox')).toHaveCount(0)
@@ -493,16 +494,16 @@ test('Shift+Tab keeps focused controls unobstructed in chapter reading and My Gu
   })
   expect(await page.locator(sheetBodySelector).evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   await companion.tab('progress').click()
-  await expect(companion.orbInput()).toBeHidden()
+  await expect(companion.orbSummary).toBeVisible()
   expect(await page.locator(sheetBodySelector).evaluate((el) => el.scrollTop)).toBe(0)
 
-  // Progress tab reverse Shift+Tab including "Prior-run assumptions" summary
-  await companion.editProgress()
+  // Exercise reverse tabbing across the expanded collection.
+  await companion.panel.locator('[data-orb-list] summary').click()
   const lastProgressControl = page.locator(sheetBodySelector).locator('button, a, input, select, summary').last()
   await lastProgressControl.scrollIntoViewIfNeeded()
   await lastProgressControl.focus()
   const progressVisited = await assertReverseTabUnobstructed(tabHeaderSelector, sheetBodySelector, 80)
-  expect(progressVisited.some((item) => item.includes('Prior-run assumptions'))).toBe(true)
+  expect(progressVisited.length).toBeGreaterThan(14)
 
   // 3. 200% browser zoom check (via CSS zoom = 2) on both ChapterReading and My Guide drawer
   await page.evaluate(() => {

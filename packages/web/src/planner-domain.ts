@@ -1,29 +1,12 @@
 import type { NodeIndexEntry } from '@clannad/core/types'
 import { cachedLoad, loadPlannerData } from './data'
 import { createRecommendations } from './planner-recommendations'
-import {
-  achievementKey,
-  achievementTargetKey,
-  getSteamAchievement,
-  isAchievementUnlocked,
-  orbKeys,
-  type SteamAchievement,
-} from './steam-achievements'
-export { orbKeys } from './steam-achievements'
+import { getSteamAchievement, isAchievementUnlocked } from './steam-achievements'
 import { activeSavePoints } from './save-points'
 import { coreValue, m, routeLabel, type Lang } from './i18n'
 import { createPathPlanner, type Plan, type RunHistory } from '@clannad/core/path-planner'
 import type { Gate, PersistentGate, PlannerData, PlannerTarget } from '@clannad/core/planner-types'
-import {
-  AFTER_STORY_CLEAR_FLAGS,
-  countOrbs,
-  spend,
-  tapeCounter,
-  MAX_ORBS,
-  PLANNER_CLEAR_FLAGS,
-  toggleProgressMark,
-  plannerClearKey,
-} from '@clannad/core/save'
+import { AFTER_STORY_CLEAR_FLAGS, countOrbs, MAX_ORBS, plannerClearKey } from '@clannad/core/save'
 
 const disjunctionFormatters = new Map<Lang, Intl.ListFormat>()
 
@@ -44,27 +27,6 @@ export const AFTER_STORY_CLEAR_SET = new Set(AFTER_STORY_CLEAR_FLAGS)
 export function resolveTargetId(id: string) {
   const a = getSteamAchievement(id)
   return a?.kind === 'target' ? a.targetId : id
-}
-
-export const milestones = PLANNER_CLEAR_FLAGS.filter(
-  (flag) =>
-    flag !== tapeCounter.flag &&
-    flag !== spend.flag &&
-    !AFTER_STORY_CLEAR_SET.has(flag) &&
-    !orbKeys.has(plannerClearKey(flag)),
-)
-
-export function toggleProgress(old: string[], key: string) {
-  return toggleProgressMark(old, key, orbKeys)
-}
-
-export function toggleAchievement(old: string[], a: SteamAchievement) {
-  const manual = achievementKey(a.id)
-  if (a.kind !== 'target') return toggleProgress(old, manual)
-  const key = achievementTargetKey(a)
-  const next = old.filter((k) => k !== manual)
-  if (old.includes(manual) && !next.includes(key)) return next
-  return toggleProgress(next, key)
 }
 
 export function groupOf(target: PlannerTarget): TargetGroup {
@@ -283,30 +245,20 @@ export function createPlannerDomain(plannerData: PlannerData) {
     plannerClears,
     clearLabelTarget,
     clearRequirementLabel,
-    targetGroups,
-    AFTER_STORY_CLEAR_SET,
-    resolveTargetId,
     schoolOrder,
     completionKeys,
     isCompleted,
-    feasibleOrb,
     nextOrbs,
     recommendations,
     orbTargets,
-    milestones,
-    orbKeys,
-    toggleProgress,
-    toggleAchievement,
     canContinue,
     buildActivePlan,
     groupOf,
     endingTargets,
     eventTargets,
-    requirementKey,
     endingAfter,
     orbPreview,
     chapterGoals,
-    routeNotes,
     savePointsForGuide,
   }
 }

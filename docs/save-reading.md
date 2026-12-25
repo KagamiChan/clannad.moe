@@ -40,7 +40,7 @@ progress fields from the game's own `_CL_sys01.inc`:
 
 | Field | Source | Guide result |
 | --- | --- | --- |
-| Current Light Orbs | `G[0]` (line 302) | Sets the current count exactly, from 0 to 13. A lower verified count replaces a higher manual count. |
+| Current Light Orbs | `G[0]` (line 302) | Sets the current count exactly, from 0 to 13. A lower verified count replaces a higher count. |
 | Fuko Master | `G[22]` (line 321), or achievement `G[117]` (line 371) | Sets the **Fuko Master** event mark to the verified save value. |
 | Tomoyo's 64-hit combo | Achievement `G[118]` (line 372) | Sets the **64HIT** event mark to the verified save value. |
 | April 14 tape menu | `G[20]` (`seen0414.ss:720`) | Zero skips the menu. Values 1 through 7 unlock it after the April 15 morning scene (`seen0415.ss:313–370`). |
@@ -49,7 +49,7 @@ progress fields from the game's own `_CL_sys01.inc`:
 `G[0]` is a current count, not a lifetime total. The scripts decrement it when
 an orb is spent (`seen6429.ss:414`, `seen6729.ss:322`), test it against 11 for
 the P64 branch (`seen6800.ss:10667`), and test it against exactly 13 for the P67
-branch (`seen6801.ss:5055`). The guide therefore labels the control “Current Light Orbs” and imports the saved value rather than keeping the larger
+branch (`seen6801.ss:5055`). The guide therefore labels the balance “Current Light Orbs” and imports the saved value rather than keeping the larger
 number.
 
 The report shows the orb count and the two event marks. If `G[0]` is absent or outside 0–13,
@@ -60,7 +60,7 @@ The planner maps the AFTER STORY unlock flags from the title promotion at
 `seen0001.ss:859` and the first-award flags from the sections' `clearAwards`.
 It also reads `G[43]` for the repeat True Ending branch at `seen6803.ss:46`.
 These are separate from visited cards and the current orb total. The target
-panel shows which clears and awards are recorded and lets the reader edit them.
+panel shows the recorded awards and the remaining unlock requirements.
 Siglus saves also sync six dedicated Steam achievement keys independently
 of flowchart visits. Achievements outside the mapped clears, events, targets
 and six keys remain untouched. Gallery, music and voice unlock tables and
@@ -281,9 +281,7 @@ applying. Unrelated edits survive the sync.
   count after the game spends an orb. An unknown count leaves the count alone.
 - Unavailable flag values leave the corresponding marks alone.
 - A folder containing no supported saves shows a localized error.
-- When the held count matches the checked sources minus the Fuko spend
-  (bounded to 0–13), editing those marks updates the count. Otherwise the
-  browser keeps the manual or imported count and offers a one-click sync.
+- The collection list shows first awards independently of the current balance. Spending a Light Orb leaves the source marked as collected.
 
 The browser stores marks and the held count in `clannad:progress`. The
 `clannad:lastSaveSync` entry contains only the filename, sync time, orb count

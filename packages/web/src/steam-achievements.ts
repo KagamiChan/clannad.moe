@@ -2,7 +2,15 @@ import { achievementKey } from '@clannad/core/progress-keys'
 import { catalogFor } from './catalog.ts'
 import catalog from '../../../data/steam-achievements.json' with { type: 'json' }
 import type { Lang } from '@clannad/core/language'
-import { countOrbs, endingFlags, eventKeys, FUKO_ENDINGS, orbKeys, plannerClearKey } from '@clannad/core/save'
+import {
+  countOrbs,
+  endingFlags,
+  eventKeys,
+  FUKO_ENDINGS,
+  orbKeys,
+  plannerClearKey,
+  toggleProgressMark,
+} from '@clannad/core/save'
 
 type SteamAchievementId = `ACH_${string}`
 export type SteamAchievement = {
@@ -25,12 +33,21 @@ export { achievementKey }
 export const steamAchievementTitle = (a: SteamAchievement, lang: Lang) => catalogFor(lang).achievements[a.id].title
 const steamAchievementDescription = (a: SteamAchievement, lang: Lang) => catalogFor(lang).achievements[a.id].description
 
-export { orbKeys }
-
 export function achievementTargetKey(a: SteamAchievement & { kind: 'target' }) {
   if (a.independent) return achievementKey(a.id)
   const flag = endingFlags.get(a.targetId)
   return flag ? plannerClearKey(flag) : (eventKeys.get(a.targetId) ?? a.targetId)
+}
+
+export function toggleGoal(progress: string[], id: string) {
+  const achievement = getSteamAchievement(id)
+  if (!achievement) return toggleProgressMark(progress, id)
+  const manual = achievementKey(id)
+  if (achievement.kind !== 'target') return toggleProgressMark(progress, manual)
+  const key = achievementTargetKey(achievement)
+  const next = progress.filter((item) => item !== manual)
+  if (progress.includes(manual) && !next.includes(key)) return next
+  return toggleProgressMark(next, key)
 }
 
 export function isAchievementUnlocked(a: SteamAchievement, progress: readonly string[]): boolean {

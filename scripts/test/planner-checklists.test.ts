@@ -3,7 +3,7 @@ import { test } from 'vitest'
 import { historySets } from '../planner/generate-planner.ts'
 import { createPathPlanner, isKeyChoice, type RunHistory } from '@clannad/core/path-planner'
 import type { Gate } from '@clannad/core/planner-types'
-import { MAX_ORBS, plannerClearKey, setOrbCount, setSchoolClears, countOrbs } from '@clannad/core/save'
+import { MAX_ORBS, plannerClearKey, setOrbCount, countOrbs } from '@clannad/core/save'
 import { guide } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
 import {
@@ -224,15 +224,6 @@ test('school questions distinguish critical choices from reconverging flavor bra
     assert.ok(gate?.kind === 'history')
     assert.equal(planner.canSkipHistory(gate, undefined, full), gate.key === 'nagisa_0110')
   }
-})
-
-test('bulk school clears preserve manual counts and unrelated progress', () => {
-  const sources = new Set(data.targets.flatMap((t) => (t.kind === 'orb' ? [plannerClearKey(t.flag!)] : [])))
-  const manual = setOrbCount(['Master'], 13)
-  const marked = setSchoolClears(manual, true, sources)
-  assert.equal(countOrbs(marked), 13)
-  assert.deepEqual(setSchoolClears(marked, false, sources), manual)
-  assert.equal(countOrbs(setSchoolClears([], true, sources)), 8)
 })
 
 test('clearing Ushio cannot replace helping Yoshino on April 20', () => {

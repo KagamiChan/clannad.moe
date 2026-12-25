@@ -1,28 +1,15 @@
 import { Alert } from '@/components/ui/alert'
 import { useAnnounce } from '@/components/ui/live-announcer'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import { useHydrated } from '@tanstack/react-router'
-import { useEffect, useId, useRef, useState } from 'react'
-import {
-  AlertCircle,
-  ArrowRight,
-  CheckCircle2,
-  FolderOpen,
-  LockKeyhole,
-  Minus,
-  Plus,
-  RotateCcw,
-  Target,
-  Trash2,
-} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { AlertCircle, ArrowRight, CheckCircle2, FolderOpen, LockKeyhole, RotateCcw, Target, Trash2 } from 'lucide-react'
 import { DisclosureCard } from '@/components/ui/disclosure'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn, isImeKey } from '@/lib/utils'
 import { coreValue, LANG_KEY, localeParens, localeSeparator, m, type Lang } from './i18n'
-import { EventIcon } from './icons'
 import { linkClass, pivotClass, type CompanionModel, type SaveControls } from './companion-model'
 import { inputFolder, pickFolder } from './save-files'
 import {
@@ -30,7 +17,6 @@ import {
   derivedOrbCount,
   plannerClearKey,
   spend,
-  tapeCounter,
   isFreshSave,
   type SaveChange,
   type SaveFactKey,
@@ -93,27 +79,10 @@ type ProgressProps = {
 export function ProgressTab({ model, save, dragging }: ProgressProps) {
   return (
     <>
-      {model.domain && model.nodeIndex && <OrbSources model={model} domain={model.domain} />}
+      <OrbSources model={model} />
       <SaveImportCard model={model} save={save} dragging={dragging} />
-      <details
-        onToggle={(e) => {
-          if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: 'start' })
-        }}
-        data-manual-progress
-        className="border-t border-border pt-2"
-      >
-        <summary className="cursor-pointer py-2 text-sm font-medium text-[var(--accent-sky-deep)]">
-          {m.ui_guide_edit_progress({}, { locale: model.lang })}
-        </summary>
-        <div className="grid gap-4 pt-2">
-          <LightOrbTracker model={model} />
-          {model.domain && model.nodeIndex && <OrbSources editing model={model} domain={model.domain} />}
-          {model.domain && model.nodeIndex && <Milestones model={model} domain={model.domain} />}
-          {model.domain && model.nodeIndex && <SpecialEventsList model={model} domain={model.domain} />}
-          <Separator />
-          <ResetProgressControl lang={model.lang} save={save} />
-        </div>
-      </details>
+      <Separator />
+      <ResetProgressControl lang={model.lang} save={save} />
     </>
   )
 }
@@ -658,175 +627,34 @@ function SaveSyncResult({ model, saveReport }: ReportProps) {
   )
 }
 
-function LightOrbTracker({ model }: { model: CompanionModel }) {
-  const { lang, orbCount, onOrbCountChange, domain } = model
+function OrbSources({ model }: { model: CompanionModel }) {
+  const { lang, progress, displayTitle, chapterTitle, choose } = model
+  if (!model.domain || !model.nodeIndex) return null
+  const { orbTargets, pathPlanner, isCompleted } = model.domain
   const locale = { locale: lang }
-  const [draft, setDraft] = useState<string>()
-  const [badInput, setBadInput] = useState(false)
-  const [prevOrbCount, setPrevOrbCount] = useState(orbCount)
-  if (orbCount !== prevOrbCount) {
-    setPrevOrbCount(orbCount)
-    setDraft(undefined)
-    setBadInput(false)
-  }
-  const orbInputId = useId()
-  const orbErrorId = useId()
-  const isInvalid = badInput || (draft !== undefined && draft !== '')
-  return (
-    <section>
-      <div className="orb-count flex items-center justify-between gap-2.5 rounded-xl border border-border bg-[var(--accent-gold-soft)]/40 px-3 py-2 text-[0.82rem] text-foreground">
-        <label htmlFor={orbInputId}>{m.ui_light_orbs_count_label({}, locale)}</label>
-        <span className="inline-flex items-center gap-1.5">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="h-7 w-7 rounded-md p-0"
-            disabled={orbCount <= 0}
-            aria-label={m.ui_light_orbs_dec({}, locale)}
-            onClick={() => {
-              setBadInput(false)
-              setDraft(undefined)
-              onOrbCountChange(Math.max(0, orbCount - 1))
-            }}
-          >
-            <Minus size={13} strokeWidth={2.2} aria-hidden="true" />
-          </Button>
-          <Input
-            id={orbInputId}
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={13}
-            step={1}
-            value={draft ?? String(orbCount)}
-            onBlur={() => {
-              if (draft === '' && !badInput) setDraft(undefined)
-            }}
-            className="h-7 w-14 rounded-md px-1.5 text-center font-semibold tabular-nums text-foreground [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-            aria-label={m.ui_light_orbs_count_label({}, locale)}
-            aria-invalid={isInvalid || undefined}
-            aria-describedby={isInvalid ? `${orbErrorId} orb-count-hint` : 'orb-count-hint'}
-            onChange={(event) => {
-              const value = event.currentTarget.value
-              const isBadInput = event.currentTarget.validity.badInput
-              const next = Number(value)
-              if (value && !isBadInput && Number.isInteger(next) && next >= 0 && next <= 13) {
-                setBadInput(false)
-                setDraft(undefined)
-                onOrbCountChange(next)
-              } else {
-                setBadInput(isBadInput)
-                setDraft(value)
-              }
-            }}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="h-7 w-7 rounded-md p-0"
-            disabled={orbCount >= 13}
-            aria-label={m.ui_light_orbs_inc({}, locale)}
-            onClick={() => {
-              setBadInput(false)
-              setDraft(undefined)
-              onOrbCountChange(Math.min(13, orbCount + 1))
-            }}
-          >
-            <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
-          </Button>
-        </span>
-      </div>
-      {isInvalid && (
-        <Alert id={orbErrorId} variant="destructive" live="assertive" className="mt-2">
-          {m.ui_light_orbs_count_error({}, locale)}
-        </Alert>
-      )}
-      <p className="mt-2 text-[0.74rem] leading-relaxed text-muted-foreground" id="orb-count-hint">
-        {m.ui_light_orbs_count_hint({}, locale)}
-      </p>
-      {domain && <OrbAdjustments model={model} domain={domain} />}
-    </section>
-  )
-}
-
-type PlannerProgressProps = {
-  model: CompanionModel
-  domain: NonNullable<CompanionModel['domain']>
-}
-
-function OrbAdjustments({ model, domain }: PlannerProgressProps) {
-  const { lang, orbCount, progress, schoolClearsCount, markSchool, onOrbCountChange, onToggle } = model
-  const { schoolOrder, orbKeys } = domain
-  const locale = { locale: lang }
-  const derivedCount = derivedOrbCount(progress, orbKeys)
-  return (
-    <>
-      {orbCount >= 9 && schoolClearsCount < schoolOrder.length && (
-        <div className="mt-2 text-xs text-[var(--ink-secondary)]">
-          {m.ui_plan_school_tip({}, locale)}{' '}
-          <button type="button" className={linkClass} onClick={() => markSchool(true)}>
-            {m.ui_plan_sync_school({}, locale)}
-          </button>
-        </div>
-      )}
-      {orbCount !== derivedCount && (
-        <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-[var(--ink-secondary)]">
-          <span>{m.ui_plan_manual({ derived: derivedCount }, locale)}</span>
-          <button
-            type="button"
-            className={cn(linkClass, 'mt-1 text-xs')}
-            onClick={() => onOrbCountChange(derivedCount)}
-          >
-            {m.ui_plan_sync_orbs({ count: derivedCount }, locale)}
-          </button>
-        </div>
-      )}
-      <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs">
-        <input
-          type="checkbox"
-          data-plan-clear={spend.flag}
-          checked={progress.includes(plannerClearKey(spend.flag))}
-          onChange={() => onToggle(plannerClearKey(spend.flag))}
-        />
-        {m.ui_plan_spent({}, locale)}
-      </label>
-    </>
-  )
-}
-
-function OrbSources({ model, domain, editing = false }: PlannerProgressProps & { editing?: boolean }) {
-  const { lang, progress, displayTitle, chapterTitle, onToggle, choose } = model
-  const { orbTargets, pathPlanner } = domain
-  const locale = { locale: lang }
-  const obtained = orbTargets.filter((item) => item.flag !== undefined && progress.includes(plannerClearKey(item.flag)))
+  const obtained = orbTargets.filter((item) => isCompleted(item, progress))
   return (
     <DisclosureCard
-      data-orb-list={editing ? 'edit' : 'view'}
+      data-orb-list
       summary={
-        editing ? (
-          m.ui_edit_orb_sources({}, locale)
-        ) : (
-          <>
-            <span>
-              {m.ui_orbs_obtained({ count: obtained.length }, locale)}
-              {localeSeparator(lang)}
-              {m.ui_companion_orb_list_toggle({}, locale)}
+        <>
+          <span>
+            {m.ui_orbs_obtained({ count: obtained.length }, locale)}
+            {localeSeparator(lang)}
+            {m.ui_companion_orb_list_toggle({}, locale)}
+          </span>
+          {progress.includes(plannerClearKey(spend.flag)) && (
+            <span className="block font-normal text-muted-foreground">{m.ui_orb_wish_spent({}, locale)}</span>
+          )}
+          {model.orbCount !== derivedOrbCount(progress) && (
+            <span className="block font-normal text-muted-foreground">{m.ui_orb_count_independent({}, locale)}</span>
+          )}
+          {obtained.length > 0 && (
+            <span className="mt-1 line-clamp-2 font-normal text-[var(--accent-leaf)] group-open:hidden">
+              {obtained.map((item) => displayTitle(item.id)).join(localeSeparator(lang))}
             </span>
-            {progress.includes(plannerClearKey(spend.flag)) && (
-              <span className="block font-normal text-muted-foreground">{m.ui_orb_wish_spent({}, locale)}</span>
-            )}
-            {model.orbCount !== derivedOrbCount(progress, domain.orbKeys) && (
-              <span className="block font-normal text-muted-foreground">{m.ui_orb_count_independent({}, locale)}</span>
-            )}
-            {obtained.length > 0 && (
-              <span className="mt-1 line-clamp-2 font-normal text-[var(--accent-leaf)] group-open:hidden">
-                {obtained.map((item) => displayTitle(item.id)).join(localeSeparator(lang))}
-              </span>
-            )}
-          </>
-        )
+          )}
+        </>
       }
     >
       {[false, true].map((after) => {
@@ -839,36 +667,23 @@ function OrbSources({ model, domain, editing = false }: PlannerProgressProps & {
             </h4>
             <ul className="divide-y divide-border">
               {sources.map((item) => {
-                const key = item.flag !== undefined ? plannerClearKey(item.flag) : ''
-                const obtained = Boolean(key && progress.includes(key))
+                const obtained = isCompleted(item, progress)
                 return (
                   <li key={item.id} className="flex items-center justify-between gap-2 py-1.5">
-                    <label className={cn('flex min-w-0 flex-1 items-center gap-2', editing && 'cursor-pointer')}>
-                      {editing && key && (
-                        <input
-                          type="checkbox"
-                          data-orb-source={item.flag}
-                          checked={obtained}
-                          className="size-3.5 shrink-0 accent-[var(--accent-sky)]"
-                          onChange={() => onToggle(key)}
-                        />
-                      )}
-                      <span className={cn('min-w-0 wrap-anywhere', obtained && 'text-[var(--accent-leaf)]')}>
-                        {displayTitle(item.id)}
-                        <small className="mt-0.5 block text-[11px] text-muted-foreground">
-                          {chapterTitle(pathPlanner.sectionOf(item.id))}
-                        </small>
-                      </span>
-                    </label>
-                    {!editing && obtained && (
+                    <span className={cn('min-w-0 flex-1 wrap-anywhere', obtained && 'text-[var(--accent-leaf)]')}>
+                      {displayTitle(item.id)}
+                      <small className="mt-0.5 block text-[11px] text-muted-foreground">
+                        {chapterTitle(pathPlanner.sectionOf(item.id))}
+                      </small>
+                    </span>
+                    {obtained ? (
                       <CheckCircle2
                         size={16}
                         role="img"
                         aria-label={m.ui_plan_collected({}, locale)}
                         className="text-[var(--accent-leaf)]"
                       />
-                    )}
-                    {!editing && !obtained && (
+                    ) : (
                       <button type="button" className={pivotClass} onClick={() => choose(item.id)}>
                         {m.ui_companion_get_orb({}, locale)}
                         <span className="sr-only">
@@ -887,114 +702,6 @@ function OrbSources({ model, domain, editing = false }: PlannerProgressProps & {
         )
       })}
     </DisclosureCard>
-  )
-}
-
-function Milestones({ model, domain }: PlannerProgressProps) {
-  const { lang, progress, schoolClearsCount, markSchool, onToggle, displayTitle, schoolLabel } = model
-  const { schoolOrder, milestones, plannerClears, AFTER_STORY_CLEAR_SET } = domain
-  const locale = { locale: lang }
-
-  function clearCheckbox(flag: number) {
-    const id = plannerClears[flag]
-    const key = plannerClearKey(flag)
-    const active = progress.includes(key)
-    return (
-      <label
-        key={flag}
-        className={cn(
-          'flex cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 transition-colors',
-          active
-            ? 'border-[var(--accent-leaf)]/40 bg-[var(--accent-leaf-soft)]/70 text-[#1b4f34]'
-            : 'border-transparent bg-white hover:border-[var(--border-soft)]',
-        )}
-      >
-        <input
-          type="checkbox"
-          checked={active}
-          data-plan-clear={flag}
-          className="size-3.5 shrink-0 accent-[var(--accent-sky)]"
-          onChange={() => onToggle(key)}
-        />
-        <span className="min-w-0 wrap-anywhere">
-          {AFTER_STORY_CLEAR_SET.has(flag) ? schoolLabel(id) : displayTitle(id)}
-        </span>
-      </label>
-    )
-  }
-
-  return (
-    <section className="space-y-3">
-      <DisclosureCard summary={m.ui_companion_school_clears_title({ count: schoolClearsCount }, locale)}>
-        <div className="mt-2 grid gap-1 text-xs">
-          <button
-            type="button"
-            className={cn(linkClass, 'justify-self-start py-1')}
-            onClick={() => markSchool(schoolClearsCount < schoolOrder.length)}
-          >
-            {(schoolClearsCount < schoolOrder.length ? m.ui_plan_mark_school : m.ui_plan_clear_school)({}, locale)}
-          </button>
-          {schoolOrder.map(clearCheckbox)}
-        </div>
-      </DisclosureCard>
-
-      <DisclosureCard summary={m.ui_plan_prior({}, locale)}>
-        <div className="mt-2 text-xs">{clearCheckbox(tapeCounter.flag)}</div>
-      </DisclosureCard>
-
-      <DisclosureCard summary={m.ui_companion_after_clears_title({}, locale)}>
-        <div className="mt-2 grid gap-1 text-xs">{milestones.map(clearCheckbox)}</div>
-      </DisclosureCard>
-    </section>
-  )
-}
-
-function SpecialEventsList({ model, domain }: PlannerProgressProps) {
-  const { lang, progress, onToggle, displayTitle, nodeIndex } = model
-  const { eventTargets, completionKeys, isCompleted } = domain
-  const locale = { locale: lang }
-  return (
-    <section>
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="m-0 text-[0.84rem] font-semibold text-[var(--ink-primary)]">
-          {m.ui_special_events({}, locale)}
-        </h3>
-        <span className="text-xs font-semibold tabular-nums text-muted-foreground" aria-hidden="true">
-          {eventTargets.filter((item) => isCompleted(item, progress)).length} / {eventTargets.length}
-        </span>
-      </div>
-      <div className="grid grid-cols-1 gap-1.5">
-        {eventTargets.map((item) => {
-          const active = isCompleted(item, progress)
-          const [key] = completionKeys(item)
-          const tag = nodeIndex?.get(item.id)?.endingMeta?.safeTag
-          return (
-            <label
-              key={item.id}
-              className={cn(
-                'check m-0 flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-[0.82rem] transition-colors',
-                active
-                  ? 'border-[var(--accent-leaf)]/40 bg-[var(--accent-leaf-soft)]/70 font-medium text-[#1b4f34]'
-                  : 'border-[var(--border-soft)] bg-white hover:border-[var(--accent-sky-border)] hover:bg-[var(--bg-sidebar)]',
-              )}
-            >
-              <input
-                type="checkbox"
-                className="h-[15px] w-[15px] shrink-0 accent-[var(--accent-sky)]"
-                checked={active}
-                data-event-target={item.id}
-                onChange={() => onToggle(key)}
-              />
-              {item.eventMark && <EventIcon mark={item.eventMark} active={active} size={19} />}
-              <span className="min-w-0 flex-1">
-                {displayTitle(item.id)}
-                {tag && <small className="block text-muted-foreground">{tag}</small>}
-              </span>
-            </label>
-          )
-        })}
-      </div>
-    </section>
   )
 }
 

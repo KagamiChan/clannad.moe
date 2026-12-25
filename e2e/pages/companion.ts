@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, copyFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { syntheticGlobal } from '../../scripts/test/save-fixture.ts'
 import { test, expect, type Page } from '@playwright/test'
 
 export class CompanionPanel {
@@ -39,8 +40,8 @@ export class CompanionPanel {
   get saveInput() {
     return this.panel.locator('.save-import input[webkitdirectory]')
   }
-  orbInput() {
-    return this.panel.locator('.orb-count input')
+  get orbSummary() {
+    return this.panel.locator('[data-summary-orbs]')
   }
 
   tab(name: 'plan' | 'progress') {
@@ -51,12 +52,7 @@ export class CompanionPanel {
     if (!(await this.panel.isVisible())) await this.trigger.click()
     await expect(this.panel).toBeVisible()
     if (tab && (await this.tab(tab).getAttribute('aria-selected')) !== 'true') await this.tab(tab).click()
-    if (tab === 'progress') await expect(this.panel.locator('[data-summary-orbs]')).toBeVisible()
-  }
-
-  async editProgress() {
-    await this.panel.locator('[data-manual-progress] > summary').click()
-    await expect(this.orbInput()).toBeVisible()
+    if (tab === 'progress') await expect(this.orbSummary).toBeVisible()
   }
 
   async openCatalog() {
@@ -98,6 +94,14 @@ export class CompanionPanel {
     if (typeof file === 'string') await copyFile(file, path.join(folder, path.basename(file)))
     else await writeFile(path.join(folder, file.name), file.buffer)
     await this.saveInput.setInputFiles(folder)
+  }
+
+  uploadGlobal(name: string, fields: number[]) {
+    return this.uploadSaves({
+      name,
+      mimeType: 'application/octet-stream',
+      buffer: Buffer.from(syntheticGlobal(fields)),
+    })
   }
 
   async applySave() {
