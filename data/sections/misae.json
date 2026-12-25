@@ -263,20 +263,7 @@
       ],
       "endingKind": "good",
       "endingMeta": {
-        "safeTagId": "node.misae_0140.safeTag",
-        "guideNoteId": "node.misae_0140.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "route",
-            "routeId": "tomoyo",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0930"
-          }
-        ]
+        "safeTagId": "node.misae_0140.safeTag"
       }
     },
     {
@@ -298,8 +285,7 @@
       ],
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.misae_0150.safeTag",
-        "guideNoteId": "node.misae_0150.guideNote"
+        "safeTagId": "node.misae_0150.safeTag"
       }
     }
   ],

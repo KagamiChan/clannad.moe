@@ -390,7 +390,7 @@ function DetailNotes({
     infoBlocks.push({
       key: note.id,
       content: (
-        <p className="ending-note-box m-0 text-sm leading-relaxed text-[var(--ink-primary)]">
+        <p className="ending-note-box m-0 text-sm leading-relaxed whitespace-pre-line text-[var(--ink-primary)]">
           {note.segments ? (
             <CommentSegments
               segments={qualifyCommentLinks(note.segments, (id) => sectionTitle(lang, id), lang)}

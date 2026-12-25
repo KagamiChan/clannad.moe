@@ -517,8 +517,18 @@ test('target picker loads once and shows ending recipes', async ({ page, guide, 
   await expect(cards).toHaveCount(2)
   await target.clear()
   expect(new Set(targetLabels).size, 'ending targets have distinct labels').toBe(targetLabels.length)
-  for (const id of ['fuuko_1860', 'after_story_1860']) {
-    const { safeTag, guideNote, guideNoteSegments } = nodeIndex('en')[id].endingMeta!
+  const labels = nodeIndex('en')
+  for (const [id, requiredLinks] of Object.entries({
+    fuuko_1860: ['apr23_0940', 'apr24_0210', 'apr25_0120', 'fuuko_1390', 'fuuko_1480'],
+    after_story_1860: [
+      'after_story_1740',
+      'after_story_1700',
+      'after_story_1760',
+      'after_story_1830',
+      'after_story_1840',
+    ],
+  })) {
+    const { safeTag } = labels[id].endingMeta!
     const card = companion.target(id)
     await expect(card.getByText(safeTag, { exact: true })).toHaveCount(1)
     expect(await card.getAttribute('aria-label')).toBeNull()
@@ -528,11 +538,18 @@ test('target picker loads once and shows ending recipes', async ({ page, guide, 
     await expect(active).toHaveAttribute('data-active-target', id)
     const note = active.locator('[data-ending-guide-note]')
     await expect(note).toBeVisible()
-    await expect(note).toHaveText(guideNote)
-    for (const segment of guideNoteSegments ?? []) {
-      if (segment.kind !== 'ref' || segment.ref.kind !== 'node') continue
-      const { sectionId, nodeId } = segment.ref
-      await expect(note.locator(`a[href="/en/guide/${sectionId}?node=${nodeId}"]`)).toHaveText(segment.text)
+    const links = await note.locator('a').evaluateAll((anchors) =>
+      anchors.map((a) => ({
+        href: a.getAttribute('href')!,
+        text: a.textContent ?? '',
+      })),
+    )
+    const ids = links.map(({ href }) => new URL(href, page.url()).searchParams.get('node')!)
+    expect(ids).toEqual(expect.arrayContaining(requiredLinks))
+    for (const [i, targetId] of ids.entries()) {
+      const { sectionId, text } = labels[targetId]
+      expect(links[i].href).toBe('/en/guide/' + sectionId + '?node=' + targetId)
+      expect(links[i].text).toContain(text)
     }
     await changeTarget.click()
   }

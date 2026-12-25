@@ -161,15 +161,19 @@
     {
       "id": "ending-meta-guide-note-after-story-0590-wrong-ref",
       "family": "endingMeta.guideNote",
-      "description": "Point after_story_0590 endingMeta.guideNoteRefs[0] to after_story_0390 instead of after_story_0460.",
+      "description": "Try to override the projected condition on after_story_0590 with the old handwritten reference.",
       "file": "sections/after-story.json",
       "patches": [
         { "op": "test", "path": "/nodes/61/id", "value": "after_story_0590" },
-        { "op": "test", "path": "/nodes/61/endingMeta/guideNoteRefs/0/nodeId", "value": "after_story_0460" },
-        { "op": "replace", "path": "/nodes/61/endingMeta/guideNoteRefs/0/nodeId", "value": "after_story_0390" }
+        {
+          "op": "add",
+          "path": "/nodes/61/endingMeta/guideNoteRefs",
+          "value": [{ "kind": "node", "sectionId": "after-story", "nodeId": "after_story_0390" }]
+        }
       ],
       "scope": { "sectionId": "after-story", "only": "history" },
-      "expected": "known-gap"
+      "expected": "rejected",
+      "expectedStage": "validate"
     },
     {
       "id": "route-commit-apr24-0130-wrong-badge",

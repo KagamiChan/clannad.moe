@@ -189,6 +189,23 @@
     "option.sisters.special": "杏が{0}に登場し、杏の倉庫シーンB（特別版）が見られるようになる。{1}では椋を選べなくなる。",
     "option.sisters.standard": "杏が{0}に登場し、杏の倉庫シーンA（通常版）が見られるようになる。椋が{1}に参加する。",
     "option.peopleSep": "と",
-    "option.storage": "{0}"
+    "option.storage": "{0}",
+    "endingSummary.repeatOnly": "初回クリアで光の玉を入手した後、2回目以降のクリアで到達する。光の玉は再入手できない。",
+    "endingSummary.clearRequired": "{target}に到達済み",
+    "endingSummary.clearAbsent": "{target}に未到達",
+    "endingSummary.choiceAt": "{menu} → {options}",
+    "endingSummary.choiceOrSkip": "選択肢が出た場合・{menu} → {options}",
+    "endingSummary.skipMenu": "選択肢なし・{menu}",
+    "endingSummary.observed": "{node}が発生済み",
+    "endingSummary.notObserved": "{node}が未発生",
+    "endingSummary.conditionBranch": "自動判定・{card} → {branch}",
+    "endingSummary.anyPath": "次のいずれかが必要\n– {items}",
+    "endingSummary.firstClear": "初回クリア時のみ{items}を入手。",
+    "endingSummary.conditional": "追加入手できる光の玉（各1回）・{items}",
+    "endingSummary.collectLater": "このエンディングに到達した後、{ending}に進む途中で{orb}を入手できる。",
+    "endingSummary.spend": "願えるのは一度だけ。光の玉を1個消費する。",
+    "endingSummary.automatic": "初めて条件を満たしたときは自動的にこのエンディングに進む。",
+    "endingSummary.onReplay": "再プレイ時・{path}",
+    "endingSummary.afterEnding": "{ending}到達後の再プレイ時・{path}"
   }
 }

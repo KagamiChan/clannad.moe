@@ -21,7 +21,13 @@ These counts cover 1,933 nodes in 24 chapters. The 120 event options include 46 
 
 Every node requires `id`, `kind`, `textId`, `clicks` (box and line), `jumps`, `routeBadges` and `asideNoteIds`. Empty arrays are valid. Common optional fields are `asideRefs`, `endingMeta`, `boardId`, `visibility`, `comment`, `routeDeadlines`, `endingExclusions`, `scriptPoints`, `scriptScopes`, and planner target metadata (`eventMark`, `eventTarget`, `sideTarget`, `targetRule`). The table lists **all additional fields**. Every unlisted field is forbidden, including raw localized strings. The classifier supplies `semanticKind` and the validator supplies the live binding flag. Neither belongs in JSON.
 
-Bind `endingMeta` to the owning section's localized `node.<id>.*` strings. Each entry requires `safeTagId` for the short Companion subtitle and `guideNoteId` for the full guidance. Metadata does not determine semantic kind.
+The stored `endingMeta` contains only `safeTagId`. It names the short, localized subtitle that distinguishes similar endings in the Companion. The node's semantic kind is independent of this subtitle.
+
+The planner projects `endingSummaries` for terminal endings and nonterminal Light Orb wishes. Unconditional steps must hold on every path from a section entry to the target. A bypassable menu may constrain the answer when offered. An automatic condition must be unavoidable and only one branch may reach the target. Alternatives cover all paths and each conjunction needs a witness on a single path. The summary highlights key steps within a section. The planner supplies the remaining steps.
+
+Keep first-clear rewards, optional rewards and their own prerequisites, spending, and replay branches separate. A prior ending can unlock an optional reward in another section. The projection records that dependency once and the renderer derives the link back from the earlier ending. The Lean planner checker verifies the projected claims against the graph and the VM evidence for its gates and awards.
+
+The build formats the projection with `core` templates and the checked node labels in each language. The drawer, chapter, Companion and search use these same generated notes. Keep detailed advice on the relevant choice or condition card and never store per-ending guidance or reference overrides.
 
 | Kind | Required in addition to common fields | Optional | Forbidden |
 | --- | --- | --- | --- |
