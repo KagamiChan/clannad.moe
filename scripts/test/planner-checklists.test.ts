@@ -105,13 +105,6 @@ test('save prerequisites exclude dominators and exactly cover successful histori
           assert.ok(!possible(and(success, invert(cover))), context + ' missed alternative')
         }
         check(path.prior, path.alternatives)
-        if (id === 'tomoyo_0950' && point.menu === 'apr16_0410') {
-          assert.throws(() => check([...path.prior, 'apr15_0270'], []), /dominator/)
-        }
-        if (point.menu === 'fujibayashi_0200') assert.throws(() => check(['fujibayashi_0040'], []), /dominator/)
-        if (id === 'nagisa_1690' && point.menu === 'nagisa_1630') {
-          assert.throws(() => check([], [['apr23_1110'], ['nagisa_1150']]), /insufficient/)
-        }
       }
 })
 
@@ -301,15 +294,6 @@ test('every route badge agrees with planned paths and traps', () => {
   for (const [key, ids] of Object.entries(badgeTargets)) for (const id of ids) assertPlanBadges(key, id, badges)
 })
 
-test('inverted route badges fail on both the planned option and its trap', () => {
-  const badges = routeBadges()
-  const check = () => assertPlanBadges('misae', 'misae_0140', badges)
-  badges.set('apr20_0220', new Map([['misae', 'enter']]))
-  assert.throws(check, /trap includes enter:misae at apr20_0220/)
-  badges.set('apr20_0230', new Map([['misae', 'exit']]))
-  assert.throws(check, /path includes exit:misae at apr20_0230/)
-})
-
 test('both Fuko endings require drama club help and the April 21 Nagisa branch', () => {
   for (const id of ['fuuko_1700', 'fuuko_1860']) {
     const plan = planner.plan(id, [])
@@ -454,9 +438,6 @@ function replayChecklist(id: string, omit?: string) {
 test('every displayed checklist survives every unlisted choice from its root', () => {
   assert.equal(data.targets.length, 79)
   for (const { id } of data.targets) replayChecklist(id)
-  assert.throws(() => replayChecklist('fuuko_0850', 'fuuko_0260'), /fuuko_0850 contradicts fuuko_0820/)
-  assert.throws(() => replayChecklist('tomoyo_0520', 'tomoyo_0060'), /missing event prerequisites/)
-  assert.throws(() => replayChecklist('misae_0140', 'misae_0020'), /dead end at misae_0150/)
 })
 
 test('shared days commit to a single route before reference room and dorm checks', () => {

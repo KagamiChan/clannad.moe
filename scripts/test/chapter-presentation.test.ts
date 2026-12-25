@@ -54,14 +54,13 @@ test('a standalone single-choice path renders only the linked choice text', asyn
 })
 
 test('sourceKind and save import note labels match locale rules', async () => {
-  for (const { node } of guide.nodeIndex.values()) {
-    const live = liveChoices.has(node.id) || choices.has(node.id)
-    assert.equal(
-      sourceKind(node, live),
-      node.kind === 'quit' ? 'ui_source_ending' : live ? 'ui_condition_source' : 'ui_source_event',
-      node.id,
-    )
-  }
+  assert.equal(sourceKind({ kind: 'quit' }, false), 'ui_source_ending')
+  assert.equal(sourceKind({ kind: 'quit' }, true), 'ui_source_ending')
+  assert.equal(sourceKind({ kind: 'choice' }, true), 'ui_condition_source')
+  assert.equal(sourceKind({ kind: 'event' }, true), 'ui_condition_source')
+  assert.equal(sourceKind({ kind: 'event' }, false), 'ui_source_event')
+  assert.equal(sourceKind({ kind: 'choice' }, false), 'ui_source_event')
+  assert.equal(sourceKind({ kind: 'condition' }, false), 'ui_source_event')
   for (const key of searchLocales) {
     const { lang, ui } = await fixture.getLocale(key)
     const saveNote = fixture.mods.saveImportNote({ lang })

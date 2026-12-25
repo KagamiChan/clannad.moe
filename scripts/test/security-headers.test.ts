@@ -2,13 +2,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'vitest'
 import { BLOCKED_CONTENT_SIGNAL, CONTENT_SIGNAL } from '../../packages/web/src/agent-http.ts'
-import {
-  HTML_CONTENT_SECURITY_POLICY,
-  PERMISSIONS_POLICY,
-  REFERRER_POLICY,
-  isHtmlContentType,
-  withSecurityHeaders,
-} from '../../packages/web/src/security-headers.ts'
+import { isHtmlContentType, withSecurityHeaders } from '../../packages/web/src/security-headers.ts'
+
+const EXPECTED_REFERRER_POLICY = 'strict-origin-when-cross-origin'
+const EXPECTED_PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=()'
+const EXPECTED_HTML_CSP =
+  "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; worker-src 'self'"
 
 test('isHtmlContentType matches text/html media types only', () => {
   for (const value of ['text/html', 'text/html; charset=utf-8', ' TEXT/HTML ; charset=UTF-8 ']) {
@@ -42,10 +41,10 @@ test('withSecurityHeaders adds HTML and common security headers to SSR HTML whil
   assert.equal(await secured.text(), '<!doctype html><html><body>Hello</body></html>')
 
   assert.equal(secured.headers.get('X-Content-Type-Options'), 'nosniff')
-  assert.equal(secured.headers.get('Referrer-Policy'), REFERRER_POLICY)
-  assert.equal(secured.headers.get('Permissions-Policy'), PERMISSIONS_POLICY)
+  assert.equal(secured.headers.get('Referrer-Policy'), EXPECTED_REFERRER_POLICY)
+  assert.equal(secured.headers.get('Permissions-Policy'), EXPECTED_PERMISSIONS_POLICY)
   assert.equal(secured.headers.get('X-Frame-Options'), 'DENY')
-  assert.equal(secured.headers.get('Content-Security-Policy'), HTML_CONTENT_SECURITY_POLICY)
+  assert.equal(secured.headers.get('Content-Security-Policy'), EXPECTED_HTML_CSP)
 
   assert.equal(secured.headers.get('Content-Type'), 'text/html; charset=utf-8')
   assert.equal(secured.headers.get('Cache-Control'), 'public, max-age=0')
@@ -73,8 +72,8 @@ test('withSecurityHeaders adds common headers without HTML-only headers to Markd
   assert.equal(await secured.text(), '# April 14\n')
 
   assert.equal(secured.headers.get('X-Content-Type-Options'), 'nosniff')
-  assert.equal(secured.headers.get('Referrer-Policy'), REFERRER_POLICY)
-  assert.equal(secured.headers.get('Permissions-Policy'), PERMISSIONS_POLICY)
+  assert.equal(secured.headers.get('Referrer-Policy'), EXPECTED_REFERRER_POLICY)
+  assert.equal(secured.headers.get('Permissions-Policy'), EXPECTED_PERMISSIONS_POLICY)
   assert.equal(secured.headers.get('X-Frame-Options'), null)
   assert.equal(secured.headers.get('Content-Security-Policy'), null)
 
@@ -92,8 +91,8 @@ test('withSecurityHeaders handles static assets including immutable responses an
   assert.equal(securedRedirect.status, 307)
   assert.equal(securedRedirect.headers.get('Location'), 'https://clannad.moe/zh/')
   assert.equal(securedRedirect.headers.get('X-Content-Type-Options'), 'nosniff')
-  assert.equal(securedRedirect.headers.get('Referrer-Policy'), REFERRER_POLICY)
-  assert.equal(securedRedirect.headers.get('Permissions-Policy'), PERMISSIONS_POLICY)
+  assert.equal(securedRedirect.headers.get('Referrer-Policy'), EXPECTED_REFERRER_POLICY)
+  assert.equal(securedRedirect.headers.get('Permissions-Policy'), EXPECTED_PERMISSIONS_POLICY)
 
   const staticJs = new Response('console.log(1)', {
     status: 200,
@@ -116,7 +115,7 @@ test('withSecurityHeaders handles static assets including immutable responses an
   })
   const securedOffline = withSecurityHeaders(offlineHtml)
   assert.equal(securedOffline.headers.get('X-Frame-Options'), 'DENY')
-  assert.equal(securedOffline.headers.get('Content-Security-Policy'), HTML_CONTENT_SECURITY_POLICY)
+  assert.equal(securedOffline.headers.get('Content-Security-Policy'), EXPECTED_HTML_CSP)
   assert.equal(securedOffline.headers.get('X-Content-Type-Options'), 'nosniff')
 })
 
@@ -137,8 +136,8 @@ test('withSecurityHeaders preserves blocked-agent 403 headers while adding basel
   assert.equal(secured.headers.get('Content-Signal'), BLOCKED_CONTENT_SIGNAL)
   assert.equal(secured.headers.get('X-Robots-Tag'), 'noindex, noai, noimageai')
   assert.equal(secured.headers.get('X-Content-Type-Options'), 'nosniff')
-  assert.equal(secured.headers.get('Referrer-Policy'), REFERRER_POLICY)
-  assert.equal(secured.headers.get('Permissions-Policy'), PERMISSIONS_POLICY)
+  assert.equal(secured.headers.get('Referrer-Policy'), EXPECTED_REFERRER_POLICY)
+  assert.equal(secured.headers.get('Permissions-Policy'), EXPECTED_PERMISSIONS_POLICY)
   assert.equal(secured.headers.get('Content-Security-Policy'), null)
 })
 
@@ -177,7 +176,7 @@ test('static _headers defines matching global baseline security headers', () => 
   const globalBlock = headersFile.split('\n\n')[0] ?? ''
   assert.ok(globalBlock.startsWith('/*\n'))
   assert.ok(globalBlock.includes('X-Content-Type-Options: nosniff'))
-  assert.ok(globalBlock.includes('Referrer-Policy: ' + REFERRER_POLICY))
+  assert.ok(globalBlock.includes('Referrer-Policy: ' + EXPECTED_REFERRER_POLICY))
   assert.ok(globalBlock.includes('X-Frame-Options: DENY'))
-  assert.ok(globalBlock.includes('Permissions-Policy: ' + PERMISSIONS_POLICY))
+  assert.ok(globalBlock.includes('Permissions-Policy: ' + EXPECTED_PERMISSIONS_POLICY))
 })

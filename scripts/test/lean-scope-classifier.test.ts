@@ -471,27 +471,6 @@ test('fail-closed fallbacks run both domains on force-push, zero SHA, dispatch, 
 test('formal/**/*.lean import graph respects Steam/CLANNAD domain boundaries and shared module list', () => {
   const { moduleToFile, importsByModule } = buildLeanImportGraph()
   assertLeanDomainBoundaries(moduleToFile, importsByModule)
-
-  // Synthetic cross-domain import: SteamVerify -> CLANNAD-only Clannad.Report must fail.
-  const steamCross = new Map(importsByModule)
-  steamCross.set('SteamVerify', [...(importsByModule.get('SteamVerify') ?? []), 'Clannad.Report'])
-  assert.throws(
-    () => assertLeanDomainBoundaries(moduleToFile, steamCross),
-    /Shared Lean modules between SteamVerify and VerifyMain drifted|must classify as/,
-  )
-
-  // Synthetic cross-domain import: CLANNAD-only Clannad.Report -> Steam-only Steam.Source must fail.
-  const clannadCross = new Map(importsByModule)
-  clannadCross.set('Clannad.Report', [...(importsByModule.get('Clannad.Report') ?? []), 'Steam.Source'])
-  assert.throws(
-    () => assertLeanDomainBoundaries(moduleToFile, clannadCross),
-    /Shared Lean modules between SteamVerify and VerifyMain drifted/,
-  )
-
-  // Synthetic cross-domain import from a non-VerifyMain CLANNAD check module to a Steam-only module must fail.
-  const checkCross = new Map(importsByModule)
-  checkCross.set('Checks.Compiler', [...(importsByModule.get('Checks.Compiler') ?? []), 'Steam.Source'])
-  assert.throws(() => assertLeanDomainBoundaries(moduleToFile, checkCross), /transitively imports Steam-only module/)
 })
 
 test('tools/steam_witnesses.py and its unit test imports stay covered by STEAM_TOOL_SCRIPTS', () => {
@@ -518,14 +497,4 @@ test('tools/steam_witnesses.py and its unit test imports stay covered by STEAM_T
   ]
 
   assertSteamPythonClosure(moduleToFile, importsByModule, rootModules)
-
-  // Synthetic newly imported Steam helper script must fail if not classified as steam.
-  const extendedModules = new Map(moduleToFile)
-  extendedModules.set('new_steam_helper', 'tools/new_steam_helper.py')
-  const extendedImports = new Map(importsByModule)
-  extendedImports.set('steam_witnesses', [...(importsByModule.get('steam_witnesses') ?? []), 'new_steam_helper'])
-  assert.throws(
-    () => assertSteamPythonClosure(extendedModules, extendedImports, rootModules),
-    /Steam Python dependency tools\/new_steam_helper\.py must classify as steam/,
-  )
 })

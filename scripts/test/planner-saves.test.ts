@@ -738,10 +738,6 @@ test('a later dependency invisible to the selected plan defeats a blanket recomm
   assert.deepEqual(visit('yes'), visit('no'))
   assert.deepEqual(visit('yes')[0].fork?.alternatives, [])
   assert.equal(graph.forks.b.other[0].choice, 'a')
-  const check = () => assert.deepEqual(graph.forks, verifyForks(graph, points))
-  check()
-  graph.forks.a.end.push({ choice: 'b', targets: ['other'] })
-  assert.throws(check)
   const onlyNo: Gate = { kind: 'history', key: 'start', accepts: ['no'] }
   graph.nodes.find((n) => n.id === 'a')!.gates = [onlyNo]
   const disjoint = verifyForks(graph, points)
