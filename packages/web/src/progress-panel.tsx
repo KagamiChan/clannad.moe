@@ -93,7 +93,7 @@ type ProgressProps = {
   dragging: boolean
 }
 
-export function ProgressTab({ model, save, dragging, onEditEvents }: ProgressProps & { onEditEvents: () => void }) {
+export function ProgressTab({ model, save, dragging }: ProgressProps) {
   return (
     <>
       {model.domain && model.nodeIndex && <OrbSources model={model} domain={model.domain} />}
@@ -105,9 +105,7 @@ export function ProgressTab({ model, save, dragging, onEditEvents }: ProgressPro
         <div className="grid gap-4 pt-2">
           <LightOrbTracker model={model} />
           {model.domain && model.nodeIndex && <Milestones model={model} domain={model.domain} />}
-          <Button variant="outline" size="sm" data-edit-events onClick={onEditEvents}>
-            {m.ui_edit_events({}, { locale: model.lang })}
-          </Button>
+          <SpecialEventsList model={model} />
           <Separator />
           <ResetProgressControl lang={model.lang} save={save} />
         </div>
@@ -928,7 +926,7 @@ function Milestones({ model, domain }: PlannerProgressProps) {
   )
 }
 
-export function SpecialEventsList({ model }: { model: CompanionModel }) {
+function SpecialEventsList({ model }: { model: CompanionModel }) {
   const { lang, progress, onToggle } = model
   const locale = { locale: lang }
   return (
