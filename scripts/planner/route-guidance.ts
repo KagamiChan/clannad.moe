@@ -1,4 +1,5 @@
 import { formulaBranches, formulaRefs } from '@clannad/core/condition-formula'
+import { addSaveGuidance } from './save-guidance.ts'
 import type { SaveBindings } from './guide-loader.ts'
 import { parseSelectTemplate, routeIdForBadge, routeTextResolver } from '@clannad/core/node-labels'
 import type { StoredSection } from '@clannad/core/node-schema'
@@ -6,15 +7,14 @@ import type { ChoiceRef, CommentSelectRef, GuidanceRule, NodeIndexEntry, RouteGu
 
 type Node = StoredSection['nodes'][number]
 type Row = {
-  kind: GuidanceRule['kind'] | 'caution'
+  kind: GuidanceRule['kind'] | 'caution' | 'summary' | 'select'
   key: string
   refs: CommentSelectRef[]
   date?: string
   labels?: Record<string, string | number>
 }
 
-/** Compile the shared choice paths, route badges and branch owners before localization. */
-export function compileRouteGuidance(
+function guidanceContext(
   sections: ReadonlyMap<string, StoredSection>,
   nodes: ReadonlyMap<string, { sectionId: string; node: Node }>,
   parents: ReadonlyMap<string, string>,
@@ -40,6 +40,23 @@ export function compileRouteGuidance(
       .edges.filter((e) => (incoming ? e.to === id : e.from === id))
       .map((e) => get(incoming ? e.from : e.to))
   }
+  function note(id: string, ...rows: Row[]) {
+    for (const { kind } of rows) {
+      if (kind === 'caution' || kind === 'summary' || kind === 'select')
+        check(!get(id).comment?.[`${kind}Id`], 'Derived ' + kind + ' has a manual owner at ' + id)
+    }
+    result.set(id, [...(result.get(id) ?? []), ...rows])
+  }
+  return { sections, nodes, parents, saves, check, result, get, ref, route, date, one, related, note }
+}
+
+export type GuidanceContext = ReturnType<typeof guidanceContext>
+
+/** Resolve shared paths, route badges and verified save rules before localization. */
+export function compileRouteGuidance(...args: Parameters<typeof guidanceContext>) {
+  const ctx = guidanceContext(...args)
+  const { sections, nodes, parents, saves, result, get, ref, route, date, one, related, note } = ctx
+  const check: GuidanceContext['check'] = ctx.check
   const enters = (n: Node) => n.routeBadges.filter((badge) => badge.effect === 'enter').map((badge) => badge.key)
   function path(n: Node) {
     const group = one(n.comment?.optionGroups ?? [], n.id)
@@ -187,11 +204,6 @@ export function compileRouteGuidance(
       }
     }
   }
-  function note(id: string, ...rows: Row[]) {
-    if (rows.some((row) => row.kind === 'caution'))
-      check(!get(id).comment?.cautionId, 'Caution must be derived at ' + id)
-    result.set(id, [...(result.get(id) ?? []), ...rows])
-  }
   const counts = new Map<string, { slot: string; value: number }>()
   // Each top-level checklist awards one point per satisfied clause. The
   // last choice precedes the threshold check, so include its point first.
@@ -282,6 +294,7 @@ export function compileRouteGuidance(
     }
     note(target, ...rows)
   }
+  addSaveGuidance(ctx)
   return { rules: result, counts }
 }
 
@@ -311,9 +324,9 @@ export function localizeRouteGuidance(
     const segments = parseSelectTemplate(text, refs, (r) =>
       r.kind === 'node' ? index[r.nodeId].text : route(r.routeId),
     )
-    if (kind === 'caution') {
-      check(!guidance.caution, 'Duplicate derived caution at ' + key)
-      guidance.caution = segments
+    if (kind === 'caution' || kind === 'summary' || kind === 'select') {
+      check(!guidance[kind], 'Duplicate derived ' + kind + ' at ' + key)
+      guidance[kind] = segments
     } else (guidance.rules ??= []).push({ kind, date, segments })
   }
   return guidance

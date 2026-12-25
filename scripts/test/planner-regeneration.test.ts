@@ -67,7 +67,7 @@ test('school transfer analysis and fallback use the same checked ending', () => 
   const changed = loadGuide((file) => {
     if (file !== 'save-bindings.json') return readGuideJson(file)
     const saves = readGuideJson(file) as typeof guide.saves
-    saves.school.requires = 2
+    saves.school.requires = 6
     return saves
   })
   const gate = { kind: 'history', school: true, key: 'nagisa_1780', accepts: ['nagisa_1790'] } as const
@@ -92,7 +92,7 @@ test('replay, orb, spend and event targets follow a replacement catalog', () => 
       const saves = readGuideJson(file) as typeof guide.saves
       saves.clears.find((c) => c.flag === 43)!.flag = 44
       saves.clears.find((c) => c.flag === 33)!.flag = 34
-      saves.clears.find((c) => c.kind === 'spend')!.enables = [34]
+      saves.clears.find((c) => c.kind === 'spend')!.enables = [34, 10]
       saves.events.find((e) => e.key === 'Master')!.key = 'changed'
       return saves
     }
@@ -120,6 +120,7 @@ test('replay, orb, spend and event targets follow a replacement catalog', () => 
   assert.equal(compiled.targets.find((t) => t.id === 'fuuko_0850')?.eventKey, 'changed')
   assert.equal(compiled.targets.find((t) => t.id === 'after_story_1830')?.flag, 34)
   const game = createPathPlanner(compiled)
-  assert.equal(game.wishForFuko(['clear:34']), undefined)
+  assert.equal(game.wishForFuko(['clear:34', 'clear:10']), undefined)
+  assert.equal(game.wishForFuko(['clear:34'])?.id, 'nagisa_1330')
   assert.equal(game.wishForFuko(['clear:33', 'clear:10'])?.id, 'nagisa_1330')
 })

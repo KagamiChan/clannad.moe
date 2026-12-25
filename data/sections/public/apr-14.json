@@ -39,19 +39,6 @@
         "summaryId": "node.apr14_0020.comment.summary",
         "cautionId": "node.apr14_0020.comment.caution",
         "eventNoteId": "node.apr14_0020.comment.eventNote",
-        "selectId": "node.apr14_0020.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-14",
-            "nodeId": "apr14_0030"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-14",
-            "nodeId": "apr14_0080"
-          }
-        ],
         "events": [
           false,
           false,
@@ -163,26 +150,7 @@
       "comment": {
         "titleId": "node.apr14_0080.comment.title",
         "summaryId": "node.apr14_0080.comment.summary",
-        "cautionId": "node.apr14_0080.comment.caution",
         "eventNoteId": "node.apr14_0080.comment.eventNote",
-        "selectId": "node.apr14_0080.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-14",
-            "nodeId": "apr14_0030"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-14",
-            "nodeId": "apr14_0100"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-14",
-            "nodeId": "apr14_0090"
-          }
-        ],
         "events": [
           false,
           false,

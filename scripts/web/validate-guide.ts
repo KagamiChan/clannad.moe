@@ -757,6 +757,8 @@ export function validateLocalesAndUi(
             `locale ${lang}/${id} duplicates the section title in the chunk: ${key}`,
           )
           check(!/^node\..+\.badge\.\d+\.label$/.test(key), `locale ${lang}/${id} keeps a per-node badge label: ${key}`)
+          if (/^node\..+\.comment\.(summary|caution)$/.test(key) && chunkValues(lang, 'sections/' + id)[key])
+            check(referenced.has(key), `locale ${lang}/${id} keeps an orphan gameplay note: ${key}`)
           check(
             !/^node\..+\.comment\.title$/.test(key) || commentTitleKeys.has(key),
             `locale ${lang}/${id} keeps an orphan comment title: ${key}`,

@@ -226,6 +226,18 @@
     "routeGuide.comboTotal": "After {0}, the combo plays out automatically. Each item below adds {bonus} hits. You need all of them to reach {minimum}.",
     "routeGuide.comboBonus": "Choose {0} to add {bonus} hits to {1}.",
     "routeGuide.comboEither": "{0} or {1} → {2} (once only)",
-    "routeGuide.comboBoth": "{0} and {1} → {2}"
+    "routeGuide.comboBoth": "{0} and {1} → {2}",
+    "save.yes": "Yes",
+    "save.no": "No",
+    "routeGuide.schoolAuto": "Before you unlock {0}, this ending automatically saves your School Life choices.",
+    "routeGuide.schoolPrompt": "Once {0} is unlocked, you’re asked whether to save after the credits. Choose {overwrite} to replace the saved School Life choices with this run’s choices, or {keep} to keep the previous ones.",
+    "routeGuide.schoolOrb": "Choose {0} and save this run at {2} to earn {1} in AFTER STORY. If prompted after the credits, choose {overwrite}.",
+    "routeGuide.schoolLoad": "AFTER STORY inherits the choices you last saved at {0}. To update them, reach that ending again and choose {overwrite} after the credits.",
+    "routeGuide.schoolHelp": "On April 20, choose {1} at {0} to reach {6} and have a chance to earn {3}. Skipping the menu or choosing {2} skips all {count} of Yoshino’s choices. Even after {4}, you only get a brief opening scene.\nTo update your choices, reach {5} again and choose {overwrite} after the credits.",
+    "routeGuide.schoolGuests": "If you chose {1} at {0} on April 20, Kouko can still attend graduation without meeting {2}. Choose {4} at {3} in this run of AFTER STORY. You won’t need to replay School Life.\nMost guests depend on your School Life choices. To change them, reach {5} again and choose {overwrite} after the credits.",
+    "routeGuide.wish": "The wish for Fuko on April 29 spends one of your Light Orbs.\nAfter making the wish, choose {0} in the park in AFTER STORY to recover {1} and collect {2}.\nYou must hold {orbs} Light Orbs to reach {3}.",
+    "routeGuide.rapUnlock": "This extra scene does not affect your route. Choose {0} to record over the tape. You skip {1} and go straight to the next day unless you recorded the tape and finished Sunohara’s complaint on April 15 in an earlier run.",
+    "routeGuide.rapCycle": "Choose {0} and finish Sunohara’s complaint before fourth-period English on April 15 to unlock this menu. After that, only choosing {1} and finishing the complaint advances the cycle of {maximum} raps. Choosing {2} or returning to the title screen early keeps the current version.",
+    "routeGuide.rapChoice": "Once unlocked, start a new game and choose {0} to see this menu. Choosing {1} shows the rap lyrics as text only, with no voice acting. Tomoya’s thought right afterward is almost the same as if you had chosen {2}, so don’t worry—you didn’t pick the wrong option. Either way, Sunohara complains just before fourth-period English on April 15."
   }
 }

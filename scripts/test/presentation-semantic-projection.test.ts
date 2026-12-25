@@ -4,7 +4,7 @@ import { test } from 'vitest'
 import { renderSurface } from '../../packages/web/presentation-test.ts'
 import { renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
 import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
-import { nodeFacts, presentChapter, projectNodeSemantics } from '../../packages/web/src/presentation.ts'
+import { presentChapter } from '../../packages/web/src/presentation.ts'
 import { eventMarks, guide, sections } from './guide-fixture.ts'
 import { esc, getSharedPresentationFixture, sliceHtml, sliceMd } from './presentation-fixture.ts'
 
@@ -14,22 +14,51 @@ test('unified semantic projection preserves corpus parity across reading and Mar
   const counterFlags = new Set(guide.saves.clears.filter((c) => c.kind === 'counter').map((c) => c.flag))
   const domain = await fixture.mods.loadPlannerDomain()
   const emptySavePoints = domain.savePointsForGuide(new Set(), nodeIndex, 'en')
-  let endingCount = 0
-  let savePointCount = 0
-  let basisOnlyCount = 0
-  let ruledConditionCount = 0
-  let conditionBranchParentCount = 0
-  let choiceOptionParentCount = 0
-  let contextualEventParentCount = 0
-  let multiStepMenuCount = 0
-  let multiStepGroupCount = 0
+  const countKeys = [
+    'ending',
+    'savePoint',
+    'basisOnly',
+    'ruledCondition',
+    'conditionBranch',
+    'choiceOption',
+    'contextualEvent',
+    'multiStepMenu',
+    'multiStepGroup',
+  ] as const
+  const actual = Object.fromEntries(countKeys.map((k) => [k, 0])) as Record<(typeof countKeys)[number], number>
+  const expected = { ...actual }
 
   for (const { sectionId } of sections) {
-    const [{ section, content, cards: rawNodes }, html, markdown] = await Promise.all([
+    const [{ section, content, attribution, byId, cards: rawNodes }, html, markdown] = await Promise.all([
       fixture.getChapter('en', sectionId),
       fixture.getReadingHtml('en', sectionId),
       fixture.getMarkdownHttp('en', sectionId),
     ])
+    const visibleNodes = section.nodes.filter((n) => n.visibility !== 'hidden')
+    assert.equal(content.nodes.length, visibleNodes.length, sectionId + ' projected node count')
+    for (const node of visibleNodes) {
+      assert.ok(byId.has(node.id), node.id + ' missing from projected chapter')
+      const { model } = await fixture.getNodeFacts('en', sectionId, node.id)
+      if (model.semanticKind === 'ending') expected.ending++
+      if (emptySavePoints.has(node.id)) expected.savePoint++
+      if (model.semanticKind === 'condition') {
+        const hasRules = Boolean(node.derivedRules?.length)
+        const hasHint = Boolean(node.comment?.selectSegments.length)
+        const basis = resolveConditionBasis(node, counterFlags)
+        if (basis && basis !== 'retired' && !hasRules && !hasHint && !node.progressRequirement) expected.basisOnly++
+        if ((hasRules || hasHint || Boolean(node.comment?.caution)) && section.edges.some((e) => e.from === node.id)) {
+          expected.ruledCondition++
+        }
+      }
+      if (model.semanticKind === 'condition-branch') expected.conditionBranch++
+      if (model.semanticKind === 'choice-option') expected.choiceOption++
+      if (model.semanticKind === 'event' && model.context) expected.contextualEvent++
+      const multi = (node.comment?.optionGroups ?? []).filter((g) => g.choices.length > 1)
+      if (multi.length > 0) {
+        expected.multiStepMenu++
+        expected.multiStepGroup += multi.length
+      }
+    }
     const hasSavePoints = section.nodes.some((n) => emptySavePoints.has(n.id))
     const htmlWithSavePoints = hasSavePoints
       ? renderSurface(fixture.mods.ChapterReading, {
@@ -44,7 +73,7 @@ test('unified semantic projection preserves corpus parity across reading and Mar
       ? fixture.mods.buildChapter(
           section,
           presentChapter(section, eventMarks).reading,
-          presentChapter(section, eventMarks).attribution,
+          attribution,
           'en',
           steamMenus,
           nodeIndex,
@@ -74,7 +103,7 @@ test('unified semantic projection preserves corpus parity across reading and Mar
       assert.ok(!entry.groups.some((group) => group.kind === 'savePoint'), entry.id + ' static content omits savePoint')
 
       if (entry.semanticKind === 'ending') {
-        endingCount++
+        actual.ending++
         const safeTag = node.endingMeta?.safeTag
         assert.ok(safeTag, entry.id + ' missing safeTag')
         assert.equal(nodeHtml.split(esc(safeTag)).length - 1, 1, entry.id + ' safeTag once in reading')
@@ -85,7 +114,7 @@ test('unified semantic projection preserves corpus parity across reading and Mar
       }
       const entryWithSave = contentWithSavePoints?.nodes.find((n) => n.id === entry.id)
       if (entryWithSave?.groups.some((group) => group.kind === 'savePoint')) {
-        savePointCount++
+        actual.savePoint++
         assert.ok(sliceHtml(htmlWithSavePoints, entry.id).includes('data-group="savePoint"'), entry.id)
         assert.ok(sliceMd(markdownWithSavePoints, entry.id).includes('**' + ui.ui_save_heading + '**'), entry.id)
       }
@@ -99,35 +128,31 @@ test('unified semantic projection preserves corpus parity across reading and Mar
         )
         const basis = resolveConditionBasis(node, counterFlags)
         if (basis && basis !== 'retired' && !hasRules && !hasHint && !hasProg) {
-          basisOnlyCount++
+          actual.basisOnly++
           const basisIdx = entry.groups.findIndex((g) => g.kind === 'basis')
           assert.ok(basisIdx >= 0, entry.id + ' missing conditionBasis group')
           if (branchIdx >= 0) assert.ok(basisIdx < branchIdx, entry.id + ' basis must precede branches')
         }
         if ((hasRules || hasHint || hasCaution) && branchIdx >= 0) {
-          ruledConditionCount++
+          actual.ruledCondition++
           for (const kind of ['require', 'exclude', 'case', 'checklist', 'outcome', 'select', 'caution'] as const) {
             const idx = entry.groups.findIndex((g) => g.kind === kind)
             if (idx >= 0) assert.ok(idx < branchIdx, `${entry.id} ${kind} must precede branches`)
           }
         }
       }
-      if (entry.semanticKind === 'condition-branch') {
-        conditionBranchParentCount++
-        assert.ok(entry.parentLink && nodeHtml.includes('data-parent-link=""'), entry.id)
-      }
-      if (entry.semanticKind === 'choice-option') {
-        choiceOptionParentCount++
+      if (entry.semanticKind === 'condition-branch' || entry.semanticKind === 'choice-option') {
+        actual[entry.semanticKind === 'condition-branch' ? 'conditionBranch' : 'choiceOption']++
         assert.ok(entry.parentLink && nodeHtml.includes('data-parent-link=""'), entry.id)
       }
       if (entry.semanticKind === 'event' && entry.parentLink) {
-        contextualEventParentCount++
+        actual.contextualEvent++
         assert.ok(nodeHtml.includes('data-parent-link=""'), entry.id)
       }
       const multiGroups = (node.comment?.optionGroups ?? []).filter((g) => g.choices.length > 1)
       if (multiGroups.length > 0) {
-        multiStepMenuCount++
-        multiStepGroupCount += multiGroups.length
+        actual.multiStepMenu++
+        actual.multiStepGroup += multiGroups.length
         const pathGroups = entry.groups.filter((g) => g.label === ui.ui_choice_path)
         assert.equal(pathGroups.length, multiGroups.length, entry.id)
         for (const pg of pathGroups) {
@@ -171,24 +196,15 @@ test('unified semantic projection preserves corpus parity across reading and Mar
       }
     }
   }
-  for (const [label, n] of [
-    ['endingCount', endingCount],
-    ['savePointCount', savePointCount],
-    ['basisOnlyCount', basisOnlyCount],
-    ['ruledConditionCount', ruledConditionCount],
-    ['conditionBranchParentCount', conditionBranchParentCount],
-    ['choiceOptionParentCount', choiceOptionParentCount],
-    ['contextualEventParentCount', contextualEventParentCount],
-    ['multiStepMenuCount', multiStepMenuCount],
-    ['multiStepGroupCount', multiStepGroupCount],
-  ] as const) {
-    assert.ok(n > 0, `${label} must stay non-vacuous`)
+  for (const key of countKeys) {
+    assert.ok(expected[key] > 0, `${key} inventory must stay non-vacuous`)
+    assert.equal(actual[key], expected[key], `${key} projected coverage must match source corpus`)
   }
 })
 
 test('real-node semantic projection and commentNote ordering', async () => {
   const fixture = await getSharedPresentationFixture()
-  const { ui, nodeIndex, steamMenus } = await fixture.getLocaleData('en')
+  const { ui } = await fixture.getLocaleData('en')
   const groupTags = (entry: ChapterContent['nodes'][number]) =>
     entry.groups.map((g) => g.kind ?? (g.ordered ? 'menu' : g.label))
   const entryOf = async (sectionId: string, nodeId: string) =>
@@ -198,7 +214,8 @@ test('real-node semantic projection and commentNote ordering', async () => {
   assert.equal(nagisa2010.positiveEnding, true)
   assert.equal(nagisa2010.safeTag, 'Festival · Yell')
   assert.equal(nagisa2010.notes.length, 1)
-  assert.ok(nagisa2010.notes[0].id.endsWith(':guideNote') && nagisa2010.groups[0].note)
+  assert.ok(nagisa2010.notes[0].id.endsWith(':guideNote'))
+  assert.ok(nagisa2010.groups[0].noteParts?.some((part) => part.target?.sectionId === 'after-story'))
   assert.deepEqual(groupTags(nagisa2010), ['commentNote', 'caution'])
 
   assert.equal((await entryOf('after-story', 'after_story_0541')).groups[0].kind, 'require')
@@ -212,52 +229,6 @@ test('real-node semantic projection and commentNote ordering', async () => {
     (await entryOf('after-story', 'after_story_0660')).parentLink?.parts[0].target?.nodeId,
     'after_story_0640',
   )
-
-  const afterStoryMd = await fixture.getMarkdownHttp('en', 'after-story')
-  for (const [id, expectedDigits] of [
-    ['after_story_0460', '11'],
-    ['after_story_1620', '13'],
-  ] as const) {
-    const entry = await entryOf('after-story', id)
-    assert.ok(
-      entry.groups.some((g) => g.kind === 'require'),
-      id + ' should render orbs conditionFormula as require',
-    )
-    assert.equal(
-      entry.groups.find((g) => g.kind === 'basis'),
-      undefined,
-      id + ' should not fall back to basis',
-    )
-    const nodeMd = sliceMd(afterStoryMd, id)
-    assert.ok(nodeMd.includes(expectedDigits), id + ' markdown must include numeric orb threshold')
-    assert.ok(!nodeMd.includes('- ' + ui.ui_detail_counter), id + ' markdown must not emit generic Counter')
-  }
-
-  for (const [sectionId, id] of [
-    ['tomoyo', 'tomoyo_0520'],
-    ['fuuko', 'fuuko_0850'],
-  ] as const) {
-    const [{ section, attribution, byId, cards }, md] = await Promise.all([
-      fixture.getChapter('en', sectionId),
-      fixture.getMarkdownHttp('en', sectionId),
-    ])
-    const rawNode = cards.get(id)!
-    const facts = nodeFacts(section, rawNode, 'en', {
-      attribution,
-      steamMenus,
-      nodeIndex,
-      skipExplanation: () => undefined,
-    })
-    const projection = projectNodeSemantics(section, rawNode, facts, { qualifiedTitle: rawNode.text })
-    assert.equal(projection.conditionBasis.showBasisInChapter, false, id + ' showBasisInChapter')
-    assert.equal(projection.conditionBasis.showOrbSummary, false, id + ' showOrbSummary')
-    assert.equal(
-      byId.get(id)!.groups.some((g) => g.kind === 'basis'),
-      false,
-      id + ' must not emit basis group',
-    )
-    assert.ok(!sliceMd(md, id).includes('**' + ui.ui_detail_basis + '**'), id + ' markdown must not emit basis')
-  }
 
   const apr150110 = await entryOf('public/apr-15', 'apr15_0110')
   assert.ok(

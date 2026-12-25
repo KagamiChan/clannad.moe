@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { renderSurface } from '../../packages/web/presentation-test.ts'
+import { projectNodeSemantics } from '../../packages/web/src/presentation.ts'
 import { sections } from './guide-fixture.ts'
 import { getSharedPresentationFixture, sliceHtml, sliceMd } from './presentation-fixture.ts'
 
@@ -81,22 +82,43 @@ test('steamMenusLoading omits empty Direct outcome card and event menuReturn sta
 test('shared projection preserves direct outcomes, conditional retries, caution tiers, and intentional surface boundaries across corpus', async () => {
   const fixture = await getSharedPresentationFixture()
   const { ui } = await fixture.getLocaleData('en')
-  let conditionalRetryCount = 0
-  let replayChoiceOptionCount = 0
-  let cautionCount = 0
-  let borrowedParentNoteCount = 0
-  let siblingMenuOptionCount = 0
-  let eventMenuReturnCount = 0
-  let transitionJumpCount = 0
+  const actual = {
+    conditionalRetry: 0,
+    replayChoiceOption: 0,
+    caution: 0,
+    borrowedParentNote: 0,
+    siblingMenuOption: 0,
+    eventMenuReturn: 0,
+    transitionJump: 0,
+  }
+  const expected = { ...actual }
   const conditionalRetryIds: string[] = []
   const cautionIds: string[] = []
 
   for (const { sectionId } of sections) {
-    const [{ content }, html, markdown] = await Promise.all([
+    const [{ section, content, byId }, html, markdown] = await Promise.all([
       fixture.getChapter('en', sectionId),
       fixture.getReadingHtml('en', sectionId),
       fixture.getMarkdownHttp('en', sectionId),
     ])
+    const visibleNodes = section.nodes.filter((n) => n.visibility !== 'hidden')
+    assert.equal(content.nodes.length, visibleNodes.length, sectionId + ' projected node count')
+    for (const node of visibleNodes) {
+      assert.ok(byId.has(node.id), node.id + ' missing from projected chapter')
+      const facts = await fixture.getNodeFacts('en', sectionId, node.id)
+      if (facts.model.semanticKind === 'choice-option') {
+        if (facts.borrowed?.hasDisclosure) expected.borrowedParentNote++
+        if (facts.parentMenus.length > 0) expected.siblingMenuOption++
+        if (facts.parentRetry || facts.reduced || facts.jumps.some((jump) => jump.kind !== 'transition')) {
+          expected.replayChoiceOption++
+          if (facts.parentRetry?.kind === 'conditional-retry') expected.conditionalRetry++
+        }
+      } else if (facts.model.semanticKind === 'event' && facts.returns.length > 0) {
+        expected.eventMenuReturn++
+      }
+      if (facts.jumps.some((jump) => jump.kind === 'transition')) expected.transitionJump++
+      if (facts.caution) expected.caution++
+    }
 
     for (const entry of content.nodes) {
       const facts = await fixture.getNodeFacts('en', sectionId, entry.id)
@@ -108,7 +130,7 @@ test('shared projection preserves direct outcomes, conditional retries, caution 
 
       if (entry.semanticKind === 'choice-option') {
         if (facts.borrowed?.hasDisclosure) {
-          borrowedParentNoteCount++
+          actual.borrowedParentNote++
           assert.ok(
             !nodeHtml.includes(ui.ui_parent_menu_notes) && !nodeHtml.includes(ui.ui_parent_menu_other_paths),
             entry.id + ' must omit borrowed parent notes in ChapterReading',
@@ -119,7 +141,7 @@ test('shared projection preserves direct outcomes, conditional retries, caution 
           )
         }
         if (facts.parentMenus.length > 0) {
-          siblingMenuOptionCount++
+          actual.siblingMenuOption++
           assert.ok(
             !nodeHtml.includes(ui.ui_sibling_options) && !nodeMd.includes(ui.ui_sibling_options),
             entry.id + ' must omit sibling menus in linear chapter output',
@@ -130,7 +152,7 @@ test('shared projection preserves direct outcomes, conditional retries, caution 
           facts.parentRetry || facts.reduced || facts.jumps.some((jump) => jump.kind !== 'transition'),
         )
         if (hasReplay) {
-          replayChoiceOptionCount++
+          actual.replayChoiceOption++
           assert.ok(directIdx >= 0, entry.id + ' missing directOutcome group')
           const direct = entry.groups[directIdx]
           assert.equal(direct.label, ui.ui_option_direct_outcome, entry.id)
@@ -167,7 +189,7 @@ test('shared projection preserves direct outcomes, conditional retries, caution 
           )
 
           if (facts.parentRetry?.kind === 'conditional-retry') {
-            conditionalRetryCount++
+            actual.conditionalRetry++
             conditionalRetryIds.push(entry.id)
             assert.ok(
               direct.items.some((row) => row.parts.some((part) => part.text.includes(ui.ui_conditional_retry))),
@@ -193,19 +215,19 @@ test('shared projection preserves direct outcomes, conditional retries, caution 
       } else {
         assert.equal(directIdx, -1, entry.id + ' non-choice-option must not emit directOutcome')
         if (entry.semanticKind === 'event' && facts.returns.length > 0) {
-          eventMenuReturnCount++
+          actual.eventMenuReturn++
           assert.ok(branchIdx >= 0, entry.id + ' event menuReturn must stay in Possible branches')
         }
       }
 
       if (facts.jumps.some((jump) => jump.kind === 'transition')) {
-        transitionJumpCount++
+        actual.transitionJump++
         assert.ok(jumpIdx >= 0, entry.id + ' transition jump must stay in Possible jumps')
       }
 
       const cautionGroup = entry.groups.find((g) => g.kind === 'caution')
       if (cautionGroup) {
-        cautionCount++
+        actual.caution++
         cautionIds.push(entry.id)
         assert.equal(cautionGroup.tier, 'emphasis', entry.id + ' caution group must have tier emphasis')
         assert.ok(
@@ -220,13 +242,54 @@ test('shared projection preserves direct outcomes, conditional retries, caution 
     }
   }
 
-  assert.ok(conditionalRetryCount > 0)
+  for (const [key, exp] of Object.entries(expected) as Array<[keyof typeof expected, number]>) {
+    assert.ok(exp > 0, `${key} inventory must stay non-vacuous`)
+    assert.equal(actual[key], exp, `${key} projected coverage must match source corpus`)
+  }
   assert.ok(conditionalRetryIds.includes('fuuko_0200') && conditionalRetryIds.includes('nagisa_0320'))
-  assert.ok(replayChoiceOptionCount > 0)
-  assert.ok(cautionCount > 0)
   assert.ok(cautionIds.includes('apr22_0820') && cautionIds.includes('after_story_0550'))
-  assert.ok(borrowedParentNoteCount > 0)
-  assert.ok(siblingMenuOptionCount > 0)
-  assert.ok(eventMenuReturnCount > 0)
-  assert.ok(transitionJumpCount > 0)
+})
+
+test('orb and counter conditionBasis projection omits fallback basis', async () => {
+  const fixture = await getSharedPresentationFixture()
+  const { ui } = await fixture.getLocaleData('en')
+  const [afterStory, afterStoryMd] = await Promise.all([
+    fixture.getChapter('en', 'after-story'),
+    fixture.getMarkdownHttp('en', 'after-story'),
+  ])
+  for (const [id, expectedDigits] of [
+    ['after_story_0460', '11'],
+    ['after_story_1620', '13'],
+  ] as const) {
+    const entry = afterStory.byId.get(id)!
+    assert.ok(
+      entry.groups.some((g) => g.kind === 'require'),
+      id + ' should render orbs conditionFormula as require',
+    )
+    assert.equal(
+      entry.groups.find((g) => g.kind === 'basis'),
+      undefined,
+      id + ' should not fall back to basis',
+    )
+    const nodeMd = sliceMd(afterStoryMd, id)
+    assert.ok(nodeMd.includes(expectedDigits), id + ' markdown must include numeric orb threshold')
+    assert.ok(!nodeMd.includes('- ' + ui.ui_detail_counter), id + ' markdown must not emit generic Counter')
+  }
+
+  for (const [sectionId, id] of [
+    ['tomoyo', 'tomoyo_0520'],
+    ['fuuko', 'fuuko_0850'],
+  ] as const) {
+    const [{ section, byId, cards }, md, facts] = await Promise.all([
+      fixture.getChapter('en', sectionId),
+      fixture.getMarkdownHttp('en', sectionId),
+      fixture.getNodeFacts('en', sectionId, id),
+    ])
+    const rawNode = cards.get(id)!
+    const projection = projectNodeSemantics(section, rawNode, facts, { qualifiedTitle: rawNode.text })
+    assert.equal(projection.conditionBasis.showBasisInChapter, false, id + ' showBasisInChapter')
+    assert.equal(projection.conditionBasis.showOrbSummary, false, id + ' showOrbSummary')
+    assert.ok(!byId.get(id)!.groups.some((g) => g.kind === 'basis'), id + ' must not emit basis group')
+    assert.ok(!sliceMd(md, id).includes('**' + ui.ui_detail_basis + '**'), id + ' markdown must not emit basis')
+  }
 })

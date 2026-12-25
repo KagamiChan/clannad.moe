@@ -772,9 +772,152 @@ private def verifySaveEvents (p : Program) (c : Catalog) (saveData : Guide.SaveD
                 s!"verified scene {sceneId}:{pc} threshold >= {ctr.minimum} and witnessed G[{ctr.flag}]={maxVal} with {ev.target}" none)
   return rows
 
+private def saveEvidence (id : String) (evidence : SaveCheck String) : Finding :=
+  match evidence with
+  | .ok msg => finding "saveClear" id "PASS" msg none
+  | .error (status,msg) => finding "saveClear" id status msg none
+
+/-- Compare the ending with the actual title-entry guard. Check the writes,
+not just the values: an overwrite may reproduce the previous run exactly. -/
+private def checkSchoolEnding (p : Program) (start : State) (answer : Option Bool)
+    (save : Bool) (flags : Array Nat) : SaveCheck Unit := do
+  let mut s := start
+  let mut asked := false
+  let mut transferred := false
+  let mut copied := #[]
+  for _ in [:1000] do
+    let some pos := s.cursor | do
+      unless asked == answer.isSome && transferred == save do
+        invalidSave s!"answer {answer}: dialog={asked}, transfer={transferred}, expected save={save}"
+      unless flags.all (fun f => copied.contains f == save) do
+        invalidSave s!"answer {answer}: incomplete or unexpected School Life record update"
+      return
+    let some instr := p.fetch pos | invalidSave "missing School Life save instruction"
+    let mut act := Action.advance
+    match instr.op with
+    | .dialog _ =>
+      let some yes := answer | invalidSave "prompt before AFTER STORY unlock"
+      if asked then invalidSave "repeated save prompt"
+      asked := true
+      act := .answer yes
+    | .set ⟨.g, f⟩ expr =>
+      if flags.contains f then
+        unless save && asked == answer.isSome && (expr matches .read ⟨.f,_⟩) do
+          invalidSave s!"unexpected archive write to G[{f}]"
+        copied := copied.push f
+    | _ => pure ()
+    if schoolTransfer p pos true then transferred := true
+    let some next := transition p s act | invalidSave "unexpected input at School Life ending"
+    s := next
+  missingSave "School Life ending did not return to title within replay budget"
+
+private def verifySchoolEnding (p : Program) (c : Catalog) (db : Corpus)
+    (saves : Guide.SaveBindings) : SaveCheck String := do
+  let school := saves.school
+  let some clear := saves.clears.find? (·.flag == school.requires)
+    | invalidSave "missing School Life clear flag"
+  let some #[ending] := clear.endings | invalidSave "expected one School Life save ending"
+  let #[site] := c.goals[ending]?.getD #[] | invalidSave s!"missing save site for {ending}"
+  unless (p.fetch site.cursor).any (·.op == .set ⟨.g,school.requires⟩ (.lit 1)) do
+    invalidSave s!"{ending} does not set G[{school.requires}]"
+  let #[entry] := p.entries.filter fun e => exprReadsSlot p.mode e.guard
+    | invalidSave "expected one mode-gated title entry"
+  let flags := school.records.flatMap fun r => r.answers.flatMap fun a =>
+    a.flags ++ a.require.getD #[] ++ a.absent.getD #[]
+  let mut auto := 0
+  let mut prompt := 0
+  for path in db.atSite site.cursor do
+    if entry.guard.eval path.state.regs == 0 then
+      checkSchoolEnding p path.state none true flags
+      auto := auto + 1
+    else
+      for yes in [true,false] do
+        checkSchoolEnding p path.state (some yes) (yes == school.overwriteAnswer) flags
+      prompt := prompt + 1
+  if auto == 0 || prompt == 0 then missingSave "need both locked and unlocked School Life endings"
+  return s!"{ending}: {auto} automatic saves and both prompt answers on {prompt} unlocked endings"
+
+/-- From the recording choice to the first message after the complaint.
+Try both answers to the intervening morning menu. An interrupt during the
+complaint must still expose the old value at the title screen. -/
+private def finishRap (p : Program) (start : State) (flag : Slot) (complaint stop : Cursor)
+    (morning : Nat) (expected : Int) : SaveCheck (State × Array Nat) := do
+  let old := start.regs.read flag
+  let mut s := start
+  let mut speaking := false
+  let mut lines := #[]
+  let mut answered := false
+  for _ in [:2000] do
+    let some pos := s.cursor | invalidSave "title before rap complaint"
+    if pos == stop then
+      unless answered && !lines.isEmpty && s.regs.read flag == expected do
+        invalidSave s!"rap {old}: expected {expected} immediately after the complaint, got {s.regs.read flag}"
+      let some title := transition p s .interrupt | invalidSave "no title return after complaint"
+      unless title.regs.read flag == expected do invalidSave "rap progress lost on return to title"
+      return (title,lines)
+    if pos == complaint then speaking := true
+    let some instr := p.fetch pos | invalidSave "missing rap instruction"
+    let mut act := Action.advance
+    match instr.op with
+    | .menu _ opts =>
+      unless !answered && opts.size == 2 && !speaking do invalidSave "unexpected menu before complaint"
+      act := .choose morning
+      answered := true
+    | .nar (some serial) =>
+      if speaking then
+        let some early := transition p s .interrupt | invalidSave "cannot return to title during complaint"
+        unless early.regs.read flag == old do invalidSave s!"rap counter changed before message {serial}"
+        lines := lines.push serial
+    | _ => pure ()
+    let some next := transition p s act | invalidSave "unexpected input on the way to the complaint"
+    s := next
+  missingSave "did not reach end of rap complaint"
+
+private def verifyRapCycle (p : Program) (c : Catalog) (cl : SaveClear)
+    (guardId : String) (maximum : Nat) (increment : Cursor) : SaveCheck String := do
+  let some choice := cl.advanceChoice | invalidSave "missing rap choice"
+  let some source := cl.complaint | invalidSave "missing complaint boundary"
+  let .ok sid := sceneId source.scene | invalidSave "invalid complaint scene"
+  let .ok complaint := atLine p sid source.line | invalidSave "missing complaint check"
+  let some ch := c.sectionsByNode[guardId]?.bind (c.chapters[·]?) | invalidSave "unknown rap section"
+  let #[edge] := ch.edges.filter (·.to == guardId) | invalidSave "expected one recording choice"
+  let #[test] := c.goals[guardId]?.getD #[] | invalidSave "expected one rap guard"
+  let (tape,record,_) ← pairedChoice p c edge.fromId
+  let (menu,advance,keep) ← pairedChoice p c choice
+  let some school := p.entries.findIdx? (·.scene == tape.scene) | invalidSave "missing School Life entry"
+  let flag : Slot := ⟨.g,cl.flag⟩
+  let stop := {increment with pc := increment.pc+3}
+  let mut title : State := {}
+  let mut versions := #[]
+  for n in [:maximum+1] do
+    let some entry := transition p title (.enter school) | invalidSave "cannot start School Life"
+    let prompt ← advanceUntil p entry tape
+    let some next := transition p prompt (.choose record) | invalidSave "cannot record the tape"
+    let before ← advanceUntil p next test.cursor
+    unless before.regs.read flag == Int.ofNat n do invalidSave "rap index not preserved across runs"
+    let expected := Int.ofNat (if n == maximum then 1 else n+1)
+    let mut song := #[]
+    for morning in [0,1] do
+      let mut start := before
+      if n > 0 then
+        let offered ← advanceUntil p before menu
+        let some skip := transition p offered (.choose keep) | invalidSave "invalid rap alternative"
+        let some pick := transition p offered (.choose advance) | invalidSave "invalid rap choice"
+        let _ ← finishRap p skip flag complaint stop morning n
+        start := pick
+      let (after,lines) ← finishRap p start flag complaint stop morning expected
+      title := after
+      if morning == 0 then song := lines
+      else unless song == lines do invalidSave "morning menu changed rap version"
+    if n > 0 then
+      if versions.contains song then invalidSave s!"repeated rap version {n}"
+      versions := versions.push song
+  return s!"verified initial recording, early returns, both answers and wrap across {versions.size} versions"
+
 private def verifySaveClears (p : Program) (c : Catalog) (saveData : Guide.SaveData)
-    (scan : SaveCorpusScan) : Array Finding := Id.run do
+    (db : Corpus) (scan : SaveCorpusScan) : Array Finding := Id.run do
   let mut rows : Array Finding := #[]
+  rows := rows.push (saveEvidence "school/overwrite" (verifySchoolEnding p c db saveData.bindings))
   let clears := saveData.bindings.clears
   -- 1. Verify `unlock: true` flags against the After Story title promotion (mode == 2, seen0001).
   let declaredUnlock := ((clears.filter (·.unlock == some true)).map (·.flag)).qsort (· < ·)
@@ -843,6 +986,7 @@ private def verifySaveClears (p : Program) (c : Catalog) (saveData : Guide.SaveD
                 | none => s!"no increment/wrap-around pattern found for G[{cl.flag}]"
               rows := rows.push (finding "saveClear" rowId "ERROR" detail none)
             | some (sid, pc) =>
+              rows := rows.push (saveEvidence (rowId ++ "/cycle") (verifyRapCycle p c cl gid maxVal ⟨sid,pc⟩))
               let writes := scan.flagWriteCount[cl.flag]?.getD 0
               let maxObs := scan.flagMaxWritten[cl.flag]?.getD 0
               if writes == 0 then
@@ -1031,7 +1175,7 @@ def saveBindingsFindings (p : Program) (c : Catalog) (saveData : Guide.SaveData)
   let achRows := verifySteamAchievements p c saveData scan
   let targetRows := verifySaveTargets p c saveData scan
   let eventRows := verifySaveEvents p c saveData db scan
-  let clearRows := verifySaveClears p c saveData scan
+  let clearRows := verifySaveClears p c saveData db scan
   return achRows ++ targetRows ++ eventRows ++ clearRows
 
 end Clannad.Verify
