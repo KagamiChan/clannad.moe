@@ -875,11 +875,22 @@ private def invitesWithMei (p : Program) (c : Catalog) (via : Guide.Ref) (visits
         changesEffect p s i (.increment 21) true then return true
   return false
 
-/-- Check each distinct way to secure an invitation. A school choice is
-matched against the save loaded by this ceremony. For a disjunction, replay
-the condition's actual inputs and require evidence for every arm. -/
-private def graduationBypass (p : Program) (c : Catalog) (db : Corpus)
-    (claim : OptionGroupClaim) (via : Guide.Ref) : R Nat := do
+/-- Give each independent witness its own search key. The positive
+contribution and the other arms cannot retire this work. -/
+private def bypassTask (p : Program) (claim : OptionGroupClaim) (event : String)
+    (via : Guide.Ref) (arm : Nat) (plans : List (List Observation))
+    (hits : Corpus → Array Hit) (accepts : Certificate → Bool) : Task :=
+  let id := claim.eventKey event
+  { key := ("optionGroupBypass", s!"{id}/{via.nodeId}/{arm}")
+    reportKey := ("optionGroupRole", id)
+    plans, accepts, indexed := some hits
+    covered := fun db => (hits db).any fun hit => (extract db p hit).toOption.any accepts }
+
+/-- A school choice is matched against the save loaded by this ceremony.
+For a disjunction search for each arm separately, even if another arm
+already has a complete ceremony. -/
+private def graduationBypassTasks (p : Program) (c : Catalog)
+    (claim : OptionGroupClaim) (via : Guide.Ref) : R (Array Task) := do
   let some node := c.nodes[via.nodeId]? | throw "unknown school bypass"
   let (guest, branches) ← match claim.group.graduationGuest, node.conditionFormula with
     | some .misae, none =>
@@ -893,32 +904,35 @@ private def graduationBypass (p : Program) (c : Catalog) (db : Corpus)
         throw "expected both branches of the school invitation guard"
       pure (.koukoSchool, arms)
     | _, _ => throw "unsupported Graduation bypass"
-  let mut pending := branches
-  for hit in db.jumps[(graduationStart, guest.card)]?.getD #[] do
-    let trace := db.traces[hit.trace]!
-    let some start := (replayTraceStarts p trace #[hit.start])[hit.start]? | continue
-    let some school := start.choices.loaded | continue
-    let visits := if guest == .koukoSchool then start.choices.current else school
-    if selectedInOrder c claim.group.choices visits then continue
-    unless matchesCard c graduationStart start.state .advance start.choices &&
-        ceremony p c guest {} start.state == some (true, true) do continue
-    if guest == .meiAndMisae then
-      if invitesWithMei p c via school then return hit.stop
-    else
-      let some facts := formulaHistory p c (.any pending) trace.names (trace.slice 0 hit.start)
-          start.state start.choices 0 | continue
-      pending := pending.filter fun arm => !evalFormula {loaded := facts.loaded} arm
-      if pending.isEmpty then return hit.stop
-  throw "missing an independent school invitation or an arm of the bypass condition"
+  let required := (companionCard guest).toList
+  let plans ← objectives c (graduationStart :: required ++ [guest.card])
+  let hits := fun (db : Corpus) => db.jumps[(graduationStart, guest.card)]?.getD #[]
+  let mut tasks := #[]
+  for (arm, i) in branches.zipWithIndex do
+    let accepts := fun (cert : Certificate) => Id.run do
+      unless validProfile p cert.names && Epoch.sameRun.permits cert.actions do return false
+      let some start := replayStart p cert.names cert.history false | return false
+      let some school := start.choices.loaded | return false
+      let visits := if guest == .koukoSchool then start.choices.current else school
+      if selectedInOrder c claim.group.choices visits then return false
+      unless matchesCard c graduationStart start.state .advance start.choices &&
+          checkOptionGroupRun p c #[guest.card] (fun _ _ => true) required
+            start.state start.choices cert.actions cert.target &&
+          ceremony p c guest {} start.state == some (true, true) do return false
+      if guest == .meiAndMisae then return invitesWithMei p c via school
+      let some facts := formulaHistory p c arm cert.names cert.history start.state start.choices 0
+        | return false
+      return evalFormula {loaded := facts.loaded} arm
+    tasks := tasks.push (bypassTask p claim "Graduation" via i plans hits accepts)
+  return tasks
 
-/-- Start with the checked combo trace and take the declared earlier
-alternative. The original menu inputs only suggest a continuation. A
-successful witness executes the flag write without the advertised choices. -/
-private def comboBypass (p : Program) (c : Catalog) (db : Corpus)
-    (claim : OptionGroupClaim) (via : Guide.Ref) (positive : Hit) : R Nat := do
-  let trace := db.traces[positive.trace]!
-  let some stop := (replayTraceStarts p trace #[positive.stop])[positive.stop]?
-    | throw "missing combo replay"
+/-- A recorded combo provides a continuation. Replay the cited earlier
+option and exclude the original ordered sequence up to the actual write. -/
+private def comboBypass (p : Program) (c : Catalog) (claim : OptionGroupClaim)
+    (via : Guide.Ref) (cert : Certificate) : Bool := Id.run do
+  unless validProfile p cert.names && Epoch.sameRun.permits cert.actions do return false
+  let some stop := replayStart p cert.names (cert.history ++ cert.actions) false | return false
+  unless stop.state == cert.target do return false
   let sites := EventNecessity.sites p c "64HIT"
   let mut prior := stop.choices.current
   for (before, _) in stop.choices.current do
@@ -938,7 +952,7 @@ private def comboBypass (p : Program) (c : Catalog) (db : Corpus)
       let mut counts : VisitCounts := {}
       let mut state := fromVia
       let mut choices := recordChoice p mem before a
-      for i in [:100000] do
+      for _ in [:100000] do
         let some here := state.cursor | break
         let some (answer, next) := inputAt p tape counts here | break
         let mut act := answer
@@ -948,14 +962,30 @@ private def comboBypass (p : Program) (c : Catalog) (db : Corpus)
             act := .choose ((orig + 1) % opts.size)
         let some after := transition p state act | break
         if sites.any (·.matches state act) && !selectedInOrder c claim.group.choices choices.current then
-          return i + 2
+          return true
         choices := recordChoice p choices state act
         counts := next
         state := after
-  throw "missing a completed combo using the declared bypass"
+  return false
+
+private def bypassTasks (p : Program) (c : Catalog) (claim : OptionGroupClaim)
+    (event : String) (via : Guide.Ref) : R (Array Task) := do
+  if c.sectionsByNode[via.nodeId]? != some via.sectionId then throw "invalid bypass section"
+  if event == "Graduation" then return ← graduationBypassTasks p c claim via
+  unless event == "64HIT" do throw "unsupported event bypass"
+  let some first := claim.group.choices[0]? | throw "empty combo path"
+  let starts ← objectives c [via.nodeId]
+  let plans := starts.flatMap fun path =>
+    (EventNecessity.sites p c event).toList.map fun site => path ++ [site]
+  -- Keep positive traces as potential donors, but search directly from
+  -- the bypass when no recorded continuation completes the combo.
+  let hits := fun (db : Corpus) => (EventNecessity.targets event).flatMap fun dst =>
+    (db.jumps[(via.nodeId, dst)]?.getD #[]) ++
+      (db.jumps[(first.choiceRef.nodeId, dst)]?.getD #[])
+  return #[bypassTask p claim event via 0 plans hits (comboBypass p c claim via)]
 
 def eventRoleFindings (p : Program) (graph : Solver.Graph) (c : Catalog)
-    (ch : Guide.Section) (proved : Proved) (db : Corpus) : Array Finding := Id.run do
+    (ch : Guide.Section) (proved : Proved) : Array Finding := Id.run do
   let mut rows := #[]
   for claim in optionGroupClaims ch do
     let mut seen : Std.HashSet String := {}
@@ -980,9 +1010,12 @@ def eventRoleFindings (p : Program) (graph : Solver.Graph) (c : Catalog)
       let evidence := do
         let some h := proved[("optionGroup", key)]? | throw "no positive completion witness"
         if let some via := r.bypass then
-          if c.sectionsByNode[via.nodeId]? != some via.sectionId then throw "invalid bypass section"
-          if event == "64HIT" then comboBypass p c db claim via h
-          else graduationBypass p c db claim via
+          let tasks ← bypassTasks p c claim event via
+          let mut stop := h.stop
+          for task in tasks do
+            let some witness := proved[task.key]? | throw s!"missing independent replay {task.key.2}"
+            stop := witness.stop
+          pure stop
         else
           unless EventNecessity.check p graph c claim.group.choices r.event (r.role == "requiredIfVisited") do
             throw "a bypass remains possible in the VM analysis"
@@ -1003,6 +1036,10 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
     for (ei, active) in claim.group.events.toList.enum do
       unless active do continue
       let some evName := Guide.eventMarkNames[ei]? | continue
+      for role in claim.group.eventRoles.getD #[] do
+        if role.event != evName || role.role != "alternative" then continue
+        let some via := role.bypass | continue
+        if let .ok tasks := bypassTasks p c claim evName via then work := work ++ tasks
       if evName == "Graduation" then
         if let some guest := claim.group.graduationGuest then
           work := work.push (graduationTask p c claim guest)

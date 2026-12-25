@@ -188,6 +188,39 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let missingSave := {start with choices := {start.choices with loaded := none}}
   if checkFrom cert.names missingSave cert.actions cert.target then
     throw (IO.userError "Graduation accepted without the inherited school choices")
+  -- A positive guest replay must not retire the search for an
+  -- independent invitation. Restrict this index to the positive trace.
+  let role := ("optionGroupRole", "nagisa_0300/1:Graduation")
+  let searches := ogTasks.filter (·.reportKey == role)
+  let #[bypass] := searches | throw (IO.userError "missing Graduation bypass search")
+  let positive := ogProved[("optionGroup", role.2)]!
+  let limited := {db with jumps := db.jumps.map fun _ hs => hs.filter (·.trace == positive.trace)}
+  let some source := ogTasks.find? (·.key == ("optionGroup", role.2))
+    | throw (IO.userError "missing Graduation source")
+  unless source.covered limited && !bypass.covered limited && !bypass.accepts other &&
+      !bypass.plans.isEmpty && bypass.covered db do
+    throw (IO.userError "positive and independent invitation searches must remain separate")
+  -- Supply only a prefix at the start of the other ceremony. The
+  -- ordinary gap search must complete and index the missing evidence.
+  let alternate := ogProved[bypass.key]!
+  let prefixCert ← IO.ofExcept (extract db program alternate)
+  let some point := replayStart program prefixCert.names prefixCert.history false
+    | throw (IO.userError "missing alternate ceremony checkpoint")
+  let moves := prefixCert.history.foldl (fun ms a => Solver.push ms a) []
+  let checkpoint : Checkpoint := ⟨⟨point.state, moves⟩, point.choices, alternate, []⟩
+  let seed := {limited with titles := #[], newPoints := #[(point.state.cursor.get!, checkpoint)]}
+  let idx := tags program sections c table
+  let g := idx.graph program
+  let expanded ← discoverEntries program g (Solver.callGraph program g) #[source, bypass] idx seed
+      (Std.HashSet.ofList [role]) .checkpoint
+  unless expanded.traces.size == seed.traces.size + 1 && bypass.covered expanded do
+    throw (IO.userError "entry search failed to recover the missing Graduation bypass")
+  let school := ogTasks.filter (·.reportKey == ("optionGroupRole", "after_story_0670/0:Graduation"))
+  let #[first, second] := school | throw (IO.userError "expected one search per school history")
+  let one := ogProved[first.key]!
+  let single := {db with jumps := db.jumps.map fun _ hs => hs.filter (·.trace == one.trace)}
+  unless first.covered single && !second.covered single && second.covered db do
+    throw (IO.userError "one school history hid an uncovered alternative")
   let apr23 := c.chapters[c.sectionsByNode["apr23_1100"]!]!
   let setGroups := fun (ch : Guide.Section) (nodeId : String) (groups : Array Guide.OptionGroup) =>
     {ch with nodes := ch.nodes.map fun n =>
@@ -214,7 +247,8 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let rejectBypass := fun (catalog : Catalog) (node event : String) (via : Guide.Ref) => do
     let group := {getGroup node 0 with eventRoles := some #[⟨event,"alternative",some via⟩]}
     let changed := setGroups c.chapters[c.sectionsByNode[node]!]! node #[group]
-    let rows := eventRoleFindings program graph catalog changed ogProved db
+    let checked ← replayProofs program (optionGroupTasks program catalog changed) db
+    let rows := eventRoleFindings program graph catalog changed checked
     unless rows.any (fun f => f.id == s!"{node}/0:{event}" && f.status == "EVIDENCE_GAP") do
       throw (IO.userError s!"unrelated or incomplete bypass accepted for {node}")
   rejectBypass c "apr19_0120" "64HIT" ⟨"public/apr-17","apr17_0550"⟩

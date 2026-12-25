@@ -162,7 +162,7 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
       chapters.flatMap fun ch =>
         badgeFindings ch d.proved ++ commitExclusivityFindings ch d.db ++
           endingExclusionFindings ch d.db ++ optionGroupFindings ch d.proved ++
-          eventRoleFindings p graph c ch d.proved d.db)
+          eventRoleFindings p graph c ch d.proved)
   else pure none
   let formulaTask ← if opts.includes .history then
     some <$> IO.asTask (IO.lazyPure fun _ =>
@@ -354,7 +354,7 @@ def openGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array 
       (chapters.flatMap fun ch =>
         badgeFindings ch proved ++ commitExclusivityFindings ch db ++
           endingExclusionFindings ch db ++ optionGroupFindings ch proved ++
-          eventRoleFindings p graph c ch proved db).filterMap fun f =>
+          eventRoleFindings p graph c ch proved).filterMap fun f =>
         if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none))
   if opts.includes .graph then
     jobs := jobs.push (← IO.asTask do
@@ -584,7 +584,7 @@ def refreshOpenGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters :
     Std.HashSet.ofList ((chapters.flatMap fun ch => endingExclusionFindings ch db).toList.filterMap fun f =>
       if f.status == "EVIDENCE_GAP" then some f.id else none)
   let eventRoleGaps := Thunk.mk fun _ =>
-    Std.HashSet.ofList ((chapters.flatMap fun ch => eventRoleFindings p graph c ch proved db).toList.filterMap fun f =>
+    Std.HashSet.ofList ((chapters.flatMap fun ch => eventRoleFindings p graph c ch proved).toList.filterMap fun f =>
       if f.status == "EVIDENCE_GAP" then some f.id else none)
   let saveBindingsGaps : Thunk (Std.HashSet (String × String)) := Thunk.mk fun _ =>
     if opts.sectionId.isNone then
