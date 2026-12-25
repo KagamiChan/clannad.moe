@@ -60,6 +60,7 @@ test.describe(() => {
 
     await companion.open()
     await expect(companion.panel).toBeVisible()
+    await companion.openCatalog()
     await page.locator('[data-category=event]').click()
     await expect(page.locator('[data-pick-target]')).toHaveCount(14)
   })
