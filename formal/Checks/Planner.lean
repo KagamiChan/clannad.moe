@@ -44,6 +44,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     ("resume", "resume/tomoyo_0330/tomoyo_0170=tomoyo_0180,tomoyo_0300=-/orbs/0/clears/-", .observation),
     ("fuuko-exclude", "target/fuuko_0850", .target (some "fuuko_0850")),
     ("tomoyo-clear", "target/tomoyo_0520", .target (some "tomoyo_0520")),
+    ("tomoyo-wrong-clear", "target/tomoyo_0520", .target (some "tomoyo_0520")),
     ("tomoyo-group", "target/tomoyo_0520", .target (some "tomoyo_0520")),
     ("apr22-exactly-one", "target/apr22_0870", .target (some "apr22_0870")),
     ("apr22-exclude", "target/apr22_0870", .target (some "apr22_0870")),
@@ -359,6 +360,15 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
           | r => r,
         mutateTargetRoutes "apr22_0870" (·.map (·.push (clearGate 15))),
         "apr22_0870", "ERROR", "clear gate G[15] is not necessary"),
+      -- Both flags are set in the passing save. Substituting one in both inputs
+      -- must produce a VM contradiction, even though a fresh start locks out both.
+      ("decl-correlated-clear",
+        mutateBookRule "tomoyo_0520" fun
+          | some (.choices groups _ eo excl) => some (.choices groups (some 14) eo excl)
+          | r => r,
+        mutateTargetRoutes "tomoyo_0520" (·.map (·.map fun gate =>
+          if gate.kind == "clear" && gate.flag == some 15 then clearGate 14 else gate)),
+        "tomoyo_0520", "ERROR", "clear gate G[14] is not necessary"),
       -- 2. Spurious exclusion on apr22_0870 (declaration + routes agree on excluding apr15_0040).
       ("decl-spurious-exclude",
         mutateBookRule "apr22_0870" fun

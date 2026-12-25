@@ -72,6 +72,12 @@ const cases: Record<string, FaultCase> = {
     replacement: "const flag = target.id === 'tomoyo_0520' ? undefined : rule.clear",
     recompilesGraph: true,
   },
+  'tomoyo-wrong-clear': {
+    file: 'generate-planner.ts',
+    original: 'const flag = rule.clear',
+    replacement: "const flag = target.id === 'tomoyo_0520' ? 14 : rule.clear",
+    recompilesGraph: true,
+  },
   'tomoyo-group': {
     file: 'generate-planner.ts',
     original: 'const tests = rule.groups.map((group) => any(...group.map(picked)))',
