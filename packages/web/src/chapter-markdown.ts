@@ -62,7 +62,11 @@ function renderGroup(group: ChapterGroup, lang: ChapterContent['lang'], indent =
       renderParts(parts, lang).replaceAll('\n', '\n' + indent + (group.ordered ? '   ' : '  ')),
     ...(groups ?? []).flatMap((child) => renderGroup(child, lang, indent + (group.ordered ? '   ' : '  '))),
   ])
-  return items.length ? [...prefix, ...items] : prefix.slice(0, -1)
+  const lines = items.length ? [...prefix, ...items] : prefix.slice(0, -1)
+  if (group.tier !== 'emphasis') return lines
+  return lines.flatMap((line) =>
+    line.split('\n').map((subline) => (subline ? indent + '> ' + subline.slice(indent.length) : indent + '>')),
+  )
 }
 
 export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {

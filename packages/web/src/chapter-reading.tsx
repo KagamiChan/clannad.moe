@@ -20,13 +20,24 @@ type RenderPart = (part: ChapterPart, index: number) => React.ReactNode
 function Group({ group, renderPart }: { group: ChapterGroup; renderPart: RenderPart }) {
   const List = group.ordered ? 'ol' : 'ul'
   const isCommentNote = group.kind === 'commentNote'
+  const isEmphasis = group.tier === 'emphasis'
   return (
-    <div className="my-2" data-group={group.kind}>
+    <div
+      className={
+        isEmphasis
+          ? 'my-2 rounded-xl border border-[var(--accent-gold-border)] bg-[var(--accent-gold-soft)]/55 p-3 text-[#4e3f22]'
+          : 'my-2'
+      }
+      data-group={group.kind}
+      data-note-tier={group.tier}
+    >
       {group.label &&
         (isCommentNote ? (
           <h3 className="mt-2 font-semibold">{group.label}</h3>
         ) : (
-          <p className="font-medium">{group.labelParts?.map(renderPart) ?? group.label}</p>
+          <p className={isEmphasis ? 'font-semibold text-amber-900' : 'font-medium'}>
+            {group.labelParts?.map(renderPart) ?? group.label}
+          </p>
         ))}
       {(group.noteParts?.length || group.note) && (
         <p className={isCommentNote ? 'my-2 whitespace-pre-line' : undefined}>
