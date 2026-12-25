@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'vitest'
-import { loadGuide } from '../planner/guide-loader.ts'
+import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import type { Check } from '../planner/validate-fields.ts'
 import {
   validateDateTransitions,
@@ -58,45 +58,18 @@ describe('canonical guide validation', () => {
     assertValid((check) => validateLocalesAndUi(guide, planner, rootDir, check))
   })
 
-  test('rejects manual scriptNoteId on condition nodes with conditionFormula and duplicate option scriptNote text', () => {
-    const collectErrors = (mutatedGuide: typeof guide) => {
-      const errors: string[] = []
-      validateLocalesAndUi(mutatedGuide, planner, rootDir, (condition, message) => {
-        if (!condition) errors.push(message)
-      })
-      return errors
+  test('rejects manual script notes on conditions and merged options at the schema boundary', () => {
+    for (const id of ['kotomi_0650', 'fuuko_0090']) {
+      assert.throws(
+        () =>
+          loadGuide((file) => {
+            if (file !== 'menus.json') return readGuideJson(file)
+            const table = readGuideJson(file) as { nodes: Record<string, object> }
+            table.nodes[id] = { ...table.nodes[id], scriptNoteId: 'node.fuuko_0150.scriptNote' }
+            return table
+          }),
+        /scriptNoteId/,
+      )
     }
-
-    const withConditionNote: typeof guide = {
-      ...guide,
-      menuTable: {
-        ...guide.menuTable,
-        nodes: {
-          ...guide.menuTable.nodes,
-          kotomi_0650: { scriptNoteId: 'node.kotomi_0630.scriptNote' },
-        },
-      },
-    }
-    const conditionErrors = collectErrors(withConditionNote)
-    assert.ok(
-      conditionErrors.some((msg) => msg.includes('condition node kotomi_0650 with conditionFormula')),
-      `expected conditionFormula+scriptNoteId rejection, got: ${conditionErrors.join('; ')}`,
-    )
-
-    const withDuplicateOptionNote: typeof guide = {
-      ...guide,
-      menuTable: {
-        ...guide.menuTable,
-        nodes: {
-          ...guide.menuTable.nodes,
-          fuuko_0090: { ...guide.menuTable.nodes.fuuko_0090, scriptNoteId: 'node.fuuko_0150.scriptNote' },
-        },
-      },
-    }
-    const duplicateErrors = collectErrors(withDuplicateOptionNote)
-    assert.ok(
-      duplicateErrors.some((msg) => msg.includes('duplicate manual scriptNote text across option nodes')),
-      `expected duplicate option scriptNote text rejection, got: ${duplicateErrors.join('; ')}`,
-    )
   })
 })

@@ -600,6 +600,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     if (rule) {
       check(node.progressRequirement?.kind === 'event' || independent.has(node.id), 'Unbound target rule ' + node.id)
       if (rule.kind === 'skills') {
+        resolve(rule.referenceRoomAfter, 'prank location')
         const source = nodeIndex.get(rule.condition)?.node.conditionFormula
         check(
           source?.kind === 'all' &&
@@ -710,7 +711,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     if (exit) exits.set(menu.parentId, exit)
   }
   const indexes = new Map<string, Record<string, NodeIndexEntry>>()
-  const { rules: guidance, counts } = compileRouteGuidance(sections, nodeIndex, optionParents, saves, check)
+  const { rules: guidance, counts } = compileRouteGuidance(sections, nodeIndex, optionParents, saves, menuTable, check)
   const routeRules = new Map<string, Record<string, RouteGuidance>>()
   for (const lang of languages) {
     function loadChunk(name: string, sectionId?: string) {

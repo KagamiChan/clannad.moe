@@ -1806,7 +1806,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
       if allOk then
         if let some rule := targetRules[id]? then
           let exclIds : Array String := match rule with
-            | .skills _ excl => excl.getD #[]
+            | .skills _ _ excl => excl.getD #[]
             | .choices _ _ _ excl => excl.getD #[]
           -- 2. Exclusion structural parity + counterfactual VM lockout on the passing path.
           for exclId in exclIds do

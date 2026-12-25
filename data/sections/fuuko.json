@@ -1072,11 +1072,7 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0190"
           },
-          "internal": true,
-          "retry": {
-            "kind": "conditional-retry",
-            "textId": "retry.prankLevelOrRetry"
-          }
+          "internal": true
         }
       ],
       "clicks": {
@@ -1097,11 +1093,7 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0190"
           },
-          "internal": true,
-          "retry": {
-            "kind": "conditional-retry",
-            "textId": "node.fuuko_0210.retry"
-          }
+          "internal": true
         }
       ],
       "clicks": {
@@ -1122,11 +1114,7 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0190"
           },
-          "internal": true,
-          "retry": {
-            "kind": "retry",
-            "textId": "retry.prankFail"
-          }
+          "internal": true
         }
       ],
       "clicks": {
@@ -1147,11 +1135,7 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0190"
           },
-          "internal": true,
-          "retry": {
-            "kind": "retry",
-            "textId": "retry.prankFail"
-          }
+          "internal": true
         }
       ],
       "clicks": {
@@ -1298,11 +1282,7 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0490"
           },
-          "internal": true,
-          "retry": {
-            "kind": "conditional-retry",
-            "textId": "retry.prankLevelOrRetry"
-          }
+          "internal": true
         }
       ],
       "clicks": {
@@ -1323,11 +1303,7 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0490"
           },
-          "internal": true,
-          "retry": {
-            "kind": "retry",
-            "textId": "node.fuuko_0510.retry"
-          }
+          "internal": true
         }
       ],
       "clicks": {
@@ -1348,11 +1324,7 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0490"
           },
-          "internal": true,
-          "retry": {
-            "kind": "retry",
-            "textId": "retry.prankFail"
-          }
+          "internal": true
         }
       ],
       "clicks": {
@@ -1373,11 +1345,7 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0490"
           },
-          "internal": true,
-          "retry": {
-            "kind": "conditional-retry",
-            "textId": "retry.prankLevelOrRetry"
-          }
+          "internal": true
         }
       ],
       "clicks": {
@@ -1520,51 +1488,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [],
-      "comment": {
-        "summaryId": "node.fuuko_0660.comment.summary",
-        "cautionId": "node.fuuko_0660.comment.caution",
-        "eventNoteId": "node.fuuko_0660.comment.eventNote",
-        "selectId": "node.fuuko_0660.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_0720"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_0630"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_0670"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_0690"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_0650"
-          }
-        ],
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": []
-      }
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0670",
@@ -1600,11 +1524,7 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0660"
           },
-          "internal": true,
-          "retry": {
-            "kind": "conditional-retry",
-            "textId": "retry.prankLevelOrRetry"
-          }
+          "internal": true
         }
       ],
       "clicks": {
@@ -1637,11 +1557,7 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0660"
           },
-          "internal": true,
-          "retry": {
-            "kind": "retry",
-            "textId": "retry.prankFail"
-          }
+          "internal": true
         }
       ],
       "clicks": {
@@ -1662,11 +1578,7 @@
             "sectionId": "fuuko",
             "nodeId": "fuuko_0660"
           },
-          "internal": true,
-          "retry": {
-            "kind": "conditional-retry",
-            "textId": "retry.prankLevelOrRetry"
-          }
+          "internal": true
         }
       ],
       "clicks": {
@@ -1686,9 +1598,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "node.fuuko_0720.aside.0"
-      ]
+      "asideNoteIds": []
     },
     {
       "id": "fuuko_0820",
@@ -1701,23 +1611,6 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "comment": {
-        "summaryId": "node.fuuko_0820.comment.summary",
-        "cautionId": "node.fuuko_0820.comment.caution",
-        "eventNoteId": "node.fuuko_0820.comment.eventNote",
-        "selectId": "node.fuuko_0820.comment.select",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": []
-      },
       "scriptPoints": [
         {
           "scene": "seen1430.ss",
@@ -2011,7 +1904,11 @@
         "condition": "fuuko_0820",
         "exclude": [
           "apr24_0800"
-        ]
+        ],
+        "referenceRoomAfter": {
+          "sectionId": "public/apr-18",
+          "nodeId": "apr18_0620"
+        }
       }
     },
     {

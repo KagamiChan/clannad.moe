@@ -668,7 +668,8 @@ test('sources, retries, reduced menus, borrowed notes, rules, and ending notes m
         }
       }
     }
-    assert.equal(optionHints, 6)
+    // Four search returns, one menu return, one selection note and the prank recap.
+    assert.equal(optionHints, 7)
   }
 })
 

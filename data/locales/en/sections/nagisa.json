@@ -240,7 +240,6 @@
     "node.nagisa_0940.comment.caution": "",
     "node.nagisa_0940.comment.eventNote": "",
     "aside.lastShot": "With any teammate, passing ends {0}. If you met the condition {2}, you reach {3}; otherwise you get {1}. Taking the shot yourself keeps {0} open and rules out {3}.",
-    "node.nagisa_0320.retry": "If you have searched both the empty classrooms and the reference room, you return to this menu",
     "node.nagisa_1600.comment.summary": "Recruit one of the teammates above during {3} or {4}. If you get {5}, the choices at {0} are {2} then {1}. See {0} for the other teammates’ choices.",
     "node.nagisa_0390.comment.summary": "During {6}, at {0} and {2}, each of {1}, {3}, {4} and {5} triggers a scene only the first time you choose it.",
     "node.nagisa_0950.comment.summary": "If you chose {1} at {0} on April 23, you skipped {2}. Follow the branch for a skipped menu."

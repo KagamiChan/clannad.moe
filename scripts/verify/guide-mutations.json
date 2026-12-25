@@ -2,6 +2,127 @@
   "schemaVersion": 1,
   "mutations": [
     {
+      "id": "prank-swap-entry",
+      "family": "menuLoop",
+      "description": "Swap both arms in the recap of the April 24 choice before the April 26 menu.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/63/id", "value": "fuuko_0170" },
+        { "op": "test", "path": "/nodes/64/id", "value": "fuuko_0180" },
+        { "op": "replace", "path": "/nodes/63/choiceRef/nodeId", "value": "apr24_0680" },
+        { "op": "replace", "path": "/nodes/64/choiceRef/nodeId", "value": "apr24_0670" }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "prank-wrong-location",
+      "family": "menuLoop",
+      "description": "Use the other nap answer for the reference room without changing either level-two background.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/98/targetRule/referenceRoomAfter/nodeId", "value": "apr18_0620" },
+        { "op": "replace", "path": "/nodes/98/targetRule/referenceRoomAfter/nodeId", "value": "apr18_0630" }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "prank-count-bread",
+      "family": "menuLoop",
+      "description": "Count the bread scene in the movement skill instead of the other advancing choice.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/95/conditionFormula/items/1/items/5/ref/nodeId", "value": "fuuko_0690" },
+        { "op": "replace", "path": "/nodes/95/conditionFormula/items/1/items/5/ref/nodeId", "value": "fuuko_0720" }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "prank-retry-akio",
+      "family": "menuLoop",
+      "description": "Make the move to Akio’s room return to the panel at Master.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/91/id", "value": "fuuko_0690" },
+        {
+          "op": "add",
+          "path": "/nodes/91/jumps/-",
+          "value": {
+            "kind": "retry",
+            "target": {
+              "sectionId": "fuuko",
+              "nodeId": "fuuko_0660"
+            },
+            "internal": true
+          }
+        }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "prank-drop-retry",
+      "family": "menuLoop",
+      "description": "Make the April 28 non-completing retry advance to the following day.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/78/id", "value": "fuuko_0510" },
+        { "op": "test", "path": "/edges/106/from", "value": "fuuko_0510" },
+        { "op": "remove", "path": "/nodes/78/jumps/0" },
+        { "op": "replace", "path": "/edges/106/id", "value": "fuuko_0510--fuuko_0550" },
+        { "op": "replace", "path": "/edges/106/source", "value": "direct" },
+        { "op": "replace", "path": "/edges/106/to", "value": "fuuko_0550" }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "prank-raise-level",
+      "family": "menuLoop",
+      "description": "Require a third success for the skill offered by the second April 26 choice.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/95/conditionFormula/items/1/items/4/ref/nodeId", "value": "fuuko_0210" },
+        { "op": "replace", "path": "/nodes/95/conditionFormula/items/1/minimum", "value": 3 }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "prank-three-skills",
+      "family": "menuLoop",
+      "description": "Drop the carving skill from the final class requirement.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/95/conditionFormula/items/3/items/0/ref/nodeId", "value": "apr24_0730" },
+        { "op": "remove", "path": "/nodes/95/conditionFormula/items/3" }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "prank-manual-retry",
+      "family": "menuLoop",
+      "description": "Reintroduce a manual retry label alongside the jump and forward edge.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/67/id", "value": "fuuko_0210" },
+        { "op": "add", "path": "/nodes/67/jumps/0/retry", "value": { "kind": "retry", "textId": "node.fuuko_0210.text" } }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
       "id": "school-ambiguous-clear",
       "family": "save-bindings.json",
       "description": "Assign the archive to a clear flag shared by several different endings.",
