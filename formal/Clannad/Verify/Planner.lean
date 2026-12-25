@@ -773,6 +773,7 @@ structure PreparedCorpus where
   awards : Array PreparedAward
   clearAwards : Array Guide.ClearAward
   baseSuggestions : BaseSuggestions
+  targetCfg : Option (Std.HashSet Cursor × Solver.Graph) := none
   deriving Inhabited
 
 private def prepareSkeleton (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
@@ -812,12 +813,28 @@ private def prepareSkeleton (p : Program) (c : Catalog) (book : Array Guide.Sect
       for arm in arms do baseExpected := expect baseExpected (n.id ++ "/" ++ arm)
   return (picks,idx,forks,shared,exits,baseExpected,awardPairs,clearAwards)
 
+private def buildTargetCfg (p : Program) (c : Catalog) (book : Array Guide.Section) :
+    Option (Std.HashSet Cursor × Solver.Graph) := Id.run do
+  let mut targetObs : Array Observation := #[]
+  let mut anchors : Std.HashSet Cursor := {}
+  let mut seenIds : Std.HashSet String := {}
+  for ch in book do
+    for n in ch.nodes do
+      if n.targetRule.isSome && !seenIds.contains n.id then
+        seenIds := seenIds.insert n.id
+        for site in sitesFor c n.id do
+          targetObs := targetObs.push site.site
+          anchors := anchors.insert site.site.cursor
+  if targetObs.isEmpty then
+    return none
+  return some (anchors, Solver.buildGraph p targetObs)
+
 def prepareWithSuggestions (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) (baseSuggestions : BaseSuggestions) (baseIdx : Option Tags := none) : PreparedCorpus :=
   let (picks,idx,forks,shared,exits,baseExpected,awardPairs,clearAwards) :=
     prepareSkeleton p c book table baseIdx
   let awards := awardPairs.map fun (ch,a) => prepareAward p c idx db ch a
-  ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,awards,clearAwards,baseSuggestions⟩
+  ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,awards,clearAwards,baseSuggestions,none⟩
 
 def preparePure (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) (baseIdx : Option Tags := none) : PreparedCorpus :=
@@ -828,13 +845,15 @@ def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Gu
   let (picks,idx,forks,shared,exits,baseExpected,awardPairs,clearAwards) :=
     prepareSkeleton p c book table baseIdx
   let suggestionTasks ← launchPrepareSuggestions db
+  let targetCfgTask ← IO.asTask (IO.lazyPure fun _ => buildTargetCfg p c book)
   let awardTasks ← awardPairs.mapM fun (ch,a) =>
     IO.asTask (IO.lazyPure fun _ => prepareAward p c idx db ch a)
   let mut awards := Array.mkEmpty awardTasks.size
   for task in awardTasks do
     awards := awards.push (← IO.wait task >>= IO.ofExcept)
   let baseSuggestions ← joinPrepareSuggestions suggestionTasks
-  return ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,awards,clearAwards,baseSuggestions⟩
+  let targetCfg ← IO.wait targetCfgTask >>= IO.ofExcept
+  return ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,awards,clearAwards,baseSuggestions,targetCfg⟩
 
 @[noinline] private def evalCardsRow (prep : PreparedCorpus) (nodes : Nodes) (events : EventFlags)
     (flags : List Nat) (endings : Std.HashMap String Nat)
@@ -1819,12 +1838,17 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
   for n in g.nodes do
     if let some (k, val) := n.pick then
       menuOptions := menuOptions.alter k fun arr => some ((arr.getD #[]).push (n.id, val))
-  -- Build static VM CFG once for all target sites to witness independent VM dead ends.
+  -- Build static VM CFG once for all target sites to witness independent VM dead ends,
+  -- reusing the prepared baseline CFG whenever every requested site cursor is anchored.
   let mut targetObs : Array Observation := #[]
   for id in targetIds do
     for site in sitesFor prep.catalog id do
       targetObs := targetObs.push site.site
-  let targetCfg := Solver.buildGraph prep.program targetObs
+  let targetCfg := match prep.targetCfg with
+    | some (anchors, cfg) =>
+      if targetObs.all (fun o => anchors.contains o.cursor) then cfg
+      else Solver.buildGraph prep.program targetObs
+    | none => Solver.buildGraph prep.program targetObs
   -- 3. Verify every compiled route and targetRule necessity against the Siglus VM.
   for id in targetIds do
     let fid := "target/" ++ id
@@ -2517,6 +2541,23 @@ def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : Corpus) 
           out := record out key false s!"unknown deadline kind {dl.kind}"
   return out
 
+/-- Extract the `award/*`, `repeat/*`, and `clear/*` prerequisite findings
+consumed by `evalEndingSummaries` from a baseline evaluation. -/
+def endingSummaryPrereqs (findings : Array Finding) : Results := Id.run do
+  let mut out : Results := {}
+  for f in findings do
+    if f.id.startsWith "award/" || f.id.startsWith "repeat/" || f.id.startsWith "clear/" then
+      out := out.insert f.id f
+  return out
+
+/-- Evaluate `g.endingSummaries` against precomputed baseline `award/*`,
+`repeat/*`, and `clear/*` findings. Valid when the mutated export does not
+invalidate those baseline prerequisite verdicts. -/
+def evaluateEndingSummaries (prep : PreparedCorpus) (g : Export) (prereqs : Results) : Array Finding := Id.run do
+  let nodes := buildNodes g
+  let endings := Std.HashMap.ofList g.endings.toList
+  return sortFindings (evalEndingSummaries prep.book g nodes endings prereqs)
+
 def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all) : Array Finding := Id.run do
   match scope with
   | .award cardId =>
@@ -2548,6 +2589,21 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all
     out := mergeResults out (deadlineFindings prep.book nodes prep.db g.roots.school)
     out := evalEndingSummaries prep.book g nodes endings out
     return sortFindings out
+
+private def collectTargetIds (book : Array Guide.Section) (g : Export) : Array String := Id.run do
+  let mut ids : Array String := #[]
+  let mut seen : Std.HashSet String := {}
+  for ch in book do
+    for n in ch.nodes do
+      if (match n.progressRequirement with | some (.event _) => true | _ => false) || n.targetRule.isSome then
+        if !seen.contains n.id then
+          seen := seen.insert n.id
+          ids := ids.push n.id
+  for t in g.targets do
+    if t.routes.any (!·.isEmpty) && !seen.contains t.id then
+      seen := seen.insert t.id
+      ids := ids.push t.id
+  return ids
 
 def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
     (scope : EvalScope := .all) : IO (Array Finding) := do
@@ -2581,7 +2637,9 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
   | .all =>
     let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
     let awardTask ← IO.asTask (IO.lazyPure fun _ => evalAwardsFiltered prep nodes (eventFlagMap g) none)
-    let targetTask ← IO.asTask (IO.lazyPure fun _ => evalTargets prep g none)
+    let targetIds := collectTargetIds prep.book g
+    let targetTasks ← targetIds.mapM fun tid =>
+      IO.asTask (IO.lazyPure fun _ => evalTargets prep g (some tid))
     let deadlineTask ← IO.asTask (IO.lazyPure fun _ => deadlineFindings prep.book nodes prep.db g.roots.school)
     let n := prep.db.observations.size
     let chunkSize := max 1 ((n + 7) / 8)
@@ -2598,7 +2656,8 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
     for task in obsTasks do
       out := mergeResults out (← IO.wait task >>= IO.ofExcept)
     out := mergeResults out forkOut
-    out := mergeResults out (← IO.wait targetTask >>= IO.ofExcept)
+    for task in targetTasks do
+      out := mergeResults out (← IO.wait task >>= IO.ofExcept)
     out := mergeResults out (← IO.wait deadlineTask >>= IO.ofExcept)
     out := evalEndingSummaries prep.book g nodes endings out
     return sortFindings out
@@ -2641,7 +2700,7 @@ def launchComparePhase1 (p : Program) (c : Catalog) (g : Export) (book : Array G
   let (picks,idx,forks,shared,exits,baseExpected,awardPairs,clearAwards) :=
     prepareSkeleton p c book table baseIdx
   let stubPrep : PreparedCorpus :=
-    ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,#[],clearAwards,{}⟩
+    ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,#[],clearAwards,{},none⟩
   let (nodes,flags,endings,resumesByStart,baseOut) := observationContext stubPrep g
   let claims := associations g
   let suggestionTasks ← if claims.isEmpty then pure #[] else launchPrepareSuggestions db
@@ -2711,7 +2770,7 @@ def compareTargetIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide
   let (picks,idx,forks,shared,exits,baseExpected,_,clearAwards) :=
     prepareSkeleton p c book table baseIdx
   let stubPrep : PreparedCorpus :=
-    ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,#[],clearAwards,{}⟩
+    ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,#[],clearAwards,{},none⟩
   let findings := sortFindings (evalTargets stubPrep g (some targetId))
   if findings.isEmpty then
     throw (IO.userError s!"unknown planner target {targetId}")

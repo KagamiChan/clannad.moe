@@ -15,6 +15,8 @@ type FaultCase = {
   // True when the fault can affect generatePlanner(guide) output (including derived graph fields);
   // false only when strictly confined to post-compilation export.
   readonly recompilesGraph: boolean
+  // Only valid for pure post-compilation export faults (recompilesGraph: false) that do not affect resumes or hints.
+  readonly skipHintsAndResumes?: boolean
 }
 
 const cases: Record<string, FaultCase> = {
@@ -109,12 +111,14 @@ const cases: Record<string, FaultCase> = {
     original: 'key: e.key,',
     replacement: "key: e.target === 'fuuko_0850' ? '64HIT' : e.key,",
     recompilesGraph: false,
+    skipHintsAndResumes: true,
   },
   'event-register': {
     file: 'export-planner-graph.ts',
     original: 'flag: (e.both ?? e.realLive)![0],',
     replacement: "flag: e.target === 'tomoyo_0520' ? 22 : (e.both ?? e.realLive)![0],",
     recompilesGraph: false,
+    skipHintsAndResumes: true,
   },
 }
 
@@ -155,9 +159,11 @@ function installHooks() {
   })
 }
 
-function compiled(data: Record<string, unknown>) {
+function compiled(data: Record<string, unknown>, skipHintsAndResumes = false) {
   const { nodes, targets, events, questions, forks, resumes, clears, endingSummaries } = data
-  return { nodes, targets, events, questions, forks, resumes, clears, endingSummaries }
+  return skipHintsAndResumes
+    ? { nodes, targets, events, questions, forks, clears, endingSummaries }
+    : { nodes, targets, events, questions, forks, resumes, clears, endingSummaries }
 }
 
 type Guide = ReturnType<typeof loadGuide>
@@ -187,7 +193,7 @@ async function runFault(
   fault: string,
   output: string,
   guide: Guide,
-  baseline: ReturnType<typeof compiled>,
+  baselineRaw: Record<string, unknown>,
   baseGraph: PlannerData,
 ) {
   const entry = cases[fault]
@@ -195,9 +201,16 @@ async function runFault(
   const exporterUrl = new URL('./export-planner-graph.ts', import.meta.url)
   exporterUrl.searchParams.set('fault', fault)
   const { buildPlannerExport } = (await import(exporterUrl.href)) as typeof import('./export-planner-graph.ts')
-  const exported = entry.recompilesGraph ? buildPlannerExport(guide) : buildPlannerExport(guide, baseGraph)
+  const skipHintsAndResumes = !entry.recompilesGraph && Boolean(entry.skipHintsAndResumes)
+  const exported = entry.recompilesGraph
+    ? buildPlannerExport(guide)
+    : buildPlannerExport(guide, baseGraph, skipHintsAndResumes ? { skipHintsAndResumes: true } : {})
   const json = JSON.stringify(exported) + '\n'
-  assert.notDeepEqual(compiled(JSON.parse(json)), baseline, `Compiler mutation (${fault}) had no effect`)
+  assert.notDeepEqual(
+    compiled(JSON.parse(json) as Record<string, unknown>, skipHintsAndResumes),
+    compiled(baselineRaw, skipHintsAndResumes),
+    `Compiler mutation (${fault}) had no effect`,
+  )
   writeFileSync(output, json)
 }
 
@@ -275,10 +288,9 @@ if (isMainThread) {
     installHooks()
     const guide = loadGuide()
     const baselineRaw = JSON.parse(readFileSync(baselineFile, 'utf8')) as Record<string, unknown>
-    const baseline = compiled(baselineRaw)
     const baseGraph = baselineRaw as unknown as PlannerData
     for (const [fault, output] of jobs) {
-      await runFault(fault, output, guide, baseline, baseGraph)
+      await runFault(fault, output, guide, baselineRaw, baseGraph)
     }
   } else {
     await runWithWorkers(baselineFile, jobs, workerCount)
@@ -289,7 +301,6 @@ if (isMainThread) {
   installHooks()
   const guide = loadGuide()
   const baselineRaw = JSON.parse(readFileSync(baselineFile, 'utf8')) as Record<string, unknown>
-  const baseline = compiled(baselineRaw)
   const baseGraph = baselineRaw as unknown as PlannerData
 
   port.on('message', async (job: Job | null) => {
@@ -298,7 +309,7 @@ if (isMainThread) {
       return
     }
     try {
-      await runFault(job[0], job[1], guide, baseline, baseGraph)
+      await runFault(job[0], job[1], guide, baselineRaw, baseGraph)
       port.postMessage({ ok: true } satisfies WorkerMessage)
     } catch (err) {
       const message = err instanceof Error ? (err.stack ?? err.message) : String(err)
