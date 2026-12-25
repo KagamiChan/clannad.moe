@@ -1,0 +1,282 @@
+import { test } from 'vitest'
+import assert from 'node:assert/strict'
+import {
+  applySaveImport,
+  applySchoolHistoryImport,
+  migrateProgress,
+  countOrbs,
+  describeSave,
+  FUKO_ENDINGS,
+  PLANNER_CLEAR_FLAGS,
+  plannerClearKey,
+  isSaveFileName,
+  parseSaveBuffer,
+  setSchoolClears,
+  setOrbCount,
+  summarizeSaveSync,
+  toggleProgressMark,
+} from '@clannad/core/save'
+import { fullOrbs, makeRealLiveGlobalSave, positive, syntheticGlobal, syntheticSlot } from './save-fixture.ts'
+
+const existing = migrateProgress(['apr26_0010', '光玉 5', '光玉 13', 'Master', 'FakeGF'])
+const steamGlobal = () => {
+  const fields = new Array<number>(123).fill(0)
+  return { fields, decode: () => describeSave(parseSaveBuffer(syntheticGlobal(fields))).import }
+}
+const populatedGlobal = () => {
+  const syntheticG = new Array(120).fill(0)
+  syntheticG[0] = 3
+  syntheticG[22] = 1
+  syntheticG[118] = 1
+  syntheticG[13] = 1
+  return { syntheticReport: describeSave(parseSaveBuffer(syntheticGlobal(syntheticG))) }
+}
+const blankGlobal = () => describeSave(parseSaveBuffer(syntheticGlobal(new Array(120).fill(0))))
+const realImport = (g: Record<number, number>) => describeSave(parseSaveBuffer(makeRealLiveGlobalSave(g))).import
+const realBytes = makeRealLiveGlobalSave({
+  ...Object.fromEntries(
+    [...PLANNER_CLEAR_FLAGS, 16, 17, 22, 23, 35, 51, 52, 55, 56, 57, 58, 59, 60, 63].map((flag) => [flag, 1]),
+  ),
+  0: 11,
+  1999: -42,
+})
+
+test('legacy orb slots migrate once, including mixed-version records', () => {
+  const keys = ['orb:1', 'Master', 'orb:13']
+  assert.deepEqual(migrateProgress(['光玉 1', 'Master', 'orb:1', '光玉 13']), keys)
+  assert.deepEqual(migrateProgress(keys), keys)
+})
+
+test('runtime orb operations only recognize canonical slots', () => {
+  assert.equal(countOrbs(['光玉 5', 'orb:2']), 1)
+  assert.deepEqual(setOrbCount(['光玉 5', 'orb:2'], 1), ['光玉 5', 'orb:1'])
+})
+
+test('recognizes save extensions without accepting disguised files', () => {
+  assert.equal(isSaveFileName('global.sav'), true)
+  assert.equal(isSaveFileName('0000.SAV'), true)
+  assert.equal(isSaveFileName('global.sav.txt'), false)
+  assert.equal(isSaveFileName('global'), false)
+})
+
+test('verified counts replace held orbs while manual events and visits survive', () => {
+  assert.equal(countOrbs(existing), 2, 'orb keys represent the current count')
+  assert.deepEqual(
+    applySaveImport(existing, { inspectOnly: false, orbs: 2, events: ['64HIT'] }),
+    ['apr26_0010', 'Master', 'FakeGF', 'orb:1', 'orb:2', '64HIT'],
+    'a confirmed count is normalized to the same total and events are added',
+  )
+  assert.deepEqual(
+    applySaveImport(existing, { inspectOnly: false, orbs: 3, events: [] }),
+    ['apr26_0010', 'Master', 'FakeGF', 'orb:1', 'orb:2', 'orb:3'],
+    'a confirmed count replaces the current total',
+  )
+  assert.deepEqual(
+    applySaveImport(fullOrbs, { inspectOnly: false, orbs: 4, events: [] }),
+    fullOrbs.slice(0, 4),
+    'a lower confirmed count removes spent orbs',
+  )
+  assert.deepEqual(
+    applySaveImport(fullOrbs, { inspectOnly: false, orbs: 0, events: [] }),
+    [],
+    'a confirmed zero count clears the orb control',
+  )
+  assert.deepEqual(
+    setOrbCount(existing, 13),
+    ['apr26_0010', 'Master', 'FakeGF', ...fullOrbs],
+    'manual adjustment keeps visited and event keys',
+  )
+  assert.deepEqual(
+    applySaveImport(existing, { inspectOnly: false, events: [] }),
+    existing,
+    'an unknown orb count leaves orbs untouched',
+  )
+})
+
+test('spending and retrospective awards respect manual counts and the orb cap', () => {
+  const sources = new Set([3, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 30, 31, 33].map(plannerClearKey))
+  const toggle = (progress: string[], flag: number) => toggleProgressMark(progress, plannerClearKey(flag), sources)
+  const spentAtZero = toggle([], 32)
+  assert.equal(countOrbs(spentAtZero), 0)
+  assert.deepEqual(toggle(spentAtZero, 32), [], 'undoing a spend at zero cannot grant an orb')
+  const thirteen = setOrbCount([...sources].slice(0, 13), 13)
+  const fourteen = toggle(thirteen, 33)
+  assert.ok(fourteen.includes('clear:33'))
+  assert.equal(countOrbs(fourteen), 13)
+  assert.deepEqual(toggle(fourteen, 33), thirteen, 'undoing the fourteenth source keeps all thirteen held orbs')
+  assert.equal(countOrbs(toggle(fourteen, 32)), 13, 'fourteen sources minus one spend still yields thirteen')
+  const adjusted = setOrbCount(['Master'], 5)
+  const retrospective = toggle(adjusted, 3)
+  assert.equal(countOrbs(retrospective), 5, 'recording an earlier award preserves a manually entered count')
+  assert.ok(retrospective.includes('clear:3'))
+  assert.deepEqual(toggle(retrospective, 3), adjusted)
+  assert.equal(countOrbs([...Array(13).fill('光玉 1'), 'orb:1', 'orb:2', '光玉 01', '光玉 14', 'orb:0', '光玉 x']), 2)
+})
+
+test('applySchoolHistoryImport clears stale answers only on verified uncleared global saves', () => {
+  const { fields, decode } = steamGlobal()
+  const uncleared = decode()
+  assert.equal(applySchoolHistoryImport(positive, uncleared), undefined)
+  assert.equal(applySchoolHistoryImport(undefined, uncleared), undefined)
+  assert.equal(summarizeSaveSync([], [], uncleared, positive).anyChange, true)
+  assert.equal(summarizeSaveSync([], [], uncleared, undefined).anyChange, false)
+  assert.equal(summarizeSaveSync([], [], uncleared, {}).anyChange, false)
+
+  const slot = describeSave(parseSaveBuffer(syntheticSlot())).import
+  assert.equal(applySchoolHistoryImport(positive, slot), positive)
+  assert.equal(summarizeSaveSync([], [], slot, positive).anyChange, false)
+
+  const partial = describeSave(parseSaveBuffer(syntheticGlobal([0]))).import
+  assert.equal(applySchoolHistoryImport(positive, partial), positive)
+  assert.equal(summarizeSaveSync([], [], partial, positive).anyChange, false)
+
+  fields[1] = 1
+  fields[56] = 2
+  const invalidCarryover = decode()
+  assert.equal(invalidCarryover.schoolHistory, undefined)
+  assert.equal(applySchoolHistoryImport(positive, invalidCarryover), positive)
+  const same = applySaveImport([], invalidCarryover)
+  assert.equal(summarizeSaveSync(same, same, invalidCarryover, positive).anyChange, false)
+})
+
+test('sync summaries distinguish blank saves from resets and new clears', () => {
+  const { syntheticReport } = populatedGlobal()
+  const zeroReport = blankGlobal()
+  const blankSync = summarizeSaveSync([], applySaveImport([], zeroReport.import), zeroReport.import)
+  assert.equal(blankSync.anyChange, false, 'blank global.sav onto empty progress reports no changes')
+  assert.equal(blankSync.clearedTotal, 0, 'blank global.sav has zero cleared flags')
+  assert.equal(blankSync.clearsChanged, false, 'blank global.sav does not claim clears changed')
+  const populatedAfter = applySaveImport([], syntheticReport.import)
+  const populatedSync = summarizeSaveSync([], populatedAfter, syntheticReport.import)
+  assert.equal(populatedSync.anyChange, true, 'populated global.sav reports changes')
+  assert.equal(populatedSync.clearedTotal, 1, 'populated global.sav counts verified clears')
+  assert.equal(populatedSync.clearsChanged, true, 'populated global.sav marks clears changed')
+  assert.equal(populatedSync.orbsChanged, true, 'populated global.sav marks orbs changed')
+  const resetSync = summarizeSaveSync(
+    populatedAfter,
+    applySaveImport(populatedAfter, zeroReport.import),
+    zeroReport.import,
+  )
+  assert.equal(resetSync.clearsChanged, true, 'zeroing prior clears marks clears changed')
+  assert.equal(resetSync.clearedTotal, 0)
+})
+
+test('verified false event states clear stale marks in Siglus and RealLive while unknown flags preserve them', () => {
+  const { syntheticReport } = populatedGlobal()
+  const zeroReport = blankGlobal()
+  const populatedAfter = applySaveImport([], syntheticReport.import)
+  assert.ok(populatedAfter.includes('Master') && populatedAfter.includes('64HIT'))
+  assert.deepEqual(
+    applySaveImport(populatedAfter, zeroReport.import),
+    [],
+    'fresh Siglus save clears stale Master and 64HIT marks',
+  )
+
+  const onlyEventsBefore = ['Master', '64HIT']
+  const onlyEventsAfter = applySaveImport(onlyEventsBefore, zeroReport.import)
+  assert.deepEqual(onlyEventsAfter, [])
+  const onlyEventsSync = summarizeSaveSync(onlyEventsBefore, onlyEventsAfter, zeroReport.import)
+  assert.equal(onlyEventsSync.orbsChanged, false)
+  assert.equal(onlyEventsSync.clearsChanged, false)
+  assert.equal(onlyEventsSync.targetsChanged, false)
+  assert.deepEqual(onlyEventsSync.addedEvents, [])
+  assert.equal(onlyEventsSync.anyChange, true, 'clearing only stale event marks reports a change')
+
+  const realPopulated = applySaveImport([], describeSave(parseSaveBuffer(realBytes)).import)
+  assert.ok(realPopulated.includes('Master') && realPopulated.includes('64HIT'))
+  const realFresh = realImport({})
+  assert.deepEqual(realFresh.eventStates, [
+    { key: 'Master', unlocked: false },
+    { key: '64HIT', unlocked: false },
+  ])
+  const realAfterFresh = applySaveImport([...realPopulated, 'FakeGF'], realFresh)
+  assert.deepEqual(
+    realAfterFresh,
+    ['fujibayashi_0490', 'FakeGF'],
+    'fresh RealLive save clears stale event marks while keeping add-only targets and manual marks',
+  )
+
+  for (const values of [[], [0]]) {
+    const partial = describeSave(parseSaveBuffer(syntheticGlobal(values))).import
+    assert.deepEqual(partial.eventStates, [])
+    assert.deepEqual(
+      applySaveImport(['Master', '64HIT'], partial),
+      ['Master', '64HIT'],
+      'partial Siglus save leaves existing event marks intact',
+    )
+  }
+
+  const { fields, decode } = steamGlobal()
+  fields[22] = 2
+  fields[118] = 2
+  const invalidSiglus = decode()
+  assert.deepEqual(invalidSiglus.eventStates, [])
+  assert.deepEqual(
+    applySaveImport(['Master', '64HIT'], invalidSiglus),
+    ['Master', '64HIT'],
+    'out-of-range Siglus event flags leave existing event marks intact',
+  )
+
+  const invalidRealLive = realImport({ 22: 2, 23: 2 })
+  assert.deepEqual(invalidRealLive.eventStates, [])
+  assert.deepEqual(
+    applySaveImport(['Master', '64HIT'], invalidRealLive),
+    ['Master', '64HIT'],
+    'out-of-range RealLive event flags leave existing event marks intact',
+  )
+})
+
+test('removing clear:2 strips Fuko ending keys across toggle, school reset, and save import', () => {
+  const sources = new Set([plannerClearKey(3)])
+  const withDerived = toggleProgressMark([], 'fuuko_1700', sources)
+  assert.ok(
+    withDerived.includes('fuuko_1700') && withDerived.includes('clear:2') && withDerived.includes('derived:clear:2'),
+  )
+
+  // Unchecking clear:2 strips all Fuko ending keys and derived:clear:2.
+  const withMultiple = toggleProgressMark(withDerived, 'fuuko_1860', sources)
+  assert.deepEqual(toggleProgressMark(withMultiple, 'clear:2', sources), [])
+
+  // Checking clear:2 preserves existing Fuko ending keys and promotes to explicit clear.
+  const promoted = toggleProgressMark(['fuuko_1700'], 'clear:2', sources)
+  assert.deepEqual(promoted, ['fuuko_1700', 'clear:2'])
+
+  // setSchoolClears(false) strips Fuko endings; setSchoolClears(true) preserves them.
+  assert.deepEqual(setSchoolClears(withMultiple, false, sources), [])
+  const markedAll = setSchoolClears(withDerived, true, sources)
+  assert.ok(markedAll.includes('fuuko_1700') && markedAll.includes('clear:2'))
+  assert.equal(markedAll.includes('derived:clear:2'), false)
+
+  // Importing a fresh save (G[2] === 0) strips Fuko endings along with clear:2.
+  const zeroReport = blankGlobal()
+  assert.deepEqual(applySaveImport(withMultiple, zeroReport.import), [])
+
+  // Importing a save with G[2] === 1 preserves manual Fuko endings and promotes clear:2.
+  const { fields, decode } = steamGlobal()
+  fields[2] = 1
+  const clearedFukoImport = decode()
+  const afterClearedImport = applySaveImport(withMultiple, clearedFukoImport)
+  assert.ok(
+    afterClearedImport.includes('fuuko_1700') &&
+      afterClearedImport.includes('fuuko_1860') &&
+      afterClearedImport.includes('clear:2'),
+  )
+  assert.equal(afterClearedImport.includes('derived:clear:2'), false)
+
+  // Partial saves omitting flag 2 preserve existing Fuko endings.
+  const partialImport = describeSave(parseSaveBuffer(syntheticGlobal([0]))).import
+  assert.deepEqual(applySaveImport(withMultiple, partialImport), withMultiple)
+
+  // summarizeSaveSync reports anyChange: true when only a stale Fuko ending key is removed.
+  for (const ending of FUKO_ENDINGS) {
+    const staleBefore = [ending]
+    const staleAfter = applySaveImport(staleBefore, zeroReport.import)
+    assert.deepEqual(staleAfter, [])
+    const staleSync = summarizeSaveSync(staleBefore, staleAfter, zeroReport.import)
+    assert.equal(staleSync.orbsChanged, false)
+    assert.equal(staleSync.clearsChanged, false)
+    assert.equal(staleSync.targetsChanged, false)
+    assert.deepEqual(staleSync.addedEvents, [])
+    assert.equal(staleSync.anyChange, true, `removing stale ${ending} reports a change`)
+  }
+})
