@@ -296,9 +296,75 @@ private def tagsCacheKeyTest : IO Unit := do
   if base.cacheKey == diffSite.cacheKey then throw (IO.userError "Tags.cacheKey ignored sites change")
   if diffOrder.cacheKey == diffOrderRev.cacheKey then throw (IO.userError "Tags.cacheKey ignored per-cursor Tag ordering")
 
+private def verifyBatchMutationsTest : IO Unit := do
+  let code := Code.flat #[⟨10, .returnmenu⟩]
+  let p : Program := ⟨[Scene.mk 1 #[] code], #[⟨1, 1, .lit 1⟩], g 0, #[], #[]⟩
+  let emptySection (id : String) : Guide.Section := {
+    sectionId := id, route := id, subgraphs := #[], nodes := #[], edges := #[]
+  }
+  let emptyMenus : Guide.Menus := {}
+  let emptySkip : Guide.SkipCauses := {}
+  let emptySave : Guide.SaveData := {}
+  let mkNode (id : String) : Guide.Node := {
+    id, kind := "scene", jumps := #[], routeBadges := #[]
+    scriptPoints := some #[{ scene := "seen0001.ss", line := 10 }]
+  }
+  IO.FS.withTempDir fun dir => do
+    let corpusFile := dir / "corpus.json"
+    let trace : Verify.Trace := ⟨.steamDefault, #[(.enter 0, 1), (.advance, 1)]⟩
+    Verify.writeTapes #[trace] corpusFile
+    let dataA := dir / "data-a"
+    let dataB := dir / "data-b"
+    IO.FS.createDirAll (dataA / "locales")
+    IO.FS.createDirAll (dataB / "locales")
+    let outA1 := dir / "out-a1.json"
+    let outB := dir / "out-b.json"
+    let outErr := dir / "out-err.json"
+    let outA2 := dir / "out-a2.json"
+    let summaryFile := dir / "summary.json"
+    let manifestFile := dir / "manifest.json"
+    let manifest : Verify.BatchMutationManifest := {
+      schemaVersion := 1
+      resultsOutput := some summaryFile.toString
+      cases := #[
+        { id := "case-a1", dataDir := dataA.toString, output := outA1.toString, sectionId := some "sec-a", only := some "badges", strict := true },
+        { id := "case-b", dataDir := dataB.toString, output := outB.toString, sectionId := some "sec-b", only := some "badges", strict := true },
+        { id := "case-unknown-section", dataDir := dataA.toString, output := outErr.toString, sectionId := some "missing", only := some "badges", strict := true },
+        { id := "case-a2", dataDir := dataA.toString, output := outA2.toString, sectionId := some "sec-a", only := some "badges", strict := true }
+      ]
+    }
+    IO.FS.writeFile manifestFile ((Lean.toJson manifest).pretty ++ "\n")
+    let loader : System.FilePath → IO (Array Guide.Section × Guide.Menus × Guide.SkipCauses × Guide.SaveData) := fun path => do
+      if path == dataA then
+        pure (#[{ emptySection "sec-a" with nodes := #[mkNode "a_node"] }], emptyMenus, emptySkip, emptySave)
+      else if path == dataB then
+        pure (#[{ emptySection "sec-b" with nodes := #[mkNode "b_node"] }], emptyMenus, emptySkip, emptySave)
+      else
+        throw (IO.userError s!"unexpected dataDir {path}")
+    Verify.verifyBatchMutations p manifestFile corpusFile loader
+    let summaryJson ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile summaryFile))
+    let summary ← IO.ofExcept (Lean.fromJson? (α := Verify.BatchMutationSummary) summaryJson)
+    unless summary.schemaVersion == 1 do
+      throw (IO.userError s!"unexpected batch summary schemaVersion {summary.schemaVersion}")
+    unless summary.cacheHits == 1 && summary.cacheMisses == 2 do
+      throw (IO.userError s!"expected 1 cache hit and 2 misses, got {summary.cacheHits} hits and {summary.cacheMisses} misses")
+    let ids := summary.cases.map (·.id)
+    unless ids == #["case-a1", "case-b", "case-unknown-section", "case-a2"] do
+      throw (IO.userError s!"batch summary cases out of manifest order: {repr ids}")
+    let hits := summary.cases.map (·.cacheHit)
+    unless hits == #[false, false, false, true] do
+      throw (IO.userError s!"unexpected cacheHit flags: {repr hits}")
+    let codes := summary.cases.map (·.exitCode)
+    unless codes == #[0, 0, 1, 0] do
+      throw (IO.userError s!"unexpected batch case exit codes: {repr codes}")
+    for outFile in #[outA1, outB, outA2] do
+      unless ← outFile.pathExists do
+        throw (IO.userError s!"expected isolated report file at {outFile}")
+
 def main (_args : List String) : IO Unit := do
   guideReloadTest
   tagsCacheKeyTest
+  verifyBatchMutationsTest
   Checks.centeredDisplayRegression
   Checks.Compiler.run
   Checks.GraphEvidence.run

@@ -6,9 +6,16 @@ import { parseSync, Visitor } from 'oxc-parser'
 
 const UI_KEY_RE = /^ui_[a-z0-9_]+$/
 
-export function validateUi(roots: string | readonly string[], messages: Record<string, unknown>) {
-  const errors: string[] = []
+export interface UiSourceScan {
+  referenced: Set<string>
+  usages: Array<{ id: string; label: string }>
+  inlineErrors: string[]
+}
+
+export function scanUiSources(roots: string | readonly string[]): UiSourceScan {
   const referenced = new Set<string>()
+  const usages: Array<{ id: string; label: string }> = []
+  const inlineErrors: string[] = []
   const entries =
     typeof roots === 'string' ? ([['', roots]] as const) : roots.map((root) => [basename(root) + '/', root] as const)
 
@@ -38,7 +45,7 @@ export function validateUi(roots: string | readonly string[], messages: Record<s
           const id = node.property.name
           if (!UI_KEY_RE.test(id)) return
           referenced.add(id)
-          if (!messages[id]) errors.push(`missing UI message ${id} referenced by ${label}`)
+          usages.push({ id, label })
         },
         CallExpression(node) {
           if (
@@ -52,7 +59,7 @@ export function validateUi(roots: string | readonly string[], messages: Record<s
           const id = node.callee.property.name
           if (UI_KEY_RE.test(id) || !/^[a-z0-9_]+$/.test(id)) return
           referenced.add(id)
-          if (!messages[id]) errors.push(`missing UI message ${id} referenced by ${label}`)
+          usages.push({ id, label })
         },
         Literal(node) {
           if (typeof node.value === 'string' && UI_KEY_RE.test(node.value)) referenced.add(node.value)
@@ -85,19 +92,33 @@ export function validateUi(roots: string | readonly string[], messages: Record<s
             )
           ) {
             const line = source.slice(0, node.start).split(/\r\n|[\n\r\u2028\u2029]/).length
-            errors.push(`inline locale copy at ${label}:${line}`)
+            inlineErrors.push(`inline locale copy at ${label}:${line}`)
           }
         },
       }).visit(program)
     }
   }
 
+  return { referenced, usages, inlineErrors }
+}
+
+export function checkUiMessages(scan: UiSourceScan, messages: Record<string, unknown>): string[] {
+  const errors: string[] = [...scan.inlineErrors]
+
+  for (const { id, label } of scan.usages) {
+    if (!messages[id]) errors.push(`missing UI message ${id} referenced by ${label}`)
+  }
+
   for (const key of Object.keys(messages)) {
     if (key === '$schema') continue
-    if (!referenced.has(key)) errors.push(`unused UI message ${key}`)
+    if (!scan.referenced.has(key)) errors.push(`unused UI message ${key}`)
   }
 
   return errors
+}
+
+export function validateUi(roots: string | readonly string[], messages: Record<string, unknown>): string[] {
+  return checkUiMessages(scanUiSources(roots), messages)
 }
 
 export function matchesMenuTitle(lang: string, title: string, source: string): boolean {

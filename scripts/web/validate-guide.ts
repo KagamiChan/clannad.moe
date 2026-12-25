@@ -10,12 +10,14 @@ import { CANONICAL, languages as LANGS, type loadGuide } from '../planner/guide-
 import type { PlannerGraph } from '@clannad/core/planner-types'
 import type { Manifest, NeutralComment, NeutralNode } from '@clannad/core/types'
 import {
+  checkUiMessages,
   validateUi,
   matchesMenuTitle,
   checkRouteTitleFormat,
   checkCommentTemplates,
   checkTemplatePlaceholders,
   checkAsideTemplates,
+  type UiSourceScan,
 } from './validate-ui.ts'
 import {
   LEGACY_COMMENT_RULES_ALLOWLIST,
@@ -591,7 +593,13 @@ function messagePluralCategories(value: unknown): Set<string> | null {
   return null
 }
 
-export function validateLocalesAndUi(guide: LoadedGuide, planner: PlannerGraph, rootDir: string, check: Check): void {
+export function validateLocalesAndUi(
+  guide: LoadedGuide,
+  planner: PlannerGraph,
+  rootDir: string,
+  check: Check,
+  uiScan?: UiSourceScan,
+): void {
   const { sections, nodeIndex, menuTable, chunkValues, buildNodeIndex, manual } = guide
   const manifest: ValidateManifest = guide.manifest
   const { contents: manualContents, legendText: manualLegendText, legendComments: manualLegendComments } = manual
@@ -1213,10 +1221,13 @@ export function validateLocalesAndUi(guide: LoadedGuide, planner: PlannerGraph, 
       }
     }
 
-    for (const error of validateUi(
-      ['packages/web', 'packages/core'].map((pkg) => path.join(rootDir, pkg)),
-      first,
-    )) {
+    const uiErrors = uiScan
+      ? checkUiMessages(uiScan, first)
+      : validateUi(
+          ['packages/web', 'packages/core'].map((pkg) => path.join(rootDir, pkg)),
+          first,
+        )
+    for (const error of uiErrors) {
       check(false, error)
     }
   }
@@ -1225,6 +1236,7 @@ export function validateLocalesAndUi(guide: LoadedGuide, planner: PlannerGraph, 
 export interface ValidateGuideOptions {
   planner: PlannerGraph
   rootDir?: string
+  uiScan?: UiSourceScan
 }
 
 export interface ValidateGuideStats extends ReferenceCounts, SteamValidationStats {
@@ -1251,7 +1263,7 @@ export function validateGuide(guide: LoadedGuide, options: ValidateGuideOptions)
   validateManualJumps(guide, check)
   validateEventMarks(guide, check)
   const steamStats = validateSteamAndPlanner(guide, options.planner, check)
-  validateLocalesAndUi(guide, options.planner, rootDir, check)
+  validateLocalesAndUi(guide, options.planner, rootDir, check, options.uiScan)
 
   return {
     errors,

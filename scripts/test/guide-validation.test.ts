@@ -3,7 +3,8 @@ import { createPathPlanner } from '@clannad/core/path-planner'
 import { activeSavePoints } from '../../packages/web/src/save-points.ts'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { validateUi } from '../web/validate-ui.ts'
+import { checkUiMessages, scanUiSources, validateUi } from '../web/validate-ui.ts'
+import { validateGuide } from '../web/validate-guide.ts'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { steamCatalogSchema } from '../planner/validate-fields.ts'
 import {
@@ -605,6 +606,42 @@ test('UI validation rejects unused message keys while allowing static, property,
     'unused UI message ui_commented_out',
     'unused UI message ui_unused_key',
   ])
+})
+
+test('scanUiSources + checkUiMessages matches validateUi and validateGuide uiScan option', () => {
+  const web = fs.mkdtempSync(join(tmpdir(), 'guide-ui-scan-web-'))
+  const core = fs.mkdtempSync(join(tmpdir(), 'guide-ui-scan-core-'))
+  onTestFinished(() => {
+    fs.rmSync(web, { recursive: true })
+    fs.rmSync(core, { recursive: true })
+  })
+  fs.mkdirSync(join(web, 'src'), { recursive: true })
+  fs.mkdirSync(join(core, 'src'), { recursive: true })
+  fs.writeFileSync(
+    join(web, 'src/view.tsx'),
+    [
+      'const kinds = { a: m.ui_prop_ref, b: m.ui_missing_prop }',
+      'const text = m.called_missing({}, { locale: "en" })',
+      "const inline = { 'zh-CN': 'a', en: 'b', ja: 'c' }",
+    ].join('\n'),
+  )
+  fs.writeFileSync(join(core, 'src/skip.ts'), 'export const badge = () => "ui_dynamic_core"')
+
+  const roots = [web, core]
+  const scan = scanUiSources(roots)
+  for (const messages of [
+    { $schema: 'https://inlang.com/schema/inlang-message-format', ui_prop_ref: 'Prop', ui_unused: 'Unused' },
+    { ui_prop_ref: 'Prop', ui_missing_prop: 'Now present', called_missing: 'Present', ui_dynamic_core: 'Core' },
+  ]) {
+    assert.deepEqual(checkUiMessages(scan, messages).sort(), validateUi(roots, messages).sort())
+  }
+
+  const { graph } = generateGraph(guide)
+  const repoScan = scanUiSources([join(process.cwd(), 'packages/web'), join(process.cwd(), 'packages/core')])
+  const direct = validateGuide(guide, { planner: graph, rootDir: process.cwd() })
+  const prescanned = validateGuide(guide, { planner: graph, rootDir: process.cwd(), uiScan: repoScan })
+  assert.deepEqual(prescanned.errors, direct.errors)
+  assert.deepEqual(prescanned.stats, direct.stats)
 })
 
 test('catalog owners and translations must match the checked guide', () => {

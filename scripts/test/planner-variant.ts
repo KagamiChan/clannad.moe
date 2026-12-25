@@ -27,10 +27,18 @@ export function unreachableFactory() {
   }
   for (const target of data.targets) for (const route of target.routes ?? []) collectSchool(route)
   const whole = historyDiagram(graph)
-  let last: string | undefined
-  let wins: Map<string, number>
-  let contains = whole.contains
-  let activeSchoolKeys: ReadonlySet<string> = schoolKeys
+  type CacheEntry = {
+    wins: Map<string, number>
+    contains: typeof whole.contains
+    activeSchoolKeys: ReadonlySet<string>
+  }
+  const MAX_CACHE_ENTRIES = 64
+  const cache = new Map<string, CacheEntry>()
+  let lastTarget: string | undefined
+  let lastSkip: string | undefined
+  let lastRoutes: Gate[][] | undefined
+  let lastForbidden: ReadonlySet<string> | undefined
+  let current: CacheEntry | undefined
   return (
     target: string,
     skip: string | undefined,
@@ -41,38 +49,62 @@ export function unreachableFactory() {
     forbidden: ReadonlySet<string> | undefined,
     after: boolean,
   ) => {
-    const key = JSON.stringify([target, skip, routes, forbidden && [...forbidden]])
-    if (last !== key) {
-      // A resume joins before entry, so the terminal does not run the
-      // resume card's guards or writes. Preserve the original domains.
-      const diagram = forbidden
-        ? historyDiagram({
-            ...data,
-            nodes: [
-              ...data.nodes.map((node) => ({
-                ...node,
-                edges: node.edges
-                  .filter((edge) => !forbidden.has(edge.to))
-                  .map((edge) => (edge.to === target ? { ...edge, to: 'join' } : edge)),
-              })),
-              { id: 'join', section: 0, edges: [] },
-            ],
-          })
-        : whole
-      const { guards, or, backward } = diagram
-      contains = diagram.contains
-      wins = backward(forbidden ? 'join' : target, routes?.map(guards).reduce(or, 0) ?? 1, skip, true)
-      if (routes?.some((route) => route.some((gate) => gate.kind === 'history' && gate.school))) {
-        const extended = new Set(schoolKeys)
-        for (const route of routes)
-          for (const gate of route) if (gate.kind === 'history' && gate.school) extended.add(gate.key)
-        activeSchoolKeys = extended
+    if (
+      !current ||
+      target !== lastTarget ||
+      skip !== lastSkip ||
+      routes !== lastRoutes ||
+      forbidden !== lastForbidden
+    ) {
+      const key = JSON.stringify([target, skip, routes, forbidden && [...forbidden]])
+      let entry = cache.get(key)
+      if (!entry) {
+        // A resume joins before entry, so the terminal does not run the
+        // resume card's guards or writes. Preserve the original domains.
+        const diagram = forbidden
+          ? historyDiagram({
+              ...data,
+              nodes: [
+                ...data.nodes.map((node) => ({
+                  ...node,
+                  edges: node.edges
+                    .filter((edge) => !forbidden.has(edge.to))
+                    .map((edge) => (edge.to === target ? { ...edge, to: 'join' } : edge)),
+                })),
+                { id: 'join', section: 0, edges: [] },
+              ],
+            })
+          : whole
+        const { guards, or, backward } = diagram
+        const wins = backward(forbidden ? 'join' : target, routes?.map(guards).reduce(or, 0) ?? 1, skip, true)
+        let activeSchoolKeys: ReadonlySet<string> = schoolKeys
+        if (routes?.some((route) => route.some((gate) => gate.kind === 'history' && gate.school))) {
+          const extended = new Set(schoolKeys)
+          for (const route of routes)
+            for (const gate of route) if (gate.kind === 'history' && gate.school) extended.add(gate.key)
+          activeSchoolKeys = extended
+        }
+        entry = { wins, contains: diagram.contains, activeSchoolKeys }
+        if (cache.size >= MAX_CACHE_ENTRIES) {
+          const oldest = cache.keys().next().value
+          if (oldest !== undefined) cache.delete(oldest)
+        }
+        cache.set(key, entry)
       } else {
-        activeSchoolKeys = schoolKeys
+        cache.delete(key)
+        cache.set(key, entry)
       }
-      last = key
+      current = entry
+      lastTarget = target
+      lastSkip = skip
+      lastRoutes = routes
+      lastForbidden = forbidden
     }
-    return !contains(wins.get(id) ?? 0, (name) =>
+    const bdd = current.wins.get(id) ?? 0
+    if (bdd === 0) return true
+    if (bdd === 1) return false
+    const { contains, activeSchoolKeys } = current
+    return !contains(bdd, (name) =>
       name === 'orbs'
         ? String(state.orbs)
         : name.startsWith('clear:')

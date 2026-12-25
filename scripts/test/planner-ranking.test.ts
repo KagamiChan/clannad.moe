@@ -123,12 +123,21 @@ test('feasibleOrb and nextOrbs match full plan() feasibility across progress sta
     [...new Set([...unlocked, ...allExceptTwo])],
   ]
   for (const progress of states) {
+    const feasibleById = new Map<string, boolean>()
+    const cachedExpectedFeasible = (id: string) => {
+      let result = feasibleById.get(id)
+      if (result === undefined) {
+        result = expectedFeasible(id, progress)
+        feasibleById.set(id, result)
+      }
+      return result
+    }
     for (const item of orbTargets) {
-      assert.equal(feasibleOrb(item, progress, {}), expectedFeasible(item.id, progress), item.id)
+      assert.equal(feasibleOrb(item, progress, {}), cachedExpectedFeasible(item.id), item.id)
     }
     const expected = orbTargets
       .filter((item) => item.flag !== undefined && !progress.includes(plannerClearKey(item.flag)))
-      .filter((item) => expectedFeasible(item.id, progress))
+      .filter((item) => cachedExpectedFeasible(item.id))
       .slice(0, 3)
     const wish = planner.wishForFuko(progress)
     if (!expected.length && wish) expected.push(wish)

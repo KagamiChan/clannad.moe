@@ -7,7 +7,7 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ZodError } from 'zod'
-import { generatePlanner } from '../planner/generate-planner.ts'
+import { generateGraph } from '../planner/generate-planner.ts'
 import { GuideValidationError, loadGuide } from '../planner/guide-loader.ts'
 import { validateGuide } from './validate-guide.ts'
 
@@ -39,7 +39,7 @@ try {
   }
   throw error
 }
-const planner = generatePlanner(guide)
+const { graph: planner } = generateGraph(guide)
 const { errors, stats } = validateGuide(guide, { planner, rootDir: process.cwd() })
 
 if (errors.length) {
