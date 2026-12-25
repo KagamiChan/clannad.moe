@@ -1,0 +1,283 @@
+import Clannad.Verify.GuidanceEvidence
+
+namespace Clannad.Verify.RouteGuidance.EndingGuidance
+
+private def choiceAt (ev : Evidence) (scene line index : Nat) : Check Guide.Node := do
+  let cursor ← pos ev scene line
+  one (ev.c.nodes.toArray.filterMap fun (id,n) =>
+    if n.kind == "option" && (ev.c.goals[id]?.getD #[]).any
+      (fun o => o.cursor == cursor && o.action == some (.choose index)) then some n else none)
+    s!"choice {index} at {scene}:{line}"
+
+private def optionAt (ev : Evidence) (menu : Guide.Node) (index : Nat) : Check Guide.Node := do
+  one ((adjacent ev.c menu).filter fun n =>
+    (ev.c.goals[n.id]?.getD #[]).any (·.action == some (.choose index))) s!"choice {index} at {menu.id}"
+
+private def earlierChoices (c : Catalog) (f : Guide.ConditionFormula) : Check (Array Guide.Node) := do
+  let .all items := f | invalid "expected a conjunction of choices"
+  items.filterMapM fun t => do
+    let .picked ref := t | return none
+    return some (← resolve c ref)
+
+private def baseball (ev : Evidence) : Check String := do
+  let c := ev.c
+  let first ← role ev "selection" 428 867
+  let recruit ← parent c first
+  let met ← parent c (← parent c recruit)
+  let watch ← earlier c met
+  atSite ev watch 1418 288 (some 1)
+  atSite ev recruit 428 604 (some 0)
+  let second ← role ev "selection" 428 1261
+  let helped ← parent c second
+  let help ← earlier c helped
+  atSite ev help 7100 270 (some 0)
+  for arm in [met,helped] do
+    let missed ← sibling c arm
+    unless missed.includesSkipped == some true && (← earlier c missed).id == (← sibling c (← earlier c arm)).id do
+      invalid s!"missing refusal or skipped question at {missed.id}"
+  required ev #[watch.id,recruit.id] first none #[[128]]
+  required ev #[help.id] second none #[[610]]
+  return "checked both April 28 invitations, the earlier choices and the skipped alternatives"
+
+/-- A single physical question has two dates. The April 20 library visit
+forces the lunch choice, which prevents the earlier reference-room visit. -/
+private def forbidden (ev : Evidence) (table : Guide.Menus) : Check String := do
+  let c := ev.c
+  let menu ← role ev "selection" 423 621
+  let gate ← parent c (← parent c menu)
+  let some formula := gate.conditionFormula | invalid "missing Forbidden Route requirements"
+  let .all parts := formula | invalid "missing joint prerequisites"
+  let pair ← one (parts.filterMap fun t => match t with
+    | .any items => some items
+    | _ => none) "reference-room alternatives"
+  let dates ← earlierChoices c (.all pair)
+  let day18 ← role ev "selection" 418 371
+  let day19 ← role ev "selection" 419 369
+  let onDay := fun (day : Guide.Node) => one (dates.filter fun n =>
+    c.sectionsByNode[n.id]? == c.sectionsByNode[day.id]?) s!"reference room on the date of {day.id}"
+  let later ← onDay day19
+  atSite ev (← onDay day18) 5418 320 (some 0)
+  atSite ev later 5418 320 (some 0)
+  let library ← choiceAt ev 418 371 0
+  let visit ← role ev "condition" 420 60
+  let lunch ← earlier c visit
+  atSite ev lunch 4418 1027 (some 0)
+  let leave ← child c (← branch c visit true)
+  let leaveChoice ← optionAt ev leave 0
+  unless (← earlierChoices c formula).any (·.id == leaveChoice.id) do invalid "missing April 20 library exit"
+  let revisit ← parent c (← parent c (← parent c later))
+  let room ← parent c revisit
+  atSite ev room 419 369 (some 2)
+  let some info := table.nodeAvailability[gate.id]? | invalid "missing drama club availability"
+  let .all #[.picked help,.not (.picked rest)] := info.availability | invalid "expected drama club and classroom exclusion"
+  atSite ev (← resolve c help) 416 1170 (some 0)
+  atSite ev (← resolve c rest) 417 1923 (some 0)
+  required ev #[library.id,lunch.id,room.id,later.id] menu none #[[3,405,500,501]]
+  let finish ← optionAt ev menu 0
+  let ending ← child c finish
+  atSite ev ending 666 568
+  witness ev.db #[finish.id] #[ending.id]
+  return "checked the library and lunch on April 18, the April 19 visit and the final answer"
+
+/-- The four recaps and May 7 answer share one VM test. Replay both sides
+and rule out bypassing any step on the way to Kyou's ending. -/
+private def confession (ev : Evidence) : Check String := do
+  let c := ev.c
+  let menu ← role ev "selection" 3507 607
+  let run ← optionAt ev menu 0
+  let walk ← sibling c run
+  let bad ← child c walk
+  atSite ev bad 444 164
+  let mut test ← child c run
+  let mut steps := #[]
+  for _ in [:4] do
+    let failed ← one ((adjacent c test).filter fun n =>
+      (adjacent c n).any (·.id == bad.id)) s!"failed check at {test.id}"
+    let passed ← sibling c failed
+    let choice ← earlier c passed
+    unless (← parent c choice).id == (← earlier c test).id do invalid s!"wrong earlier question at {test.id}"
+    steps := steps.push choice
+    test ← child c passed
+  let good ← child c (← branch c test false)
+  atSite ev test 3514 4252
+  atSite ev good 3514 4270
+  steps := steps.push run
+  required ev (steps.map (·.id)) good none #[[308,309,310,312,313]]
+  witness ev.db #[walk.id] #[bad.id]
+  witness ev.db #[run.id] #[bad.id]
+  let checkpoints ← states ev 3507 607
+  let prior := steps.pop
+  let mut seen := #[]
+  for cp in checkpoints do
+    let eligible := prior.all (picked c cp)
+    seen := seen.push eligible
+    let _ ← reach ev (← choose ev cp walk) bad
+    let _ ← reach ev (← choose ev cp run) (if eligible then test else bad)
+  unless seen.contains true && seen.contains false do gap "need both passing and failing histories"
+  return s!"checked both May 7 choices on {checkpoints.size} histories of the four earlier decisions"
+
+private def kappei (ev : Evidence) : Check String := do
+  let c := ev.c
+  let ask ← role ev "selection" 420 115
+  let group ← one ((ask.comment.bind (·.optionGroups)).getD #[]) "Yoshino invitation"
+  let #[follow,stay,help] ← group.choices.mapM (fun a => resolve c a.choiceRef)
+    | invalid "expected three choices before the lodging decision"
+  let good ← role ev "quit" 7600 9707
+  let orb ← role ev "option" 7600 9695
+  let gate ← role ev "condition" 424 1509
+  let some f := gate.conditionFormula | invalid "missing route requirements"
+  let source ← pos ev 7600 235
+  let resume ← one ((← earlierChoices c f).filter fun n =>
+    (c.goals[n.id]?.getD #[]).any fun o => o.cursor == source && o.action == some (.choose 0))
+    "April 21 answer in Kappei's entry requirements"
+  let steps := #[follow.id,stay.id,help.id,resume.id]
+  required ev steps good none #[[610,320]]
+  witness ev.db steps #[orb.id] #[] true
+  let recap ← role ev "condition" 7600 7563
+  let find ← parent c recap
+  let leave ← sibling c find
+  atSite ev find 7600 3293 (some 1)
+  let declined ← branch c recap false
+  unless (← earlier c declined).id == (← sibling c help).id && declined.includesSkipped == some true do
+    invalid "the negative lodging result must include a skipped request"
+  let loss ← child c declined
+  let alternative ← child c leave
+  for option in [follow,stay,help] do
+    let skip ← sibling c option
+    let ex ← one (skip.endingExclusions.getD #[]) s!"closing choices at {skip.id}"
+    unless ex.excludedTargets.map (·.nodeId) == #[good.id] &&
+        ex.reachableTargets.size == 2 && [loss,alternative].all (fun n =>
+          ex.reachableTargets.any (·.nodeId == n.id)) do invalid s!"wrong lodging endings at {skip.id}"
+    witness ev.db #[skip.id,find.id] #[loss.id]
+    witness ev.db #[skip.id,leave.id] #[alternative.id]
+  return "checked the April 20 sequence, the April 21 prerequisite, the orb and both lodging decisions after each exit"
+
+/-- The player can come from the library or leave the Yoshino conversation
+at any of three points. Check each answer against its actual continuation. -/
+private def cat (ev : Evidence) : Check String := do
+  let c := ev.c
+  let menu ← role ev "selection" 2511 1478
+  let source ← earlier c (← parent c (← parent c menu))
+  atSite ev source 7500 786
+  let visit ← role ev "selection" 7500 626
+  unless (adjacent c source true).all (fun n => (adjacent c n true).any (·.id == visit.id)) do
+    invalid "wrong source of the cat event"
+  let spoke ← parent c visit
+  let recap ← parent c spoke
+  let talk ← earlier c spoke
+  atSite ev talk 418 636 (some 0)
+  let hall ← earlier c recap
+  let check ← parent c (← parent c hall)
+  let some f := check.conditionFormula | invalid "missing hallway conversations"
+  let #[first,second] ← earlierChoices c f | invalid "expected two hallway conversations"
+  let help ← optionAt ev menu 0
+  let clear ← child c help
+  atSite ev (← earlier c clear) 7500 7985
+  unless clear.persistentGuard.bind (·.flag) == some 13 do invalid "missing Misae clear"
+  let unclaimed ← child c (← branch c clear false)
+  let some (.not (.flag 31)) := unclaimed.conditionFormula | invalid "missing Misae orb guard"
+  let orb ← child c (← branch c unclaimed true)
+  atSite ev orb 2511 1773
+  required ev #[first.id,second.id,talk.id,help.id] orb none #[[630,631,632,634]]
+  let arrivals := adjacent c recap true
+  for (scene,line,index) in [(4420,427,0),(420,115,1),(7100,56,0),(7100,270,1)] do
+    let opt ← choiceAt ev scene line index
+    unless arrivals.any (·.id == opt.id) do invalid s!"missing approach from {opt.id}"
+    let prefixes ← states ev scene line
+    let some cp := prefixes.find? (fun cp => flag cp.path.state 632) | gap s!"no eligible approach from {opt.id}"
+    let _ ← reach ev (← choose ev cp opt) visit
+  unless arrivals.size == 4 do invalid "unexpected approach to Misae's room"
+  return "checked the three hallway conversations, all four April 20 approaches and the guarded orb award"
+
+/-- The embrace removes the April 25 call. In this branch only the two
+earlier calls can increment F126, and a separate failure can still end the run. -/
+private def hallway (ev : Evidence) : Check String := do
+  let c := ev.c
+  let menu ← role ev "selection" 6424 651
+  let embrace ← optionAt ev menu 1
+  let fork ← role ev "selection" 6426 542
+  let ask ← optionAt ev fork 1
+  required ev #[embrace.id] fork none #[[136]]
+  let ex ← one (menu.endingExclusions.getD #[]) "embrace exclusion"
+  let other ← one (fork.endingExclusions.getD #[]) "hallway exclusion"
+  unless ex.choiceId == some embrace.id && other.choiceId == some ask.id &&
+      ex.reachableTargets == other.reachableTargets && ex.excludedTargets == other.excludedTargets do
+    invalid "the embrace and hallway decision must exclude the same ending"
+  let good ← resolve c (← one ex.reachableTargets "reachable ending")
+  let special ← resolve c (← one ex.excludedTargets "excluded ending")
+  atSite ev special 1518 1081
+  atSite ev good 1518 1106
+  unless good.endingKind == some .good && special.endingKind == some .«true» do
+    invalid "incorrect ending types for the hallway decisions"
+  let arms := adjacent c good true
+  let calls ← arms.mapM (earlier c)
+  let first ← choiceAt ev 6423 1113 0
+  let second ← choiceAt ev 6424 77 0
+  unless calls.size == 2 && [first,second].all (fun n => calls.any (·.id == n.id)) do
+    invalid "expected the two earlier hallway calls"
+  let loss ← one ((← arms.mapM fun arm => do child c (← sibling c arm)).filter
+    (·.endingKind == some .bad)) "bad ending after missing both calls"
+  atSite ev loss 1517 261
+  let late ← choiceAt ev 6425 1102 0
+  let prank ← child c late
+  atSite ev prank 6425 1110
+  let guardCard ← role ev "condition" 6425 668
+  unless (← earlier c guardCard).id == menu.id do invalid "wrong April 24 question"
+  let skipped ← child c (← branch c guardCard false)
+  atSite ev skipped 6426 10
+  let stayed ← branch c guardCard true
+  unless (← earlier c stayed).id == (← sibling c embrace).id && stayed.includesSkipped == some true do
+    invalid "the April 25 branch must also admit a skipped embrace question"
+  let mut skips := 0
+  for cp in ← states ev 6425 668 do
+    if picked c cp embrace then
+      let _ ← reach ev cp.path.state skipped
+      skips := skips + 1
+  unless skips > 0 do gap "no April 25 history following the embrace"
+  let left ← sibling c ask
+  let nagisa ← child c left
+  let fuko ← child c ask
+  atSite ev nagisa 6426 562
+  atSite ev fuko 6444 470
+  for cp in ← states ev 6426 542 do
+    let _ ← reach ev (← choose ev cp left) nagisa
+    let _ ← reach ev (← choose ev cp ask) fuko
+  let mut outcomes : Array Nat := #[]
+  for cp in ← states ev 1517 200 do
+    let s := cp.path.state
+    unless flag s 136 do continue
+    let count := (calls.filter (picked c cp)).size
+    unless picked c cp embrace && !picked c cp late && s.regs.read ⟨.f,126⟩ == count do
+      invalid s!"incorrect hallway history on trace {cp.hit.trace}"
+    let bad := count == 0 || flag s 144 || flag s 147
+    let endState ← advanceTo ev s (fun t => (t.cursor.bind (ev.p.fetch ·)).any
+      fun i => i.op == .returnmenu) good.id
+    let expected := if bad then loss else good
+    unless matchesCard c expected.id endState .advance cp.memory do
+      invalid s!"incorrect ending after {count} calls on trace {cp.hit.trace}"
+    unless flag s 144 || flag s 147 do outcomes := outcomes.push count
+  unless [0,1,2].all outcomes.contains do gap "need zero, one and two calls without a separate failure"
+  return s!"checked both April 26 routes, {skips} April 25 skips and the ending with zero, one and two hallway calls"
+
+def findings (ev : Evidence) (table : Guide.Menus) (sectionId : Option String) : Array Finding := Id.run do
+  unless table.optionLinks.isSome do return #[]
+  let chapter := sectionId.bind (ev.c.chapters[·]?)
+  let includes := fun (scene line : Nat) =>
+    chapter.all fun ch => ch.nodes.any fun n =>
+      (n.scriptPoints.getD #[]).any fun p => p.line == line && (sceneId p.scene).toOption == some scene
+  let mut rows := #[]
+  if chapter.all (·.route == "gunfight") then
+    rows := rows.push (report "endings/baseball" (baseball ev))
+  if includes 423 619 then
+    rows := rows.push (report "endings/forbidden" (forbidden ev table))
+  if chapter.all (·.route == "fujibayashi") then
+    rows := rows.push (report "endings/confession" (confession ev))
+  if chapter.all (·.route == "kappei") || includes 420 142 then
+    rows := rows.push (report "endings/lodging" (kappei ev))
+  if chapter.all (·.route == "tomoyo") || includes 420 142 || includes 418 604 then
+    rows := rows.push (report "endings/cat" (cat ev))
+  if chapter.all (·.route == "fuuko") || includes 6424 643 || includes 6425 668 || includes 6426 535 then
+    rows := rows.push (report "endings/hallway" (hallway ev))
+  return rows
+
+end Clannad.Verify.RouteGuidance.EndingGuidance

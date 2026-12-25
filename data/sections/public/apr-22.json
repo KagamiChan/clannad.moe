@@ -1287,7 +1287,6 @@
       "asideNoteIds": [],
       "comment": {
         "summaryId": "node.apr22_0440.comment.summary",
-        "cautionId": "node.apr22_0440.comment.caution",
         "eventNoteId": "node.apr22_0440.comment.eventNote",
         "events": [
           false,

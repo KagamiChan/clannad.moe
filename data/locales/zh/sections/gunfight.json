@@ -75,16 +75,12 @@
     "node.gunfight_0790.text": "4月15日中午，中庭里的少女",
     "node.gunfight_0300.aside.0": "朋也独自一人时，两项都不会进入{0}。去问时，听过幽灵传闻会改变对话，已结识风子会多一段她的剧情。即使芽衣已有来访计划，这里的选项仍会出现。选哪项都一样，只有芽衣没有来访计划、在{3}中朋也和智代都参加了枪战且满足{4}，才能进入业余棒球。否则会进入{1}或{2}。",
     "node.gunfight_0770.comment.summary": "",
-    "node.gunfight_0770.comment.caution": "若4月18日跳过{0}或选了{1}，4月28日就不会出现{4}的选项。在{2}中选{3}也会跳过这组选项。\n若4月20日跳过{5}或选了{6}，4月28日就不会出现{7}的选项。",
     "node.gunfight_0770.comment.eventNote": "",
     "node.gunfight_0780.comment.summary": "",
-    "node.gunfight_0780.comment.caution": "若4月18日跳过{0}或选了{1}，4月28日就不会出现{4}的选项。在{2}中选{3}也会跳过这组选项。\n若4月20日跳过{5}或选了{6}，4月28日就不会出现{7}的选项。",
     "node.gunfight_0780.comment.eventNote": "",
     "node.gunfight_0810.comment.summary": "",
-    "node.gunfight_0810.comment.caution": "若4月18日跳过{0}或选了{1}，4月28日就不会出现{4}的选项。在{2}中选{3}也会跳过这组选项。\n若4月20日跳过{5}或选了{6}，4月28日就不会出现{7}的选项。",
     "node.gunfight_0810.comment.eventNote": "",
     "node.gunfight_0830.comment.summary": "",
-    "node.gunfight_0830.comment.caution": "若4月18日跳过{0}或选了{1}，4月28日就不会出现{4}的选项。在{2}中选{3}也会跳过这组选项。\n若4月20日跳过{5}或选了{6}，4月28日就不会出现{7}的选项。",
     "node.gunfight_0830.comment.eventNote": ""
   }
 }

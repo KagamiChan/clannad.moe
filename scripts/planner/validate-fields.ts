@@ -179,12 +179,27 @@ export function checkFormulaRef(
 
 export const schemas = nodeSchemas(z)
 
+/** Run this at load time and when validating an already loaded guide. */
+export function checkDerivedNotes(node: StoredSection['nodes'][number], check: Check) {
+  const owner = node.endingExclusions
+    ? 'endingExclusions'
+    : node.conditionFormula && isDisplayableFormula(node.conditionFormula)
+      ? 'conditionFormula'
+      : node.routeGuidance && 'routeGuidance'
+  if (!owner) return
+  const prefix = `node ${node.id} derives notes from ${owner} and must not carry manual `
+  check(!node.asideNoteIds.length, prefix + 'asideNoteIds')
+  check(!node.comment?.selectId, prefix + 'comment.selectId')
+  check(!node.comment?.cautionId, prefix + 'comment.cautionId')
+}
+
 export function checkNodeSchema(section: StoredSection, liveMenus: ReadonlySet<string>, check: Check) {
   const local = new Map(section.nodes.map((n) => [n.id, n]))
   const childrenOf = (id: string) => new Set(section.edges.filter((e) => e.from === id).map((e) => e.to))
   const quizMenus = new Set<string>()
   const quizWrongOptions = new Set<string>()
   for (const node of section.nodes) {
+    checkDerivedNotes(node, check)
     if (node.conditionFormula) formulaBranches(section, node.id)
     const { semanticKind } = classifyDetailNode(node, section, liveMenus)
     const result = schemas.semantic.safeParse({ ...node, semanticKind, live: liveMenus.has(node.id) })

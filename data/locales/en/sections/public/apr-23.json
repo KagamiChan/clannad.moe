@@ -25,7 +25,6 @@
     "node.apr23_0470.text": "22nd: Students panic at the sight of Tomoyo",
     "node.apr23_0500.text": "Forbidden Route requirements met",
     "node.apr23_0500.comment.summary": "",
-    "node.apr23_0500.comment.caution": "Follow {0} to {1}, then choose {2} to reach the {3}. Promising to help the drama club on April 16 rules out the April 17 empty-classroom alternative. Choosing {4} to visit Kotomi on April 18 rules out the reference room that day. Choose {5} on April 19 to meet Yukine. The other Forbidden Route requirements force a library visit on April 18, so only the April 19 reference room branch works.",
     "node.apr23_0500.comment.eventNote": "",
     "node.apr23_0510.text": "Yes",
     "node.apr23_0520.text": "No",
@@ -36,7 +35,6 @@
     "node.apr23_0560.safeTag": "Apr 23 · Sunohara’s idea",
     "node.apr23_0570.text": "April 21 or 22: Sunohara meets Yukine",
     "node.apr23_0570.comment.summary": "",
-    "node.apr23_0570.comment.caution": "",
     "node.apr23_0570.comment.eventNote": "",
     "node.apr23_0580.text": "Yes",
     "node.apr23_0590.text": "No",
@@ -115,7 +113,6 @@
     "node.apr23_1062.text": "Yes",
     "node.apr23_1063.text": "No",
     "node.apr23_0011.comment.summary": "",
-    "node.apr23_0011.comment.caution": "",
     "node.apr23_0011.comment.eventNote": ""
   }
 }

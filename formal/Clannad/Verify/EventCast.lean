@@ -2,49 +2,6 @@ import Clannad.Verify.GuidanceEvidence
 
 namespace Clannad.Verify.RouteGuidance.EventCast
 
-/-- Identify the effect by its Steam instruction, independently of the guide label. -/
-private def pos (ev : Evidence) (scene line : Nat) : Check Cursor :=
-  (atLine ev.p scene line).mapError fun msg => ("ERROR", msg)
-
-private def atSite (ev : Evidence) (n : Guide.Node) (scene line : Nat)
-    (choice : Option Nat := none) : Check Unit := do
-  let site ← pos ev scene line
-  unless (ev.c.goals[n.id]?.getD #[]).any (fun o =>
-      o.cursor == site && choice.all (fun i => o.action == some (.choose i))) do
-    invalid s!"{n.id} does not match the cast effect at {scene}:{line} {choice}"
-
-private def role (ev : Evidence) (kind : String) (scene line : Nat) : Check Guide.Node := do
-  let site ← pos ev scene line
-  one (ev.c.nodes.toArray.filterMap fun (id,n) =>
-    if n.kind == kind && (ev.c.goals[id]?.getD #[]).any (·.cursor == site) then some n else none)
-    s!"{kind} at {scene}:{line}"
-
-private def earlier (c : Catalog) (n : Guide.Node) : Check Guide.Node := do
-  let some r := n.choiceRef <|> n.conditionRef | invalid s!"missing earlier choice at {n.id}"
-  resolve c r
-
-private def branch (c : Catalog) (n : Guide.Node) (yes : Bool) : Check Guide.Node := do
-  let active := if n.conditionMatch == some .inverted then !yes else yes
-  one ((adjacent c n).filter fun arm =>
-    (arm.scriptPoints.getD #[]).any (·.branch == some active)) s!"branch {yes} at {n.id}"
-
-private def reach (ev : Evidence) (s : State) (n : Guide.Node) : Check State := do
-  let sites := ev.c.goals[n.id]?.getD #[]
-  advanceTo ev s (fun t => sites.any fun o => t.cursor == some o.cursor) n.id
-
-private def states (ev : Evidence) (scene line : Nat) : Check (Array Checkpoint) := do
-  let checkpoints := ev.db.pool[← pos ev scene line]?.getD #[]
-  if checkpoints.isEmpty then gap s!"no replay at {scene}:{line}"
-  return checkpoints
-
-private def flag (s : State) (k : Nat) : Bool := s.regs.read ⟨.f,k⟩ == 1
-
-private def choose (ev : Evidence) (cp : Checkpoint) (n : Guide.Node) : Check State := do
-  let s := cp.path.state
-  let a ← answer ev.c n s cp.memory
-  let some next := transition ev.p s a | invalid s!"invalid cast choice at {n.id}"
-  return next
-
 /-- Fix subsequent inputs by position and visit count, using only runs that
 reached the candidate test. No register or inherited flag is synthesized. -/
 private def tapes (db : Corpus) (gate : String) : Array InputTape := Id.run do
@@ -187,6 +144,16 @@ private def shots (ev : Evidence) (table : Guide.Menus) : Check Unit := do
   let search ← role ev "option" 6428 487
   let game ← role ev "option" 6430 955
   unless search.formulaRef.map (·.nodeId) == some gate.id do invalid "recruitment points at the wrong roster"
+  let pass ← one ((adjacent c shot).filter fun n =>
+    m.choices.any fun o => o.nodeId == some n.id && o.index == 0) "pass to teammate"
+  let kouko ← child c pass
+  atSite ev kouko 6444 773
+  let missed ← child c (← branch c kouko false)
+  let orb ← child c (← branch c kouko true)
+  let koumura ← child c (← branch c orb false)
+  atSite ev missed 6444 791
+  atSite ev koumura 7300 666
+  let mut outcomes := #[]
   let variants := m.variants.getD #[]
   let actual := gameMenus ev.p
   let partners := [("tomoyo",6428,1683),("yoshino",6430,1124),("misae",6428,4288),
@@ -217,6 +184,16 @@ private def shots (ev : Evidence) (table : Guide.Menus) : Check Unit := do
             observed := true
         | _ => pure ()
     unless observed do gap s!"missing last shot with {key}"
+    -- Each partner has a separate physical menu for the pass.
+    let checkpoints := ev.db.pool[menu.cursor]?.getD #[]
+    if checkpoints.isEmpty then gap s!"missing pass checkpoint with {key}"
+    for cp in checkpoints do
+      let some sent := transition ev.p cp.path.state (.choose 0) | invalid s!"cannot pass to {key}"
+      let atCheck ← reach ev sent kouko
+      let met := flag atCheck 29
+      let _ ← reach ev atCheck (if met then koumura else missed)
+      outcomes := outcomes.push met
+  unless outcomes.contains true && outcomes.contains false do gap "missing one ending after passing"
   return ()
 
 /-- A full search may leave the team one player short. Resolve the fallback
@@ -252,8 +229,7 @@ private def basketball (ev : Evidence) (table : Guide.Menus) : Check String := d
       | .all xs => xs.any (fun x => match x with
         | .not (.picked r) => r.nodeId == practice.id | _ => false)
       | _ => false) do invalid s!"missing practice exclusion at {encounter.id}"
-  let picked := fun (cp : Checkpoint) (n : Guide.Node) => cp.memory.current.any fun (s,i) =>
-    (c.goals[n.id]?.getD #[]).any fun o => s.cursor == some o.cursor && o.action == some (.choose i)
+  let picked := picked c
   let mut seen := #[]
   let mut total := 0
   for cp in ← states ev 6430 959 do
@@ -274,7 +250,7 @@ private def basketball (ev : Evidence) (table : Guide.Menus) : Check String := d
     total := total + 1
   unless [yoshino,nagisa,akio].all (fun n => seen.contains n.id) do
     gap "need all three substitutes, including Yoshino overriding practice"
-  return s!"checked five partner menus, the invitation and {total} fallback decisions including practice"
+  return s!"checked five partner menus, both outcomes after passing and {total} fallback decisions including practice"
 
 /-- The saved April 22 conversation and recruiting Tomoyo are independent.
 Misae has a separate invitation through Mei, so only assert sufficiency there. -/

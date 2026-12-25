@@ -1,26 +1,12 @@
 import { boundMenus } from '@clannad/core/menu-table'
-import { formulaBranches, formulaRefs } from '@clannad/core/condition-formula'
+import { formulaRefs } from '@clannad/core/condition-formula'
 import type { GuidanceContext } from './route-guidance.ts'
 
 /** Follow the same recaps, question bindings and partner variants the reader sees.
  * A character being offered as a choice is distinct from seeing their scene. */
 export function addCastGuidance(ctx: GuidanceContext) {
-  const { sections, nodes, menuTable, links, one, related, ref, route, get, note } = ctx
+  const { nodes, menuTable, links, one, related, ref, route, get, note, next, prev, section, arms, pick, earlier } = ctx
   const check: GuidanceContext['check'] = ctx.check
-  const next = (id: string) => one(related(id), id)
-  const prev = (id: string) => one(related(id, true), id)
-  const section = (id: string) => sections.get(nodes.get(id)!.sectionId)!
-  const arms = (id: string) => formulaBranches(section(id), id)
-  const pick = (arm: string) => {
-    const link = get(arm).choiceRef
-    check(link, 'Missing earlier choice at ' + arm)
-    return get(link.nodeId)
-  }
-  const earlier = (id: string) => {
-    const link = get(id).conditionRef
-    check(link, 'Missing earlier event at ' + id)
-    return get(link.nodeId)
-  }
   const groups = [...nodes.values()].flatMap(({ node }) =>
     (node.comment?.optionGroups ?? []).map((group) => ({ owner: node, group })),
   )
@@ -215,6 +201,16 @@ export function addCastGuidance(ctx: GuidanceContext) {
     ),
     practiceTest.id,
   )
+  const passShot = one(
+    related(last.parentId).filter((n) => n.kind === 'option' && related(n.id).includes(visit)),
+    last.parentId,
+  )
+  const afterPass = arms(visit.id)
+  const unclaimed = next(afterPass.yes.id)
+  const good = next(arms(unclaimed.id).no.id)
+  const bad = next(afterPass.no.id)
+  check(good.endingKind === 'good' && bad.endingKind === 'bad', 'Missing endings at ' + visit.id)
+  note(last.parentId, { kind: 'aside', key: 'afterPass', refs: [passShot.id, visit.id, good.id, bad.id].map(ref) })
   const priorityRefs = [help.id, invite.id, noTeam.id, partner('yoshino').id, onCourt.id, partner('akio').id].map(ref)
   note(hall.id, { kind: 'summary', key: 'teamPriority', refs: priorityRefs })
   note(earlier(practiceTest.id).id, {

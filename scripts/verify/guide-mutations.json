@@ -2,6 +2,187 @@
   "schemaVersion": 1,
   "mutations": [
     {
+      "id": "ending-baseball-entrance",
+      "family": "skipCauses",
+      "description": "Change the only incoming answer of the Fuko recruitment follow-up to a refusal.",
+      "file": "skip-causes.json",
+      "patches": [
+        { "op": "test", "path": "/causes/gunfight_0570/expr/items/0/ref/nodeId", "value": "gunfight_0550" },
+        { "op": "replace", "path": "/causes/gunfight_0570/expr/items/0/ref/nodeId", "value": "gunfight_0560" }
+      ],
+      "scope": { "sectionId": "gunfight", "only": "history" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "ending-april-aside",
+      "family": "routeGuidance",
+      "description": "Reintroduce a manual aside over the two reachable Kappei endings.",
+      "file": "sections/public/apr-20.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/16/id", "value": "apr20_0170" },
+        { "op": "add", "path": "/nodes/16/asideNoteIds/0", "value": "node.apr20_0170.text" }
+      ],
+      "scope": { "sectionId": "public/apr-20", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "ending-shot-aside",
+      "family": "routeGuidance",
+      "description": "Replace the two last-shot exclusions with a handwritten aside.",
+      "file": "sections/nagisa.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/82/id", "value": "nagisa_1630" },
+        { "op": "add", "path": "/nodes/82/asideNoteIds/0", "value": "node.nagisa_1630.text" }
+      ],
+      "scope": { "sectionId": "nagisa", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "ending-manual-branch",
+      "family": "routeGuidance",
+      "description": "Reintroduce a manual selection note on the embrace exclusion.",
+      "file": "sections/public/apr-24.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/27/id", "value": "apr24_0780" },
+        { "op": "add", "path": "/nodes/27/comment/selectId", "value": "node.apr24_0780.text" }
+      ],
+      "scope": { "sectionId": "public/apr-24", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "ending-manual-formula",
+      "family": "routeGuidance",
+      "description": "Override a derived formula caution with manual text.",
+      "file": "sections/public/apr-23.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/33/id", "value": "apr23_0500" },
+        { "op": "add", "path": "/nodes/33/comment/cautionId", "value": "node.apr23_0500.text" }
+      ],
+      "scope": { "sectionId": "public/apr-23", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "ending-manual-baseball",
+      "family": "routeGuidance",
+      "description": "Pin a manual version of the recruitment skips on one ending.",
+      "file": "sections/gunfight.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/79/id", "value": "gunfight_0810" },
+        { "op": "add", "path": "/nodes/79/comment/cautionId", "value": "node.gunfight_0810.text" }
+      ],
+      "scope": { "sectionId": "gunfight", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "ending-manual-cat",
+      "family": "routeGuidance",
+      "description": "Replace the cat encounter path with a manual selection note.",
+      "file": "sections/tomoyo.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/55/id", "value": "tomoyo_0870" },
+        { "op": "add", "path": "/nodes/55/comment/selectId", "value": "node.tomoyo_0870.text" }
+      ],
+      "scope": { "sectionId": "tomoyo", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "ending-baseball-watch",
+      "family": "routeGuidance",
+      "description": "Let the wrong April 18 answer open the invitation while preserving both April 28 entrances.",
+      "file": "sections/gunfight.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/51/id", "value": "gunfight_0520" },
+        { "op": "replace", "path": "/nodes/51/choiceRef/nodeId", "value": "apr18_0350" },
+        { "op": "test", "path": "/nodes/52/id", "value": "gunfight_0530" },
+        { "op": "replace", "path": "/nodes/52/choiceRef/nodeId", "value": "apr18_0340" }
+      ],
+      "scope": { "sectionId": "gunfight", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "ending-april-18-cat",
+      "family": "routeGuidance",
+      "description": "Treat watching Misae leave as the earlier conversation that leads to finding her cat.",
+      "file": "sections/public/apr-20.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/25/id", "value": "apr20_0250" },
+        { "op": "replace", "path": "/nodes/25/choiceRef/nodeId", "value": "apr18_0880" },
+        { "op": "test", "path": "/nodes/26/id", "value": "apr20_0260" },
+        { "op": "replace", "path": "/nodes/26/choiceRef/nodeId", "value": "apr18_0870" }
+      ],
+      "scope": { "sectionId": "public/apr-20", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "ending-sisters",
+      "family": "routeGuidance",
+      "description": "Invert the gemstone answers in the four recaps that determine Kyou's ending.",
+      "file": "sections/fujibayashi.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/60/id", "value": "fujibayashi_0610" },
+        { "op": "replace", "path": "/nodes/60/choiceRef/nodeId", "value": "fujibayashi_0340" },
+        { "op": "test", "path": "/nodes/61/id", "value": "fujibayashi_0620" },
+        { "op": "replace", "path": "/nodes/61/choiceRef/nodeId", "value": "fujibayashi_0330" }
+      ],
+      "scope": { "sectionId": "fujibayashi", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "ending-hallway",
+      "family": "routeGuidance",
+      "description": "Allow ignoring Fuko on April 24 to count as calling out to her.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/179/id", "value": "fuuko_1800" },
+        { "op": "replace", "path": "/nodes/179/choiceRef/nodeId", "value": "apr24_0220" },
+        { "op": "test", "path": "/nodes/180/id", "value": "fuuko_1810" },
+        { "op": "replace", "path": "/nodes/180/choiceRef/nodeId", "value": "apr24_0210" }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "ending-cat-offer",
+      "family": "routeGuidance",
+      "description": "Give the Light Orb to the answer declining to help Misae.",
+      "file": "sections/tomoyo.json",
+      "patches": [
+        { "op": "test", "path": "/edges/54/id", "value": "tomoyo_0880--tomoyo_0900" },
+        { "op": "replace", "path": "/edges/54/to", "value": "tomoyo_0931" },
+        { "op": "replace", "path": "/edges/54/id", "value": "tomoyo_0880--tomoyo_0931" },
+        { "op": "test", "path": "/edges/120/id", "value": "tomoyo_0890--tomoyo_0931" },
+        { "op": "replace", "path": "/edges/120/to", "value": "tomoyo_0900" },
+        { "op": "replace", "path": "/edges/120/id", "value": "tomoyo_0890--tomoyo_0900" }
+      ],
+      "scope": { "sectionId": "tomoyo", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "ending-forbidden-date",
+      "family": "routeGuidance",
+      "description": "Display the April 18 visit instead of the April 19 visit in the contextual checklist.",
+      "file": "sections/public/apr-23.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/33/id", "value": "apr23_0500" },
+        { "op": "replace", "path": "/nodes/33/conditionFormula/items/4/contextChoice", "value": "apr18_0590" }
+      ],
+      "scope": { "sectionId": "public/apr-23", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
       "id": "cast-spell-priority",
       "family": "routeGuidance",
       "description": "Swap the April 22 answers that give Tomoyo priority over Nagisa during the spell.",

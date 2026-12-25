@@ -2,10 +2,11 @@ import { formulaBranches, formulaRefs } from '@clannad/core/condition-formula'
 import { addSaveGuidance } from './save-guidance.ts'
 import { addSkillGuidance } from './skill-guidance.ts'
 import { addCastGuidance } from './cast-guidance.ts'
+import { addEndingGuidance } from './ending-guidance.ts'
 import type { MenuTable } from '@clannad/core/menu-table'
 import type { SaveBindings } from './guide-loader.ts'
 import { parseSelectTemplate, routeIdForBadge, routeTextResolver } from '@clannad/core/node-labels'
-import type { StoredSection } from '@clannad/core/node-schema'
+import type { SkipCauses, StoredSection } from '@clannad/core/node-schema'
 import type {
   ChoiceRef,
   CommentSelectRef,
@@ -17,7 +18,7 @@ import type {
 
 type Node = StoredSection['nodes'][number]
 type Row = {
-  kind: GuidanceRule['kind'] | 'caution' | 'summary' | 'select' | 'retry' | 'conditional-retry'
+  kind: GuidanceRule['kind'] | 'aside' | 'caution' | 'summary' | 'select' | 'retry' | 'conditional-retry'
   key: string
   refs: CommentSelectRef[]
   date?: string
@@ -31,6 +32,7 @@ function guidanceContext(
   saves: SaveBindings,
   menuTable: MenuTable,
   links: OptionEventLinks,
+  skipCauses: SkipCauses,
   check: (ok: unknown, message: string) => asserts ok,
 ) {
   const result = new Map<string, Row[]>()
@@ -52,6 +54,25 @@ function guidanceContext(
       .edges.filter((e) => (incoming ? e.to === id : e.from === id))
       .map((e) => get(incoming ? e.from : e.to))
   }
+  const next = (id: string) => one(related(id), id)
+  const prev = (id: string) => one(related(id, true), id)
+  const section = (id: string) => sections.get(nodes.get(id)!.sectionId)!
+  const arms = (id: string) => formulaBranches(section(id), id)
+  const pick = (arm: string) => {
+    const link = get(arm).choiceRef
+    check(link, 'Missing earlier choice at ' + arm)
+    return get(link.nodeId)
+  }
+  const earlier = (id: string) => {
+    const link = get(id).conditionRef
+    check(link, 'Missing earlier event at ' + id)
+    return get(link.nodeId)
+  }
+  const sibling = (id: string) =>
+    one(
+      related(prev(id).id).filter((n) => n.id !== id),
+      id,
+    )
   function note(id: string, ...rows: Row[]) {
     for (const { kind } of rows) {
       if (kind === 'caution' || kind === 'summary' || kind === 'select')
@@ -59,7 +80,31 @@ function guidanceContext(
     }
     result.set(id, [...(result.get(id) ?? []), ...rows])
   }
-  return { sections, nodes, parents, saves, menuTable, links, check, result, get, ref, route, date, one, related, note }
+  return {
+    sections,
+    nodes,
+    parents,
+    saves,
+    menuTable,
+    links,
+    skipCauses,
+    check,
+    result,
+    get,
+    ref,
+    route,
+    date,
+    one,
+    related,
+    note,
+    next,
+    prev,
+    section,
+    arms,
+    pick,
+    earlier,
+    sibling,
+  }
 }
 
 export type GuidanceContext = ReturnType<typeof guidanceContext>
@@ -318,6 +363,7 @@ export function compileRouteGuidance(...args: Parameters<typeof guidanceContext>
   addSaveGuidance(ctx)
   addSkillGuidance(ctx)
   addCastGuidance(ctx)
+  addEndingGuidance(ctx)
   return { rules: result, counts }
 }
 
@@ -347,7 +393,7 @@ export function localizeRouteGuidance(
     const segments = parseSelectTemplate(text, refs, (r) =>
       r.kind === 'node' ? index[r.nodeId].text : route(r.routeId),
     )
-    if (kind === 'caution' || kind === 'summary' || kind === 'select') {
+    if (kind === 'aside' || kind === 'caution' || kind === 'summary' || kind === 'select') {
       check(!guidance[kind], 'Duplicate derived ' + kind + ' at ' + key)
       guidance[kind] = segments
     } else if (kind === 'retry' || kind === 'conditional-retry') {

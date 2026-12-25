@@ -745,9 +745,9 @@ export function localizeSection(
           }),
         ...(quizAsides.get(node.id) ?? []).map((raw) => ({ text: raw, segments: undefined })),
       ]
-      if (!asideEntries.length && !node.comment?.selectId && node.endingExclusions?.length) {
-        asideEntries.push(...deriveEndingExclusionAsides(section, node, label, context, core))
-      }
+      const { rules, summary, select, caution, retry, aside } = context.routeRules?.[node.id] ?? {}
+      asideEntries.push(...deriveEndingExclusionAsides(section, node, label, context, core))
+      if (aside) asideEntries.push({ text: selectSegmentText(aside), segments: aside })
       const asideNotes = asideEntries.map((entry) => entry.text)
       const asideNoteSegments = asideEntries.some((entry) => entry.segments)
         ? asideEntries.map((entry) => entry.segments)
@@ -762,7 +762,6 @@ export function localizeSection(
               cautionSegments: derivedQuiz.cautionSegments ?? localizedComment.cautionSegments,
             }
           : localizedComment
-      const { rules, summary, select, caution, retry } = context.routeRules?.[node.id] ?? {}
       function ensureComment() {
         return (comment ??= {
           title: nodeText,

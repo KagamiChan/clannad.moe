@@ -54,7 +54,6 @@
     "node.fujibayashi_0500.text": "May 7",
     "node.fujibayashi_0510.text": "Kyou confesses to Sunohara",
     "node.fujibayashi_0510.comment.summary": "Something feels off, so Tomoya checks the courtyard after school and finds Kyou confessing her feelings to Sunohara.",
-    "node.fujibayashi_0510.comment.caution": "",
     "node.fujibayashi_0510.comment.eventNote": "",
     "node.fujibayashi_0520.text": "Run out",
     "node.fujibayashi_0530.text": "Walk away",
@@ -69,7 +68,6 @@
     "node.fujibayashi_0670.text": "Common Bad Ending 1",
     "node.fujibayashi_0670.safeTag": "May 7 · Courtyard",
     "node.fujibayashi_0680.text": "Kyou’s Good Ending",
-    "node.fujibayashi_0680.safeTag": "May 7 · Kyou’s branch",
-    "node.fujibayashi_0510.comment.select": "• Choose {0} on May 7 and pass all checks for April 28 and May 3–5 to reach {2}.\n• Choosing {1} or failing any check leads to {3} on May 13."
+    "node.fujibayashi_0680.safeTag": "May 7 · Kyou’s branch"
   }
 }

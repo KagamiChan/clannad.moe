@@ -6,7 +6,6 @@
     "node.apr20_0010.text": "April 20",
     "node.apr20_0020.text": "On Nagisa’s or Fuko’s route",
     "node.apr20_0020.comment.summary": "",
-    "node.apr20_0020.comment.caution": "",
     "node.apr20_0020.comment.eventNote": "",
     "node.apr20_0030.text": "Yes",
     "node.apr20_0040.text": "No",
@@ -15,7 +14,6 @@
     "node.apr20_0070.text": "What's up with Sanae-san?",
     "node.apr20_0080.text": "18th: had lunch with Kotomi",
     "node.apr20_0080.comment.summary": "",
-    "node.apr20_0080.comment.caution": "",
     "node.apr20_0080.comment.eventNote": "",
     "node.apr20_0090.text": "No",
     "node.apr20_0100.text": "Yes",
@@ -25,7 +23,6 @@
     "node.apr20_0110.comment.eventNote": "",
     "node.apr20_0120.text": "A stranger calls out on the way to the dorm",
     "node.apr20_0120.comment.summary": "On his way to find Sunohara, Tomoya is stopped by a stranger. He seems to have something important to say…",
-    "node.apr20_0120.comment.caution": "",
     "node.apr20_0130.text": "Leave the library",
     "node.apr20_0140.text": "Ask if it's all right to stay",
     "node.apr20_0150.text": "Committed to Kotomi’s route",
@@ -41,11 +38,9 @@
     "node.apr20_0240.text": "18th: meeting Misae in the dorm hallway",
     "node.apr20_0270.text": "Leaving Misae’s room",
     "node.apr20_0270.comment.summary": "Misae invites Tomoya to her room after he helps find her cat. Now it is time for him to leave…",
-    "node.apr20_0270.comment.caution": "",
     "node.apr20_0270.comment.eventNote": "",
     "node.apr20_0280.text": "Welcome to the Heartbeat☆Academy conditions met",
     "node.apr20_0280.comment.summary": "",
-    "node.apr20_0280.comment.caution": "",
     "node.apr20_0280.comment.eventNote": "",
     "node.apr20_0290.text": "Ask whether I can come again",
     "node.apr20_0300.text": "Don't come again",
@@ -62,7 +57,6 @@
     "node.apr20_0360.comment.caution": "",
     "node.apr20_0360.comment.eventNote": "",
     "subgraph.group_apr20_0240.label": "A",
-    "node.apr20_0120.comment.select": "• April 20 · {0} → {1} → {2}. You need {2} for {5}.\n• April 21 · Choose {3} at {12} to continue on {6}.\n• {8} rules out {5} and {13}. You can still enter {6} and reach {9}.\n• On {7}, you must choose {2} at {4} on April 20 to reach Yoshino’s choices and earn {14} in AFTER STORY. Choosing {8} skips Yoshino’s choices even after you clear {10}. See {11}.",
     "node.apr20_0330.comment.select": "Choose {0} to start {1}. You can skip this bonus scene or choose any option in it without affecting the main story.",
     "node.apr20_0360.comment.select": "Check {0} on the morning of April 20. Seeing {1}, choosing {2} to commit to {4}, or choosing {3} to help Yoshino skips this scene. Choices inside the gamebook do not affect the main story.",
     "node.apr20_0370.text": "Waiting for Yukino at the gate",
@@ -112,7 +106,6 @@
     "node.apr20_0780.comment.eventNote": "",
     "node.apr20_0790.text": "Game Over 10",
     "subgraph.group_apr20_0370.label": "Welcome to the Heartbeat☆Academy",
-    "node.apr20_0810.text": "Misae’s cat found (recorded)",
-    "aside.kappeiGoodEnding": "{1} is out of reach, but you can still enter {0}. At {4}, choosing {5} leads to {2}, while {6} leads to {3}."
+    "node.apr20_0810.text": "Misae’s cat found (recorded)"
   }
 }

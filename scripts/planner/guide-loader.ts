@@ -712,6 +712,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     if (exit) exits.set(menu.parentId, exit)
   }
   const indexes = new Map<string, Record<string, NodeIndexEntry>>()
+  const skipCauses = schemas.skipCauses.parse(read('skip-causes.json'))
   const { rules: guidance, counts } = compileRouteGuidance(
     sections,
     nodeIndex,
@@ -719,6 +720,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     saves,
     menuTable,
     optionLinks,
+    skipCauses,
     check,
   )
   for (const { node } of nodeIndex.values()) {
@@ -838,7 +840,6 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     return values
   }
   const manual = manualSchema.parse(read('manual.json'))
-  const skipCauses = schemas.skipCauses.parse(read('skip-causes.json'))
   const searchAliases = validateSearchAliases(
     read('search-aliases.json'),
     new Set(manifest.routes.map((r) => r.id)),

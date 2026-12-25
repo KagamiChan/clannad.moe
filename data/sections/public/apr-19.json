@@ -174,7 +174,6 @@
       "asideNoteIds": [],
       "comment": {
         "summaryId": "node.apr19_0080.comment.summary",
-        "cautionId": "node.apr19_0080.comment.caution",
         "eventNoteId": "node.apr19_0080.comment.eventNote",
         "events": [
           false,
@@ -380,7 +379,6 @@
       "asideNoteIds": [],
       "comment": {
         "summaryId": "node.apr19_0370.comment.summary",
-        "cautionId": "node.apr19_0370.comment.caution",
         "eventNoteId": "node.apr19_0370.comment.eventNote",
         "events": [
           false,

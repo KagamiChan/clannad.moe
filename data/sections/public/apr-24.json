@@ -460,7 +460,6 @@
       "asideNoteIds": [],
       "comment": {
         "summaryId": "node.apr24_0850.comment.summary",
-        "cautionId": "node.apr24_0850.comment.caution",
         "eventNoteId": "node.apr24_0850.comment.eventNote",
         "events": [
           false,
@@ -689,40 +688,6 @@
       "asideNoteIds": [],
       "comment": {
         "summaryId": "node.apr24_0780.comment.summary",
-        "cautionId": "node.apr24_0780.comment.caution",
-        "selectId": "node.apr24_0780.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0800"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0790"
-          },
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1700"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-25",
-            "nodeId": "apr25_0170"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0300"
-          }
-        ],
         "optionGroups": [
           {
             "choices": [

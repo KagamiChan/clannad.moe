@@ -38,6 +38,21 @@ test('route hints only bind the committing answer when a sibling can enter anoth
   }
 })
 
+test('a selection hint leaves both reachable ending links intact even when their labels collide', () => {
+  const context = commentContext('en')
+  const endings = ['kappei_0250', 'kappei_0260']
+  for (const id of endings) context.nodeIndex.get(id)!.text = '≡'
+  const id = 'public/apr-20'
+  const section = localizeSection(guide.sections.get(id)!, readLocale('en', `sections/${id}.json`).values, context)
+  const choice = section.nodes.find((n) => n.id === 'apr20_0120')!
+  assert.ok(choice.comment?.selectSegments.length)
+  const links = choice.asideNoteSegments?.flatMap(
+    (line) =>
+      line?.flatMap((s) => (s.kind === 'ref' && s.ref.kind === 'node' && s.text === '≡' ? [s.ref.nodeId] : [])) ?? [],
+  )
+  assert.deepEqual(links, endings)
+})
+
 test('School Life guidance keeps Yukine event outcomes separate from dated paths', () => {
   for (const key of searchLocales) {
     for (const [id, dates, targets] of [

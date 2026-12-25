@@ -3,10 +3,8 @@ import type { GuidanceContext } from './route-guidance.ts'
 
 /** Bind School Life advice to the same archived answers and award branches as the planner. */
 export function addSaveGuidance(ctx: GuidanceContext) {
-  const { sections, nodes, parents, saves, note, ref, route, one, related, get } = ctx
+  const { sections, nodes, parents, saves, note, ref, route, one, related, get, next, prev } = ctx
   const check: GuidanceContext['check'] = ctx.check
-  const next = (id: string) => one(related(id), id)
-  const prev = (id: string) => one(related(id, true), id)
   const parent = (id: string) => {
     const owner = parents.get(id)
     check(owner, 'Missing save choice parent at ' + id)
@@ -120,6 +118,65 @@ export function addSaveGuidance(ctx: GuidanceContext) {
     saves.targets.filter((t) => after.nodes.some((n) => n.id === t.id && n.endingKind === 'ending')),
     starts.id,
   )
+  // The same answer both unlocks Yoshino's saved story and determines which
+  // ending follows the lodging decision in Kappei's chapter.
+  const advice = earlier.node
+  const choices = earlier.group.choices.map((p) => p.choiceRef.nodeId)
+  const exclusion = one(advice.endingExclusions ?? [], advice.id)
+  const good = one(exclusion.excludedTargets, advice.id)
+  const chapter = sections.get(good.sectionId)!
+  const enter = one(
+    [...nodes.values()].filter(({ node }) =>
+      node.jumps.some((j) => j.kind === 'transition' && j.target.sectionId === chapter.sectionId),
+    ),
+    good.nodeId,
+  ).node
+  const requirements = prev(prev(enter.id).id)
+  const formula = requirements.conditionFormula
+  check(formula?.kind === 'all', 'Missing route entry at ' + requirements.id)
+  const firstDay = formula.items
+    .filter((i) => i.kind === 'picked')
+    .map((i) => i.ref)
+    .sort((a, b) => a.sectionId.localeCompare(b.sectionId))[0]
+  check(firstDay, 'Missing first choice at ' + requirements.id)
+  const resume = firstDay.nodeId
+  const recap = one(
+    chapter.nodes.filter((n) => n.conditionRef?.nodeId === question),
+    question,
+  )
+  const findRoom = prev(recap.id)
+  const leave = ctx.sibling(findRoom.id)
+  const finish = next(branch(recap.id, other).id)
+  const alternate = next(leave.id)
+  const orb = one(chapter.clearAwards ?? [], good.nodeId)
+  check(choices.length === 3, 'Incomplete path to ' + question)
+  note(advice.id, {
+    kind: 'select',
+    key: 'helpYoshino',
+    refs: [
+      ...choices.map(ref),
+      ref(good.nodeId),
+      ref(orb.cardId),
+      ref(resume),
+      ref(parent(resume)),
+      route(chapter.route),
+      ref(requirements.id),
+      route(ctx.section(ending).route),
+      ref(other),
+      ref(starts.id),
+      ref(gain),
+      ref(savedEnd.id),
+    ],
+  })
+  for (const choice of choices) {
+    const skip = ctx.sibling(choice)
+    check(skip.endingExclusions, 'Missing lodging outcomes after ' + skip.id)
+    note(skip.id, {
+      kind: 'aside',
+      key: 'lodging',
+      refs: [parent(findRoom.id), findRoom.id, finish.id, leave.id, alternate.id].map(ref),
+    })
+  }
   note(starts.id, {
     kind: 'caution',
     key: 'schoolHelp',
