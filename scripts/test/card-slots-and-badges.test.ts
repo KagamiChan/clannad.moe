@@ -545,4 +545,22 @@ test('NodeDetailHeader planner badges, ending safeTag card slots, and path-scope
     assert.ok(facts.paths.length > 0, `${nodeId} should have path-scoped optionGroups`)
     assert.deepEqual(facts.eventMarks, [], `${nodeId} must omit menu-header eventMarks`)
   }
+
+  // 4. Guardrail: Graduation: required role on apr15_0170 is surfaced across en, ja, zh
+  const apr15Neutral = guide.sections.get('public/apr-15')!
+  const expectedApr15GradNote = {
+    en: 'Required for Tomoyo to attend Graduation. Required for Amateur Baseball.',
+    ja: '智代が卒業式に出席するのに必須。草野球に必須。',
+    zh: '智代出席毕业典礼必选；达成业余棒球必选。',
+  } as const
+  for (const lang of ['en', 'ja', 'zh'] as const) {
+    const localized = localizeSection(apr15Neutral, readLocale(lang, 'sections/public/apr-15.json').values, {
+      core: readLocale(lang, 'core.json').values,
+      lang,
+      choices: liveChoiceNodes(menuTable),
+      liveMenuIds: [...liveChoices],
+    })
+    const node = localized.nodes.find((item) => item.id === 'apr15_0170')!
+    assert.equal(node.comment?.optionGroups[0]?.eventNote, expectedApr15GradNote[lang])
+  }
 })

@@ -117,6 +117,7 @@
     "optionGroup.event.Baseball": "Amateur Baseball",
     "optionGroup.event.Graduation": "Graduation",
     "optionGroup.graduation": "{guest} may attend Graduation",
+    "optionGroup.graduation.required": "Required for {guest} to attend Graduation",
     "optionGroup.graduation.alternative": "{guest} may attend Graduation (bypassed by {0})",
     "optionGroup.role.required": "Required for {event}",
     "optionGroup.role.requiredIfVisited": "Required for {event} if this choice appears (not needed if skipped)",

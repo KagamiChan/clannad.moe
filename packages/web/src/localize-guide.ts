@@ -189,15 +189,24 @@ function deriveOptionGroupNote(
   const clauses: { text: string; segments: CommentSelectSegment[] }[] = []
 
   const gradRole = group.eventRoles?.find((entry) => entry.event === 'Graduation')
+  let gradRoleHandled = false
   if (group.graduationGuest) {
     const guestLabel = core[`optionGroup.guest.${group.graduationGuest}`] ?? group.graduationGuest
     if (gradRole?.role === 'alternative') {
+      gradRoleHandled = true
       const bypassRef: CommentSelectRef = { kind: 'node', ...gradRole.bypass }
       const tpl = (
         core['optionGroup.graduation.alternative'] ?? '{guest} may attend Graduation (bypassed by {0})'
       ).replace('{guest}', guestLabel)
       const segments = parseSelectTemplate(tpl, [bypassRef], resolve)
       clauses.push({ text: selectSegmentText(segments), segments })
+    } else if (gradRole?.role === 'required') {
+      gradRoleHandled = true
+      const clause = (core['optionGroup.graduation.required'] ?? 'Required for {guest} to attend Graduation').replace(
+        '{guest}',
+        guestLabel,
+      )
+      clauses.push({ text: clause, segments: [{ kind: 'text', text: clause }] })
     } else {
       const clause = (core['optionGroup.graduation'] ?? '{guest} may attend Graduation').replace('{guest}', guestLabel)
       clauses.push({ text: clause, segments: [{ kind: 'text', text: clause }] })
@@ -205,7 +214,7 @@ function deriveOptionGroupNote(
   }
 
   for (const entry of group.eventRoles ?? []) {
-    if (entry.event === 'Graduation' || entry.role === 'contributing') continue
+    if ((entry.event === 'Graduation' && gradRoleHandled) || entry.role === 'contributing') continue
     const eventLabel = core[`optionGroup.event.${entry.event}`] ?? core[`event.${entry.event}.label`] ?? entry.event
     if (entry.role === 'required') {
       const clause = (core['optionGroup.role.required'] ?? 'Required for {event}').replace('{event}', eventLabel)

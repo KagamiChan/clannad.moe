@@ -117,6 +117,7 @@
     "optionGroup.event.Baseball": "业余棒球",
     "optionGroup.event.Graduation": "毕业典礼",
     "optionGroup.graduation": "{guest}可出席毕业典礼",
+    "optionGroup.graduation.required": "{guest}出席毕业典礼必选",
     "optionGroup.graduation.alternative": "{guest}可出席毕业典礼（若已选{0}则无须此项）",
     "optionGroup.role.required": "达成{event}必选",
     "optionGroup.role.requiredIfVisited": "若触发此分支，达成{event}必选（未触发同样可行）",

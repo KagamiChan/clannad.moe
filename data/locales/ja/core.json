@@ -117,6 +117,7 @@
     "optionGroup.event.Baseball": "草野球",
     "optionGroup.event.Graduation": "卒業式",
     "optionGroup.graduation": "{guest}が卒業式に出席する場合がある",
+    "optionGroup.graduation.required": "{guest}が卒業式に出席するのに必須",
     "optionGroup.graduation.alternative": "{guest}が卒業式に出席する場合がある（{0}を選んでいれば不要）",
     "optionGroup.role.required": "{event}に必須",
     "optionGroup.role.requiredIfVisited": "この分岐が出た場合、{event}に必須（未発生でも可）",

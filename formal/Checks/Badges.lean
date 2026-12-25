@@ -258,7 +258,8 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
       f.kind == "optionGroupRole" && f.id == "apr15_0170/0:Graduation" && f.status == "EVIDENCE_GAP") do
     throw (IO.userError "required Graduation role on apr15_0170[0] passed without a checked witness")
   -- Negative control 10: a route-ending choice (apr15_0260[0], whose sibling exits Nagisa route
-  -- without reaching graduationStart) must NOT be accepted as guest-specific attribution evidence.
+  -- without reaching graduationStart and leaves Tomoyo's flags unchanged) must NOT be accepted as
+  -- guest-specific attribution evidence (confirming graduationChoiceAffectsGuest rejects `none`).
   let some nagisaEntryClaim := (optionGroupClaims apr15).find? (·.nodeId == "apr15_0260")
     | throw (IO.userError "missing apr15_0260 group")
   let routeEndingGuestCh := setGroups apr15 "apr15_0260"
@@ -267,6 +268,7 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
     (·.key.2 == "apr15_0260/0:Graduation")
   let routeEndingProved ← replayProofs program routeEndingTasks db
   unless routeEndingTasks.size == 1 &&
+      !routeEndingTasks.any (·.accepts cert) &&
       (optionGroupFindings program c routeEndingGuestCh db routeEndingProved).any (fun f =>
         f.kind == "optionGroup" && f.id == "apr15_0260/0:Graduation" && f.status == "EVIDENCE_GAP") do
     throw (IO.userError "route-ending choice apr15_0260[0] was accepted as Tomoyo graduation guest attribution")

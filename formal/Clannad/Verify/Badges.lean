@@ -465,6 +465,10 @@ private def reachesWriteSites (p : Program) (sites : Array Observation) (start :
     s := next
   return false
 
+/-- Single-witness sibling-substitution (omission) evidence: along a reachable history
+`cert.history`, choosing `good` reaches `sites` while substituting a sibling `bad ≠ good`
+under the same completed suffix tape prevents reaching `sites`. This is witness-backed
+omission evidence for one reachable history, not a universal proof over all histories. -/
 def OptionGroupOmission (p : Program) (c : Catalog) (choices : Array Guide.GroupChoice)
     (sites : Array CardSite) (cert : Certificate) : Prop :=
   validGroupStyles choices = true ∧
@@ -982,8 +986,10 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
         | .contributing => pure ()
   return work
 
-/-- Scan explored corpus runs reaching a Graduation guest card to test whether
-any valid run reaches `graduationCard guest` without taking `claim.group.choices`. -/
+/-- Corpus-bounded counterexample scan: inspect explored corpus runs reaching a Graduation
+guest card to test whether any explored run reaches `graduationCard guest` without taking
+`claim.group.choices`. Absence of a counterexample here is corpus-bounded evidence over `db`,
+not a universal proof over all possible game histories. -/
 private def graduationRequiredCounterexample (p : Program) (c : Catalog)
     (claim : OptionGroupClaim) (guest : Guide.GraduationGuest) (db : Corpus) : Bool := Id.run do
   let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
@@ -1001,9 +1007,11 @@ private def graduationRequiredCounterexample (p : Program) (c : Catalog)
       return true
   return false
 
-/-- Scan explored corpus checkpoints reaching `necessityTargets evName` to detect
-counterexamples for `required` or `requiredIfVisited` and confirm optionality
-for `requiredIfVisited`. Returns `(hasCounterexample, sawWithoutMenu)`. -/
+/-- Corpus-bounded counterexample scan: inspect explored corpus checkpoints reaching
+`necessityTargets evName` to detect counterexamples for `required` or `requiredIfVisited`
+and confirm optionality for `requiredIfVisited`. Returns `(hasCounterexample, sawWithoutMenu)`.
+Absence of a counterexample here is corpus-bounded evidence over `db`, not a universal proof
+over all possible game histories. -/
 private def scanEventNecessity (p : Program) (c : Catalog) (claim : OptionGroupClaim)
     (evName : String) (requireMenuVisit : Bool) (db : Corpus) : Bool × Bool := Id.run do
   let targets := necessityTargets evName
@@ -1068,7 +1076,7 @@ def optionGroupFindings (p : Program) (c : Catalog) (ch : Guide.Section) (db : C
                     let roleSteps := (proved[("optionGroupRole", k)]?).map (·.stop)
                     rows := rows.push (result "optionGroupRole" k
                       (roleSteps.elim (.error "no checked Graduation omission witness") .ok)
-                      "checked Graduation necessity")
+                      "witness-backed Graduation omission (no counterexample in explored corpus)")
               else if (necessityTargets evName).isEmpty then
                 rows := rows.push (finding "optionGroupRole" k "ERROR"
                   s!"no necessity target defined for {evName}" none)
@@ -1081,7 +1089,7 @@ def optionGroupFindings (p : Program) (c : Catalog) (ch : Guide.Section) (db : C
                   let roleSteps := (proved[("optionGroupRole", k)]?).map (·.stop)
                   rows := rows.push (result "optionGroupRole" k
                     (roleSteps.elim (.error s!"no checked sibling-omission witness for {evName}") .ok)
-                    s!"checked required necessity for {evName}")
+                    s!"witness-backed sibling omission for {evName} (no counterexample in explored corpus)")
             | .requiredIfVisited =>
               if (necessityTargets evName).isEmpty then
                 rows := rows.push (finding "optionGroupRole" k "ERROR"
@@ -1098,7 +1106,7 @@ def optionGroupFindings (p : Program) (c : Catalog) (ch : Guide.Section) (db : C
                   let roleSteps := (proved[("optionGroupRole", k)]?).map (·.stop)
                   rows := rows.push (result "optionGroupRole" k
                     (roleSteps.elim (.error s!"no checked sibling-omission witness for {evName}") .ok)
-                    s!"checked requiredIfVisited necessity for {evName}")
+                    s!"witness-backed conditional sibling omission for {evName} (no counterexample in explored corpus)")
             | .alternative =>
               let roleSteps := (proved[("optionGroupRole", k)]?).map (·.stop)
               rows := rows.push (result "optionGroupRole" k
