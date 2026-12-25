@@ -17,8 +17,17 @@ function partitionTargets(targets: typeof data.targets, count: number): (typeof 
   const loads = Array.from({ length: count }, (_, index) => (index === 0 ? 30 : 0))
   const weighted = targets.map((target, index) => {
     const section = data.sections[nodes.get(target.id)!.section]
-    const heavy = section === 'after-story' && (target.kind === 'true' || target.kind === 'ending')
-    return { target, index, weight: heavy ? 100 : 1 }
+    const weight =
+      section !== 'after-story'
+        ? 1
+        : target.kind === 'ending'
+          ? 150
+          : target.kind === 'true'
+            ? 100
+            : target.kind === 'orb'
+              ? 10
+              : 1
+    return { target, index, weight }
   })
   weighted.sort((a, b) => b.weight - a.weight || a.index - b.index)
   for (const { target, weight } of weighted) {

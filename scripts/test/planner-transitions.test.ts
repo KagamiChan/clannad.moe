@@ -1,5 +1,4 @@
 import { historyDiagram } from '../planner/history-diagram.ts'
-import { rankChoices } from '@clannad/core/planner-ranking'
 import { allCounts, initialState, forward, type History } from '@clannad/core/planner-transition'
 import assert from 'node:assert/strict'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
@@ -11,7 +10,7 @@ import type { NeutralSection } from '@clannad/core/types'
 import { MAX_ORBS, plannerClearKey, setOrbCount } from '@clannad/core/save'
 import { guide } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
-import { planner, unlocked, prerequisites, fixture } from './planner-fixture.ts'
+import { planner, unlocked, fixture } from './planner-fixture.ts'
 
 test('seen menus retain the visit value exactly once alongside ordinary answers', () => {
   const graph = fixture([{ id: 'X', section: 0, menu: true, seen: true, edges: [] }])
@@ -125,77 +124,6 @@ test('a resume needs one run through both sides of a diamond', () => {
   }
   graph.nodes[4].edges[0].gates = [gate('A')]
   assert.equal(createPathPlanner(graph).resume('end', [], { start: 'start', current: { X: 'A' } }).status, 'reachable')
-})
-
-test('reversing ranking preserves feasibility across all targets and starting states', () => {
-  const nodes = new Map(data.nodes.map((node) => [node.id, node]))
-  const parents = new Map<string, string[]>()
-  for (const node of data.nodes)
-    for (const { to } of node.edges) {
-      if (!parents.has(to)) parents.set(to, [])
-      parents.get(to)!.push(node.id)
-    }
-  const reversed = createPathPlanner(data, 'reverse')
-  const maxOrbs = setOrbCount(unlocked, MAX_ORBS)
-  const isFeasible = (status: string) => status === 'conditional' || status === 'reachable'
-  let changed = 0
-  for (const { id } of data.targets) {
-    const { progress, school } = prerequisites(id)
-    // At every possible starting card the same declarations must survive
-    // by identity. This checks the entire guarded relation for every valuation,
-    // including states that no sampled root playthrough visits.
-    const order = new Map([[id, 0]])
-    for (const child of order.keys())
-      for (const parent of parents.get(child) ?? []) {
-        if (!order.has(parent)) order.set(parent, order.size)
-      }
-    const after = planner.sectionOf(id) === 'after-story'
-    const forward = rankChoices(nodes, order, after, 'normal', data.preferences.preferred)
-    const backward = rankChoices(nodes, order, after, 'reverse', data.preferences.preferred)
-    for (const node of data.nodes) {
-      const a = forward.get(node.id) ?? node.edges
-      const b = backward.get(node.id) ?? node.edges
-      assert.equal(a.length, node.edges.length)
-      assert.equal(b.length, a.length)
-      for (const edge of node.edges) assert.ok(a.includes(edge) && b.includes(edge))
-      if (node.menu && order.has(node.id)) a.forEach((edge, i) => assert.equal(edge, b[b.length - i - 1]))
-    }
-    const normal = planner.plan(id, progress, { school })
-    const other = reversed.plan(id, progress, { school })
-    assert.equal(other.path.length > 0, normal.path.length > 0, id)
-    if (normal.path.join() !== other.path.join()) changed++
-    const cut = Math.floor(normal.path.length / 2)
-    const current: Record<string, string | null> = {}
-    for (const at of normal.path.slice(0, cut)) {
-      const node = nodes.get(at)!
-      if (node.pick) current[node.pick[0]] = node.pick[1]
-      if (node.seen) current[node.id] = node.id
-    }
-    const midway = { start: normal.path[cut], school, current }
-    assert.equal(reversed.resume(id, progress, midway).status, planner.resume(id, progress, midway).status, id)
-    const seenStates = new Set<string>()
-    for (const state of [progress, [], unlocked, maxOrbs]) {
-      const stateKey = [...state].sort().join('\0')
-      if (seenStates.has(stateKey)) continue
-      seenStates.add(stateKey)
-      if (!after && state === progress) {
-        assert.equal(isFeasible(other.status), isFeasible(normal.status), id + ' from undefined')
-      } else {
-        assert.equal(
-          isFeasible(reversed.resume(id, state, {}).status),
-          isFeasible(planner.resume(id, state, {}).status),
-          id + ' from undefined',
-        )
-      }
-      const startHistory = { school, start: normal.path[1] }
-      assert.equal(
-        isFeasible(reversed.resume(id, state, startHistory).status),
-        isFeasible(planner.resume(id, state, startHistory).status),
-        id + ' from ' + startHistory.start,
-      )
-    }
-  }
-  assert.ok(changed > 0)
 })
 
 test('unresolved predicates remain conditional and a relaxed blocker never produces a path', () => {

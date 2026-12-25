@@ -4,7 +4,10 @@ const corpus = 'scripts/test/planner-corpus.test.ts'
 const compiler = 'scripts/test/planner-{ranking*,regeneration,labels}.test.ts'
 const heavy = [
   'scripts/test/planner-transitions.test.ts',
+  'scripts/test/planner-transitions-after-story.test.ts',
+  'scripts/test/planner-transitions-school.test.ts',
   'scripts/test/planner-solver.test.ts',
+  'scripts/test/planner-rewind.test.ts',
   'scripts/test/chapter-presentation.test.ts',
 ]
 const count = 5
