@@ -1,5 +1,7 @@
 import { formulaBranches, formulaRefs } from '@clannad/core/condition-formula'
 import { addSaveGuidance } from './save-guidance.ts'
+import { addSkillGuidance } from './skill-guidance.ts'
+import type { MenuTable } from '@clannad/core/menu-table'
 import type { SaveBindings } from './guide-loader.ts'
 import { parseSelectTemplate, routeIdForBadge, routeTextResolver } from '@clannad/core/node-labels'
 import type { StoredSection } from '@clannad/core/node-schema'
@@ -7,7 +9,7 @@ import type { ChoiceRef, CommentSelectRef, GuidanceRule, NodeIndexEntry, RouteGu
 
 type Node = StoredSection['nodes'][number]
 type Row = {
-  kind: GuidanceRule['kind'] | 'caution' | 'summary' | 'select'
+  kind: GuidanceRule['kind'] | 'caution' | 'summary' | 'select' | 'retry' | 'conditional-retry'
   key: string
   refs: CommentSelectRef[]
   date?: string
@@ -19,6 +21,7 @@ function guidanceContext(
   nodes: ReadonlyMap<string, { sectionId: string; node: Node }>,
   parents: ReadonlyMap<string, string>,
   saves: SaveBindings,
+  menuTable: MenuTable,
   check: (ok: unknown, message: string) => asserts ok,
 ) {
   const result = new Map<string, Row[]>()
@@ -47,7 +50,7 @@ function guidanceContext(
     }
     result.set(id, [...(result.get(id) ?? []), ...rows])
   }
-  return { sections, nodes, parents, saves, check, result, get, ref, route, date, one, related, note }
+  return { sections, nodes, parents, saves, menuTable, check, result, get, ref, route, date, one, related, note }
 }
 
 export type GuidanceContext = ReturnType<typeof guidanceContext>
@@ -295,6 +298,7 @@ export function compileRouteGuidance(...args: Parameters<typeof guidanceContext>
     note(target, ...rows)
   }
   addSaveGuidance(ctx)
+  addSkillGuidance(ctx)
   return { rules: result, counts }
 }
 
@@ -327,6 +331,9 @@ export function localizeRouteGuidance(
     if (kind === 'caution' || kind === 'summary' || kind === 'select') {
       check(!guidance[kind], 'Duplicate derived ' + kind + ' at ' + key)
       guidance[kind] = segments
+    } else if (kind === 'retry' || kind === 'conditional-retry') {
+      check(!guidance.retry, 'Duplicate retry at ' + key)
+      guidance.retry = { kind, text: segments.map((s) => s.text).join('') }
     } else (guidance.rules ??= []).push({ kind, date, segments })
   }
   return guidance

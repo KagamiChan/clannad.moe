@@ -61,7 +61,6 @@ structure Jump where
   kind : JumpKind
   target : Ref
   internal : Option Bool := none
-  retry : Option Outcome := none
   deriving FromJson, Repr, Inhabited
 
 structure GroupChoice where
@@ -233,7 +232,7 @@ instance : FromJson ProgressRequirement where
     | k => throw s!"unknown progressRequirement kind {k}"
 
 inductive TargetRule where
-  | skills (condition : String) (exclude : Option (Array String) := none)
+  | skills (condition : String) (referenceRoomAfter : Ref) (exclude : Option (Array String) := none)
   | choices (groups : Array (Array String)) (clear : Option Nat := none)
       (exactlyOne : Option (String × String) := none)
       (exclude : Option (Array String) := none)
@@ -245,7 +244,7 @@ instance : FromJson TargetRule where
     | "skills" =>
       let condition ← j.getObjValAs? String "condition"
       let exclude : Option (Array String) ← fromJson? ((j.getObjVal? "exclude").toOption.getD Json.null)
-      return .skills condition exclude
+      return .skills condition (← j.getObjValAs? Ref "referenceRoomAfter") exclude
     | "choices" =>
       let groups ← j.getObjValAs? (Array (Array String)) "groups"
       if groups.isEmpty || groups.any (·.isEmpty) then

@@ -3004,40 +3004,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [],
-      "comment": {
-        "summaryId": "node.apr23_1030.comment.summary",
-        "cautionId": "node.apr23_1030.comment.caution",
-        "eventNoteId": "node.apr23_1030.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_1050"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0610"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0620"
-          }
-        ],
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": []
-      }
+      "asideNoteIds": []
     },
     {
       "id": "apr23_1040",

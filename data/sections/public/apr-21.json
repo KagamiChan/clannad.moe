@@ -354,34 +354,6 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "comment": {
-        "summaryId": "node.apr21_0300.comment.summary",
-        "cautionId": "node.apr21_0300.comment.caution",
-        "eventNoteId": "node.apr21_0300.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": [],
-        "selectRefs": [
-          {
-            "kind": "route",
-            "routeId": "public",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          }
-        ]
-      },
       "scriptPoints": [
         {
           "scene": "seen1421.ss",
@@ -1784,7 +1756,6 @@
         "summaryId": "node.apr21_0310.comment.summary",
         "cautionId": "node.apr21_0310.comment.caution",
         "eventNoteId": "node.apr21_0310.comment.eventNote",
-        "selectId": "node.apr21_0310.comment.select",
         "events": [
           false,
           false,
@@ -1795,19 +1766,7 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0320"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0300"
-          }
-        ]
+        "optionGroups": []
       }
     },
     {

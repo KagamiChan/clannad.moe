@@ -3542,11 +3542,7 @@
             "sectionId": "nagisa",
             "nodeId": "nagisa_0300"
           },
-          "internal": true,
-          "retry": {
-            "kind": "conditional-retry",
-            "textId": "node.nagisa_0320.retry"
-          }
+          "internal": true
         }
       ],
       "clicks": {

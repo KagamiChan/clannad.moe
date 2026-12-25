@@ -89,7 +89,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     match findGuideNode "fuuko_0850" with
     | some n =>
       unless n.progressRequirement == some (.event "Master") &&
-          n.targetRule == some (.skills "fuuko_0820" (some #["apr24_0800"])) do
+          n.targetRule == some (.skills "fuuko_0820" ⟨"public/apr-18","apr18_0620"⟩ (some #["apr24_0800"])) do
         throw (IO.userError "fuuko_0850 decoded targetRule/progressRequirement mismatch")
     | none => throw (IO.userError "missing guide node fuuko_0850")
     match findGuideNode "tomoyo_0520" with

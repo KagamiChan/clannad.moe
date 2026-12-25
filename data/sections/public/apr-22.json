@@ -2111,51 +2111,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [],
-      "comment": {
-        "summaryId": "node.apr22_0760.comment.summary",
-        "cautionId": "node.apr22_0760.comment.caution",
-        "eventNoteId": "node.apr22_0760.comment.eventNote",
-        "selectId": "node.apr22_0760.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0770"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0780"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_1060"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0730"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_0720"
-          }
-        ],
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": []
-      }
+      "asideNoteIds": []
     },
     {
       "id": "apr22_0770",

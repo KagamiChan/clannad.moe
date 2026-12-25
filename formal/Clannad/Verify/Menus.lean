@@ -846,9 +846,9 @@ structure LoopSite where
   boundary : Nat
   deriving Inhabited, Repr
 
-def directLoopSites (p : Program) : Array LoopSite := Id.run do
+def directLoopSites (p : Program) (menus : Array GameMenu := gameMenus p) : Array LoopSite := Id.run do
   let mut sites := #[]
-  for m in gameMenus p do
+  for m in menus do
     let some boundary := menuDispatchEnd? p m.cursor | continue
     for i in [:m.choices.size] do
       let some entry := menuOptionEntry? p m.cursor i | continue
@@ -1119,19 +1119,12 @@ from the option/the recorded automatic continuation back to that same menu. The
 scan is exact over the VM call stack; it is still candidate discovery and never a
 universal guarantee, so a corpus retry witness is required. Full unscoped runs
 enumerate every VM loop; scoped runs filter by the selected section. -/
-def menuLoopFindings (p : Program) (book : Array Guide.Section) (table : Guide.Menus)
-    (db : Corpus) (sectionId : Option String := none) : Array Finding := Id.run do
-  let sites := match sectionId.isSome with
-    | false => directLoopSites p
-    | true => Id.run do
-      let mut scenes : Std.HashSet Nat := {}
-      for menu in table.bindings do
-        if let some scene := (sceneId menu.scene).toOption then
-          scenes := scenes.insert scene
-      for menu in table.hidden do
-        if let some scene := (sceneId menu.scene).toOption then
-          scenes := scenes.insert scene
-      return (directLoopSites p).filter fun site => scenes.contains site.menu.scene
+def menuLoopFindings (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
+    (db : Corpus) (sectionId : Option String := none) (menus : Array GameMenu := gameMenus p) :
+    Array Finding := Id.run do
+  -- Share the exact physical inventory used by the menu checks. A recap can
+  -- name a historical menu in a scene whose other menus belong to another chapter.
+  let sites := directLoopSites p menus
   let targets := chapterDirectTargets book
   let nodesAt := chapterNodesAt book
   let parents := nodeMenuParents p table
@@ -1144,7 +1137,7 @@ def menuLoopFindings (p : Program) (book : Array Guide.Section) (table : Guide.M
   let mut rows := #[]
   let loops := Std.HashSet.ofList (sites.toList.map fun s => (s.menu,s.index))
   let chapters := book.filter fun ch => sectionId.all (· == ch.sectionId)
-  rows := rows ++ MenuContinuations.findings p chapters table db parents loops
+  rows := rows ++ MenuContinuations.findings p c chapters table db parents loops
   for (menu,options) in entries do
     let line := options[0]!.line
     let id := scriptKey menu.scene line
