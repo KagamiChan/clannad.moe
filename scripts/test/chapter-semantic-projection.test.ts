@@ -259,7 +259,7 @@ test('unified semantic projection preserves corpus parity across reading and Mar
           !afterGroups.some(
             (g) =>
               g.ordered ||
-              ['source', 'basis', 'savePoint', 'skip'].includes(g.kind ?? '') ||
+              ['source', 'basis', 'savePoint', 'skip', 'directOutcome'].includes(g.kind ?? '') ||
               [ui.ui_chapter_branches, ui.ui_chapter_jumps, ui.ui_routes].includes(g.label),
           ),
           entry.id + ' must not place gameplay blocks after commentNote',
@@ -684,4 +684,161 @@ test('cascaded condition formulaRef derives shared downstream outcomes instead o
   assert.ok(outcomeText.includes('Fuko’s Bad Ending'), outcomeText)
   assert.ok(!outcomeText.includes('Call out to it'), outcomeText)
   assert.ok(!outcomeText.includes('Keep watching'), outcomeText)
+})
+
+test('shared projection preserves direct outcomes, conditional retries, caution tiers, and intentional surface boundaries across corpus', async () => {
+  const { ui, nodeIndex, steamMenus, chapters } = await fixture.getLocale('en', false)
+  let conditionalRetryCount = 0
+  let replayChoiceOptionCount = 0
+  let cautionCount = 0
+  let borrowedParentNoteCount = 0
+  let siblingMenuOptionCount = 0
+  let eventMenuReturnCount = 0
+  let transitionJumpCount = 0
+  const conditionalRetryIds: string[] = []
+  const cautionIds: string[] = []
+
+  for (const { section, content, attribution, full: html, output: markdown, cards: rawNodes } of chapters) {
+    for (const entry of content.nodes) {
+      const node = rawNodes.get(entry.id)!
+      const facts = nodeFacts(section, node, 'en', {
+        attribution,
+        steamMenus,
+        nodeIndex,
+        skipExplanation: fixture.mods.skipExplanation,
+      })
+      const nodeHtml = sliceHtml(html, entry.id)
+      const nodeMd = sliceMd(markdown, entry.id)
+      const directIdx = entry.groups.findIndex((g) => g.kind === 'directOutcome')
+      const branchIdx = entry.groups.findIndex((g) => g.label === ui.ui_chapter_branches)
+      const jumpIdx = entry.groups.findIndex((g) => g.label === ui.ui_chapter_jumps)
+
+      if (entry.semanticKind === 'choice-option') {
+        if (facts.borrowed?.hasDisclosure) {
+          borrowedParentNoteCount++
+          assert.ok(
+            !nodeHtml.includes(ui.ui_parent_menu_notes) && !nodeHtml.includes(ui.ui_parent_menu_other_paths),
+            entry.id + ' must omit borrowed parent notes in ChapterReading',
+          )
+          assert.ok(
+            !nodeMd.includes(ui.ui_parent_menu_notes) && !nodeMd.includes(ui.ui_parent_menu_other_paths),
+            entry.id + ' must omit borrowed parent notes in Markdown',
+          )
+        }
+        if (facts.parentMenus.length > 0) {
+          siblingMenuOptionCount++
+          assert.ok(
+            !nodeHtml.includes(ui.ui_sibling_options) && !nodeMd.includes(ui.ui_sibling_options),
+            entry.id + ' must omit sibling menus in linear chapter output',
+          )
+        }
+
+        const hasReplay = Boolean(
+          facts.parentRetry || facts.reduced || facts.jumps.some((jump) => jump.kind !== 'transition'),
+        )
+        if (hasReplay) {
+          replayChoiceOptionCount++
+          assert.ok(directIdx >= 0, entry.id + ' missing directOutcome group')
+          const direct = entry.groups[directIdx]
+          assert.equal(direct.label, ui.ui_option_direct_outcome, entry.id)
+          if (branchIdx >= 0) assert.ok(directIdx < branchIdx, entry.id + ' directOutcome must precede branches')
+          if (jumpIdx >= 0) assert.ok(directIdx < jumpIdx, entry.id + ' directOutcome must precede jumps')
+          assert.ok(nodeHtml.includes('data-group="directOutcome"'), entry.id + ' reading missing directOutcome')
+          assert.ok(
+            nodeMd.includes('**' + ui.ui_option_direct_outcome + '**'),
+            entry.id + ' markdown missing directOutcome',
+          )
+
+          // Zero duplicate replay entries in Possible branches or Possible jumps.
+          const branchItems = branchIdx >= 0 ? entry.groups[branchIdx].items : []
+          assert.ok(
+            !branchItems.some(
+              (row) =>
+                (facts.reduced !== undefined && row.id === facts.reduced.id) ||
+                row.parts.some(
+                  (part) => part.text.includes(ui.ui_reduced_return) || part.text.includes(ui.ui_chapter_return),
+                ),
+            ),
+            entry.id + ' must not duplicate replay outcomes in Possible branches',
+          )
+          const jumpItems = jumpIdx >= 0 ? entry.groups[jumpIdx].items : []
+          assert.ok(
+            !jumpItems.some((row) =>
+              row.parts.some(
+                (part) =>
+                  part.text.includes(ui.ui_chapter_retry) ||
+                  part.text.includes(ui.ui_retry_menu) ||
+                  part.text.includes(ui.ui_conditional_retry),
+              ),
+            ),
+            entry.id + ' must not duplicate retry jumps in Possible jumps',
+          )
+
+          if (facts.parentRetry?.kind === 'conditional-retry') {
+            conditionalRetryCount++
+            conditionalRetryIds.push(entry.id)
+            assert.ok(
+              direct.items.some((row) => row.parts.some((part) => part.text.includes(ui.ui_conditional_retry))),
+              entry.id + ' directOutcome must include ui_conditional_retry',
+            )
+            assert.ok(
+              nodeHtml.includes(ui.ui_conditional_retry),
+              entry.id + ' reading must include ui_conditional_retry',
+            )
+            assert.ok(
+              nodeMd.includes(ui.ui_conditional_retry),
+              entry.id + ' markdown must include ui_conditional_retry',
+            )
+          } else if (facts.parentRetry?.kind === 'retry') {
+            assert.ok(
+              direct.items.some((row) => row.parts.some((part) => part.text.includes(ui.ui_retry_menu))),
+              entry.id + ' directOutcome must include ui_retry_menu',
+            )
+          }
+        } else {
+          assert.equal(directIdx, -1, entry.id + ' non-replay choice-option must not emit directOutcome')
+        }
+      } else {
+        assert.equal(directIdx, -1, entry.id + ' non-choice-option must not emit directOutcome')
+        if (entry.semanticKind === 'event' && facts.returns.length > 0) {
+          eventMenuReturnCount++
+          assert.ok(branchIdx >= 0, entry.id + ' event menuReturn must stay in Possible branches')
+        }
+      }
+
+      if (facts.jumps.some((jump) => jump.kind === 'transition')) {
+        transitionJumpCount++
+        assert.ok(jumpIdx >= 0, entry.id + ' transition jump must stay in Possible jumps')
+      }
+
+      const cautionGroup = entry.groups.find((g) => g.kind === 'caution')
+      if (cautionGroup) {
+        cautionCount++
+        cautionIds.push(entry.id)
+        assert.equal(cautionGroup.tier, 'emphasis', entry.id + ' caution group must have tier emphasis')
+        assert.ok(
+          nodeHtml.includes('data-group="caution"') &&
+            nodeHtml.includes('data-note-tier="emphasis"') &&
+            nodeHtml.includes('border-[var(--accent-gold-border)]') &&
+            nodeHtml.includes('bg-[var(--accent-gold-soft)]/55') &&
+            nodeHtml.includes('text-amber-900'),
+          entry.id + ' reading caution must render warm amber emphasis callout',
+        )
+        assert.ok(
+          nodeMd.includes('> **' + ui.ui_caution + '**'),
+          entry.id + ' markdown caution must render as blockquote',
+        )
+      }
+    }
+  }
+
+  assert.equal(conditionalRetryCount, 7)
+  assert.ok(conditionalRetryIds.includes('fuuko_0200') && conditionalRetryIds.includes('nagisa_0320'))
+  assert.equal(replayChoiceOptionCount, 27)
+  assert.equal(cautionCount, 15)
+  assert.ok(cautionIds.includes('apr22_0820') && cautionIds.includes('after_story_0550'))
+  assert.ok(borrowedParentNoteCount >= 122)
+  assert.equal(siblingMenuOptionCount, 652)
+  assert.equal(eventMenuReturnCount, 17)
+  assert.equal(transitionJumpCount, 25)
 })

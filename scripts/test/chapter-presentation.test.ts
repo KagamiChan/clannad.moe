@@ -513,13 +513,16 @@ test('sources, retries, reduced menus, borrowed notes, rules, and ending notes m
           }
         }
         if (node.returnsToReducedMenu) {
-          const dests = [parent!.id, ...section.edges.filter((e) => e.from === id).map((e) => e.to)]
-          const returns = groups.find((g) => g.items.some((item) => item.id === facts.reduced!.id))!
+          const continuations = section.edges.filter((e) => e.from === id).map((e) => e.to)
+          const direct = groups.find((g) => g.kind === 'directOutcome')!
+          assert.ok(direct, id + ' reduced return should render in directOutcome')
           assert.deepEqual(
-            returns.items.map((row) => row.parts.at(-1)?.target?.nodeId),
-            dests,
+            direct.items.map((row) => [row.id, row.parts.at(-1)?.target?.nodeId]),
+            [[facts.reduced!.id, parent!.id]],
           )
-          for (const to of dests) {
+          const branchGroup = groups.find((g) => g.label === ui.ui_chapter_branches)
+          assert.deepEqual(branchGroup?.items.map((row) => row.parts.at(-1)?.target?.nodeId) ?? [], continuations)
+          for (const to of [parent!.id, ...continuations]) {
             assert.ok(
               drawer.includes('data-target="' + to + '"') &&
                 html.includes('#' + to + '"') &&
