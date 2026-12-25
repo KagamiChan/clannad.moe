@@ -46,3 +46,19 @@ private def splitGoal : Array Row :=
 #guard !Steam.checkPlan splitGoal 0 "goal" #[("start",0),("middle",0)] #[]
 #guard Steam.checkPlan splitGoal 0 "goal" #[("start",1)] #[]
 #guard !Steam.checkPlan splitGoal 0 "goal" #[] #[]
+
+-- Neither edge dominates the exit, but their shared answer label does.
+private def diamond : Array Row :=
+  #[⟨"fork", #[1,2]⟩, ⟨"shared", #[3]⟩, ⟨"shared", #[4]⟩, ⟨"goal", #[]⟩, ⟨"goal", #[]⟩]
+private def viaLeft := #[("fork",0),("shared",0)]
+#guard Steam.checkPlan diamond 0 "goal" viaLeft #[("shared",0)]
+#guard !Steam.checkPlan (diamond.set! 2 ⟨"other", #[4]⟩) 0 "goal" viaLeft #[("shared",0)]
+
+-- A loop cannot supply its own avoiding path. Removing its exit must
+-- reject even an empty batch. Missing reverse edges fail closure.
+private def loopRows : Array Row := #[⟨"loop", #[0,1]⟩, ⟨"goal", #[]⟩]
+#guard batch loopRows (parents loopRows) 0 "goal" #[("loop",0),("loop",1)] #[("loop",1)]
+#guard !batch loopRows #[] 0 "goal" #[] #[]
+private def trapped := loopRows.set! 0 ⟨"loop", #[0]⟩
+#guard !batch trapped (parents trapped) 0 "goal" #[] #[]
+#guard !batch trapped (parents trapped) 0 "goal" #[("loop",0)] #[("loop",0)]

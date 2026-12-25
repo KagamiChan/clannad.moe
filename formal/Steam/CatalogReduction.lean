@@ -200,4 +200,15 @@ theorem optional_sound {entry root id s goal pick}
   have eq := Option.some.inj (start.symm.trans bound)
   exact eq.symm ▸ all.realize (Required.optional_sound alt)
 
+theorem batch_sound {entry root id s back goal labels picks}
+    (checked : c.checkReduction rows entry root s post = true)
+    (start : c.entries[entry]? = some id)
+    (pass : Required.batch rows back root goal labels picks = true) :
+    ∀ pick ∈ labels, picks.contains pick = false ↔ Avoids c goal pick id s := by
+  obtain ⟨dst,bound,m⟩ := checkReduction_sound checked
+  have eq := Option.some.inj (start.symm.trans bound)
+  subst id
+  intro pick mem
+  exact ((Required.batch_sound pass).2 pick mem).trans ⟨m.realize, m.avoids⟩
+
 end Steam.Catalog

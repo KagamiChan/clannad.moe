@@ -25,13 +25,12 @@ def admits (table : List Context) : AbstractState → Bool
   | (c::stack,sig) => table.any fun row =>
     row.scene == c.scene && row.stack == stack && row.bands.any (·.accept c.pc sig)
 
-/-- The source projection keeps Kyou's flag independent of the Yukine prologues:
-their unconditional jump skips both optional monologues. -/
-def seven (sig : Store) := Id.run do
+/-- The integer points of two overlapping simplices. Nonnegativity and
+the two upper bounds force all five coordinates to be Boolean. -/
+def seven (sig : Store) : Bool :=
   let f := fun n => sig.read ⟨.f,n⟩
-  let observed := [f 314,f 512,f 513,f 307,f 321]
-  return [[0,0,0,0,0],[1,0,0,0,0],[0,0,0,1,0],[1,0,0,1,0],[0,0,0,0,1],
-    [0,1,0,0,0],[0,1,0,1,0],[0,0,1,0,0],[0,0,1,1,0]].contains observed
+  decide (0 ≤ f 314 ∧ 0 ≤ f 512 ∧ 0 ≤ f 513 ∧ 0 ≤ f 307 ∧ 0 ≤ f 321 ∧
+    f 314 + f 512 + f 513 + f 321 ≤ 1 ∧ f 307 + f 321 ≤ 1)
 
 def localAccept (table : List Context) (row : Context) (band : Band) (sig : Store) :
     AbstractState → Bool

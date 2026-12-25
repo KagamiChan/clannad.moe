@@ -51,7 +51,7 @@ theorem checkEndingCard_sound {s xs source} (h : checkEndingCard s xs source = t
 theorem complete_template {s : State} (cur : s.cursor = some ⟨444,0⟩) (legal : seven (signature s.regs) = true) :
     ∃ xs ∈ templates, Presentation program s xs := by
   have covered : flags.map (signature s.regs).read ∈ models.map (fun m => flags.map m.read) :=
-    List.contains_iff_mem.mp legal
+    (models_iff _).mpr legal
   obtain ⟨m,mem,equal⟩ := List.mem_map.mp covered
   have ag := agree_on flags equal.symm
   have ok := List.all_eq_true.mp models_covered m mem

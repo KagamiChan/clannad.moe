@@ -105,13 +105,52 @@ theorem render_sound {p : Program} {code : Code} {sc : Nat} {s : State} {pc : Na
 def model (d y1 y2 ky ka : Int) : Store :=
   [(⟨.f,314⟩,d),(⟨.f,512⟩,y1),(⟨.f,513⟩,y2),(⟨.f,307⟩,ky),(⟨.f,321⟩,ka)]
 
-def models : List Store := [
-  model 0 0 0 0 0, model 1 0 0 0 0, model 0 0 0 1 0, model 1 0 0 1 0, model 0 0 0 0 1,
-  model 0 1 0 0 0, model 0 1 0 1 0, model 0 0 1 0 0, model 0 0 1 1 0]
-
 def templateModels : List Store := [
   model 0 0 0 0 0, model 1 0 0 0 0, model 0 0 0 1 0, model 1 0 0 1 0, model 0 0 0 0 1,
   model 0 1 0 0 0, model 0 0 1 0 0]
+
+/-- With Kappei absent, the first three flags form a simplex and the
+Kyou choice is independent. Kappei occupies the remaining isolated point. -/
+private def prologues : List (Int × Int × Int) :=
+  [(0,0,0), (1,0,0), (0,1,0), (0,0,1)]
+
+def models : List Store :=
+  model 0 0 0 0 1 :: prologues.flatMap fun (a,b,c) => [0,1].map fun d => model a b c d 0
+
+private theorem simplex (a b c : Int) :
+    (a,b,c) ∈ prologues ↔ 0 ≤ a ∧ 0 ≤ b ∧ 0 ≤ c ∧ a+b+c ≤ 1 := by
+  simp [prologues]
+  omega
+
+private theorem coords (a b c d e : Int) : flags.map (model a b c d e).read = [a,b,c,d,e] := rfl
+
+/-- The concrete renderer's domain is exactly the integer polytope. -/
+theorem models_iff (r : Store) :
+    flags.map r.read ∈ models.map (fun m => flags.map m.read) ↔ seven r = true := by
+  let f := fun n => r.read ⟨.f,n⟩
+  change [f 314,f 512,f 513,f 307,f 321] ∈ _ ↔ _
+  rw [models, List.map_cons, List.mem_cons, coords, List.mem_map]
+  simp only [List.cons.injEq, and_true,
+    List.mem_flatMap, seven, decide_eq_true_eq]
+  constructor
+  · rintro h
+    rcases h with h | ⟨m,⟨⟨a,b,c⟩,hp,hd⟩,eq⟩
+    · unfold f at h; omega
+    · obtain ⟨d,bit,rfl⟩ := List.mem_map.mp hd
+      rw [coords] at eq
+      simp only [List.cons.injEq, and_true, f] at eq
+      simp at bit
+      have := (simplex _ _ _).mp hp
+      omega
+  · intro h
+    by_cases he : f 321 = 1
+    · left; unfold f at *; omega
+    · right
+      refine ⟨model (f 314) (f 512) (f 513) (f 307) 0, ⟨(f 314,f 512,f 513), (simplex _ _ _).mpr ?_,
+        List.mem_map.mpr ⟨f 307, ?_, rfl⟩⟩, ?_⟩
+      · unfold f at *; omega
+      · simp; unfold f at *; omega
+      · rw [coords]; simp only [List.cons.injEq, and_true, true_and]; unfold f at *; omega
 
 /-- Section-local ending numbers are editorial. Their keys identify a whole
 presentation from the original background and both monologue decisions. -/
