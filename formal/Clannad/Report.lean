@@ -196,7 +196,7 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
     some <$> IO.asTask (IO.lazyPure fun _ => menuOutcomeFindings p table d.db locale languages)
   else pure none
   let menuLoopTask ← if opts.includes .menus then
-    some <$> IO.asTask (IO.lazyPure fun _ => menuLoopFindings p book table d.db opts.sectionId)
+    some <$> IO.asTask (IO.lazyPure fun _ => menuLoopFindings p c book table d.db opts.sectionId menus)
   else pure none
   let jumpWorkers ← if opts.includes .jumps then
     chapters.mapM fun ch => IO.asTask (IO.lazyPure fun _ => jumpFindings p c ch d.db d.proved ++ commentFindings p c ch d.db)
@@ -402,7 +402,7 @@ def openGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array 
             gaps := gaps.push ("menuOption", s!"{scriptKey m.cursor.scene m.line}/{i}")
       for f in menuOutcomeFindings p table db locale languages do
         if f.status == "EVIDENCE_GAP" then gaps := gaps.push (f.kind, f.id)
-      for f in menuLoopFindings p book table db opts.sectionId do
+      for f in menuLoopFindings p c book table db opts.sectionId menus do
         if f.status == "EVIDENCE_GAP" then gaps := gaps.push (f.kind, f.id)
       for f in menuAvailabilityFindings p c table db do
         if f.status == "EVIDENCE_GAP" then gaps := gaps.push (f.kind, f.id)
@@ -609,7 +609,7 @@ def refreshOpenGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters :
     Std.HashSet.ofList ((menuOutcomeFindings p table db locale languages).toList.filterMap fun f =>
       if f.status == "EVIDENCE_GAP" then some f.id else none)
   let menuLoopGaps := Thunk.mk fun _ =>
-    Std.HashSet.ofList ((menuLoopFindings p book table db opts.sectionId).toList.filterMap fun f =>
+    Std.HashSet.ofList ((menuLoopFindings p c book table db opts.sectionId menus).toList.filterMap fun f =>
       if f.status == "EVIDENCE_GAP" then some f.id else none)
   let menuAvailabilityGaps := Thunk.mk fun _ =>
     Std.HashSet.ofList ((menuAvailabilityFindings p c table db).toList.filterMap fun f =>

@@ -86,7 +86,6 @@ export function menuSchema(zod: typeof z) {
       id,
       z.strictObject({
         returnMenuId: id.optional(),
-        scriptNoteId: id.optional(),
         availability: formula.optional(),
         availabilityRole: availabilityRole.optional(),
         availabilityGuards: z
@@ -177,7 +176,13 @@ export function menuHints(section: NeutralSection) {
       hints.set(node.id, { kind: 'reduced', exit: exits[0], detours })
     }
     for (const jump of node.jumps) {
-      if (jump.kind === 'retry' && !jump.retry && !node.retryAfter) hints.set(jump.target.nodeId, { kind: 'master' })
+      // A panel with a retry-only option needs per-choice outcomes.
+      if (
+        jump.kind === 'retry' &&
+        !node.retryAfter &&
+        children.get(jump.target.nodeId)?.every((option) => children.has(option.id))
+      )
+        hints.set(jump.target.nodeId, { kind: 'master' })
       if (jump.kind !== 'menuReturn') continue
       const menu = nodes.get(jump.target.nodeId)
       if (!menu) continue

@@ -112,7 +112,7 @@ test('script note ownership and role-based suppression cover affected nodes and 
       assert.ok(facts.scriptNote, `${nodeId} must preserve its derived scriptNote (${lang})`)
     }
 
-    // Manual scriptNote ownership: kotomi_0650, kotomi_0630, tomoyo_0520, fuuko_0090/0100/0120/0150
+    // Formula and route guidance own these notes, including the single recap after the merge.
     const kotomi_0650 = await factsFor('kotomi', 'kotomi_0650')
     assert.ok(kotomi_0650.facts.rules?.length, `kotomi_0650 should render formula rules (${lang})`)
     assert.equal(kotomi_0650.facts.scriptNote, undefined, `kotomi_0650 must not carry a manual scriptNote (${lang})`)
@@ -141,11 +141,12 @@ test('script note ownership and role-based suppression cover affected nodes and 
       assert.ok(!facts.scriptNote, `${optionId} must not repeat Fuko merge note (${lang})`)
       assert.deepEqual(steamMenus.nodes[optionId].menuRefs, ['1006:52'], `${optionId} must keep menuRefs (${lang})`)
     }
-    const fuuko_0150 = await factsFor('fuuko', 'fuuko_0150')
-    assert.equal(
-      fuuko_0150.facts.scriptNote,
-      menuValues['node.fuuko_0150.scriptNote'],
-      `fuuko_0150 must own the single Fuko Master (6) merge note (${lang})`,
+    const recap = (await factsFor('fuuko', 'fuuko_0150')).facts
+    assert.equal(recap.scriptNote, undefined)
+    assert.deepEqual(
+      recap.hint?.segments.flatMap((s) => (s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : [])).sort(),
+      ['apr24_0660', 'apr24_0670', 'fuuko_0190', 'fuuko_0220'],
+      lang,
     )
   }
 })

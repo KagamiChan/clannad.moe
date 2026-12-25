@@ -12,7 +12,9 @@ def diagnoseMenuRows (p : Program) (book : Array Guide.Section) (table : Guide.M
   | "menuOption" => return some (menuFindings p menus db)
   | "menuOutcome" | "menuLoop" =>
     let (table,locale) ← loadMenuOutcomes localeRoot book table
-    if kind == "menuLoop" then return some (menuLoopFindings p book table db)
+    if kind == "menuLoop" then
+      let c ← IO.ofExcept (catalog p book table)
+      return some (menuLoopFindings p c book table db)
     let languages ← loadLocaleLanguages localeRoot
     return some (menuOutcomeFindings p table db locale languages)
   | _ => return none

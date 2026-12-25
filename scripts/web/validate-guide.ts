@@ -612,7 +612,6 @@ export function validateLocalesAndUi(
           choiceRefNodes.push({ node, target })
         } else referenced.add(node.textId)
         for (const id of node.asideNoteIds) referenced.add(id)
-        for (const jump of node.jumps) if (jump.kind === 'retry' && jump.retry) referenced.add(jump.retry.textId)
         for (const badge of node.routeBadges) referenced.add(`badge.${badge.key}.label`)
         if (node.endingMeta) {
           referenced.add(node.endingMeta.safeTagId)
@@ -1076,10 +1075,6 @@ export function validateLocalesAndUi(
       // Editorial notes (non-boolean prose)
       'menu.6430:4376.variantNote',
       'menu.1427:484.note',
-      'menu.1006:52.note',
-      'menu.1008:21.note',
-      'menu.1009:54.note',
-      'node.fuuko_0150.scriptNote',
     ])
     const graphChoices: Array<{ choice: MenuChoice; label: string }> = []
     for (const menu of menus) {
@@ -1126,17 +1121,6 @@ export function validateLocalesAndUi(
     }
     for (const [id, metadata] of Object.entries(menuTable.nodes)) {
       const owner = nodeIndex.get(id)
-      if (metadata.scriptNoteId) {
-        check(
-          ALLOWED_MENU_NOTE_IDS.has(metadata.scriptNoteId),
-          `unverified gameplay node scriptNote ${metadata.scriptNoteId} must use structured availability`,
-        )
-        check(
-          !(owner?.node.kind === 'condition' && owner.node.conditionFormula),
-          `condition node ${id} with conditionFormula must not carry manual scriptNote ${metadata.scriptNoteId}`,
-        )
-        menuKeys.add(metadata.scriptNoteId)
-      }
       if (metadata.availabilityOutcomeId) menuKeys.add(metadata.availabilityOutcomeId)
       if (!metadata.returnMenuId) continue
       const menu = menuTable.menus[metadata.returnMenuId]
@@ -1191,24 +1175,6 @@ export function validateLocalesAndUi(
             )
           }
         }
-      }
-    }
-    for (const metadata of Object.values(menuTable.nodes)) {
-      const id = metadata.scriptNoteId
-      if (!id) continue
-      const used = new Set<number>()
-      for (const lang of LANGS) checkTemplatePlaceholders(id, menuValues[lang][id] ?? '', 0, used, check)
-    }
-    for (const lang of LANGS) {
-      const optionScriptNoteOwners = new Map<string, string>()
-      for (const [nodeId, metadata] of Object.entries(menuTable.nodes)) {
-        const id = metadata.scriptNoteId
-        if (!id || nodeIndex.get(nodeId)?.node.kind !== 'option') continue
-        const noteText = menuValues[lang][id]?.trim()
-        if (!noteText) continue
-        const existing = optionScriptNoteOwners.get(noteText)
-        check(!existing, `duplicate manual scriptNote text across option nodes ${existing} and ${nodeId} in ${lang}`)
-        if (!existing) optionScriptNoteOwners.set(noteText, nodeId)
       }
     }
     for (const { choice, label } of graphChoices) {
