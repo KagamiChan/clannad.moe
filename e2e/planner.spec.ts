@@ -487,11 +487,11 @@ test('manual event progress filters individual scenes independently', async ({ g
 
 test('persisted progress restores checked controls and home continue link', async ({ page, guide, companion }) => {
   await guide.gotoChapter('zh', 'public/apr-21')
-  await companion.seedProgress(['apr26_0010', 'apr21_0080', '光玉 1', 'FakeGF'])
+  await companion.seedProgress(['apr26_0010', 'apr21_0080', '光玉 1', 'sunohara_0130'])
   await companion.open('progress')
   await expect(companion.orbInput()).toBeHidden()
   await expect(companion.panel.locator('[data-plan-clear="32"]')).toBeHidden()
-  const event = companion.panel.getByLabel('伪女友事件', { exact: true })
+  const event = companion.panel.locator('[data-event-target=sunohara_0130]')
   await expect(event).toBeHidden()
   await companion.editProgress()
   await expect(page.getByLabel('当前光玉数', { exact: true })).toBeVisible()
@@ -502,7 +502,7 @@ test('persisted progress restores checked controls and home continue link', asyn
   await expect(event).toBeHidden()
   await companion.editProgress()
   await expect(event).not.toBeChecked()
-  await expect.poll(() => companion.readProgress()).not.toContain('FakeGF')
+  await expect.poll(() => companion.readProgress()).not.toContain('sunohara_0130')
   await guide.closeDrawer()
   // Returning players see a client-side continue link on the homepage with zero hydration mismatch.
   await page.goto('/zh/')

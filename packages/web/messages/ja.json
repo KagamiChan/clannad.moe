@@ -381,7 +381,6 @@
   "ui_edit_orb_sources": "光の玉の入手記録を編集",
   "ui_orb_wish_spent": "風子のために光の玉を1個使いました。再入手は不要です。",
   "ui_orb_count_independent": "所持数は入手記録とは別に管理されています。",
-  "ui_legacy_events": "場面を特定できない以前の記録は上の合計に含まれません。",
   "ui_companion_orb_list_toggle": "収集リストを見る",
   "ui_companion_school_clears_title": "学園編クリア（AFTER STORY 解放：{count}/12）",
   "ui_companion_after_clears_title": "AFTER STORY 重要マイルストーン",

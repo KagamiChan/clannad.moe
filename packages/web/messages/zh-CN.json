@@ -381,7 +381,6 @@
   "ui_edit_orb_sources": "修改光玉收集记录",
   "ui_orb_wish_spent": "为风子许愿用掉了 1 颗，无需再收集。",
   "ui_orb_count_independent": "当前持有数与收集记录分开计算。",
-  "ui_legacy_events": "旧记录未区分具体剧情，不计入上方进度。",
   "ui_companion_orb_list_toggle": "查看收集清单",
   "ui_companion_school_clears_title": "学园篇通关（解锁 AFTER STORY：{count}/12）",
   "ui_companion_after_clears_title": "AFTER STORY 关键里程碑",

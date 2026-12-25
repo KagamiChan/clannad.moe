@@ -24,7 +24,6 @@ import { cn, isImeKey } from '@/lib/utils'
 import { coreValue, LANG_KEY, localeParens, localeSeparator, m, type Lang } from './i18n'
 import { EventIcon } from './icons'
 import { linkClass, pivotClass, type CompanionModel, type SaveControls } from './companion-model'
-import { manifest } from './manifest'
 import { inputFolder, pickFolder } from './save-files'
 import {
   orbKeys,
@@ -68,8 +67,6 @@ function changeLabel(change: SaveChange, lang: Lang) {
       )
   }
 }
-
-const marks = manifest.assets?.eventMarks ?? []
 
 function saveFactLabel(lang: Lang, key: SaveFactKey): string {
   if (key === 'orbs') return m.ui_save_fact_orbs({}, { locale: lang })
@@ -955,13 +952,6 @@ function Milestones({ model, domain }: PlannerProgressProps) {
 function SpecialEventsList({ model, domain }: PlannerProgressProps) {
   const { lang, progress, onToggle, displayTitle, nodeIndex } = model
   const { eventTargets, completionKeys, isCompleted } = domain
-  // Legacy icon marks may cover multiple scenes. Never infer a specific completion from them.
-  const [previousMarks] = useState(() => marks.filter((mark) => progress.includes(mark)))
-  const legacy = marks.filter(
-    (mark) =>
-      (previousMarks.includes(mark) || progress.includes(mark)) &&
-      !eventTargets.some((item) => completionKeys(item).includes(mark)),
-  )
   const locale = { locale: lang }
   return (
     <section>
@@ -1004,17 +994,6 @@ function SpecialEventsList({ model, domain }: PlannerProgressProps) {
           )
         })}
       </div>
-      {legacy.length > 0 && (
-        <div className="mt-3 space-y-2 text-xs text-muted-foreground">
-          <p>{m.ui_legacy_events({}, locale)}</p>
-          {legacy.map((mark) => (
-            <label key={mark} className="flex items-center gap-2">
-              <input type="checkbox" checked={progress.includes(mark)} onChange={() => onToggle(mark)} />
-              {coreValue(lang, 'event.' + mark + '.label')}
-            </label>
-          ))}
-        </div>
-      )}
     </section>
   )
 }
