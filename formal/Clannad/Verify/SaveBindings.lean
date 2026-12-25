@@ -1,3 +1,4 @@
+import Clannad.AutoDag
 import Clannad.Verify.Task
 
 namespace Clannad.Verify
@@ -622,16 +623,20 @@ private abbrev SaveCheck := Except (String × String)
 private def invalidSave {α : Type} (msg : String) : SaveCheck α := throw ("ERROR", msg)
 private def missingSave {α : Type} (msg : String) : SaveCheck α := throw ("EVIDENCE_GAP", msg)
 
+/-- One rank unit per advance, plus the final boundary inspection.
+    A permitted external answer starts a new segment exactly once. -/
+private def inspections (s : State) := AutoDag.rank AutoDag.certificate s + 1
+
 /-- Follow only VM-driven steps. Never answer another menu to complete the
 claimed automatic effect. -/
-private def advanceUntil (p : Program) (start : State) (stop : Cursor) : SaveCheck State := do
+def advanceUntil (p : Program) (start : State) (stop : Cursor) : SaveCheck State := do
   let mut s := start
-  for _ in [:10000] do
+  for _ in [:inspections start] do
     if s.cursor == some stop then return s
     let some next := transition p s .advance
       | invalidSave s!"input or title before {stop.scene}:{stop.pc}"
     s := next
-  missingSave s!"automatic replay budget exhausted before {stop.scene}:{stop.pc}"
+  missingSave s!"automatic rank exceeded before {stop.scene}:{stop.pc}"
 
 private def pairedChoice (p : Program) (c : Catalog) (id : String) : SaveCheck (Cursor × Nat × Nat) := do
   let #[site] := c.goals[id]?.getD #[] | invalidSave s!"expected a single choice at {id}"
@@ -785,7 +790,8 @@ private def checkSchoolEnding (p : Program) (start : State) (answer : Option Boo
   let mut asked := false
   let mut transferred := false
   let mut copied := #[]
-  for _ in [:1000] do
+  let mut left := inspections start
+  while left > 0 do
     let some pos := s.cursor | do
       unless asked == answer.isSome && transferred == save do
         invalidSave s!"answer {answer}: dialog={asked}, transfer={transferred}, expected save={save}"
@@ -808,8 +814,9 @@ private def checkSchoolEnding (p : Program) (start : State) (answer : Option Boo
     | _ => pure ()
     if schoolTransfer p pos true then transferred := true
     let some next := transition p s act | invalidSave "unexpected input at School Life ending"
+    left := if act == .advance then left-1 else inspections next
     s := next
-  missingSave "School Life ending did not return to title within replay budget"
+  missingSave "automatic rank exceeded at School Life ending"
 
 private def verifySchoolEnding (p : Program) (c : Catalog) (db : Corpus)
     (saves : Guide.SaveBindings) : SaveCheck String := do
@@ -847,7 +854,8 @@ private def finishRap (p : Program) (start : State) (flag : Slot) (complaint sto
   let mut speaking := false
   let mut lines := #[]
   let mut answered := false
-  for _ in [:2000] do
+  let mut left := inspections start
+  while left > 0 do
     let some pos := s.cursor | invalidSave "title before rap complaint"
     if pos == stop then
       unless answered && !lines.isEmpty && s.regs.read flag == expected do
@@ -870,8 +878,9 @@ private def finishRap (p : Program) (start : State) (flag : Slot) (complaint sto
         lines := lines.push serial
     | _ => pure ()
     let some next := transition p s act | invalidSave "unexpected input on the way to the complaint"
+    left := if act == .advance then left-1 else inspections next
     s := next
-  missingSave "did not reach end of rap complaint"
+  missingSave "automatic rank exceeded before end of rap complaint"
 
 private def verifyRapCycle (p : Program) (c : Catalog) (cl : SaveClear)
     (guardId : String) (maximum : Nat) (increment : Cursor) : SaveCheck String := do

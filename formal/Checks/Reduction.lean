@@ -27,3 +27,15 @@ private def covered (missing : String) :=
 #guard !covered "s+20:False"
 #guard !covered "s+20:True"
 #guard !covered "s+10"
+
+-- The same continuation either returns through a helper or recurses
+-- without a base case. A pending rank must never justify the latter.
+private def returnsThrough (target : String) :=
+  (compile #[
+    ⟨⟨"s", 10⟩, .call ⟨target, 10⟩, 20⟩,
+    ⟨⟨"s", 20⟩, .exit, 30⟩,
+    ⟨⟨"helper", 10⟩, .ret, 20⟩]).any fun p =>
+      Reduction.check p #[⟨"s+20", #[]⟩] 0 0 []
+
+#guard returnsThrough "helper"
+#guard !returnsThrough "s"

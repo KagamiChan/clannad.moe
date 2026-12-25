@@ -460,6 +460,13 @@ private def automaticMutants : Test Unit := do
     "accepted a write that breaks first-return stuttering"
 
   let menu := Cursor.mk 1003 31
+  let start : State := { cursor := some ⟨1003,30⟩ }
+  match Verify.advanceUntil program start menu with
+  | .ok s => expect (s.cursor == some menu) "lost the final boundary after return"
+  | .error _ => throw "rejected the original automatic save segment"
+  match Verify.advanceUntil (mutate 30 (.go 30)) start menu with
+  | .error ("EVIDENCE_GAP",_) => pure ()
+  | _ => throw "failed to flag a cyclic save segment"
   let bypass := fun p => ArmExclusion.excludes p menu ⟨1003,33⟩ { cursor := some menu } 1
   expect (bypass program) "lost a certified dispatch bypass"
   expect (!(bypass (mutate 32 (.go 32)))) "accepted a cyclic dispatch"
