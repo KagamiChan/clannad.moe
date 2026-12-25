@@ -2687,6 +2687,10 @@ def compareTargetIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide
     throw (IO.userError s!"unknown planner target {targetId}")
   return findings
 
+def compareDeadlinesIO (g : Export) (book : Array Guide.Section) (db : Corpus) : IO (Array Finding) := do
+  let nodes := buildNodes g
+  return sortFindings (deadlineFindings book nodes db g.roots.school)
+
 def compareIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) (baseIdx : Option Tags := none) : IO (Array Finding) := do
   let ph1 ← launchComparePhase1 p c g book table db baseIdx

@@ -88,5 +88,6 @@ Only missing the earlier decision to stay with Kotomi explains the skipped
 menu on the Nagisa outcome.
 
 Run `node scripts/web/validate.ts` for reference and incoming path checks. Keep the
-corpus counts and negative cases in `scripts/test/guide-validation.test.ts` current
+skip-cause corpus counts and negative cases in `scripts/test/guide-skip-causes.test.ts`
+(and schema rejection cases in `scripts/test/guide-loader-rejections.test.ts`) current
 and inspect both skip semantics in the ConditionBranch gallery.

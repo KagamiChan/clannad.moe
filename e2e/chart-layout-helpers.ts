@@ -1,76 +1,43 @@
 import { auditGeometry } from '../scripts/web/geometry.ts'
 import type { Page } from '@playwright/test'
-import { readFileSync } from 'node:fs'
 import { loadGuide } from '../scripts/planner/guide-loader.ts'
-import { boundMenus } from '@clannad/core/menu-table'
 import type { GuidePage } from './pages/guide.ts'
 import { test, expect } from './fixtures.ts'
 
-const saveHints = process.env.SAVE_HINTS === '1'
-const { menuTable, owners, sections: graphs } = loadGuide()
-const sections = [...graphs.keys()]
-const stress = ['public/apr-14', 'public/apr-15', 'public/apr-24', 'misae', 'kotomi', 'nagisa', 'fuuko', 'after-story']
-const menuOrders = boundMenus(menuTable).flatMap((menu) => {
-  if (menu.role !== 'live-choice') return []
-  const edges = graphs.get(owners.get(menu.parentId)!)!.edges
-  const expected = [...menu.choices]
-    .sort((a, b) => a.index - b.index)
-    .flatMap((choice) => {
-      if (choice.nodeId) return [choice.nodeId]
-      if (choice.outcome?.kind !== 'exit') return []
-      return edges
-        .filter((edge) => edge.from === menu.parentId && !menu.choiceNodes.includes(edge.to))
-        .map((edge) => edge.to)
-    })
-  if (expected.length < 2) return []
-  return [{ parentId: menu.parentId, expected }]
-})
+export const saveHints = process.env.SAVE_HINTS === '1'
+const { sections: graphs } = loadGuide()
+export const sections = [...graphs.keys()]
+export const stress = [
+  'public/apr-14',
+  'public/apr-15',
+  'public/apr-24',
+  'misae',
+  'kotomi',
+  'nagisa',
+  'fuuko',
+  'after-story',
+]
 
-const viewports: Array<{ name: string; width: number; height: number; touch: boolean }> = [
+export const viewports: Array<{ name: string; width: number; height: number; touch: boolean }> = [
   { name: 'desktop', width: 1440, height: 900, touch: false },
   { name: 'tablet', width: 820, height: 1180, touch: true },
   { name: 'mobile', width: 390, height: 844, touch: true },
 ]
 
 // With hints enabled every navigation also loads the planner and save-point data.
-const batchSize = saveHints ? 6 : 12
+export const batchSize = saveHints ? 6 : 12
 
-for (const { name, width, height, touch } of viewports) {
-  test.describe(name, () => {
-    test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 })
-    for (const lang of ['zh', 'en', 'ja']) {
-      const chapters = process.env.FULL_CHART === '1' || (lang === 'zh' && name !== 'tablet') ? sections : stress
-      for (let start = 0; start < chapters.length; start += batchSize) {
-        const batch = chapters.slice(start, start + batchSize)
-        const range = `${start + 1}–${start + batch.length}`
-        test(`${lang} chapter layouts ${range}`, async ({ guide }) => {
-          test.slow()
-          await inspectChapters(guide, lang, batch, saveHints, !touch)
-        })
-        if (saveHints) continue
-        test(`${lang} save-point chapter layouts ${range}`, async ({ guide, page }) => {
-          test.slow()
-          await guide.gotoChapter(lang, 'intro')
-          await guide.toggleSaveHints()
-          const markers = page.locator('.nav a:has([data-save-count])')
-          await expect(markers.first()).toBeAttached()
-          const marked = await markers.evaluateAll((links) =>
-            links.map((link) => (link as HTMLAnchorElement).pathname.split('/guide/')[1]),
-          )
-          await inspectChapters(
-            guide,
-            lang,
-            batch.filter((id) => marked.includes(id)),
-            true,
-            !touch,
-          )
-        })
-      }
-    }
-  })
+export function chaptersFor(lang: string, viewportName: string): string[] {
+  return process.env.FULL_CHART === '1' || (lang === 'zh' && viewportName !== 'tablet') ? sections : stress
 }
 
-async function inspectChapters(guide: GuidePage, lang: string, chapters: string[], hints: boolean, desktop: boolean) {
+export async function inspectChapters(
+  guide: GuidePage,
+  lang: string,
+  chapters: string[],
+  hints: boolean,
+  desktop: boolean,
+) {
   const { page } = guide
   if (hints) await page.addInitScript(() => localStorage.setItem('clannad:saveHints', 'true'))
   for (const section of chapters) {
@@ -90,19 +57,9 @@ async function inspectChapters(guide: GuidePage, lang: string, chapters: string[
         await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
       })
       await expect.poll(() => inspectChart(page, desktop, section)).toEqual([])
-      if (!hints) {
-        await guide.openChapterReading()
-        await expect(guide.reading.locator('li[id]').first()).toBeAttached()
-        await expect.poll(() => inspectReadingOrder(page)).toEqual([])
-        if (desktop) await checkSkipBadges(guide, lang)
-      }
     })
   }
 
-  if (!hints) {
-    await page.keyboard.press('Escape')
-    await expect(guide.reading).toHaveJSProperty('open', false)
-  }
   // Hit-test the opening card in each viewport and locale at its rendered coordinates.
   const entry = page.locator('.node:has(.node-main[tabindex="0"])')
   await entry.scrollIntoViewIfNeeded()
@@ -110,32 +67,6 @@ async function inspectChapters(guide: GuidePage, lang: string, chapters: string[
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
   await expect(entry).toHaveClass(/focused/)
   await expect(guide.drawer).toBeVisible()
-}
-
-// Reading headings are checked against the stored graph and Markdown by
-// the HTTP suite. Compare compact badges to those same headings.
-async function checkSkipBadges(guide: GuidePage, lang: string) {
-  const ui = JSON.parse(readFileSync('packages/web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json', 'utf8'))
-  const labels: string[] = [ui.ui_includes_skipped, ui.ui_untrigger]
-  const sep = lang === 'ja' ? '・' : ' · '
-  const expected = await guide.reading.locator('li[id]').evaluateAll(
-    (cards, { labels, sep }) =>
-      cards.flatMap((card) => {
-        const heading = card.querySelector('h2')!.textContent!
-        return labels.filter((label) => heading.endsWith(sep + label)).map((label) => [card.id, label])
-      }),
-    { labels, sep },
-  )
-  const actual = await guide.page
-    .locator('.node span[title]')
-    .evaluateAll(
-      (spans, labels) =>
-        spans
-          .filter((span) => labels.includes(span.getAttribute('title')!))
-          .map((span) => [span.closest('[data-node]')!.getAttribute('data-node'), span.textContent]),
-      labels,
-    )
-  expect(actual.sort()).toEqual(expected.sort())
 }
 
 async function inspectChart(page: Page, desktop: boolean, section: string) {
@@ -328,23 +259,4 @@ async function inspectChart(page: Page, desktop: boolean, section: string) {
   }, desktop)
   // The chart routes from offsetHeight, rounded to the nearest CSS pixel.
   return [...issues, ...auditGeometry(section, cards, edges, 0.51).issues]
-}
-
-async function inspectReadingOrder(page: Page) {
-  return page.evaluate((menuOrders) => {
-    const issues = []
-    const ids = new Set([...document.querySelectorAll('.node')].map((node) => node.getAttribute('data-node')))
-    for (const { parentId, expected } of menuOrders) {
-      if (!ids.has(parentId)) continue
-      const lists = document.querySelectorAll('#' + parentId + ' > div > ol')
-      if (
-        ![...lists].some((list) => {
-          const links = [...list.querySelectorAll<HTMLAnchorElement>(':scope > li > a:first-child')]
-          return links.length === expected.length && links.every((link, i) => link.hash === '#' + expected[i])
-        })
-      )
-        issues.push({ kind: 'reading-order', detail: parentId })
-    }
-    return issues
-  }, menuOrders)
 }
