@@ -126,6 +126,8 @@ export async function checkViewportGeometry(page: Page, lang: string, width: num
         (innerWidth < 960 || rect.bottom === 92) &&
         ['button.search', '.save-hints-btn', '.guide-help-btn', '.companion-btn'].every((selector) => {
           const box = bar.querySelector(selector)!.getBoundingClientRect()
+          if (selector === '.companion-btn' && innerWidth >= 960)
+            return box.width === 0 && !!document.querySelector('.guide-sidebar [data-companion-tab=plan]')
           const fits =
             box.width > 0 &&
             box.left >= right &&

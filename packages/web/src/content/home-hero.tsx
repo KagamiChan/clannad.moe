@@ -7,7 +7,7 @@ import { useAsyncResource } from '../use-async-resource'
 import { resolveResumeSection } from '../data-codec'
 import { LANG_KEY, localeSeparator, m, type Lang } from '../i18n'
 import { sectionLink } from '../manifest'
-import { companionTabAtom, guidePanelAtom, lastSaveSyncAtom, plannerTargetAtom, progressAtom } from '../state'
+import { companionTabAtom, companionOpenAtom, lastSaveSyncAtom, plannerTargetAtom, progressAtom } from '../state'
 
 const homeAction =
   'inline-flex h-12 min-w-0 items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-[0.9rem] font-medium no-underline! transition-colors'
@@ -57,7 +57,7 @@ function useResume(lang: Lang) {
 export function HomeHero({ lang, children }: { lang: Lang; children: ReactNode }) {
   const locale = { locale: lang }
   const resume = useResume(lang)
-  const setPanel = useSetAtom(guidePanelAtom)
+  const setCompanionOpen = useSetAtom(companionOpenAtom)
   const setTab = useSetAtom(companionTabAtom)
   return (
     <div className="home-hero-backdrop flex flex-1 items-center justify-center px-3 py-10 sm:px-8 sm:py-8 lg:py-12">
@@ -82,7 +82,7 @@ export function HomeHero({ lang, children }: { lang: Lang; children: ReactNode }
               onClick={event => {
                 if (resume.openPlan && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
                   setTab('plan')
-                  setPanel('companion')
+                  setCompanionOpen(true)
                 }
               }}
               className={secondaryAction + ' home-continue-link'}

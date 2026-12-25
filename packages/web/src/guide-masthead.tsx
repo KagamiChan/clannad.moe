@@ -1,12 +1,12 @@
 import { Badge } from '@/components/ui/badge'
-import { useAtom, useSetAtom } from 'jotai'
+import { useAtom } from 'jotai'
 import { Bookmark, BookmarkCheck, CircleHelp, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { GuideDialog } from './guide-dialog'
 import { localeParens, m, type Lang } from './i18n'
 import { SearchSpotlight } from './search-spotlight'
-import { companionTabAtom, saveHintsAtom, type Panel } from './state'
+import { type CompanionTab, saveHintsAtom, type Panel } from './state'
 
 export function GuideMasthead({
   lang,
@@ -17,6 +17,7 @@ export function GuideMasthead({
   jumpToNode,
   orbCount,
   hasOverlay,
+  companionOpen,
   openCompanion,
 }: {
   lang: Lang
@@ -27,14 +28,13 @@ export function GuideMasthead({
   jumpToNode: (section: string, id: string) => void
   orbCount: number
   hasOverlay: boolean
-  openCompanion: () => void
+  companionOpen: boolean
+  openCompanion: (tab?: CompanionTab) => void
 }) {
   const locale = { locale: lang }
   const [saveHints, setSaveHints] = useAtom(saveHintsAtom)
-  const setTab = useSetAtom(companionTabAtom)
   const SaveIcon = saveHints ? BookmarkCheck : Bookmark
   const guideOpen = panel === 'help'
-  const companionOpen = panel === 'companion'
   return (
     <div className="mast relative z-(--z-header) col-span-full flex h-11 items-center gap-2.5 border-b border-[var(--border-soft)] bg-[var(--bg-surface)] px-4 text-[var(--ink-primary)] guide-compact:gap-1.5 guide-compact:px-2">
       <SearchSpotlight
@@ -43,10 +43,7 @@ export function GuideMasthead({
         open={searchOpen}
         onOpenChange={onSearchChange}
         onJump={jumpToNode}
-        onProgress={() => {
-          setTab('progress')
-          switchPanel('companion')
-        }}
+        onProgress={() => openCompanion('progress')}
       />
 
       <Button
@@ -87,7 +84,7 @@ export function GuideMasthead({
         title={m.ui_companion_title({}, locale)}
         aria-expanded={companionOpen}
         aria-haspopup="dialog"
-        onClick={openCompanion}
+        onClick={() => openCompanion()}
       >
         <Badge
           icon="leading"

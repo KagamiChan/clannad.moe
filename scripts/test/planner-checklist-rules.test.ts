@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { isKeyChoice, type RunHistory } from '@clannad/core/path-planner'
-import { plannerClearKey, setOrbCount, setSchoolClears, countOrbs } from '@clannad/core/save'
+import { plannerClearKey, setOrbCount } from '@clannad/core/save'
 import { data } from './planner-snapshot.ts'
 import {
   planner,
@@ -76,15 +76,6 @@ test('school questions distinguish critical choices from reconverging flavor bra
     assert.ok(gate?.kind === 'history')
     assert.equal(planner.canSkipHistory(gate, undefined, full), gate.key === 'nagisa_0110')
   }
-})
-
-test('bulk school clears preserve manual counts and unrelated progress', () => {
-  const sources = new Set(data.targets.flatMap((t) => (t.kind === 'orb' ? [plannerClearKey(t.flag!)] : [])))
-  const manual = setOrbCount(['Master'], 13)
-  const marked = setSchoolClears(manual, true, sources)
-  assert.equal(countOrbs(marked), 13)
-  assert.deepEqual(setSchoolClears(marked, false, sources), manual)
-  assert.equal(countOrbs(setSchoolClears([], true, sources)), 8)
 })
 
 test('clearing Ushio cannot replace helping Yoshino on April 20', () => {
@@ -285,9 +276,17 @@ test('choices affecting only a different route or orb are optional for the endin
     ['fujibayashi_0490', 'fujibayashi_0010', 'fujibayashi_0280', 'fujibayashi_0300'],
     ['tomoyo_0950', 'tomoyo_0870', 'tomoyo_0870', 'tomoyo_0890'],
   ]) {
-    const step = planner.plan(target, [], { start }).choices.find((c) => c.menu === menu)!
+    const plan = planner.plan(target, [], { start })
+    const step = plan.choices.find((c) => c.menu === menu)!
+    for (const option of [step.choice, other]) {
+      assert.ok(plan.overlay!.free.has(option))
+      assert.ok(plan.overlay!.edges.has(menu + '--' + option))
+    }
     assert.ok(!isKeyChoice(step))
     assert.deepEqual(step.free, [other])
   }
   assert.ok(checklist('tomoyo_0930').has('tomoyo_0880'))
+  const orb = planWithPrerequisites('tomoyo_0930')
+  assert.ok(orb.overlay!.critical.has('tomoyo_0880'))
+  assert.ok(!orb.overlay!.free.has('tomoyo_0890'))
 })

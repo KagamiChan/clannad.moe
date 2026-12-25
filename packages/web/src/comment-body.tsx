@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react'
 import type { PathOverlay } from '@clannad/core/planner-types'
 import cards from './generated/reference-cards.json'
 import { plannerState, type ReferenceCard } from './node-schema'
-import { Link } from '@tanstack/react-router'
+import { Link, type HistoryState } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import { qualifyCommentLinks } from './comment-template'
 import { EventBadge, ReferenceIcon, trapOutline } from './flowchart-node-card'
@@ -122,11 +122,13 @@ export function ReferenceToken({
 }
 
 export function ReferenceLink({
+  state,
   reference,
   lang,
   children,
   className,
 }: {
+  state?: HistoryState
   reference: Reference
   lang: Lang
   children: ReactNode
@@ -143,6 +145,7 @@ export function ReferenceLink({
               <Link
                 {...props}
                 resetScroll={false}
+                state={state}
                 {...sectionLink(target.sectionId, lang)}
                 search={target.node ? { node: target.node } : {}}
               />

@@ -78,8 +78,11 @@ test('unified semantic projection preserves corpus parity across reading and Mar
 
     // Every chapter reading node renders CardKindPill instead of Badge variant="sky".
     assert.ok(!html.includes('data-badge-variant="sky"'), sectionId)
-    assert.ok(!html.includes(ui.ui_plan_start_here), sectionId + ' must not render planFromHere in ChapterReading')
-    assert.ok(!markdown.includes(ui.ui_plan_start_here), sectionId + ' must not render planFromHere in Markdown')
+    assert.ok(!html.includes('data-plan-answer='), sectionId + ' should not expose private plans in ChapterReading')
+    assert.ok(
+      !markdown.includes('**' + ui.ui_plan_free_choice + '**'),
+      sectionId + ' should not expose private plans in Markdown',
+    )
     assert.ok(!html.includes('data-group="savePoint"'), sectionId + ' default ChapterReading must omit save points')
     assert.ok(
       !markdown.includes('**' + ui.ui_save_heading + '**'),
@@ -459,11 +462,7 @@ test('choice-option replay outcomes render in Direct outcome card before downstr
     'en',
   )
   const nodeIndex = new Map(Object.entries(context.nodeIndex))
-  const renderNode = (
-    sectionId: string,
-    nodeId: string,
-    extra: { steamMenusLoading?: boolean; planFromHere?: () => void } = {},
-  ) => {
+  const renderNode = (sectionId: string, nodeId: string, extra: { steamMenusLoading?: boolean } = {}) => {
     const neutral = guide.sections.get(sectionId)!
     const localized = localizeSection(neutral, readLocale('en', `sections/${sectionId}.json`).values, {
       ...context,
@@ -483,11 +482,10 @@ test('choice-option replay outcomes render in Direct outcome card before downstr
       chapterHeading: localized.title,
       jumpToNode: () => {},
       navigateNode: () => {},
-      planFromHere: extra.planFromHere,
     })
   }
 
-  // 1. fuuko_0700 (unconditional parentRetry, no continuations): Direct outcome card, no empty footer without planFromHere
+  // 1. fuuko_0700 (unconditional parentRetry, no continuations): Direct outcome card, no empty footer
   const fuuko = renderNode('fuuko', 'fuuko_0700')
   assert.ok(fuuko.includes(ui.ui_option_direct_outcome))
   assert.ok(
@@ -496,9 +494,7 @@ test('choice-option replay outcomes render in Direct outcome card before downstr
       fuuko.indexOf('data-sibling-options=') < fuuko.indexOf('data-parent-menu-notes='),
   )
   assert.ok(fuuko.indexOf('data-retry-target="fuuko_0660"') < fuuko.indexOf('data-sibling-options='))
-  assert.ok(!fuuko.includes('role="none"'), 'fuuko_0700 without planFromHere should omit footer separator')
-  const fuukoWithPlan = renderNode('fuuko', 'fuuko_0700', { planFromHere: () => {} })
-  assert.ok(fuukoWithPlan.includes('data-start-plan=') && fuukoWithPlan.includes('role="none"'))
+  assert.ok(!fuuko.includes('role="none"'), 'fuuko_0700 should omit footer separator')
 
   // 2. nagisa_0320 (conditional parentRetry + optionPaths + continuation): Direct outcome before downstream, continuation in footer
   const nagisa = renderNode('nagisa', 'nagisa_0320')

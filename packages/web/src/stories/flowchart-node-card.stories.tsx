@@ -18,6 +18,7 @@ const states: State[] = [
   { met: true, visited: true },
   { planner: 'path' },
   { planner: 'critical' },
+  { planner: 'free' },
   { planner: 'trap' },
   { focused: true },
 ]
@@ -59,7 +60,7 @@ function SampleCard({ example, state }: { example: Example; state: State }) {
   )
 }
 
-const plannerStates: State[] = [{ planner: 'path' }, { planner: 'critical' }, { planner: 'trap' }]
+const plannerStates: State[] = [{ planner: 'path' }, { planner: 'critical' }, { planner: 'free' }, { planner: 'trap' }]
 
 function cards(name: keyof typeof cardStoryExamples, variantsOverride?: State[]): StoryObj {
   return {

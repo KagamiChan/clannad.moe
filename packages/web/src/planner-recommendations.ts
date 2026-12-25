@@ -43,8 +43,20 @@ export function createRecommendations(plannerData: PlannerData, pathPlanner: Ret
       const items = missingFlags
         .map((flag) => plannerTargets.find((t) => t.id === plannerClears[flag]))
         .filter((item): item is PlannerTarget => Boolean(item))
+      const first = items[0]
+      const required = first?.kind === 'good' ? pathPlanner.requirements(progress).required : undefined
+      const laterOrb =
+        required &&
+        orbTargets.find(
+          (orb) =>
+            !isCompleted(orb, progress) &&
+            required[orb.id]?.some(
+              (gate) => gate.kind === 'clear' && gate.matches && plannerClears[gate.flag] === first.id,
+            ),
+        )
       return {
         mode: 'school' as const,
+        laterOrb,
         left: missingFlags.length,
         items: items.slice(0, 3),
       }

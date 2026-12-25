@@ -5,10 +5,10 @@ import {
   achievementKey,
   achievementTargetKey,
   isAchievementUnlocked,
-  orbKeys,
   presentAchievement,
   unlockedAchievementCount,
 } from '../../packages/web/src/steam-achievements.ts'
+import { orbKeys } from '@clannad/core/save'
 import { steamCatalogSchema } from '../planner/validate-fields.ts'
 import { guide } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'

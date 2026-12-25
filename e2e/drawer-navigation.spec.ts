@@ -4,6 +4,53 @@ import { test, expect } from './fixtures.ts'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
+for (const width of [390, 1024, 1440]) {
+  test(`My Guide retains progress while inspecting a card at ${width}px`, async ({ page, guide, companion }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await guide.gotoChapter('zh', 'public/apr-18')
+    await companion.open('progress')
+    const list = companion.panel.locator('[data-orb-list]')
+    await list.locator('summary').click()
+    await guide.openNode('apr18_0010')
+    const detail = page.locator('[data-node-sheet]')
+    await expect(detail).toBeVisible()
+    if (width < 1280) await expect(companion.panel).toBeHidden()
+    else {
+      await expect(companion.panel).toBeVisible()
+      const a = await page.locator('.guide-sidebar').boundingBox()
+      const b = await detail.boundingBox()
+      expect(b!.x - (a!.x + a!.width)).toBeGreaterThanOrEqual(600)
+      const map = await page.locator('.minimap').boundingBox()
+      const zoom = await page.locator('.zoom').boundingBox()
+      expect(zoom!.x + zoom!.width <= map!.x || map!.y + map!.height <= zoom!.y).toBeTruthy()
+    }
+    await detail.locator('.close').click()
+    await expect(detail).not.toBeAttached()
+    if (width === 390) {
+      await expect(companion.panel).toBeHidden()
+      await companion.open('progress')
+    }
+    await expect(list.getByRole('listitem').first()).toBeInViewport()
+    if (width === 1440) {
+      await guide.openNode('apr18_0010')
+      await companion.tab('progress').press('Escape')
+      await expect(detail).not.toBeAttached()
+      await expect(list.getByRole('listitem').first()).toBeInViewport()
+      await guide.openNode('apr18_0010')
+      await companion.close()
+      await expect(detail).toBeVisible()
+      await page.locator('a[href="/zh/guide/public/apr-19"]:visible').first().click()
+      await expect(page).toHaveURL(/apr-19$/)
+      await expect(detail).not.toBeAttached()
+      await companion.open('progress')
+      await expect(list.getByRole('listitem').first()).toBeInViewport()
+      await page.goBack()
+      await expect(detail).toBeVisible()
+      await expect(list.getByRole('listitem').first()).toBeInViewport()
+    }
+  })
+}
+
 test('skip causes, referenced choices, variants and advice focus their destinations', async ({ page, guide }) => {
   async function focused(id: string) {
     await expect(page).toHaveURL((url) => url.searchParams.get('node') === id)
@@ -145,7 +192,9 @@ test('AFTER STORY badges, references, and companion orbs stay linked', async ({ 
   await field.press('Escape')
 
   await companion.open('progress')
-  const orbList = companion.panel.locator('details').filter({ has: page.locator('[data-orb-source]') })
+  const orbList = companion.panel.locator('[data-orb-list]')
   await orbList.locator('summary').click()
-  await expect(orbList.locator('[data-orb-source]:visible')).toHaveCount(14)
+  await expect(orbList.getByRole('listitem')).toHaveCount(14)
+  await expect(orbList.getByRole('checkbox')).toHaveCount(0)
+  await expect(orbList.getByRole('button').first()).toBeVisible()
 })

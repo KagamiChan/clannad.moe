@@ -67,6 +67,7 @@ test.describe(() => {
     await toggle.click()
     await change.click()
     await row('ACH_GAMEBOOK').click()
+    await companion.openChecklist()
     const steps = page.locator('[data-plan-step] [data-plan-node]')
     await expect(steps.last()).toBeVisible()
     await change.click()
@@ -84,6 +85,7 @@ test.describe(() => {
     }
     await row(jet.id).click()
     await expect(page.locator('.node[data-node=apr16_0210][data-planner-node=critical]')).toBeVisible()
+    await companion.openChecklist()
     const check = page.locator('[data-plan-step] input').first()
     await check.check()
     await expect(check).toBeChecked()

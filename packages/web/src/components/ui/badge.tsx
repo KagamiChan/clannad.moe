@@ -58,10 +58,9 @@ export function EndingSafeTagBadge({
   dark,
   className,
   children,
-}: {
+  ...props
+}: React.HTMLAttributes<HTMLSpanElement> & {
   dark?: boolean
-  className?: string
-  children: React.ReactNode
 }) {
   return (
     <Badge
@@ -73,6 +72,7 @@ export function EndingSafeTagBadge({
         dark && 'border-[#f2cc7b]/40 bg-[#f2cc7b]/14 text-[#fff8e8]',
         className,
       )}
+      {...props}
     >
       {children}
     </Badge>
