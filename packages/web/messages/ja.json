@@ -479,6 +479,7 @@
   "ui_option_direct_outcome": "直接の結果",
   "ui_option_downstream": "選択後の影響",
   "ui_sibling_options": "このメニューの選択肢",
+  "ui_sibling_menu_scopes": "適用条件（{count}）",
   "ui_parent_menu_notes": "この選択肢全体の注釈",
   "ui_parent_menu_other_paths": "他の経路と選択肢全体の注釈",
   "ui_other_choice_paths": "他の選択肢からの流れ"

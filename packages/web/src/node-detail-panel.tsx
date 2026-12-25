@@ -651,7 +651,7 @@ function ChoiceMenuDetail(props: Props) {
 function ChoiceOptionDetail(props: Props) {
   const { node: n, lang, projection } = props
   const locale = { locale: lang }
-  const { borrowed, attributed, parentMenus } = props.facts
+  const { borrowed, attributed, siblingMenuGroups } = props.facts
   const optionPaths = borrowed?.optionPaths ?? []
   const eventGroups = attributed.filter((group) => group.eventNote)
   const parentLink = projection.parentContext
@@ -685,18 +685,19 @@ function ChoiceOptionDetail(props: Props) {
         </Card>
       )}
       <MenuList {...props} referenced />
-      {parentMenus.length > 0 && (
+      {siblingMenuGroups.length > 0 && (
         <Card data-detail-card data-sibling-options className={card}>
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_sibling_options({}, locale)}</h3>
-          {parentMenus.map((menu, index) => (
-            <div key={menu.scriptMenuId + ':' + index}>
-              {parentMenus.length > 1 && menu.variantNote && (
-                <h4 className="menu-alternative mb-1 font-semibold">
-                  <VariantNote menu={menu} lang={lang} />
-                </h4>
-              )}
+          {siblingMenuGroups.map((group) => (
+            <div key={group.key}>
+              {group.scopePriority === 'primary' &&
+                group.variantNotes.map((note) => (
+                  <h4 key={note.text} className="menu-alternative mb-1 font-semibold">
+                    <VariantNote menu={{ variantNote: note.text, variantNoteSegments: note.segments }} lang={lang} />
+                  </h4>
+                ))}
               <ol className="grid gap-1">
-                {menu.choices.map((choice) => {
+                {group.choices.map((choice) => {
                   const hint = choiceHint(props.step, choice.nodeId, lang)
                   return (
                     <li
@@ -726,6 +727,24 @@ function ChoiceOptionDetail(props: Props) {
                   )
                 })}
               </ol>
+              {group.scopePriority === 'secondary' && group.variantNotes.length > 0 && (
+                <DisclosureCard
+                  data-sibling-scopes
+                  className="mt-2 p-2.5"
+                  summary={m.ui_sibling_menu_scopes({ count: group.variantNotes.length }, locale)}
+                >
+                  <ul className="mt-2 grid list-disc gap-1.5 pl-4 text-xs text-[var(--ink-secondary)]">
+                    {group.variantNotes.map((note) => (
+                      <li key={note.text}>
+                        <VariantNote
+                          menu={{ variantNote: note.text, variantNoteSegments: note.segments }}
+                          lang={lang}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </DisclosureCard>
+              )}
             </div>
           ))}
         </Card>
