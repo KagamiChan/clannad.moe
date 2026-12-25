@@ -179,7 +179,8 @@ test.describe(() => {
     await expect(companion.panel).toBeHidden()
     await companion.open()
     await guide.openChapterReading()
-    await page.locator('.return-public-link').click()
+    await companion.close()
+    await page.locator('.nav a[href="/en/guide/public/apr-14"]').click()
     await expect(page.locator('.chapter-reading:not([open])')).toBeVisible()
   })
 })
@@ -232,24 +233,4 @@ test.describe(() => {
     await narrowResults.getByRole('option').first().click()
     await assertCentered(page, 'fuuko_0800')
   })
-})
-
-test('return links include the remembered date once at both widths', async ({ page, guide }) => {
-  for (const [lang, sectionId] of [
-    ['zh', 'nagisa'],
-    ['en', 'misae'],
-    ['ja', 'fuuko'],
-  ]) {
-    await guide.gotoChapter(lang, 'public/apr-26')
-    const date = await page.locator('.chapter-title h1').innerText()
-    await guide.gotoChapter(lang, sectionId)
-    const link = page.locator('.return-public-link')
-    await expect(link).toHaveAttribute('href', '/' + lang + '/guide/public/apr-26')
-    for (const width of [1440, 350]) {
-      await page.setViewportSize({ width, height: 900 })
-      const text = await link.textContent()
-      expect(text!.split(date)).toHaveLength(2)
-      await expect(link).toHaveAccessibleName(text!)
-    }
-  }
 })

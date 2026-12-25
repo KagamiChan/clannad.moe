@@ -310,8 +310,36 @@
   "ui_save_carryover": "View linked School Life choices",
   "ui_save_changed_answers": "Inherited choices differ",
   "ui_save_linked": "Linked endings include {endings}",
-  "ui_save_apply": [{"declarations":["input count","local countPlural = count: plural"],"selectors":["countPlural"],"match":{"countPlural=one":"Sync {count} record","countPlural=other":"Sync {count} records"}}],
-  "ui_save_kept": [{"declarations":["input count","local countPlural = count: plural"],"selectors":["countPlural"],"match":{"countPlural=one":"Kept {count} local record.","countPlural=other":"Kept {count} local records."}}],
+  "ui_save_apply": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Sync {count} record",
+        "countPlural=other": "Sync {count} records"
+      }
+    }
+  ],
+  "ui_save_kept": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Kept {count} local record.",
+        "countPlural=other": "Kept {count} local records."
+      }
+    }
+  ],
   "ui_save_no_changes": "Nothing to sync",
   "ui_save_changed_elsewhere": "Local progress changed in another window. Review the changes again.",
   "ui_save_import_applied": "Synced to this device",
@@ -500,9 +528,6 @@
   "ui_target_path_pill": "{target} · Active",
   "ui_sidebar_collapse": "Collapse route sidebar",
   "ui_sidebar_expand": "Expand route sidebar",
-  "ui_return_public": "Common Route (Apr 14)",
-  "ui_return_public_day": "Back to Common Route · {day}",
-  "ui_return_school": "Back to School Life",
   "ui_route_era_school": "School Life",
   "ui_planner_offline": "Planner unavailable. Reconnect and try again. My Progress works offline.",
   "ui_planner_retry": "Retry",

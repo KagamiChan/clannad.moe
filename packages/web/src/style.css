@@ -697,8 +697,7 @@
   .app .chapter-title { display: flex; flex-direction: column; gap: 1px; }
   .app .chapter-title h1 { font-size: 1.04rem; }
   .app .tools { padding: 0; gap: 4px; }
-  .app .tools :is(button, .return-public-link) { font-size: 12px; padding-inline: 7px; }
-  .app .tools .return-public-link { gap: 2px; }
+  .app .tools button { font-size: 12px; padding-inline: 7px; }
 }
 @media (max-width: 640px) {
   .app .minimap[data-mobile-open="false"] { display: none; }

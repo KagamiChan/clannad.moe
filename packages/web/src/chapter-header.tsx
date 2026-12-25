@@ -1,18 +1,12 @@
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { useEffect, useState } from 'react'
-import { Link } from '@tanstack/react-router'
 import { useAtom } from 'jotai'
-import { ArrowLeft, Target } from 'lucide-react'
+import { Target } from 'lucide-react'
 import { ChapterReading } from './chapter-reading'
 import type { ChapterContent } from './chapter-types'
 import type { ActiveSavePoints } from './save-points'
-import { sectionTitle, m, type Lang } from './i18n'
+import { m, type Lang } from './i18n'
 import { RouteIcon } from './icons'
-import { sectionExists, sectionLink } from './manifest'
 import { guidePanelAtom, type Panel } from './state'
-
-const LAST_PUBLIC_KEY = 'clannad:lastPublicSection'
 
 export function ChapterHeader({
   lang,
@@ -41,30 +35,7 @@ export function ChapterHeader({
 }) {
   const locale = { locale: lang }
   const [panel, setPanel] = useAtom(guidePanelAtom)
-  const [lastPublicSection, setLastPublicSection] = useState('')
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    try {
-      if (route === 'public') {
-        window.sessionStorage.setItem(LAST_PUBLIC_KEY, sectionId)
-        setLastPublicSection(sectionId)
-      } else {
-        const stored = window.sessionStorage.getItem(LAST_PUBLIC_KEY)
-        setLastPublicSection(stored?.startsWith('public/') && sectionExists(stored) ? stored : '')
-      }
-    } catch {
-      // Ignore storage access errors.
-    }
-  }, [route, sectionId])
-
-  const returnPublicSection = lastPublicSection || 'public/apr-14'
-  const returnPublicLabel =
-    route === 'after-story'
-      ? m.ui_return_school({}, locale)
-      : lastPublicSection
-        ? m.ui_return_public_day({ day: sectionTitle(lang, lastPublicSection) }, locale)
-        : m.ui_return_public({}, locale)
   return (
     <div className="chapter-header relative shrink-0">
       <div className="chapter rapeseed-banner flex min-h-[68px] flex-wrap items-center justify-between gap-3 border-b border-[var(--border-soft)] px-6 py-2 guide-compact:min-h-[56px] guide-compact:gap-2 guide-compact:px-4 guide-compact:py-1.5">
@@ -81,16 +52,6 @@ export function ChapterHeader({
         </div>
         {chapter !== undefined && (
           <div className="tools flex flex-wrap items-center gap-2">
-            {/* Permanent Return to Common Route / School Life link on personal routes */}
-            {route !== 'public' && (
-              <Button asChild variant="mast" size="sm" className="return-public-link no-underline">
-                <Link {...sectionLink(returnPublicSection, lang)} resetScroll={false} onClick={() => switchPanel(null)}>
-                  <ArrowLeft size={13} strokeWidth={2} aria-hidden="true" />
-                  <span>{returnPublicLabel}</span>
-                </Link>
-              </Button>
-            )}
-
             <ChapterReading
               key={lang + ':' + sectionId}
               lang={lang}
