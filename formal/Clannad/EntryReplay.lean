@@ -1,6 +1,5 @@
 import Clannad.Generated.EntryWitness
 
-
 namespace Clannad.EntryBound
 open Generated Generated.EntryWitness
 
@@ -39,40 +38,35 @@ theorem Paid.trans {s t u : State} {n m : Nat} (h : Paid s t n) (k : Paid t u m)
   obtain ⟨ys,hy,rfl⟩ := k
   exact ⟨xs ++ ys, by simp [replay_append, hx, hy], List.countP_append ..⟩
 
-private theorem leg (bs : List (Block program)) {s t : State}
-    (ok : scriptRun program s bs = some t) (one : (bs.map blockCost).sum = 1) :
-    Paid s t 1 := ⟨_, script_replay ok, (cost bs).trans one⟩
+/-- Check the claimed intermediate states independently, so no leg has to
+normalize the preceding execution to obtain its input. -/
+private def chain (s t : State) : List (List (Block program) × State) → Bool
+  | [] => s == t
+  | (bs,u) :: rest =>
+    decide (scriptRun program s bs = some u) && (bs.map blockCost).sum == 1 && chain u t rest
+
+private theorem chain_sound {s t : State} {legs : List (List (Block program) × State)}
+    (ok : chain s t legs = true) : Paid s t legs.length := by
+  induction legs generalizing s with
+  | nil =>
+    simp only [chain, beq_iff_eq] at ok
+    exact ⟨[], by rw [ok]; rfl, rfl⟩
+  | cons hd rest ih =>
+    obtain ⟨bs,u⟩ := hd
+    simp only [chain, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at ok
+    have one : Paid s u 1 :=
+      ⟨_, script_replay ok.1.1, (cost bs).trans ok.1.2⟩
+    simpa only [List.length_cons, Nat.add_comm 1] using one.trans (ih ok.2)
 
 set_option maxRecDepth 100000
-private theorem paid0 : Paid {} state1 1 :=
-  leg leg0 (by decide +kernel) (by decide +kernel)
-private theorem paid1 : Paid state1 state2 1 :=
-  leg leg1 (by decide +kernel) (by decide +kernel)
-private theorem paid2 : Paid state2 state3 1 :=
-  leg leg2 (by decide +kernel) (by decide +kernel)
-private theorem paid3 : Paid state3 state4 1 :=
-  leg leg3 (by decide +kernel) (by decide +kernel)
-private theorem paid4 : Paid state4 state5 1 :=
-  leg leg4 (by decide +kernel) (by decide +kernel)
-private theorem paid5 : Paid state5 state6 1 :=
-  leg leg5 (by decide +kernel) (by decide +kernel)
-private theorem paid6 : Paid state6 state7 1 :=
-  leg leg6 (by decide +kernel) (by decide +kernel)
-private theorem paid7 : Paid state7 state8 1 :=
-  leg leg7 (by decide +kernel) (by decide +kernel)
-private theorem paid8 : Paid state8 state9 1 :=
-  leg leg8 (by decide +kernel) (by decide +kernel)
-private theorem paid9 : Paid state9 state10 1 :=
-  leg leg9 (by decide +kernel) (by decide +kernel)
-private theorem paid10 : Paid state10 state11 1 :=
-  leg leg10 (by decide +kernel) (by decide +kernel)
-private theorem paid11 : Paid state11 state12 1 :=
-  leg leg11 (by decide +kernel) (by decide +kernel)
-private theorem paid12 : Paid state12 state13 1 :=
-  leg leg12 (by decide +kernel) (by decide +kernel)
+
 theorem school_run : Paid {} state10 10 :=
-  (((((((((paid0.trans paid1).trans paid2).trans paid3).trans paid4).trans paid5).trans paid6).trans paid7).trans paid8).trans paid9)
+  chain_sound (legs := [(leg0,state1), (leg1,state2), (leg2,state3), (leg3,state4),
+    (leg4,state5), (leg5,state6), (leg6,state7), (leg7,state8), (leg8,state9),
+    (leg9,state10)]) (by decide +kernel)
+
 theorem true_run : Paid {} state13 13 :=
-  ((school_run.trans paid10).trans paid11).trans paid12
+  school_run.trans (chain_sound (legs := [(leg10,state11), (leg11,state12), (leg12,state13)])
+    (by decide +kernel))
 
 end Clannad.EntryBound
