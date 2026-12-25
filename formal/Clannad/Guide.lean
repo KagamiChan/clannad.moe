@@ -563,6 +563,8 @@ structure SaveClear where
   unlock : Option Bool := none
   guard : Option String := none
   maximum : Option Nat := none
+  advanceChoice : Option String := none
+  complaint : Option SourceLine := none
   requires : Option Nat := none
   enables : Option (Array Nat) := none
   replay : Option Bool := none
@@ -592,15 +594,35 @@ structure SaveEvent where
   counter : Option SaveCounter := none
   deriving FromJson, Repr, Inhabited, DecidableEq
 
+structure SchoolAnswer where
+  flags : Array Nat
+  require : Option (Array Nat) := none
+  absent : Option (Array Nat) := none
+  value : String
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+structure SchoolRecord where
+  question : String
+  answers : Array SchoolAnswer
+  fallback : Option String
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+structure SchoolSave where
+  requires : Nat
+  overwriteAnswer : Bool
+  records : Array SchoolRecord
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
 structure SaveBindings where
   clears : Array SaveClear
   targets : Array SaveTarget
   events : Array SaveEvent
+  school : SchoolSave
   deriving FromJson, Repr, Inhabited, DecidableEq
 
 structure SaveData where
   achievements : Array SteamAchievement := #[]
-  bindings : SaveBindings := ⟨#[], #[], #[]⟩
+  bindings : SaveBindings := ⟨#[], #[], #[], default⟩
   deriving Repr, Inhabited, DecidableEq
 
 end Clannad.Guide

@@ -295,7 +295,8 @@ test('real-node semantic projection and commentNote ordering', async () => {
   assert.equal(nagisa2010.positiveEnding, true)
   assert.equal(nagisa2010.safeTag, 'Festival · Yell')
   assert.equal(nagisa2010.notes.length, 1)
-  assert.ok(nagisa2010.notes[0].id.endsWith(':guideNote') && nagisa2010.groups[0].note)
+  assert.ok(nagisa2010.notes[0].id.endsWith(':guideNote'))
+  assert.ok(nagisa2010.groups[0].noteParts?.some((part) => part.target?.sectionId === 'after-story'))
   assert.deepEqual(groupTags(nagisa2010), ['commentNote', 'caution'])
 
   const as0541 = await entryOf('after-story', 'after_story_0541')

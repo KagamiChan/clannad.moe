@@ -264,12 +264,20 @@ const saveSchema = z.strictObject({
         endings: z.array(id).min(1),
       }),
       z.strictObject({ ...clear, kind: z.literal('orb'), endings: z.array(id).min(1).optional() }),
-      z.strictObject({ flag, kind: z.literal('counter'), guard: id, maximum: flag }),
+      z.strictObject({
+        flag,
+        kind: z.literal('counter'),
+        guard: id,
+        maximum: flag,
+        advanceChoice: id,
+        complaint: z.strictObject({ scene: z.string().regex(/^seen\d{4}\.ss$/), line: flag }),
+      }),
       z.strictObject({ flag, kind: z.literal('spend'), requires: flag, enables: slots }),
     ]),
   ),
   school: z.strictObject({
     requires: flag,
+    overwriteAnswer: z.boolean(),
     records: z.array(
       z.strictObject({
         question: id,

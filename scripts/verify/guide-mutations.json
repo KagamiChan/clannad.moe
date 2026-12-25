@@ -2,6 +2,116 @@
   "schemaVersion": 1,
   "mutations": [
     {
+      "id": "school-ambiguous-clear",
+      "family": "save-bindings.json",
+      "description": "Assign the archive to a clear flag shared by several different endings.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/school/requires", "value": 1 },
+        { "op": "replace", "path": "/school/requires", "value": 2 }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "school-orbs-swapped",
+      "family": "conditionFormula",
+      "description": "Swap two unclaimed orb tests together with both corresponding awards so only script evidence can expose the mix-up.",
+      "file": "sections/after-story.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/65/conditionFormula/expr/flag", "value": 8 },
+        { "op": "replace", "path": "/nodes/65/conditionFormula/expr/flag", "value": 11 },
+        { "op": "test", "path": "/nodes/102/conditionFormula/expr/flag", "value": 11 },
+        { "op": "replace", "path": "/nodes/102/conditionFormula/expr/flag", "value": 8 },
+        { "op": "test", "path": "/clearAwards/3/flag", "value": 8 },
+        { "op": "replace", "path": "/clearAwards/3/flag", "value": 11 },
+        { "op": "test", "path": "/clearAwards/4/flag", "value": 11 },
+        { "op": "replace", "path": "/clearAwards/4/flag", "value": 8 }
+      ],
+      "scope": { "sectionId": "after-story", "only": "history" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "rap-manual-override",
+      "family": "save-bindings.json",
+      "description": "Reattach an existing locale string as a second owner of the derived rap warning.",
+      "file": "sections/public/apr-14.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/7/id", "value": "apr14_0080" },
+        { "op": "add", "path": "/nodes/7/comment/cautionId", "value": "node.apr14_0080.comment.summary" }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "school-no-overwrite",
+      "family": "save-bindings.json",
+      "description": "Invert the save prompt without changing the archive register writes.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/school/overwriteAnswer", "value": true },
+        { "op": "replace", "path": "/school/overwriteAnswer", "value": false }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "rap-advance-sibling",
+      "family": "save-bindings.json",
+      "description": "Assign the rap increment to the other answer at the same menu.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/clears/15/advanceChoice", "value": "apr14_0100" },
+        { "op": "replace", "path": "/clears/15/advanceChoice", "value": "apr14_0090" }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "rap-complaint-after-commit",
+      "family": "save-bindings.json",
+      "description": "Move the claimed complaint boundary past the counter update.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/clears/15/flag", "value": 20 },
+        { "op": "replace", "path": "/clears/15/complaint/line", "value": 375 }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "wish-wrong-clear",
+      "family": "save-bindings.json",
+      "description": "Keep a real clear flag but substitute the wrong prerequisite for spending a Light Orb.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/clears/18/flag", "value": 32 },
+        { "op": "replace", "path": "/clears/18/requires", "value": 1 }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "wish-wrong-recovery",
+      "family": "save-bindings.json",
+      "description": "Replace one of the park rewards with an unrelated Light Orb.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/clears/18/enables/1", "value": 10 },
+        { "op": "replace", "path": "/clears/18/enables/1", "value": 14 }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
       "id": "combo-conflicting-clear",
       "family": "counterGuidance",
       "description": "Change the required clear flag without changing the actual bonus gate.",
@@ -234,7 +344,7 @@
       ],
       "scope": { "sectionId": "after-story", "only": "history" },
       "expected": "rejected",
-      "expectedStage": "lean-verify"
+      "expectedStage": "validate"
     },
     {
       "id": "condition-formula-fuuko-1660-wrong-choice",
