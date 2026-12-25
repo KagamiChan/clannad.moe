@@ -824,3 +824,81 @@ test('runMutationSuite marks all queued Lean cases as error when batch process c
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
 })
+
+test('runMutationSuite invokes planner export lazily only for cases requiring planner-graph', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clannad-mutation-lazy-planner-test-'))
+  try {
+    const dataDir = path.join(tmpDir, 'data')
+    fs.mkdirSync(path.join(dataDir, 'sections'), { recursive: true })
+    fs.writeFileSync(path.join(dataDir, 'sections', 'tomoyo.json'), JSON.stringify({ flag: 15 }) + '\n')
+
+    const cases: MutationCase[] = [
+      {
+        id: 'case-history-only',
+        family: 'conditionFormula',
+        description: 'does not need planner export',
+        file: 'sections/tomoyo.json',
+        patches: [{ op: 'replace', path: '/flag', value: 1 }],
+        scope: { sectionId: 'tomoyo', only: 'history' },
+        expected: 'known-gap',
+      },
+      {
+        id: 'case-planner-only',
+        family: 'targetRule',
+        description: 'needs lazy planner export',
+        file: 'sections/tomoyo.json',
+        patches: [{ op: 'replace', path: '/flag', value: 2 }],
+        scope: { only: 'planner' },
+        expected: 'known-gap',
+      },
+      {
+        id: 'case-badges-only',
+        family: 'optionGroups',
+        description: 'does not need planner export',
+        file: 'sections/tomoyo.json',
+        patches: [{ op: 'replace', path: '/flag', value: 3 }],
+        scope: { sectionId: 'tomoyo', only: 'badges' },
+        expected: 'known-gap',
+      },
+    ]
+
+    const plannerExportCalls: Array<{ outputPath: string; receivedPlanner: unknown }> = []
+    const results = await runMutationSuite(cases, {
+      corpusPath: path.join(tmpDir, 'corpus.json'),
+      verifyBin: path.join(tmpDir, 'clannad-verify'),
+      dataDir,
+      validateRunner: () => ({ outcome: { status: 'passed' }, guide: {} as never }),
+      plannerExportRunner: (_guide, outputPath, planner) => {
+        plannerExportCalls.push({ outputPath, receivedPlanner: planner })
+        fs.writeFileSync(outputPath, JSON.stringify({ nodes: [] }) + '\n')
+        return { status: 'passed' }
+      },
+      commandRunner: async (_cmd, args) => {
+        const manifestPath = args[args.indexOf('--batch-mutations') + 1]
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as BatchMutationManifest
+        const statuses = manifest.cases.map((entry) => {
+          fs.writeFileSync(
+            entry.output,
+            JSON.stringify({ results: [{ kind: 'planner', id: 'p1', status: 'PASS', message: '' }] }),
+          )
+          return { id: entry.id, exitCode: 0, error: null, cacheHit: false, durationMs: 1 }
+        })
+        fs.writeFileSync(
+          manifest.resultsOutput,
+          JSON.stringify({ schemaVersion: 1, corpusParseMs: 1, cacheHits: 0, cacheMisses: 1, cases: statuses }),
+        )
+        return { exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }
+      },
+    })
+
+    assert.equal(plannerExportCalls.length, 1)
+    assert.ok(plannerExportCalls[0].outputPath.includes('case-planner-only'))
+    assert.equal(plannerExportCalls[0].receivedPlanner, undefined)
+    assert.deepEqual(
+      results.map((r) => r.actual),
+      ['passed', 'passed', 'passed'],
+    )
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
