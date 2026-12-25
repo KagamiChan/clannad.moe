@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { z } from 'zod'
-import { uncardedExit, boundMenus, menuSchema, type MenuTable } from '@clannad/core/menu-table'
+import { uncardedExit, boundMenus, choiceParents, menuSchema, type MenuTable } from '@clannad/core/menu-table'
 import type { StoredSection } from '@clannad/core/node-schema'
 import type { PlannerTarget } from '@clannad/core/planner-types'
 import { nodeLabels, routeTextResolver } from '@clannad/core/node-labels'
@@ -344,6 +344,9 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     check(target?.sectionId === ref.sectionId, `dangling ${kind} at ${ref.sectionId}/${ref.nodeId}`)
     return target.node
   }
+  const menuTable = tableSchema.parse(read('menus.json'))
+  const prompts = checkMenus(menuTable, owners, sections)
+  const optionParents = choiceParents(menuTable)
   const optionLink = z.strictObject({ sectionId: id, nodeId: id })
   const optionLinks = z
     .record(z.enum(['64HIT', 'Spell', 'Storage', 'FakeGF', 'Master', 'Graduation']), optionLink)
@@ -399,7 +402,9 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
           )
           const condition = event === 'Graduation' && group.graduationGuest === 'koukoStory'
           check(
-            condition ? target.conditionFormula?.kind === 'any' : target.kind === 'option',
+            condition
+              ? target.conditionFormula?.kind === 'any'
+              : target.kind === 'option' && owners.get(optionParents.get(target.id) ?? '') === role.bypass.sectionId,
             'invalid bypass at ' + node.id,
           )
         }
@@ -460,8 +465,6 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
 
   const achievements = steamCatalogSchema.parse(read('steam-achievements.json'))
   const catalogs = {} as Record<(typeof languages)[number], Catalog>
-  const menuTable = tableSchema.parse(read('menus.json'))
-  const prompts = checkMenus(menuTable, owners, sections)
   for (const binding of menuTable.bindings) {
     if (binding.availability) {
       for (const ref of formulaRefs(binding.availability)) resolve(ref, 'menu availability')
@@ -770,6 +773,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
         direct.set(node.id, text)
       }
       for (const key of Object.keys(values)) {
+        check(!key.includes('.comment.optionNote.'), 'obsolete option note ' + key)
         if (/\.(safeTag|guideNote)$/.test(key)) check(owned.has(key), 'unowned node label ' + key)
       }
       parity(name, values)

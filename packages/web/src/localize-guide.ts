@@ -300,7 +300,9 @@ function optionNote(group: NeutralComment['optionGroups'][number], context: Comm
   const clauses: CommentSelectSegment[][] = []
   const add = (key: string, ...slots: (CommentSelectSegment | CommentSelectSegment[])[]) =>
     clauses.push(renderTemplateSegments(core['option.' + key], slots))
-  const required = new Set<string>(group.eventRoles?.filter((role) => role.role !== 'alternative').map((role) => role.event))
+  const required = new Set<string>(
+    group.eventRoles?.filter((role) => role.role !== 'alternative').map((role) => role.event),
+  )
   const affected: CommentSelectSegment[][] = []
   const possible: CommentSelectSegment[][] = []
   const certain: CommentSelectSegment[][] = []

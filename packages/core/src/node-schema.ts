@@ -96,7 +96,10 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
         eventRoles: z
           .array(
             z.discriminatedUnion('role', [
-              z.strictObject({ event: z.enum(['64HIT', 'Baseball', 'Master', 'Graduation']), role: z.literal('required') }),
+              z.strictObject({
+                event: z.enum(['64HIT', 'Baseball', 'Master', 'Graduation']),
+                role: z.literal('required'),
+              }),
               z.strictObject({ event: z.enum(['Baseball', 'Master']), role: z.literal('requiredIfVisited') }),
               z.strictObject({ event: z.enum(['64HIT', 'Graduation']), role: z.literal('alternative'), bypass: ref }),
             ]),

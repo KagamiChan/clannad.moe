@@ -778,7 +778,6 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
             !/^node\..+\.comment\.title$/.test(key) || commentTitleKeys.has(key),
             `locale ${lang}/${id} keeps an orphan comment title: ${key}`,
           )
-          check(!key.includes('.comment.optionNote.'), `locale ${lang}/${id} keeps an obsolete option note: ${key}`)
           check(
             !/^node\..+\.comment\.eventNote$/.test(key) || commentEventNoteKeys.has(key),
             `locale ${lang}/${id} keeps a dead or orphan comment.eventNote: ${key}`,
