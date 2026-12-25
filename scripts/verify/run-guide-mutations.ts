@@ -14,7 +14,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { ZodError, z } from 'zod'
-import { buildPlannerExport } from '../planner/export-planner-graph.ts'
+import { buildPlannerExport, type PlannerExportOptions } from '../planner/export-planner-graph.ts'
 import { generateGraph, type generatePlanner } from '../planner/generate-planner.ts'
 import { GuideValidationError, loadGuide } from '../planner/guide-loader.ts'
 import { validateGuide } from '../web/validate-guide.ts'
@@ -63,9 +63,13 @@ const mutationCaseSchema = z
       .strictObject({
         sectionId: z.string().min(1).optional(),
         only: z.enum(VERIFY_DOMAINS).optional(),
+        targetId: z.string().min(1).optional(),
       })
       .refine((s) => !(s.only === 'planner' && s.sectionId !== undefined), {
         message: "scope.only === 'planner' cannot be combined with scope.sectionId",
+      })
+      .refine((s) => !(s.targetId !== undefined && s.only !== 'planner'), {
+        message: "scope.targetId requires scope.only === 'planner'",
       }),
     expected: z.enum(['rejected', 'known-gap']),
     expectedStage: z.enum(FAILURE_STAGES).optional(),
@@ -535,9 +539,10 @@ export function runPlannerExportInProcess(
   guide: ReturnType<typeof loadGuide>,
   outputPath: string,
   planner?: ReturnType<typeof generatePlanner>,
+  options?: PlannerExportOptions,
 ): StageOutcome {
   try {
-    const exported = buildPlannerExport(guide, planner)
+    const exported = buildPlannerExport(guide, planner, options)
     fs.writeFileSync(outputPath, JSON.stringify(exported) + '\n')
     return { status: 'passed' }
   } catch (error) {
@@ -555,6 +560,7 @@ export interface BatchMutationManifestCase {
   output: string
   sectionId?: string
   only?: VerifyDomain
+  targetId?: string
   plannerGraph?: string
   strict: boolean
 }
@@ -631,6 +637,9 @@ export async function runMutationCase(
   if (entry.scope.only === 'planner' && entry.scope.sectionId !== undefined) {
     throw new Error(`Invalid scope in ${entry.id}: --only planner cannot be combined with --section`)
   }
+  if (entry.scope.targetId !== undefined && entry.scope.only !== 'planner') {
+    throw new Error(`Invalid scope in ${entry.id}: --target requires --only planner`)
+  }
   const start = Date.now()
   const useSubprocessStages = options.commandRunner !== undefined
   const execCommand = options.commandRunner ?? runCommand
@@ -683,7 +692,12 @@ export async function runMutationCase(
               REPO_ROOT,
             ),
           )
-        : runPlannerExportInProcess(validatedGuide!, plannerGraphPath)
+        : runPlannerExportInProcess(
+            validatedGuide!,
+            plannerGraphPath,
+            undefined,
+            entry.scope.targetId ? { skipHintsAndResumes: true } : undefined,
+          )
       if (plannerExport.status !== 'passed') {
         return makeStageResult(entry, 'planner-export', plannerExport, start)
       }
@@ -705,6 +719,9 @@ export async function runMutationCase(
     }
     if (entry.scope.only) {
       verifyArgs.push('--only', entry.scope.only)
+    }
+    if (entry.scope.targetId) {
+      verifyArgs.push('--target', entry.scope.targetId)
     }
     if (includePlannerGraph) {
       verifyArgs.push('--planner-graph', plannerGraphPath)
@@ -760,6 +777,7 @@ function executeStage1And2(
     guide: ReturnType<typeof loadGuide>,
     outputPath: string,
     planner?: ReturnType<typeof generatePlanner>,
+    options?: PlannerExportOptions,
   ) => StageOutcome = runPlannerExportInProcess,
 ): StageWorkerOutput {
   const { index, entry, sourceDataDir, caseDir } = task
@@ -784,7 +802,8 @@ function executeStage1And2(
   const includePlannerGraph = needsPlannerGraph(entry)
   const plannerGraphPath = path.join(caseDir, 'planner-graph.json')
   if (shouldRunPlannerExport(entry)) {
-    const plannerExport = runPlannerExport(guide!, plannerGraphPath)
+    const exportOptions = entry.scope.targetId ? { skipHintsAndResumes: true } : undefined
+    const plannerExport = runPlannerExport(guide!, plannerGraphPath, undefined, exportOptions)
     if (plannerExport.status !== 'passed') {
       return { kind: 'done', index, result: makeStageResult(entry, 'planner-export', plannerExport, start) }
     }
@@ -862,12 +881,16 @@ export async function runMutationSuite(
       guide: ReturnType<typeof loadGuide>,
       outputPath: string,
       planner?: ReturnType<typeof generatePlanner>,
+      options?: PlannerExportOptions,
     ) => StageOutcome
   },
 ): Promise<MutationCaseResult[]> {
   for (const entry of entries) {
     if (entry.scope.only === 'planner' && entry.scope.sectionId !== undefined) {
       throw new Error(`Invalid scope in ${entry.id}: --only planner cannot be combined with --section`)
+    }
+    if (entry.scope.targetId !== undefined && entry.scope.only !== 'planner') {
+      throw new Error(`Invalid scope in ${entry.id}: --target requires --only planner`)
     }
   }
   if (entries.length === 0) return []
@@ -936,6 +959,7 @@ export async function runMutationSuite(
           output: item.reportPath,
           ...(item.entry.scope.sectionId ? { sectionId: item.entry.scope.sectionId } : {}),
           ...(item.entry.scope.only ? { only: item.entry.scope.only } : {}),
+          ...(item.entry.scope.targetId ? { targetId: item.entry.scope.targetId } : {}),
           ...(item.plannerGraphPath ? { plannerGraph: item.plannerGraphPath } : {}),
           strict: true,
         })),

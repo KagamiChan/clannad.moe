@@ -329,11 +329,18 @@ def checkBatchThreeCorrectness : IO Unit := do
   reject ["--save-corpus","b","--corpus","a"]
   reject ["--only","planner","--section","after-story"]
   reject ["--section","after-story","--only","planner"]
+  reject ["--target","tomoyo_0520"]
+  reject ["--only","history","--target","tomoyo_0520"]
+  reject ["--target","tomoyo_0520","--only","badges"]
+  reject ["--only","planner","--section","tomoyo","--target","tomoyo_0520"]
   unless (parseOptions ["--save-corpus","b"]).toOption.any (·.saveCorpus == some (System.FilePath.mk "b")) do
     throw (IO.userError "--save-corpus was not parsed")
   unless (parseOptions ["--data","/tmp/d","--planner-graph","/tmp/p.json","--only","planner"]).toOption.any
-      (fun o => o.dataDir == System.FilePath.mk "/tmp/d" && o.plannerGraph == some (System.FilePath.mk "/tmp/p.json") && o.only == some .planner) do
+      (fun o => o.dataDir == System.FilePath.mk "/tmp/d" && o.plannerGraph == some (System.FilePath.mk "/tmp/p.json") && o.only == some .planner && o.targetId == none) do
     throw (IO.userError "--data / --planner-graph / --only planner were not parsed")
+  unless (parseOptions ["--only","planner","--target","tomoyo_0520"]).toOption.any
+      (fun o => o.only == some .planner && o.targetId == some "tomoyo_0520") do
+    throw (IO.userError "--only planner --target tomoyo_0520 was not parsed")
   IO.FS.withTempDir fun dir => do
     let existing := dir / "same.json"
     let original := "{\"untouched\":true}\n"

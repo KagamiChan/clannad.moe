@@ -1056,6 +1056,7 @@ structure VerifyOptions where
   plannerGraph : Option System.FilePath := none
   sectionId : Option String := none
   only : Option Domain := none
+  targetId : Option String := none
   strict : Bool := false
   output : Option String := none
   deriving Inhabited
@@ -1074,6 +1075,8 @@ def VerifyOptions.checkCorpusModes (opts : VerifyOptions) : Except String Unit :
     throw "--corpus and --save-corpus are mutually exclusive"
   if opts.only == some .planner && opts.sectionId.isSome then
     throw "--only planner cannot be combined with --section"
+  if opts.targetId.isSome && opts.only != some .planner then
+    throw "--target requires --only planner"
 
 def parseOptions (args : List String) : Except String VerifyOptions := do
   let rec parse (opts : VerifyOptions) : List String → Except String VerifyOptions
@@ -1081,6 +1084,7 @@ def parseOptions (args : List String) : Except String VerifyOptions := do
       opts.checkCorpusModes
       return opts
     | "--section" :: id :: rest => parse {opts with sectionId := some id} rest
+    | "--target" :: id :: rest => parse {opts with targetId := some id} rest
     | "--only" :: value :: rest => do
       let domain ← match value with
         | "graph" => pure Domain.graph
