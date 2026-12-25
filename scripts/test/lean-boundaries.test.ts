@@ -5,6 +5,7 @@ import { matchesGlob, posix, resolve } from 'node:path'
 import { parseSync, Visitor, type Node } from 'oxc-parser'
 import { test } from 'vitest'
 import { guideInputs, localeKey } from './guide-fixture.ts'
+import { readVerifyLeanInputs } from './helpers/workflow-yaml.ts'
 
 function sourceFiles(root: string) {
   return fs
@@ -72,16 +73,16 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
     return local
   }
   const core = new Map(sourceFiles('packages/core/src').map((file) => [file, dependencies(file)]))
-  const workflow = fs.readFileSync('.github/workflows/verify-lean.yml', 'utf8')
-  assert.match(workflow, /pull_request:\s+paths: \*verification-inputs/)
-  const block = workflow.match(/paths: &verification-inputs\n((?: +-[^\n]+\n)+)/)
-  assert.ok(block)
+  const { workflow, patterns: paths } = readVerifyLeanInputs()
 
   // Discover entry points independently of the paths being checked.
   const scripts = /scripts\/[A-Za-z0-9._/-]+\.ts\b/g
-  const workflowBody = workflow.replace(block[0], '')
-  const closure = new Set(workflowBody.match(scripts) ?? [])
-  for (const config of workflowBody.match(/\bvitest\.[A-Za-z0-9._-]+\.ts\b/g) ?? []) {
+  const workflowRuns = Object.values(workflow.jobs ?? {})
+    .flatMap((job) => job.steps ?? [])
+    .map((step) => step.run ?? '')
+    .join('\n')
+  const closure = new Set(workflowRuns.match(scripts) ?? [])
+  for (const config of workflowRuns.match(/\bvitest\.[A-Za-z0-9._-]+\.ts\b/g) ?? []) {
     for (const script of fs.readFileSync(config, 'utf8').match(scripts) ?? []) closure.add(script)
   }
   for (const file of fs.globSync('formal/**/*.lean')) {
@@ -115,10 +116,6 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
     if (fs.statSync(file).isFile()) assert.ok(closure.has(file), 'Unused planner file: ' + file)
   }
 
-  const paths = block[1]
-    .trimEnd()
-    .split('\n')
-    .map((line) => line.trim().slice(2))
   const covered = (file: string, patterns: string[]) => patterns.some((pattern) => matchesGlob(file, pattern))
   const allowedScripts = new Set([
     'scripts/planner/**',
