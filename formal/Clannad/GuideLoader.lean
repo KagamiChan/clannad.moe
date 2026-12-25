@@ -27,7 +27,6 @@ private structure Binding where
   dateWrites : Option (Array SourceLine) := none
   round : Option Round := none
   availability : Option ConditionFormula := none
-  alternatePrompts : Option (Array AlternatePrompt) := none
   deriving FromJson
 
 private def bindChoices (key : String) (choices : Array Choice) (b : Binding) :
@@ -41,6 +40,8 @@ private def decodeMenus (doc : Json) : Except String Menus := do
   unless (← doc.getObjValAs? Nat "schemaVersion") == 2 do throw "unsupported menu schema"
   let table ← doc.getObjValAs? (RBMap String Physical compare) "menus"
   let bindings ← doc.getObjValAs? (Array Binding) "bindings"
+  let prompts ← doc.getObjValAs? (RBMap String (Array AlternatePrompt) compare) "alternatePrompts"
+  let mut used : Std.HashSet String := {}
   let mut result : Menus := {}
   let mut alternates : Std.HashMap String Binding := {}
   let mut visible : Std.HashSet String := {}
@@ -50,17 +51,21 @@ private def decodeMenus (doc : Json) : Except String Menus := do
     unless m.visibility.isNone do throw s!"{key}: expected visible menu"
     unless b.promptId.isSome == b.promptSource.isSome do throw s!"{key}: incomplete prompt override"
     let some source := m.promptSource | throw s!"{key}: missing prompt source"
+    let source := b.promptSource.getD source
+    used := used.insert source.serial
     visible := visible.insert key
     let menu : Menu := {
       scriptMenuId := key, parentId := b.parentId, role := b.role,
       scene := m.scene, menuLine := m.menuLine, choices := ← bindChoices key m.choices b,
-      promptSource := some (b.promptSource.getD source), variants := m.variants, scope := b.scope, additionalScope := b.additionalScope,
-      dateWrites := b.dateWrites, round := b.round, availability := b.availability, alternatePrompts := b.alternatePrompts }
+      promptSource := some source, variants := m.variants, scope := b.scope, additionalScope := b.additionalScope,
+      dateWrites := b.dateWrites, round := b.round, availability := b.availability, alternatePrompts := prompts.find? source.serial }
     result := {result with bindings := result.bindings.push menu}
     for alt in b.alternateScriptMenuIds.getD #[] do
       unless b.role == "live-choice" && table.contains alt && !alternates.contains alt do
         throw s!"{alt}: invalid alternate for {key}"
       alternates := alternates.insert alt b
+  for (serial,alts) in prompts.toList do
+    unless used.contains serial && !alts.isEmpty do throw s!"{serial}: unbound or empty alternate prompts"
   for (key,m) in table.toList do
     if visible.contains key then
       if alternates.contains key then throw s!"{key}: alternate has its own visible binding"
@@ -82,13 +87,12 @@ private def decodeMenus (doc : Json) : Except String Menus := do
       result := {result with refs := result.refs.insert node refs}
     if let .ok availJson := value.getObjVal? "availability" then
       let availability : ConditionFormula ← fromJson? availJson
-      let guard : Option ScriptGuard ← match value.getObjVal? "availabilityGuard" with
-        | .ok g => some <$> fromJson? g
-        | .error _ => pure none
+      let guards ← value.getObjValAs? (Array AvailabilityGuard) "availabilityGuards"
+      if guards.isEmpty then throw s!"{node}: missing availability guards"
       let target : Option String ← match value.getObjVal? "availabilityTarget" with
         | .ok t => some <$> fromJson? t
         | .error _ => pure none
-      result := {result with nodeAvailability := result.nodeAvailability.insert node { availability, guard, target }}
+      result := {result with nodeAvailability := result.nodeAvailability.insert node { availability, guards, target }}
   return result
 
 private def loadFiles {α : Type} (dir : System.FilePath) (decode : Json → Except String α) : IO (Array α) := do

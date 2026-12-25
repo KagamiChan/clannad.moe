@@ -220,7 +220,7 @@ private def guideReloadTest : IO Unit := IO.FS.withTempDir fun dir => do
   IO.FS.writeFile (dir / "manifest.json") manifest.compress
   for id in ["first", "edited"] do
     let chapter := json% {schemaVersion: 2, sectionId: $(id), route: "route", subgraphs: [], nodes: [], edges: []}
-    let table := json% {schemaVersion: 2, nodes: {}, bindings: [], menus: {
+    let table := json% {schemaVersion: 2, nodes: {}, bindings: [], alternatePrompts: {}, menus: {
       "0001:1": {scene: "seen0001.ss", menuLine: 1, choices: [], visibility: "hidden", sectionId: $(id)}}}
     let skips := json% {causes: {}}
     let achievements := json% []
@@ -375,8 +375,8 @@ private def verifyBatchMutationsTest : IO Unit := do
     IO.FS.writeFile manifestFile ((Lean.toJson manifest).pretty ++ "\n")
     let menusA : Guide.Menus := {
       nodeAvailability := ({} : Std.HashMap String Guide.NodeAvailability)
-        |>.insert "a_node" { availability := .picked ⟨"sec-a", "a_node"⟩ }
-        |>.insert "a2_node" { availability := .picked ⟨"sec-a2", "a2_node"⟩ }
+        |>.insert "a_node" { availability := .picked ⟨"sec-a", "a_node"⟩, guards := #[], target := some "a_node" }
+        |>.insert "a2_node" { availability := .picked ⟨"sec-a2", "a2_node"⟩, guards := #[], target := some "a2_node" }
     }
     let deadlineNode : Guide.Node := {
       mkNode "a_node" with

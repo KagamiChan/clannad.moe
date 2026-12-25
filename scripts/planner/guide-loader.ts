@@ -470,18 +470,24 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
 
   const achievements = steamCatalogSchema.parse(read('steam-achievements.json'))
   const catalogs = {} as Record<(typeof languages)[number], Catalog>
-  for (const binding of menuTable.bindings) {
-    if (binding.availability) {
-      for (const ref of formulaRefs(binding.availability)) resolve(ref, 'menu availability')
-    }
-    for (const alt of binding.alternatePrompts ?? []) {
+  const sources = new Set(
+    menuTable.bindings.map((b) => (b.promptSource ?? menuTable.menus[b.scriptMenuId].promptSource)?.serial),
+  )
+  for (const [serial, alts] of Object.entries(menuTable.alternatePrompts)) {
+    check(sources.has(serial), `unbound alternate prompts for ${serial}`)
+    for (const alt of alts) {
       for (const ref of formulaRefs(alt.availability)) resolve(ref, 'alternate prompt availability')
       check(
-        Boolean(alt.promptId || alt.outcomeId),
-        `alternate prompt missing promptId or outcomeId at ${binding.parentId}`,
+        Boolean(alt.promptId) !== Boolean(alt.outcomeId),
+        `alternate prompt requires one promptId or outcomeId at ${serial}`,
       )
       if (alt.promptId) prompts.add(alt.promptId)
       if (alt.outcomeId) prompts.add(alt.outcomeId)
+    }
+  }
+  for (const binding of menuTable.bindings) {
+    if (binding.availability) {
+      for (const ref of formulaRefs(binding.availability)) resolve(ref, 'menu availability')
     }
     for (const [kind, label, noteId, refs] of [
       ['menu note', 'menu note', binding.noteId, binding.noteRefs],
@@ -507,10 +513,15 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     }
   }
   for (const [nodeId, metadata] of Object.entries(menuTable.nodes)) {
+    check(
+      Boolean(metadata.availability) === Boolean(metadata.availabilityGuards),
+      `missing availability or guards at ${nodeId}`,
+    )
     if (metadata.availability) {
       for (const ref of formulaRefs(metadata.availability)) resolve(ref, 'node availability')
     }
     if (metadata.availabilityTarget) {
+      check(Boolean(metadata.availability), `availabilityTarget without availability at ${nodeId}`)
       check(
         owners.has(metadata.availabilityTarget),
         `unknown availabilityTarget ${metadata.availabilityTarget} at ${nodeId}`,

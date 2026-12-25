@@ -1,6 +1,7 @@
 import Clannad.Generated.Program
 import Clannad.Verify.Formula
 import Clannad.Verify.History
+import Clannad.Verify.Menus
 
 namespace Clannad.Verify
 open Generated Lean Guide
@@ -20,6 +21,21 @@ def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit 
     if (fromJson? (α := ConditionFormula) bad).isOk then
       throw (IO.userError s!"accepted malformed formula {bad.compress}")
   let c ← IO.ofExcept (catalog program book table)
+  -- Keep true hits while removing the independent negative observations.
+  -- Neither a reached prompt nor a reached target is enough to prove its rule.
+  let menu ← IO.ofExcept (atLine program 417 446)
+  let alt ← IO.ofExcept (atLine program 417 434)
+  let gate ← IO.ofExcept (atLine program 7100 60)
+  let visits := (db.promptVisits[menu]?.getD #[]).filter (·.source == alt)
+  let hits := (db.availabilityGuardHits[gate]?.getD #[]).filter fun (regs,_,_) =>
+    regs.read ⟨.f,1089⟩ != 0
+  if visits.isEmpty || hits.isEmpty then throw (IO.userError "missing positive availability controls")
+  let oneSided := {db with promptVisits := db.promptVisits.insert menu visits
+                           availabilityGuardHits := db.availabilityGuardHits.insert gate hits}
+  let rows := menuAvailabilityFindings program c table oneSided
+  for id in ["0417:446/apr17_0080/altPrompt/0", "apr20_0120"] do
+    unless rows.any (fun r => r.id == id && r.status == "EVIDENCE_GAP" && r.message.startsWith "missing negative") do
+      throw (IO.userError s!"one-sided availability evidence accepted at {id}")
   let nodes := (book.flatMap (·.nodes)).filter (·.conditionFormula.isSome)
   unless nodes.size == 61 do throw (IO.userError s!"unexpected formula count {nodes.size}")
   for n in nodes do
