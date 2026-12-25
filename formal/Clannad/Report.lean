@@ -906,37 +906,34 @@ private structure PreparedBatchCase where
 Only the small per-case results escape the group. -/
 private def verifyMutationGroup (p : Program) (tapes : Array Trace) (idx : Tags)
     (cases : Array PreparedBatchCase) : IO (Array (Nat × BatchMutationCaseStatus)) := do
-  let failure (prep : PreparedBatchCase) (e : IO.Error) : Nat × BatchMutationCaseStatus :=
+  let finish (prep : PreparedBatchCase) (error : Option String) (ms : Nat) : Nat × BatchMutationCaseStatus :=
     (prep.position, {
       id := prep.entry.id
-      exitCode := 1
-      error := some (toString e)
+      exitCode := if error.isSome then 1 else 0
+      error
       cacheHit := prep.cacheHit
-      durationMs := prep.prepMs })
+      durationMs := prep.prepMs + ms })
   let db ← try
     Corpus.indexTapes p idx tapes
   catch e =>
-    return cases.map fun prep => failure prep e
+    return cases.map fun prep => finish prep (some (toString e)) 0
   let jobs ← cases.mapM fun prep => do
     let task ← IO.asTask (prio := .dedicated) do
-      let start ← IO.monoNanosNow
-      let report ← verifyBookWithCorpus p prep.sections prep.table prep.opts db prep.planner
-        (some prep.skipCauses) (some prep.saveData) (some (prep.catalog, prep.baseTags, prep.idx))
-      writeReport prep.entry.output report
-      let failed := report.count "ERROR" > 0 ||
-        (prep.opts.strict && report.count "WARN" + report.count "EVIDENCE_GAP" > 0)
-      return {
-        id := prep.entry.id
-        exitCode := if failed then 1 else 0
-        error := if failed then some "guide verification failed" else none
-        cacheHit := prep.cacheHit
-        durationMs := prep.prepMs + elapsedMs start (← IO.monoNanosNow)
-      : BatchMutationCaseStatus }
+      let (error, ms) ← timeIO do
+        try
+          let report ← verifyBookWithCorpus p prep.sections prep.table prep.opts db prep.planner
+            (some prep.skipCauses) (some prep.saveData) (some (prep.catalog, prep.baseTags, prep.idx))
+          writeReport prep.entry.output report
+          let failed := report.count "ERROR" > 0 ||
+            (prep.opts.strict && report.count "WARN" + report.count "EVIDENCE_GAP" > 0)
+          return if failed then some "guide verification failed" else none
+        catch e => return some (toString e)
+      return finish prep error ms
     return (prep, task)
   jobs.mapM fun (prep, task) => do
     match ← IO.wait task with
-    | .ok status => return (prep.position, status)
-    | .error e => return failure prep e
+    | .ok status => return status
+    | .error e => return finish prep (some (toString e)) 0
 
 /-- Parse the tapes once and account for cache hits in manifest order.
 Each index replays up to 16 tapes at a time. Limit concurrent indexes so the
