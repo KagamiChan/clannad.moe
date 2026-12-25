@@ -1,6 +1,6 @@
 import Clannad.Verify.Graph
 import Clannad.Verify.EventNecessity
-import Clannad.Verify.Task
+import Clannad.Verify.Formula
 
 namespace Clannad.Verify
 
@@ -456,16 +456,77 @@ private def observeEffect (p : Program) (effect : EventEffect) (start : State)
     s ← transition p s .advance
   none
 
+private def changesEffect (p : Program) (s : State) (i : Nat) (effect : EventEffect)
+    (want : Bool) : Bool := Id.run do
+  let some pos := s.cursor | return false
+  let some ⟨_, .menu _ opts⟩ := p.fetch pos | return false
+  unless observeEffect p effect s i == some want do return false
+  return (List.range opts.size).any fun j =>
+    j != i && observeEffect p effect s j == some (!want)
+
 /-- Change only the current answer. The selected branch must produce
 the event-specific outcome and a sibling must produce the opposite. -/
 private def contributes (p : Program) (targets : Array String) (s : State) (a : Action) : Bool := Id.run do
   let .choose i := a | return false
   let some pos := s.cursor | return false
-  let some ⟨line, .menu _ opts⟩ := p.fetch pos | return false
-  let some (effect, want) := eventEffect targets pos.scene line i | return false
-  unless observeEffect p effect s i == some want do return false
-  return (List.range opts.size).any fun j =>
-    j != i && observeEffect p effect s j == some (!want)
+  let some ins := p.fetch pos | return false
+  let some (effect, want) := eventEffect targets pos.scene ins.line i | return false
+  return changesEffect p s i effect want
+
+/-- Script effects on the terminal answer distinguish the candidates and
+scene variants. The replay still has to realize that effect and reach the
+milestone. No display text or guide menu identity enters the comparison. -/
+private def eventSubject (group : Guide.OptionGroup) (event : String)
+    (effect : EventEffect) (want : Bool) : Bool := Id.run do
+  let people := group.participants.getD #[]
+  let has := fun (who : String) => people == #[who]
+  let isSpell := event == "Spell"
+  let appears := (group.appearances.getD #[]).contains event
+  if isSpell then
+    let scene := match effect with
+      | .increment 3 | .increment 306 => "storage"
+      | .increment 2 | .increment 201 | .increment 204 | .increment 208
+      | .increment 209 | .increment 214 | .visit 2418 512 => "both"
+      | _ => "spell"
+    unless group.spellScene == some scene do return false
+  if let .increment 306 := effect then
+    return group.sistersScene == some (if want then "special" else "standard") &&
+      people.isEmpty && !appears
+  if group.sistersScene.isSome then return false
+  let (subject, direct) := match effect with
+    | .increment 2 => (if group.choices.size == 1 then people.isEmpty else has "nagisa", false)
+    | .increment 3 => (has "nagisa", true)
+    | .increment 17 => (if want then has "akio" else people.isEmpty, false)
+    | .increment 201 | .increment 204 | .increment 209 | .visit 2418 512 => (has "tomoyo", false)
+    | .increment 208 => (has "tomoyo", event == "FakeGF")
+    | .increment 214 => (has "tomoyo", isSpell)
+    | .increment 220 => (has "koumura", false)
+    | .increment 223 => (has "kyou", true)
+    | .increment 130 | .visit 1418 288 => (has "fuko", false)
+    | .increment 128 => (has "fuko", ["64HIT", "Spell", "FakeGF"].contains event)
+    | .increment 630 => (has "misae", false)
+    | .increment 631 => (has "misae", event == "64HIT")
+    | .increment 632 => (has "misae", true)
+    | .increment 500 => (has "yukine", true)
+    | .visit 419 365 | .visit 419 386 => (has "yukine", false)
+    | .increment 812 => (has "yoshino", false)
+    | .increment 300 => (has "ryou", false)
+    | .increment 830 => (if want then people.isEmpty else
+        people == #["akio", "nagisa"], false)
+    | .visit 6426 1935 => (has "akio", false)
+    | _ => (people.isEmpty, false)
+  return subject && appears == direct
+
+private def subjectMatches (p : Program) (c : Catalog) (group : Guide.OptionGroup)
+    (event : String) : Bool := Id.run do
+  let some last := group.choices.back? | return false
+  let sites := sitesFor c last.choiceRef.nodeId
+  return !sites.isEmpty && sites.all fun site => Id.run do
+    let some (.choose answer) := site.site.action | return false
+    let pos := site.site.cursor
+    let some ins := p.fetch pos | return false
+    let some (effect, want) := eventEffect (eventTargets event) pos.scene ins.line answer | return false
+    return eventSubject group event effect want
 
 /-- Ordered replay with a local obligation at each matched step. Graduation
 uses this for guest cards after separately checking inherited choices. -/
@@ -606,7 +667,7 @@ private def ownsChoices (c : Catalog) (claim : OptionGroupClaim) : Bool := Id.ru
 
 /-- Menu visits are newest first. Consume the sequence backwards, using
 the actual state of each visit, including earlier answers on repeated menus. -/
-private def graduationChoices (c : Catalog) (choices : Array Guide.GroupChoice)
+private def selectedInOrder (c : Catalog) (choices : Array Guide.GroupChoice)
     (visits : MenuVisits) : Bool := Id.run do
   let mut pending := choices.toList.reverse
   let mut history := visits
@@ -660,12 +721,12 @@ private def runSchoolToTransferTitle (p : Program) (tape : InputTape) (sInit : S
       s := t
   return none
 
-private def companionCard (guest : GraduationEffect) : Option String :=
+private def companionCard (guest : Guide.GraduationEffect) : Option String :=
   if guest == .meiAndMisae then some "after_story_1430" else none
 
 /-- Complete the ceremony through the first subsequent menu. Neither a
 failed transfer nor a premature return to the title establishes absence. -/
-private def ceremony (p : Program) (c : Catalog) (guest : GraduationEffect) (tape : InputTape)
+private def ceremony (p : Program) (c : Catalog) (guest : Guide.GraduationEffect) (tape : InputTape)
     (sInit : State) : Option (Bool × Bool) := do
   let start ← runToGraduationStart p c tape sInit
   let flags := guest.flags.all fun (n, v) => start.regs.read ⟨.f, n⟩ == v
@@ -687,7 +748,7 @@ private def ceremony (p : Program) (c : Catalog) (guest : GraduationEffect) (tap
 
 /-- Both arms use the same inputs by position and visit count, including
 any new menus encountered after the intervention. -/
-def guestDifference (p : Program) (c : Catalog) (guest : GraduationEffect) (story : Bool)
+def guestDifference (p : Program) (c : Catalog) (guest : Guide.GraduationEffect) (story : Bool)
     (left right : State) (schoolTape storyTape : InputTape) : Bool := Id.run do
   let run := fun (s : State) => do
     let init ← if story then some s else do
@@ -699,7 +760,7 @@ def guestDifference (p : Program) (c : Catalog) (guest : GraduationEffect) (stor
 /-- A new menu may call for a non-default answer. A recorded later choice
 may also need changing to keep both routes open. Any such change applies
 to *both* arms and cannot serve as the intervention. -/
-private def findGuestDifference (p : Program) (c : Catalog) (guest : GraduationEffect) (story : Bool)
+private def findGuestDifference (p : Program) (c : Catalog) (guest : Guide.GraduationEffect) (story : Bool)
     (left right : State) (recorded storyTape : InputTape) : Bool := Id.run do
   let compare := guestDifference p c guest story left right
   if story then return compare {} storyTape
@@ -726,7 +787,7 @@ private def findGuestDifference (p : Program) (c : Catalog) (guest : GraduationE
   return false
 
 private def graduationEffectWitness (p : Program) (c : Catalog) (claim : OptionGroupClaim)
-    (guest : GraduationEffect) (start : EdgeStart) : Bool := Id.run do
+    (guest : Guide.GraduationEffect) (start : EdgeStart) : Bool := Id.run do
   let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
   let visits := if story then start.choices.current else start.choices.loaded.getD []
   let storyTape := mergeAnswerInputs (tapeFromVisits start.choices.current) start.inputs
@@ -738,6 +799,16 @@ private def graduationEffectWitness (p : Program) (c : Catalog) (claim : OptionG
     if matchesCard c choice.choiceRef.nodeId s (.choose good) {current := history} then
       if guest == .schoolTransfer then
         return !story && contributes p (eventTargets "Graduation") s (.choose good)
+      -- A direct invitation must set the relevant flag before the next
+      -- player input, in addition to changing the actual attendance.
+      let direct := match guest with
+        | .twins => some 14
+        | .meiAndMisae => some 21
+        | .koukoSchool => some 26
+        | .koukoStory => some 615
+        | _ => none
+      if (guest == .twins || (claim.group.appearances.getD #[]).contains "Graduation") !=
+          direct.any (fun flag => changesEffect p s good (.increment flag) true) then return false
       let some pos := s.cursor | return false
       let some ⟨_, .menu _ opts⟩ := p.fetch pos | return false
       let some left := transition p s (.choose good) | return false
@@ -752,7 +823,7 @@ private def graduationEffectWitness (p : Program) (c : Catalog) (claim : OptionG
   return false
 
 def graduationTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
-    (guest : GraduationEffect) : Task :=
+    (guest : Guide.GraduationEffect) : Task :=
   let choices := claim.group.choices
   let owned := ownsChoices c claim
   let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
@@ -763,7 +834,7 @@ def graduationTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
     let visits := if story then some start.choices.current else start.choices.loaded
     owned && validGroupStyles choices && validProfile p names && Epoch.sameRun.permits actions &&
     matchesCard c graduationStart start.state .advance start.choices &&
-    visits.any (graduationChoices c choices) &&
+    visits.any (selectedInOrder c choices) &&
     guest.flags.all (fun (n,v) => start.state.regs.read ⟨.f,n⟩ == v) &&
     checkOptionGroupRun p c #[guest.card] (fun _ _ => true) required
       start.state start.choices actions target &&
@@ -784,6 +855,8 @@ private def completionWitness (p : Program) (c : Catalog) (claim : OptionGroupCl
       choices start.state start.choices actions target do return false
   if event != "64HIT" then return true
   let sites := EventNecessity.sites p c event
+  if let some (last, _) := withHistory p start.state start.choices actions.dropLast then
+    if actions.getLast? == some .advance && sites.any (·.matches last .advance) then return true
   let mut s := target
   for _ in [:100000] do
     let some next := transition p s .advance | return false
@@ -791,36 +864,167 @@ private def completionWitness (p : Program) (c : Catalog) (claim : OptionGroupCl
     s := next
   return false
 
+/-- The cited school choice must open the invitation itself. Being on a
+successful run with another choice that sets the flag is insufficient. -/
+private def invitesWithMei (p : Program) (c : Catalog) (via : Guide.Ref) (visits : MenuVisits) :
+    Bool := Id.run do
+  let mut history := visits
+  for (s, i) in visits do
+    history := history.tail
+    if matchesCard c via.nodeId s (.choose i) {current := history} &&
+        changesEffect p s i (.increment 21) true then return true
+  return false
+
+/-- Give each independent witness its own search key. The positive
+contribution and the other arms cannot retire this work. -/
+private def bypassTask (p : Program) (claim : OptionGroupClaim) (event : String)
+    (via : Guide.Ref) (arm : Nat) (plans : List (List Observation))
+    (hits : Corpus → Array Hit) (accepts : Certificate → Bool) : Task :=
+  let id := claim.eventKey event
+  { key := ("optionGroupBypass", s!"{id}/{via.nodeId}/{arm}")
+    reportKey := ("optionGroupRole", id)
+    plans, accepts, indexed := some hits
+    covered := fun db => (hits db).any fun hit => (extract db p hit).toOption.any accepts }
+
+/-- A school choice is matched against the save loaded by this ceremony.
+For a disjunction search for each arm separately, even if another arm
+already has a complete ceremony. -/
+private def graduationBypassTasks (p : Program) (c : Catalog)
+    (claim : OptionGroupClaim) (via : Guide.Ref) : R (Array Task) := do
+  let some node := c.nodes[via.nodeId]? | throw "unknown school bypass"
+  let (guest, branches) ← match claim.group.graduationGuest, node.conditionFormula with
+    | some .misae, none =>
+      pure (Guide.GraduationEffect.meiAndMisae, #[Guide.ConditionFormula.picked via])
+    | some .koukoStory, some (.any arms) =>
+      -- Check the actual school invitation guard, independently of the
+      -- selected condition's formula and the later appearance at Graduation.
+      unless arms.size >= 2 && (sitesFor c via.nodeId).any (fun site =>
+        (p.fetch site.site.cursor).any fun ins =>
+          ins.op matches .test (.bin .eq (.read ⟨.f,29⟩) (.lit 1)) _) do
+        throw "expected both branches of the school invitation guard"
+      pure (.koukoSchool, arms)
+    | _, _ => throw "unsupported Graduation bypass"
+  let required := (companionCard guest).toList
+  let plans ← objectives c (graduationStart :: required ++ [guest.card])
+  let hits := fun (db : Corpus) => db.jumps[(graduationStart, guest.card)]?.getD #[]
+  let mut tasks := #[]
+  for (arm, i) in branches.zipWithIndex do
+    let accepts := fun (cert : Certificate) => Id.run do
+      unless validProfile p cert.names && Epoch.sameRun.permits cert.actions do return false
+      let some start := replayStart p cert.names cert.history false | return false
+      let some school := start.choices.loaded | return false
+      let visits := if guest == .koukoSchool then start.choices.current else school
+      if selectedInOrder c claim.group.choices visits then return false
+      unless matchesCard c graduationStart start.state .advance start.choices &&
+          checkOptionGroupRun p c #[guest.card] (fun _ _ => true) required
+            start.state start.choices cert.actions cert.target &&
+          ceremony p c guest {} start.state == some (true, true) do return false
+      if guest == .meiAndMisae then return invitesWithMei p c via school
+      let some facts := formulaHistory p c arm cert.names cert.history start.state start.choices 0
+        | return false
+      return evalFormula {loaded := facts.loaded} arm
+    tasks := tasks.push (bypassTask p claim "Graduation" via i plans hits accepts)
+  return tasks
+
+/-- A recorded combo provides a continuation. Replay the cited earlier
+option and exclude the original ordered sequence up to the actual write. -/
+private def comboBypass (p : Program) (c : Catalog) (claim : OptionGroupClaim)
+    (via : Guide.Ref) (cert : Certificate) : Bool := Id.run do
+  unless validProfile p cert.names && Epoch.sameRun.permits cert.actions do return false
+  let some stop := replayStart p cert.names (cert.history ++ cert.actions) false | return false
+  unless stop.state == cert.target do return false
+  let sites := EventNecessity.sites p c "64HIT"
+  let mut prior := stop.choices.current
+  for (before, _) in stop.choices.current do
+    prior := prior.tail
+    let some pos := before.cursor | continue
+    let mem : Choices := {current := prior}
+    for site in sitesFor c via.nodeId do
+      let some (.choose answer) := site.site.action | continue
+      let a := Action.choose answer
+      unless site.matches before a mem && changesEffect p before answer (.increment 500) true do continue
+      let some fromVia := transition p before a | continue
+      let mut suffix : InputTape := {}
+      for (atPos, act) in stop.inputs do
+        if atPos == pos then break
+        suffix := suffix.insert atPos (#[act] ++ suffix[atPos]?.getD #[])
+      let tape := completeTape p fromVia suffix
+      let mut counts : VisitCounts := {}
+      let mut state := fromVia
+      let mut choices := recordChoice p mem before a
+      for _ in [:100000] do
+        let some here := state.cursor | break
+        let some (answer, next) := inputAt p tape counts here | break
+        let mut act := answer
+        if let .choose orig := answer then
+          if matchesCard c claim.group.choices[0]!.choiceRef.nodeId state answer choices then
+            let some (.menu _ opts) := (p.fetch here).map Instr.op | break
+            act := .choose ((orig + 1) % opts.size)
+        let some after := transition p state act | break
+        if sites.any (·.matches state act) && !selectedInOrder c claim.group.choices choices.current then
+          return true
+        choices := recordChoice p choices state act
+        counts := next
+        state := after
+  return false
+
+private def bypassTasks (p : Program) (c : Catalog) (claim : OptionGroupClaim)
+    (event : String) (via : Guide.Ref) : R (Array Task) := do
+  if c.sectionsByNode[via.nodeId]? != some via.sectionId then throw "invalid bypass section"
+  if event == "Graduation" then return ← graduationBypassTasks p c claim via
+  unless event == "64HIT" do throw "unsupported event bypass"
+  let some first := claim.group.choices[0]? | throw "empty combo path"
+  let starts ← objectives c [via.nodeId]
+  let plans := starts.flatMap fun path =>
+    (EventNecessity.sites p c event).toList.map fun site => path ++ [site]
+  -- Keep positive traces as potential donors, but search directly from
+  -- the bypass when no recorded continuation completes the combo.
+  let hits := fun (db : Corpus) => (EventNecessity.targets event).flatMap fun dst =>
+    (db.jumps[(via.nodeId, dst)]?.getD #[]) ++
+      (db.jumps[(first.choiceRef.nodeId, dst)]?.getD #[])
+  return #[bypassTask p claim event via 0 plans hits (comboBypass p c claim via)]
+
 def eventRoleFindings (p : Program) (graph : Solver.Graph) (c : Catalog)
     (ch : Guide.Section) (proved : Proved) : Array Finding := Id.run do
   let mut rows := #[]
   for claim in optionGroupClaims ch do
     let mut seen : Std.HashSet String := {}
     let mut roles := claim.group.eventRoles.getD #[]
-    if attendanceFor claim == some .schoolTransfer then
-      roles := roles.push ⟨"schoolTransfer", "required"⟩
+    if claim.group.graduationGuest == some .schoolTransfer then
+      roles := roles.push ⟨"schoolTransfer", "required", none⟩
     for r in roles do
       let school := r.event == "schoolTransfer"
       let event := if school then "Graduation" else r.event
       let key := claim.eventKey event
       let active := (Guide.eventMarkNames.zip claim.group.events).any fun (k, v) => k == event && v
-      let supported := if event == "Graduation" then
-          attendanceFor claim == some (if school then .schoolTransfer else .tomoyo)
+      let alt := r.role == "alternative"
+      let supported := if alt then event == "Graduation" || event == "64HIT"
+        else if event == "Graduation" then
+          claim.group.graduationGuest == some (if school then .schoolTransfer else .tomoyo)
         else !(EventNecessity.targets event).isEmpty
-      if !active || !supported || seen.contains event || !["required","requiredIfVisited"].contains r.role then
-        rows := rows.push (finding "optionGroupRole" key "ERROR" "invalid event requirement" none)
+      if !active || !supported || seen.contains event || alt != r.bypass.isSome ||
+          !["required","requiredIfVisited","alternative"].contains r.role then
+        rows := rows.push (finding "optionGroupRole" key "ERROR" "invalid event role" none)
         continue
       seen := seen.insert event
-      let conditional := r.role == "requiredIfVisited"
       let evidence := do
         let some h := proved[("optionGroup", key)]? | throw "no positive completion witness"
-        unless EventNecessity.check p graph c claim.group.choices r.event conditional do
-          throw "a bypass remains possible in the VM analysis"
-        pure h.stop
-      let scope := if school then "School Life transfer" else if event == "Graduation" then
+        if let some via := r.bypass then
+          let tasks ← bypassTasks p c claim event via
+          let mut stop := h.stop
+          for task in tasks do
+            let some witness := proved[task.key]? | throw s!"missing independent replay {task.key.2}"
+            stop := witness.stop
+          pure stop
+        else
+          unless EventNecessity.check p graph c claim.group.choices r.event (r.role == "requiredIfVisited") do
+            throw "a bypass remains possible in the VM analysis"
+          pure h.stop
+      let scope := if school then "School Life transfer" else if event == "Graduation" && !alt then
           "Tomoyo's recruitment for Graduation" else event
+      let proof := if alt then "a separate bypass replay" else "VM path exclusion"
       rows := rows.push (result "optionGroupRole" key evidence
-        s!"checked {r.role} for {scope} by positive replay and VM path exclusion")
+        s!"checked {r.role} for {scope} by positive replay and {proof}")
   return rows
 
 def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Task := Id.run do
@@ -832,18 +1036,25 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
     for (ei, active) in claim.group.events.toList.enum do
       unless active do continue
       let some evName := Guide.eventMarkNames[ei]? | continue
+      for role in claim.group.eventRoles.getD #[] do
+        if role.event != evName || role.role != "alternative" then continue
+        let some via := role.bypass | continue
+        if let .ok tasks := bypassTasks p c claim evName via then work := work ++ tasks
       if evName == "Graduation" then
-        if let some guest := attendanceFor claim then
+        if let some guest := claim.group.graduationGuest then
           work := work.push (graduationTask p c claim guest)
         continue
       let targets := eventTargets evName
       if targets.isEmpty then continue
       let required := (claim.group.eventRoles.getD #[]).any (·.event == evName)
       let milestones := if required then EventNecessity.targets evName else targets
-      let plans := milestones.toList.flatMap fun dst => (objectives c (choiceIds ++ [dst])).toOption.getD []
+      let plans := if required && evName == "64HIT" then
+          ((objectives c choiceIds).toOption.getD []).flatMap fun path =>
+            (EventNecessity.sites p c evName).toList.map fun site => path ++ [site]
+        else milestones.toList.flatMap fun dst => (objectives c (choiceIds ++ [dst])).toOption.getD []
       if plans.isEmpty then continue
       let hits := fun (db : Corpus) => milestones.flatMap fun dst => db.jumps[(firstChoice, dst)]?.getD #[]
-      let owned := ownsChoices c claim
+      let owned := ownsChoices c claim && subjectMatches p c claim.group evName
       let acceptsFrom := fun names start actions target =>
         owned && checkOptionGroupFrom p c claim.group.choices targets names start actions target &&
         (!required || completionWitness p c claim evName start actions target)
@@ -864,6 +1075,8 @@ def optionGroupFindings (ch : Guide.Section) (proved : Proved) : Array Finding :
   let mut rows := #[]
   for claim in optionGroupClaims ch do
     let groupKey := s!"{claim.nodeId}/{claim.groupIndex}"
+    let graduation := (Guide.eventMarkNames.zip claim.group.events).any fun (name, v) =>
+      name == "Graduation" && v
     if !validGroupStyles claim.group.choices then
       rows := rows.push (finding "optionGroup" groupKey "ERROR"
         "invalid choice style sequence in optionGroup" none)
@@ -871,6 +1084,8 @@ def optionGroupFindings (ch : Guide.Section) (proved : Proved) : Array Finding :
       rows := rows.push (finding "optionGroup" groupKey "ERROR"
         "optionGroup must have 8 event flags with at least one active" none)
     else
+      if graduation != claim.group.graduationGuest.isSome then
+        rows := rows.push (finding "optionGroup" groupKey "ERROR" "missing or extraneous Graduation effect" none)
       for (ei, active) in claim.group.events.toList.enum do
         unless active do continue
         let some evName := Guide.eventMarkNames[ei]? | continue

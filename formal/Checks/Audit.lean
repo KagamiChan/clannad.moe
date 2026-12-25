@@ -786,7 +786,7 @@ private def incrementalGapsEquivalenceTest (sections : Array Guide.Section) (tab
   let (partialDb, cache, partialDownstream) ←
     downstream p graph c sections scopedTable idx partialBase true true lights {}
   let (partialProved, _) ← replayProofsDetailed p tasks partialDb
-  let initialGaps ← openGaps p c sections chapters scopedTable menus claims locale languages
+  let initialGaps ← openGaps p graph c sections chapters scopedTable menus claims locale languages
     partialDb partialProved partialDownstream opts
   let partialFull ← verifyBookWithCorpus program sections table opts partialDb
   let expectedInitial := Std.HashSet.ofList (partialFull.results.toList.filterMap fun f =>
@@ -799,7 +799,7 @@ private def incrementalGapsEquivalenceTest (sections : Array Guide.Section) (tab
   let (expandedDb, _, fullDownstream) ←
     downstream p graph c sections scopedTable idx db true true lights cache
   let (fullProved, _) ← replayProofsDetailed p tasks expandedDb
-  let refreshedGaps ← refreshOpenGaps p c sections chapters scopedTable menus claims locale languages
+  let refreshedGaps ← refreshOpenGaps p graph c sections chapters scopedTable menus claims locale languages
     expandedDb fullProved fullDownstream opts initialGaps
   let fullReport ← verifyBookWithCorpus program sections table opts expandedDb
   let expectedRefreshed := Std.HashSet.ofList (fullReport.results.toList.filterMap fun f =>
@@ -809,6 +809,18 @@ private def incrementalGapsEquivalenceTest (sections : Array Guide.Section) (tab
     throw (IO.userError s!"refreshOpenGaps disagreed with checkDomains on expanded corpus ({actualRefreshed.size} vs {expectedRefreshed.size})")
   unless actualRefreshed.size < actualInitial.size do
     throw (IO.userError "refreshOpenGaps did not close any open gaps on the expanded corpus")
+  -- A missing positive witness leaves the contribution and its stronger
+  -- requirement open separately. Replaying the witness must close both.
+  let badgeOpts : VerifyOptions := {only := some .badges, sectionId := some "public/apr-15"}
+  let day := c.chapters["public/apr-15"]!
+  let id := "apr15_0170/0:Baseball"
+  let proof ← replayProofs p (optionGroupTasks p c day) db
+  let missing := proof.erase ("optionGroup", id)
+  let expected := #[("optionGroup", id), ("optionGroupRole", id)]
+  let gaps ← openGaps p graph c sections #[day] table #[] #[] #[] #[] db missing #[] badgeOpts
+  let refreshed ← refreshOpenGaps p graph c sections #[day] table #[] #[] #[] #[] db proof #[] badgeOpts expected
+  unless expected.all gaps.contains && refreshed.isEmpty do
+    throw (IO.userError "incremental event role gaps must follow the checked contribution")
 
 /-- Verify `scanInputs` with `trackCoverage := false` and pre-allocated fork arrays
 produces identical `InputPrefix` and fork arrays to `trackCoverage := true`. -/

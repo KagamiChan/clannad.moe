@@ -8,6 +8,7 @@ import { languages, loadGuide } from '../planner/guide-loader.ts'
 import { generatePlanner } from '../planner/generate-planner.ts'
 import { generateSearchIndexes } from './generate-search.ts'
 import { checkSkipCauses } from './validate-skip-causes.ts'
+import { optionTopics } from '@clannad/core/option-events'
 import { classifyDetailNode } from '@clannad/core/node-schema'
 import { isReplay, visualKind, type ReferenceCard } from '../../packages/web/src/node-schema.ts'
 import { liveChoiceNodes, optionStyle } from '../../packages/web/src/localize-guide.ts'
@@ -155,6 +156,16 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
           if (ref.kind === 'node') refs.add(ref.nodeId)
         for (const group of comment?.optionGroups ?? []) {
           for (const choice of group.choices) if (choice.choiceRef) refs.add(choice.choiceRef.nodeId)
+          for (const key of optionTopics(group, guide.manifest.assets?.eventMarks)) {
+            if (key !== 'Basketball' && key !== 'Baseball' && key !== 'Impression')
+              refs.add(guide.manifest.assets!.optionLinks![key].nodeId)
+          }
+          for (const role of group.eventRoles ?? []) {
+            if (role.role !== 'alternative') continue
+            refs.add(role.bypass.nodeId)
+            const parent = parents.get(role.bypass.nodeId)
+            if (parent) refs.add(parent)
+          }
         }
       }
       const references = Object.fromEntries(

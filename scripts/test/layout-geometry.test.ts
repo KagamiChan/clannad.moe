@@ -8,7 +8,7 @@ import { computeLayout, measureCardHeight, MIN_CARD_W, prepareLayout } from '../
 import { liveChoiceNodes, localizeSection } from '../../packages/web/src/localize-guide.ts'
 import { displayKinds, presentChapter } from '../../packages/web/src/presentation.ts'
 import { auditGeometry, crossing } from '../web/geometry.ts'
-import { eventMarks, guide, liveChoices, menuTable, readLocale, sections } from './guide-fixture.ts'
+import { commentContext, eventMarks, guide, liveChoices, menuTable, readLocale, sections } from './guide-fixture.ts'
 
 function node(id: string, kind = 'option', text = id): GraphNode {
   return { id, kind, text, routeBadges: [], jumps: [] }
@@ -287,12 +287,19 @@ test('single-choice events move to children without leaving paths or empty notes
     const file = 'sections/public/apr-' + day + '.json'
     const neutral = guide.sections.get(file.slice('sections/'.length, -5))!
     const { values } = readLocale('zh', file)
-    const { reading, attribution } = presentChapter(localizeSection(neutral, values), eventMarks)
+    const { reading, attribution } = presentChapter(
+      localizeSection(neutral, values, { ...commentContext('zh'), eventMarks }),
+      eventMarks,
+    )
     assert.equal(attribution.pathGroupsByParent.has(parent), false)
     assert.ok(attribution.eventMarksByNode.get(child)?.length)
-    assert.equal(
-      attribution.attributedGroupsByNode.get(child)?.[0].eventNote,
-      values['node.' + parent + '.comment.optionNote.0'],
+    const note = attribution.attributedGroupsByNode.get(child)?.[0]
+    assert.ok(note?.eventNote)
+    assert.ok(
+      note.eventNoteSegments?.some(
+        (s) =>
+          s.kind === 'ref' && s.ref.kind === 'node' && s.ref.nodeId === (day === '19' ? 'apr18_0560' : 'apr21_0300'),
+      ),
     )
     assert.equal(
       hasRemainingCommentBody(
