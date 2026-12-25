@@ -495,15 +495,10 @@ function deriveRouteCommitHint(
   }
   const routeSegment = routeSegmentFor(commit.routeId, core, routeText)
   const publicSegment = routeSegmentFor('public', core, routeText)
-  const leaveOptionSegment: CommentSelectSegment = {
-    kind: 'ref',
-    ref: { kind: 'node', sectionId: section.sectionId, nodeId: commit.leaveOption.id },
-    text: label(commit.leaveOption),
-  }
   const key = commit.exitsOthers ? 'hint.routeCommitExclusive' : 'hint.routeCommit'
   const template = core[key]
   if (!template) return undefined
-  return renderTemplateSegments(template, [optionSegment, routeSegment, publicSegment, leaveOptionSegment])
+  return renderTemplateSegments(template, [optionSegment, routeSegment, publicSegment])
 }
 
 export function localizeSection(

@@ -144,7 +144,6 @@ export function findRouteCommit(section: NeutralSection, node: NeutralSection['n
     .filter((child): child is NeutralSection['nodes'][number] => child?.kind === 'option')
   if (options.length !== 2) return undefined
   const commits: { option: NeutralSection['nodes'][number]; routeId: string }[] = []
-  const stays: NeutralSection['nodes'][number][] = []
   for (const option of options) {
     const nexts = section.edges
       .filter((edge) => edge.from === option.id)
@@ -160,12 +159,11 @@ export function findRouteCommit(section: NeutralSection, node: NeutralSection['n
       const dayJump = [option, ...nexts]
         .flatMap((item) => item.jumps)
         .find((item) => item.kind === 'transition' && item.target.sectionId.startsWith('public/'))
-      if (!dayJump && !endsRun) stays.push(option)
+      if (dayJump || endsRun) return undefined
     }
   }
-  if (commits.length !== 1 || stays.length !== 1) return undefined
+  if (commits.length !== 1) return undefined
   const { option, routeId } = commits[0]
-  const leaveOption = stays[0]
   const exitsOthers = option.routeBadges.some((badge) => badge.effect === 'exit')
-  return { option, leaveOption, routeId, exitsOthers }
+  return { option, routeId, exitsOthers }
 }

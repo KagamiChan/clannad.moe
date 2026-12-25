@@ -24,6 +24,23 @@ afterAll(async () => {
   await fixture.close()
 })
 
+test('route hints only bind the committing answer when a sibling can enter another route automatically', async () => {
+  const { chapters } = await fixture.getLocale('en', false)
+  const { cards } = chapters.find((chapter) => chapter.sectionId === 'public/apr-24')!
+  for (const [menu, option] of [
+    ['apr24_0380', 'apr24_0390'],
+    ['apr24_0450', 'apr24_0470'],
+    ['apr24_0820', 'apr24_0830'],
+  ]) {
+    const refs = cards
+      .get(menu)!
+      .comment!.selectSegments!.flatMap((segment) =>
+        segment.kind === 'ref' && segment.ref.kind === 'node' ? [segment.ref.nodeId] : [],
+      )
+    assert.deepEqual(refs, [option])
+  }
+})
+
 test('unified semantic projection preserves corpus parity across reading and Markdown', async () => {
   const { ui, nodeIndex, steamMenus, chapters } = await fixture.getLocale('en', false)
   const counterFlags = new Set(guide.saves.clears.filter((c) => c.kind === 'counter').map((c) => c.flag))
