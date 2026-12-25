@@ -8,7 +8,7 @@ import { reducedParent } from './card-slots.ts'
 import { buildOptionAttribution, hasRemainingCommentBody, type OptionAttribution } from '@clannad/core/option-events'
 import { computeLayout, contractHiddenNodes } from './layout.ts'
 import { localeSeparator, type Lang } from '@clannad/core/language'
-import type { ChoiceRef, CommentSelectSegment, GraphNode, Section } from '@clannad/core/types'
+import type { ChoiceRef, CommentSelectSegment, GraphNode, GuidanceRule, Section } from '@clannad/core/types'
 import type { ActiveSavePoint } from './save-points.ts'
 
 export function hasNonCautionCommentBody(
@@ -118,7 +118,7 @@ type FactContext = {
         source: ChoiceRef
         heading: string
         summary: string
-        rules: NonNullable<NonNullable<GraphNode['comment']>['rules']>
+        rules: GuidanceRule[]
       }
     | undefined
 }
@@ -233,15 +233,17 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   const caution = comment?.caution ? { text: comment.caution, segments: comment.cautionSegments } : undefined
   const supplement =
     model.semanticKind === 'condition' && comment
-      ? { ...node, formulaRules: undefined, comment: { ...comment, rules: undefined, selectSegments: [] } }
+      ? { ...node, derivedRules: undefined, comment: { ...comment, selectSegments: [] } }
       : node
   const hasCommentNoteBody = hasNonCautionCommentBody(supplement, paths, false)
   const noteHeading = hasCommentNoteBody ? distinctNoteTitle(node) : undefined
-  const rules = (node.formulaRules ?? comment?.rules)?.map((rule, i) => ({ ...rule, id: node.id + ':rule:' + i }))
+  const rules = node.derivedRules?.map((rule, i) => ({ ...rule, id: node.id + ':rule:' + i }))
   const hint = owned?.comment.selectSegments.length
     ? { id: owned.id + ':hint', segments: owned.comment.selectSegments }
     : undefined
-  const hideDerivedScriptNote = Boolean(detail?.scriptNoteDerived && (comment?.rules?.length || node.formulaRef))
+  const hideDerivedScriptNote = Boolean(
+    detail?.scriptNoteDerived && (node.formulaRef || (!node.conditionFormula && rules?.length)),
+  )
   return {
     model,
     source,

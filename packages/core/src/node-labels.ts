@@ -33,6 +33,10 @@ export function selectSegmentText(segments: readonly CommentSelectSegment[]): st
   return segments.map((segment) => segment.text).join('')
 }
 
+export function routeIdForBadge(key: string): string {
+  return key === 'fuko' ? 'fuuko' : key
+}
+
 export function routeTextResolver(core: Readonly<Record<string, string>>): (routeId: string) => string {
   const pattern = core.ui_route_name ?? '{route}'
   return (routeId) => {

@@ -1,5 +1,5 @@
 import { findRouteCommit, menuHints } from '@clannad/core/menu-table'
-import { nodeLabels, routeTextResolver } from '@clannad/core/node-labels'
+import { nodeLabels, routeIdForBadge, routeTextResolver } from '@clannad/core/node-labels'
 export { routeTextResolver }
 import { skipBadgeKind } from '@clannad/core/skip-causes'
 import type { LangKey } from '@clannad/core/language'
@@ -19,6 +19,7 @@ import type {
   CommentSelectSegment,
   ConditionFormula,
   GraphNode,
+  GuidanceRule,
   NeutralComment,
   OptionEventLinks,
   NeutralSection,
@@ -30,7 +31,7 @@ import {
   resolveCommentTitle,
   resolveNodeLabel,
 } from '@clannad/core/choice-ref'
-import { parseSelectTemplate, ruleDate, selectSegmentText } from './comment-template.ts'
+import { parseSelectTemplate, selectSegmentText } from './comment-template.ts'
 
 export type SteamOutcome = {
   text: string
@@ -219,10 +220,6 @@ export function localizeComment(
     caution,
     cautionSegments: optionalSegments(caution),
     selectSegments: comment.selectId ? segmentsFor(text(values, comment.selectId)) : [],
-    rules: comment.rules?.map(({ kind, date, textId }) => {
-      const segments = segmentsFor(text(values, textId))
-      return { kind, date: ruleDate(date, segments), segments }
-    }),
     events: comment.events ?? [],
     ...(comment.eventNoteId ? eventNote(comment.eventNoteId) : { eventNote: '', eventNoteSegments: undefined }),
     optionGroups: comment.optionGroups.map((group) => ({
@@ -273,7 +270,7 @@ function routeSegmentFor(
   core: Readonly<Record<string, string>>,
   routeText?: (routeId: string) => string,
 ): CommentSelectSegment {
-  const routeId = routeKey === 'fuko' ? 'fuuko' : routeKey
+  const routeId = routeIdForBadge(routeKey)
   return {
     kind: 'ref',
     ref: { kind: 'route', routeId },
@@ -579,6 +576,7 @@ export function localizeSection(
     liveMenuIds?: string[]
     choices?: ReadonlySet<string | null>
     derivedAsides?: Readonly<Record<string, readonly string[]>>
+    routeRules?: Readonly<Record<string, GuidanceRule[]>>
   } = {},
 ): Section {
   const core = context.core ?? {}
@@ -624,7 +622,7 @@ export function localizeSection(
   const quizOwners = new Map<
     string,
     {
-      rules: NonNullable<NonNullable<GraphNode['comment']>['rules']>
+      rules: GuidanceRule[]
       caution: string
       cautionSegments?: CommentSelectSegment[]
     }
@@ -655,7 +653,7 @@ export function localizeSection(
       const template = text(core, key)
       return template ? parseSelectTemplate(template, refs, resolveQuizRef) : []
     }
-    const rules: NonNullable<NonNullable<GraphNode['comment']>['rules']> = (
+    const rules: GuidanceRule[] = (
       [
         { kind: 'case', segments: parseQuizTemplate('shrinkingQuiz.rule.pool') },
         { kind: 'case', segments: parseQuizTemplate('shrinkingQuiz.rule.shrink') },
@@ -696,7 +694,7 @@ export function localizeSection(
     subtitle: section.subtitle,
     nodes: section.nodes.map((node) => {
       const nodeText = label(node)
-      let formulaRules: GraphNode['formulaRules']
+      let formulaRules: GuidanceRule[] | undefined
       const formulaSource = node.conditionFormula
         ? node
         : node.formulaRef?.sectionId === section.sectionId
@@ -751,7 +749,6 @@ export function localizeSection(
         derivedQuiz && localizedComment
           ? {
               ...localizedComment,
-              rules: derivedQuiz.rules.length ? derivedQuiz.rules : localizedComment.rules,
               caution: derivedQuiz.caution || localizedComment.caution,
               cautionSegments: derivedQuiz.cautionSegments ?? localizedComment.cautionSegments,
             }
@@ -798,7 +795,7 @@ export function localizeSection(
           retry ? { ...jump, retry: { kind: retry.kind, text: text(values, retry.textId) } } : jump,
         ),
         ...nodeLabels({ endingMeta }, values, context.nodeIndex?.get(node.id)?.endingMeta),
-        formulaRules,
+        derivedRules: formulaRules ?? derivedQuiz?.rules ?? context.routeRules?.[node.id],
         sourceKind: context.nodeIndex?.get((node.choiceRef ?? node.conditionRef)?.nodeId ?? '')?.sourceKind,
         optionStyle:
           node.kind === 'option' && context.choices ? optionStyle(section, node.id, context.choices) : undefined,

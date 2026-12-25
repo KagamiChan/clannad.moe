@@ -107,8 +107,8 @@ declared ordered choices. Unknown tests follow both edges. Calls retain
 their actual return stack. Interrupts and returns to the title terminate
 the current run. A possible bypass or exhausted search never certifies a role. -/
 private def excludes (p : Program) (g : Solver.Graph) (goals : Array Nat)
-    (steps : Array Step) (ifVisited : Bool) (slice : List Nat) : Bool := Id.run do
-  let keys := (1089 :: slice ++ (steps.flatMap id).toList.flatMap scopeKeys).eraseDups
+    (steps : Array Step) (ifVisited : Bool) (slice : List Nat) (bypass : Step) : Bool := Id.run do
+  let keys := (1089 :: slice ++ (steps.flatMap id ++ bypass).toList.flatMap scopeKeys).eraseDups
   let live := predecessors g goals
   let mut todo : List Frame := p.entries.toList.map fun entry =>
     {pc := g.vertex ⟨entry.scene, 0⟩, regs := Array.mkArray keys.length (some 0)}
@@ -140,8 +140,11 @@ private def excludes (p : Program) (g : Solver.Graph) (goals : Array Nat)
     | .menu r opts =>
       let visited := s.visited || steps[0]!.any (inScope keys s n.pos true)
       for i in [:opts.size] do
-        let hit := steps[s.matched]!.any fun o =>
+        let matchesChoice := fun (o : Observation) =>
           o.action == some (.choose i) && inScope keys s n.pos false o
+        -- A bypass must be certain. An unknown scope keeps this path in the search.
+        if bypass.any matchesChoice then continue
+        let hit := steps[s.matched]!.any matchesChoice
         let matched := if hit then s.matched+1 else s.matched
         if matched < steps.size then
           todo := {next with regs := write keys s.regs r (some i), matched, visited} :: todo
@@ -150,21 +153,30 @@ private def excludes (p : Program) (g : Solver.Graph) (goals : Array Nat)
 
 /-- Only unambiguous physical menu observations may discharge a step.
 Ignore a target's extra scope tests conservatively when ruling out paths. -/
+private def menuStep (c : Catalog) (choice : String) : Option Step := do
+  let mut step : Step := #[]
+  for site in sitesFor c choice do
+    guard (site.site.action matches some (.choose _))
+    guard (site.prior.isNone && site.excludedChoices.isEmpty)
+    step := step.push site.site
+  guard !step.isEmpty
+  return step
+
+/-- Rule out reaching any goal without the ordered choices in a single run.
+An optional bypass restricts the claim to runs that did not take that answer. -/
+def requiresSequence (p : Program) (g : Solver.Graph) (c : Catalog)
+    (choices : Array String) (goals : Array Nat) (ifVisited : Bool)
+    (registers : Array (List Nat)) (unlessPicked : Option String := none) : Bool := Id.run do
+  let some steps := choices.mapM (menuStep c) | return false
+  let some bypass := unlessPicked.toArray.mapM (menuStep c) | return false
+  if steps.isEmpty || goals.isEmpty || goals.any (· >= g.nodes.size) then return false
+  return registers.any fun slice => excludes p g goals steps ifVisited slice (bypass.flatMap id)
+
 def check (p : Program) (g : Solver.Graph) (c : Catalog)
-    (choices : Array Guide.GroupChoice) (event : String) (ifVisited : Bool) : Bool := Id.run do
-  let mut steps := #[]
-  for choice in choices do
-    let mut step : Step := #[]
-    for site in sitesFor c choice.choiceRef.nodeId do
-      let some (.choose _) := site.site.action | return false
-      if site.prior.isSome || !site.excludedChoices.isEmpty then return false
-      step := step.push site.site
-    if step.isEmpty then return false
-    steps := steps.push step
+    (choices : Array Guide.GroupChoice) (event : String) (ifVisited : Bool) : Bool :=
   let goals := if event == "schoolTransfer" then
       g.nodes.filterMap fun n => if schoolTransfer p n.pos true then some (g.vertex n.pos) else none
     else (sites p c event).map fun o => g.vertex o.cursor
-  if steps.isEmpty || goals.isEmpty || goals.any (· >= g.nodes.size) then return false
-  return (slices event).any fun slice => excludes p g goals steps ifVisited slice
+  requiresSequence p g c (choices.map (·.choiceRef.nodeId)) goals ifVisited (slices event)
 
 end Clannad.Verify.EventNecessity

@@ -9,7 +9,7 @@ import { EventBadge, ReferenceIcon, trapOutline } from './flowchart-node-card'
 import { localeSeparator, m, sectionTitle, type Lang } from './i18n'
 import { RouteIcon } from './icons'
 import { manifest, routeEntry, sectionLink } from './manifest'
-import type { CommentSelectSegment, GraphNode } from '@clannad/core/types'
+import type { CommentSelectSegment, GraphNode, GuidanceRule } from '@clannad/core/types'
 
 type Comment = NonNullable<GraphNode['comment']>
 const marks = manifest.assets?.eventMarks ?? []
@@ -167,13 +167,7 @@ export function CommentSegments({ segments, lang }: { segments: CommentSelectSeg
   )
 }
 
-export function ConditionRules({
-  rules,
-  lang,
-}: {
-  rules: (NonNullable<Comment['rules']>[number] & { id?: string })[]
-  lang: Lang
-}) {
+export function ConditionRules({ rules, lang }: { rules: (GuidanceRule & { id?: string })[]; lang: Lang }) {
   return (
     <ol className="grid list-none gap-2 p-0 text-sm leading-[1.7]">
       {rules.map((rule, index) => (
@@ -314,7 +308,7 @@ export function OptionPathSection({
 
 export function CommentBody({
   comment,
-  rules = comment.rules,
+  rules,
   preserveRuleOrder = false,
   lang,
   headerEvents = false,
@@ -324,7 +318,7 @@ export function CommentBody({
   pathsHeading,
 }: {
   comment: Comment
-  rules?: (NonNullable<Comment['rules']>[number] & { id?: string })[]
+  rules?: (GuidanceRule & { id?: string })[]
   preserveRuleOrder?: boolean
   lang: Lang
   headerEvents?: boolean
@@ -333,8 +327,9 @@ export function CommentBody({
   optionGroups?: Comment['optionGroups']
   pathsHeading?: string | null
 }) {
-  const outcomes = preserveRuleOrder ? undefined : rules?.filter((rule) => rule.kind === 'outcome')
-  const supporting = preserveRuleOrder ? rules : rules?.filter((rule) => rule.kind !== 'outcome')
+  const ordered = preserveRuleOrder || rules?.some((rule) => rule.date)
+  const outcomes = ordered ? undefined : rules?.filter((rule) => rule.kind === 'outcome')
+  const supporting = ordered ? rules : rules?.filter((rule) => rule.kind !== 'outcome')
   const secondary = rules?.length || comment.selectSegments.length || (includeCaution && comment.caution)
   return (
     <>

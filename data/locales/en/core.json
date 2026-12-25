@@ -210,6 +210,14 @@
     "loop.reduced": "• {0} continues immediately.\n• {1} and {2} each play a scene, then disappear from the menu.\n• When only {0} remains, the game takes it automatically.",
     "loop.master": "Choosing Master returns you to this menu. Pick Lv1 or Lv2 to continue.",
     "loop.search": "Return to {0} to keep looking. If no one joins after all {1} locations, continue at {2}.\n• If you chose {3}, follow {4} to choose between practice and spending time with Mei.\n• If you chose the other option or skipped the menu, follow {5} and skip that choice.",
-    "loop.return": "{0} · Return to {1} and choose again at {2}."
+    "loop.return": "{0} · Return to {1} and choose again at {2}.",
+    "routeGuide.sequence": "Both {0} and {1} require these two choices. The later choice {2} is optional for both, but required for {3} and {4}.",
+    "routeGuide.alternative": "You can meet {person} the next day whether or not you chose {1} at {0}. If you chose {2} or skipped that menu, follow these steps.",
+    "routeGuide.encounterOnly": "Then choose {0} → {1} to get to know {person} for later special events. You can no longer enter {2}.",
+    "routeGuide.exclusive": "Choose {0} to keep {1} open. This is the only option that does so. You leave {2} and miss the chance to get to know {person}.",
+    "routeGuide.encounter": "Choose {0} → {1} to get to know {person}. Choosing {2} closes both routes. To keep {5} open with {0}, you must have chosen {3} when talking to {helper} on {firstDay}, then {4} in the classroom next door on {secondDay}. Otherwise, getting to know {person} only affects later special events.",
+    "routeGuide.entry": "After you choose {0}, your progress on {1} and {2} determines whether you need to choose again tomorrow evening.",
+    "routeGuide.automatic": "If neither {0} nor {1} is active, you stay on the {2} during the day and automatically enter {3} that evening.",
+    "routeGuide.manual": "If you are still on {0} or {1} that afternoon, the {2} menu appears. Choose {3} to enter {4}."
   }
 }

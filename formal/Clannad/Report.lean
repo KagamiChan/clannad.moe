@@ -1,4 +1,5 @@
 import Clannad.Verify.Planner
+import Clannad.Verify.RouteGuidance
 import Clannad.Verify.SaveBindings
 import Clannad.Verify.Worklist
 
@@ -159,6 +160,7 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
   let lights := opts.lights book
   let badgesTask ← if opts.includes .badges then
     some <$> IO.asTask (IO.lazyPure fun _ =>
+      routeGuidanceFindings p graph c book d.db opts.sectionId ++
       chapters.flatMap fun ch =>
         badgeFindings ch d.proved ++ commitExclusivityFindings ch d.db ++
           endingExclusionFindings ch d.db ++ optionGroupFindings ch d.proved ++
@@ -351,7 +353,7 @@ def openGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array 
   let mut jobs : Array (_root_.Task (Except IO.Error (Array (String × String)))) := #[]
   if opts.includes .badges then
     jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
-      (chapters.flatMap fun ch =>
+      (routeGuidanceFindings p graph c book db opts.sectionId ++ chapters.flatMap fun ch =>
         badgeFindings ch proved ++ commitExclusivityFindings ch db ++
           endingExclusionFindings ch db ++ optionGroupFindings ch proved ++
           eventRoleFindings p graph c ch proved).filterMap fun f =>
@@ -478,7 +480,8 @@ def openGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array 
     (lookup : Cursor → Array Path) (downstreamGaps : Std.HashSet (String × String))
     (skipCausesGaps : Thunk (Std.HashSet (String × String)))
     (saveBindingsGaps : Thunk (Std.HashSet (String × String)))
-    (commitExclusivityGaps endingExclusionGaps eventRoleGaps promptGaps menuOutcomeGaps menuLoopGaps : Thunk (Std.HashSet String))
+    (commitExclusivityGaps endingExclusionGaps eventRoleGaps guidanceGaps promptGaps menuOutcomeGaps menuLoopGaps :
+      Thunk (Std.HashSet String))
     (menuAvailabilityGaps : Thunk (Std.HashSet (String × String)))
     (kind id : String) : Bool :=
   match kind with
@@ -487,6 +490,7 @@ def openGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array 
   | "endingExclusion" => endingExclusionGaps.get.contains id
   | "optionGroup" => !proved.contains ("optionGroup", id)
   | "optionGroupRole" => eventRoleGaps.get.contains id
+  | "routeGuidance" => guidanceGaps.get.contains id
   | "cardMapping" => true
   | "edge" =>
     if proved.contains ("edge", id) then false
@@ -586,6 +590,9 @@ def refreshOpenGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters :
   let eventRoleGaps := Thunk.mk fun _ =>
     Std.HashSet.ofList ((chapters.flatMap fun ch => eventRoleFindings p graph c ch proved).toList.filterMap fun f =>
       if f.status == "EVIDENCE_GAP" then some f.id else none)
+  let guidanceGaps := Thunk.mk fun _ =>
+    Std.HashSet.ofList ((routeGuidanceFindings p graph c book db opts.sectionId).toList.filterMap fun f =>
+      if f.status == "EVIDENCE_GAP" then some f.id else none)
   let saveBindingsGaps : Thunk (Std.HashSet (String × String)) := Thunk.mk fun _ =>
     if opts.sectionId.isNone then
       match saveData with
@@ -610,7 +617,8 @@ def refreshOpenGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters :
   let lookup := historyLookup db
   return previous.filter fun (kind, id) =>
     isGapStillOpen p c chapters menus claims db proved lookup downstreamGaps skipCausesGaps saveBindingsGaps
-      commitExclusivityGaps endingExclusionGaps eventRoleGaps promptGaps menuOutcomeGaps menuLoopGaps menuAvailabilityGaps kind id
+      commitExclusivityGaps endingExclusionGaps eventRoleGaps guidanceGaps promptGaps menuOutcomeGaps menuLoopGaps
+      menuAvailabilityGaps kind id
 
 @[noinline] private def runFinalReportImpl (p : Program) (graph : Graph) (c : Catalog)
     (book chapters : Array Guide.Section) (table : Guide.Menus) (menus : Array GameMenu)

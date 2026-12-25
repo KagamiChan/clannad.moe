@@ -184,14 +184,12 @@ export function checkCommentTemplates(comment: NeutralComment, values: Record<st
     comment.cautionId,
     comment.eventNoteId,
     ...comment.optionGroups.map((group) => group.eventNoteId),
-    ...(comment.rules?.map((rule) => rule.textId) ?? []),
   ]
   for (const id of ids) {
     if (!id) continue
     const template = values[id]
     check(typeof template === 'string', `missing comment template ${id}`)
     if (typeof template !== 'string') continue
-    if (comment.rules?.some((rule) => rule.textId === id)) check(!!template.trim(), `empty rule ${id}`)
     checkTemplatePlaceholders(id, template, refs.length, used, check)
   }
   for (let i = 0; i < refs.length; i++) check(used.has(i), `drops selectRefs[${i}]`)

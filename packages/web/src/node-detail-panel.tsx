@@ -367,7 +367,7 @@ function NoteSection({
         headerEvents
         comment={comment}
         rules={rules}
-        preserveRuleOrder={Boolean(node.formulaRules?.length)}
+        preserveRuleOrder={Boolean(node.formulaRef || node.conditionFormula)}
         lang={lang}
         optionGroups={paths}
       />
@@ -766,6 +766,7 @@ function ChoiceOptionDetail(props: Props) {
             <CommentBody
               headerEvents={false}
               comment={borrowed.node.comment!}
+              rules={borrowed.node.derivedRules}
               lang={lang}
               optionGroups={borrowed.otherMenuPaths.map((item) => item.group)}
               pathsHeading={m.ui_other_choice_paths({}, locale)}

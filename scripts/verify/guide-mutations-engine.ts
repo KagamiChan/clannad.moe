@@ -25,7 +25,7 @@ export const DECLARATION_FAMILIES = [
   'save-bindings.json',
   'steam-achievements.json',
   'targetRule',
-  'comment.rules',
+  'routeGuidance',
   'endingMeta.guideNote',
   'routeCommit',
   'routeDeadlines',
