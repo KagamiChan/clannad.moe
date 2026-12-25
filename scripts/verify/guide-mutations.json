@@ -2,6 +2,92 @@
   "schemaVersion": 1,
   "mutations": [
     {
+      "id": "availability-apr17-round-four-missing-first-choice",
+      "family": "menuAvailability",
+      "description": "Regress round four to the old one-choice condition, ignoring where Tomoya stayed in round two.",
+      "file": "menus.json",
+      "patches": [
+        {
+          "op": "replace",
+          "path": "/alternatePrompts/00024710/0/availability",
+          "value": {
+            "kind": "not",
+            "expr": {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-17",
+                "nodeId": "apr17_0090"
+              }
+            }
+          }
+        }
+      ],
+      "scope": { "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "availability-return-inverted-guard",
+      "family": "menuAvailability",
+      "description": "Reverse the Misae invitation guard without changing either search return prompt.",
+      "file": "menus.json",
+      "patches": [
+        { "op": "replace", "path": "/alternatePrompts/18070190/0/returnGuard/taken", "value": false }
+      ],
+      "scope": { "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "availability-node-weakened-gate",
+      "family": "menuAvailability",
+      "description": "Keep the original number of prerequisites but make the April 24 choice unconditional.",
+      "file": "menus.json",
+      "patches": [
+        { "op": "replace", "path": "/nodes/apr23_0240/availability/items/1", "value": { "kind": "orbs", "minimum": 0 } }
+      ],
+      "scope": { "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "availability-alternate-tautology",
+      "family": "menuAvailability",
+      "description": "Replace the conditional April 17 prompt with a formula true even on replays with the primary prompt.",
+      "file": "menus.json",
+      "patches": [
+        { "op": "replace", "path": "/alternatePrompts/00023150/0/availability", "value": { "kind": "orbs", "minimum": 0 } }
+      ],
+      "scope": { "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "availability-node-tautology",
+      "family": "menuAvailability",
+      "description": "Advertise the second April 20 follow-up even when the first choice bypasses it.",
+      "file": "menus.json",
+      "patches": [
+        { "op": "replace", "path": "/nodes/apr20_0120/availability", "value": { "kind": "orbs", "minimum": 0 } }
+      ],
+      "scope": { "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "availability-node-omitted-clause",
+      "family": "menuAvailability",
+      "description": "Omit the last choice needed for Yukine's follow-up from a nonconstant formula.",
+      "file": "menus.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/apr23_0240/availability/items/2/ref/nodeId", "value": "yukine_0030" },
+        { "op": "remove", "path": "/nodes/apr23_0240/availability/items/2" }
+      ],
+      "scope": { "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
       "id": "menu-loop-move-reduced-menu",
       "family": "menuLoop",
       "description": "Move a detour to the direct exit without changing the number of reduced menus.",

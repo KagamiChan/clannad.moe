@@ -6472,6 +6472,153 @@
       }
     }
   },
+  "alternatePrompts": {
+    "18070190": [
+      {
+        "availability": {
+          "kind": "picked",
+          "ref": {
+            "sectionId": "public/apr-15",
+            "nodeId": "apr15_0300"
+          }
+        },
+        "promptSource": {
+          "scene": "seen6428.ss",
+          "line": 4340,
+          "serial": "18081740"
+        },
+        "outcomeId": "menu.6428:769.alt.misae.outcome",
+        "returnGuard": {
+          "scene": "seen6428.ss",
+          "line": 3781,
+          "taken": true
+        }
+      },
+      {
+        "availability": {
+          "kind": "not",
+          "expr": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-15",
+              "nodeId": "apr15_0300"
+            }
+          }
+        },
+        "promptSource": {
+          "scene": "seen6428.ss",
+          "line": 4345,
+          "serial": "18081760"
+        },
+        "outcomeId": "menu.6428:769.alt.skipMisae.outcome",
+        "returnGuard": {
+          "scene": "seen6428.ss",
+          "line": 3781,
+          "taken": false
+        }
+      }
+    ],
+    "18081940": [
+      {
+        "availability": {
+          "kind": "picked",
+          "ref": {
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0230"
+          }
+        },
+        "promptSource": {
+          "scene": "seen6428.ss",
+          "line": 4539,
+          "serial": "18082230"
+        },
+        "promptId": "menu.6428:4457.alt.prompt"
+      }
+    ],
+    "00025750": [
+      {
+        "availability": {
+          "kind": "picked",
+          "ref": {
+            "sectionId": "public/apr-16",
+            "nodeId": "apr16_0210"
+          }
+        },
+        "promptSource": {
+          "scene": "seen0417.ss",
+          "line": 1202,
+          "serial": "00025730"
+        },
+        "promptId": "menu.0417:1209.alt.prompt"
+      }
+    ],
+    "00023150": [
+      {
+        "availability": {
+          "kind": "not",
+          "expr": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-17",
+              "nodeId": "apr17_0060"
+            }
+          }
+        },
+        "promptSource": {
+          "scene": "seen0417.ss",
+          "line": 434,
+          "serial": "00023130"
+        },
+        "promptId": "menu.0417:446.alt.prompt"
+      }
+    ],
+    "00024710": [
+      {
+        "availability": {
+          "kind": "all",
+          "items": [
+            {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-17",
+                "nodeId": "apr17_0070"
+              }
+            },
+            {
+              "kind": "picked",
+              "ref": {
+                "sectionId": "public/apr-17",
+                "nodeId": "apr17_0100"
+              }
+            }
+          ]
+        },
+        "promptSource": {
+          "scene": "seen0417.ss",
+          "line": 915,
+          "serial": "00024690"
+        },
+        "promptId": "menu.0417:446.alt.prompt"
+      }
+    ],
+    "04037540": [
+      {
+        "availability": {
+          "kind": "picked",
+          "ref": {
+            "sectionId": "public/apr-22",
+            "nodeId": "apr22_0810"
+          }
+        },
+        "promptSource": {
+          "scene": "seen1427.ss",
+          "line": 361,
+          "serial": "04037560"
+        },
+        "outcomeId": "menu.1427:365.alt.outcome"
+      }
+    ]
+  },
   "bindings": [
     {
       "scriptMenuId": "0414:697",
@@ -6716,26 +6863,6 @@
       "choiceNodes": [
         "apr17_0090",
         "apr17_0100"
-      ],
-      "alternatePrompts": [
-        {
-          "availability": {
-            "kind": "not",
-            "expr": {
-              "kind": "picked",
-              "ref": {
-                "sectionId": "public/apr-17",
-                "nodeId": "apr17_0060"
-              }
-            }
-          },
-          "promptSource": {
-            "scene": "seen0417.ss",
-            "line": 434,
-            "serial": "00023130"
-          },
-          "promptId": "menu.0417:446.alt.prompt"
-        }
       ]
     },
     {
@@ -6745,26 +6872,6 @@
       "choiceNodes": [
         "apr17_0120",
         "apr17_0130"
-      ],
-      "alternatePrompts": [
-        {
-          "availability": {
-            "kind": "not",
-            "expr": {
-              "kind": "picked",
-              "ref": {
-                "sectionId": "public/apr-17",
-                "nodeId": "apr17_0090"
-              }
-            }
-          },
-          "promptSource": {
-            "scene": "seen0417.ss",
-            "line": 915,
-            "serial": "00024690"
-          },
-          "promptId": "menu.0417:446.alt.prompt"
-        }
       ]
     },
     {
@@ -6774,23 +6881,6 @@
       "choiceNodes": [
         "apr17_0180",
         "apr17_0190"
-      ],
-      "alternatePrompts": [
-        {
-          "availability": {
-            "kind": "picked",
-            "ref": {
-              "sectionId": "public/apr-16",
-              "nodeId": "apr16_0210"
-            }
-          },
-          "promptSource": {
-            "scene": "seen0417.ss",
-            "line": 1202,
-            "serial": "00025730"
-          },
-          "promptId": "menu.0417:1209.alt.prompt"
-        }
       ]
     },
     {
@@ -8899,26 +8989,6 @@
       "choiceNodes": [
         "sunohara_0300",
         "sunohara_0310"
-      ],
-      "alternatePrompts": [
-        {
-          "availability": {
-            "kind": "not",
-            "expr": {
-              "kind": "picked",
-              "ref": {
-                "sectionId": "public/apr-17",
-                "nodeId": "apr17_0090"
-              }
-            }
-          },
-          "promptSource": {
-            "scene": "seen0417.ss",
-            "line": 915,
-            "serial": "00024690"
-          },
-          "promptId": "menu.0417:446.alt.prompt"
-        }
       ]
     },
     {
@@ -9215,23 +9285,6 @@
       "choiceNodes": [
         "fuuko_0240",
         "fuuko_0250"
-      ],
-      "alternatePrompts": [
-        {
-          "availability": {
-            "kind": "picked",
-            "ref": {
-              "sectionId": "public/apr-22",
-              "nodeId": "apr22_0810"
-            }
-          },
-          "promptSource": {
-            "scene": "seen1427.ss",
-            "line": 361,
-            "serial": "04037560"
-          },
-          "outcomeId": "menu.1427:365.alt.outcome"
-        }
       ]
     },
     {
@@ -9866,23 +9919,6 @@
       ],
       "alternateScriptMenuIds": [
         "6428:4542"
-      ],
-      "alternatePrompts": [
-        {
-          "availability": {
-            "kind": "picked",
-            "ref": {
-              "sectionId": "nagisa",
-              "nodeId": "nagisa_0230"
-            }
-          },
-          "promptSource": {
-            "scene": "seen6428.ss",
-            "line": 4539,
-            "serial": "18082230"
-          },
-          "promptId": "menu.6428:4457.alt.prompt"
-        }
       ]
     },
     {
@@ -9938,23 +9974,6 @@
       "choiceNodes": [
         "nagisa_1240",
         "nagisa_1250"
-      ],
-      "alternatePrompts": [
-        {
-          "availability": {
-            "kind": "picked",
-            "ref": {
-              "sectionId": "nagisa",
-              "nodeId": "nagisa_0230"
-            }
-          },
-          "promptSource": {
-            "scene": "seen6428.ss",
-            "line": 4539,
-            "serial": "18082230"
-          },
-          "promptId": "menu.6428:4457.alt.prompt"
-        }
       ]
     },
     {
@@ -10011,41 +10030,6 @@
       "choiceNodes": [
         "nagisa_0310",
         "nagisa_0320"
-      ],
-      "alternatePrompts": [
-        {
-          "availability": {
-            "kind": "picked",
-            "ref": {
-              "sectionId": "public/apr-15",
-              "nodeId": "apr15_0300"
-            }
-          },
-          "promptSource": {
-            "scene": "seen6428.ss",
-            "line": 4340,
-            "serial": "18081740"
-          },
-          "outcomeId": "menu.6428:769.alt.misae.outcome"
-        },
-        {
-          "availability": {
-            "kind": "not",
-            "expr": {
-              "kind": "picked",
-              "ref": {
-                "sectionId": "public/apr-15",
-                "nodeId": "apr15_0300"
-              }
-            }
-          },
-          "promptSource": {
-            "scene": "seen6428.ss",
-            "line": 4345,
-            "serial": "18081760"
-          },
-          "outcomeId": "menu.6428:769.alt.skipMisae.outcome"
-        }
       ]
     },
     {
@@ -10055,41 +10039,6 @@
       "choiceNodes": [
         "nagisa_0350",
         "nagisa_0360"
-      ],
-      "alternatePrompts": [
-        {
-          "availability": {
-            "kind": "picked",
-            "ref": {
-              "sectionId": "public/apr-15",
-              "nodeId": "apr15_0300"
-            }
-          },
-          "promptSource": {
-            "scene": "seen6428.ss",
-            "line": 4340,
-            "serial": "18081740"
-          },
-          "outcomeId": "menu.6428:769.alt.misae.outcome"
-        },
-        {
-          "availability": {
-            "kind": "not",
-            "expr": {
-              "kind": "picked",
-              "ref": {
-                "sectionId": "public/apr-15",
-                "nodeId": "apr15_0300"
-              }
-            }
-          },
-          "promptSource": {
-            "scene": "seen6428.ss",
-            "line": 4345,
-            "serial": "18081760"
-          },
-          "outcomeId": "menu.6428:769.alt.skipMisae.outcome"
-        }
       ]
     },
     {
@@ -10099,26 +10048,6 @@
       "choiceNodes": [
         "nagisa_0430",
         "nagisa_0440"
-      ],
-      "alternatePrompts": [
-        {
-          "availability": {
-            "kind": "not",
-            "expr": {
-              "kind": "picked",
-              "ref": {
-                "sectionId": "public/apr-17",
-                "nodeId": "apr17_0090"
-              }
-            }
-          },
-          "promptSource": {
-            "scene": "seen0417.ss",
-            "line": 915,
-            "serial": "00024690"
-          },
-          "promptId": "menu.0417:446.alt.prompt"
-        }
       ]
     },
     {
@@ -10147,41 +10076,6 @@
       "choiceNodes": [
         "nagisa_0370",
         "nagisa_0380"
-      ],
-      "alternatePrompts": [
-        {
-          "availability": {
-            "kind": "picked",
-            "ref": {
-              "sectionId": "public/apr-15",
-              "nodeId": "apr15_0300"
-            }
-          },
-          "promptSource": {
-            "scene": "seen6428.ss",
-            "line": 4340,
-            "serial": "18081740"
-          },
-          "outcomeId": "menu.6428:769.alt.misae.outcome"
-        },
-        {
-          "availability": {
-            "kind": "not",
-            "expr": {
-              "kind": "picked",
-              "ref": {
-                "sectionId": "public/apr-15",
-                "nodeId": "apr15_0300"
-              }
-            }
-          },
-          "promptSource": {
-            "scene": "seen6428.ss",
-            "line": 4345,
-            "serial": "18081760"
-          },
-          "outcomeId": "menu.6428:769.alt.skipMisae.outcome"
-        }
       ]
     },
     {
@@ -10317,26 +10211,6 @@
       "choiceNodes": [
         "gunfight_0030",
         "gunfight_0040"
-      ],
-      "alternatePrompts": [
-        {
-          "availability": {
-            "kind": "not",
-            "expr": {
-              "kind": "picked",
-              "ref": {
-                "sectionId": "public/apr-17",
-                "nodeId": "apr17_0090"
-              }
-            }
-          },
-          "promptSource": {
-            "scene": "seen0417.ss",
-            "line": 915,
-            "serial": "00024690"
-          },
-          "promptId": "menu.0417:446.alt.prompt"
-        }
       ]
     },
     {
@@ -10920,6 +10794,18 @@
           }
         ]
       },
+      "availabilityGuards": [
+        {
+          "scene": "seen0420.ss",
+          "line": 119,
+          "taken": true
+        },
+        {
+          "scene": "seen7100.ss",
+          "line": 60,
+          "taken": false
+        }
+      ],
       "availabilityTarget": "apr20_0210"
     },
     "apr23_0240": {
@@ -10950,6 +10836,23 @@
         ]
       },
       "availabilityRole": "downstream-chain",
+      "availabilityGuards": [
+        {
+          "scene": "seen0424.ss",
+          "line": 904,
+          "taken": true
+        },
+        {
+          "scene": "seen0424.ss",
+          "line": 908,
+          "taken": false
+        },
+        {
+          "scene": "seen5424.ss",
+          "line": 180,
+          "taken": true
+        }
+      ],
       "availabilityTarget": "yukine_0480"
     },
     "apr23_0500": {
@@ -10976,6 +10879,14 @@
         ]
       },
       "availabilityRole": "condition-summary",
+      "availabilityGuards": [
+        {
+          "scene": "seen0423.ss",
+          "line": 619,
+          "taken": true,
+          "conjunct": 1
+        }
+      ],
       "availabilityTarget": "apr23_0510",
       "availabilityOutcomeId": "node.apr23_0500.availabilityOutcome"
     },
@@ -11010,12 +10921,14 @@
         ]
       },
       "availabilityRole": "side-effect",
-      "availabilityGuard": {
-        "scene": "seen5424.ss",
-        "line": 587,
-        "taken": true,
-        "disjunct": 0
-      },
+      "availabilityGuards": [
+        {
+          "scene": "seen5424.ss",
+          "line": 587,
+          "taken": true,
+          "disjunct": 0
+        }
+      ],
       "availabilityOutcomeId": "node.apr23_0570.availabilityOutcome"
     },
     "apr24_0250": {
@@ -11026,11 +10939,13 @@
           "nodeId": "apr21_0480"
         }
       },
-      "availabilityGuard": {
-        "scene": "seen0424.ss",
-        "line": 206,
-        "taken": true
-      }
+      "availabilityGuards": [
+        {
+          "scene": "seen0424.ss",
+          "line": 206,
+          "taken": true
+        }
+      ]
     },
     "apr24_0260": {
       "availability": {
@@ -11043,11 +10958,13 @@
           }
         }
       },
-      "availabilityGuard": {
-        "scene": "seen0424.ss",
-        "line": 206,
-        "taken": false
-      }
+      "availabilityGuards": [
+        {
+          "scene": "seen0424.ss",
+          "line": 206,
+          "taken": false
+        }
+      ]
     },
     "sunohara_0180": {
       "availability": {
@@ -11080,12 +10997,14 @@
         ]
       },
       "availabilityRole": "side-effect",
-      "availabilityGuard": {
-        "scene": "seen5424.ss",
-        "line": 587,
-        "taken": true,
-        "disjunct": 0
-      },
+      "availabilityGuards": [
+        {
+          "scene": "seen5424.ss",
+          "line": 587,
+          "taken": true,
+          "disjunct": 0
+        }
+      ],
       "availabilityOutcomeId": "node.apr23_0570.availabilityOutcome"
     },
     "kotomi_0630": {
@@ -11165,6 +11084,19 @@
           }
         ]
       },
+      "availabilityGuards": [
+        {
+          "scene": "seen1517.ss",
+          "line": 172,
+          "taken": true
+        },
+        {
+          "scene": "seen1517.ss",
+          "line": 200,
+          "taken": false,
+          "disjunct": 2
+        }
+      ],
       "availabilityTarget": "fuuko_1610"
     },
     "fuuko_1690": {
@@ -11223,6 +11155,19 @@
           }
         ]
       },
+      "availabilityGuards": [
+        {
+          "scene": "seen1517.ss",
+          "line": 172,
+          "taken": true
+        },
+        {
+          "scene": "seen1517.ss",
+          "line": 200,
+          "taken": false,
+          "disjunct": 2
+        }
+      ],
       "availabilityTarget": "fuuko_1730"
     },
     "fuuko_1710": {
@@ -11264,6 +11209,24 @@
           }
         ]
       },
+      "availabilityGuards": [
+        {
+          "scene": "seen1517.ss",
+          "line": 172,
+          "taken": false
+        },
+        {
+          "scene": "seen1517.ss",
+          "line": 200,
+          "taken": false,
+          "disjunct": 2,
+          "scope": {
+            "scene": "seen1517.ss",
+            "line": 172,
+            "taken": false
+          }
+        }
+      ],
       "availabilityTarget": "fuuko_1740"
     },
     "apr20_0410": {

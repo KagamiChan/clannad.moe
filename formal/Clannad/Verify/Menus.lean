@@ -1323,6 +1323,69 @@ private def promptMatcher (p : Program) (source : Guide.PromptSource) :
 private def scopeMatches (scope : Option (Expr × Bool)) (regs : Store) : Bool :=
   scope.all fun (e, taken) => (e.eval regs != 0) == taken
 
+/-- Check a predicate at the decision itself, before filtering out either arm.
+A positive-only corpus cannot distinguish the rule from a tautology. -/
+private def checkAvailability (kind id label : String) (f : Guide.ConditionFormula)
+    (samples : Array (Bool × FormulaEvents × Hit)) : Finding := Id.run do
+  let mut yes : Option Hit := none
+  let mut no := false
+  for (actual, events, hit) in samples do
+    let predicted := evalFormula events f
+    if actual != predicted then
+      return finding kind id "ERROR"
+        s!"trace {hit.trace} step {hit.start} at {label}: observed={actual}, availability={predicted}" (some hit.stop)
+    if actual then
+      if yes.isNone then yes := some hit
+    else no := true
+  if yes.isNone || !no then
+    return finding kind id "EVIDENCE_GAP"
+      s!"missing {if yes.isNone then "positive" else "negative"} witness at {label}" none
+  return finding kind id "PASS"
+    s!"checked both outcomes on {samples.size} replay(s) at {label}" (yes.map (·.stop))
+
+private def checkAvailabilityGuard (p : Program) (db : Corpus) (kind id : String)
+    (g : Guide.ScriptGuard) (scope : Option Guide.ScriptGuard) (f : Guide.ConditionFormula) : Finding :=
+  let resolved := do
+    let pos ← atLine p (← sceneId g.scene) g.line
+    let (expr, taken) ← sourceGuard p g
+    let context ← scope.mapM (sourceGuard p)
+    return (pos, expr, taken, context)
+  match resolved with
+  | .error why => finding kind id "ERROR" why none
+  | .ok (pos, expr, taken, context) =>
+    let samples := (db.availabilityGuardHits[pos]?.getD #[]).filterMap fun (regs, events, hit) =>
+      if scopeMatches context regs then some ((expr.eval regs != 0) == taken, events, hit) else none
+    checkAvailability kind id s!"{g.scene}:{g.line}" f samples
+
+/-- Multi-step prerequisites bind each conjunct to its own decision. Checking
+the final state alone would make earlier choices redundant on every visit. -/
+private def nodeAvailabilityFinding (p : Program) (c : Catalog) (db : Corpus)
+    (nodeId : String) (spec : Guide.NodeAvailability) : Finding := Id.run do
+  let fail := fun why => finding "nodeAvailability" nodeId "ERROR" why none
+  if let .error why := validateFormulaRefs c spec.availability then return fail why
+  let clauses := match spec.availability with
+    | .all items => if spec.guards.size > 1 then items else #[spec.availability]
+    | _ => #[spec.availability]
+  unless clauses.size == spec.guards.size do
+    return fail s!"expected one prerequisite for each of {spec.guards.size} script guards"
+  let mut witness := none
+  for g in spec.guards, f in clauses do
+    let row := checkAvailabilityGuard p db "nodeAvailability" nodeId g.source g.scope f
+    if row.status != "PASS" then return row
+    witness := row.steps
+  -- A target is additional evidence. Some notes describe necessary conditions
+  -- only, so the converse belongs to the individual guards, not the target.
+  if let some target := spec.target then
+    let hits := db.formulaHits[target]?.getD #[]
+    if hits.isEmpty then
+      return finding "nodeAvailability" nodeId "EVIDENCE_GAP" s!"no replay reached target {target}" none
+    if let some bad := hits.find? fun h => !evalFormula h.events spec.availability then
+      return finding "nodeAvailability" nodeId "ERROR"
+        s!"trace {bad.hit.trace} step {bad.hit.start} reached {target} with availability false" (some bad.hit.stop)
+    witness := some hits[0]!.hit.stop
+  return finding "nodeAvailability" nodeId "PASS"
+    s!"checked both outcomes of {spec.guards.size} script guard(s)" witness
+
 /-- Verify conditional menu availability, alternate prompt conditions,
 sibling `live-choice` mutual exclusivity, and node availability predicates
 against the Siglus VM replay corpus. -/
@@ -1364,28 +1427,31 @@ def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (
             unless altPositions.contains hPos do altPositions := altPositions.push hPos
       let allAltPool := altPositions.foldl (init := #[]) fun acc pPos =>
         acc ++ ((db.promptVisits[pPos]?.getD #[]).filter fun v => scopeMatches scope v.regs)
+      -- A search loop can return from several unrelated rooms. A return
+      -- rule selects between the prompts of one room, not the initial visit
+      -- or the returns from other rooms. Also check its upstream VM decision.
+      let returns := alts.filterMap fun a =>
+        if a.returnGuard.isSome then (promptMatcher p a.promptSource).toOption else none
       for idx in [:alts.size] do
         let alt := alts[idx]!
         let altId := s!"{id}/altPrompt/{idx}"
-        match validateFormulaRefs c alt.availability with
-        | .error why =>
+        if let .error why := validateFormulaRefs c alt.availability then
           rows := rows.push (finding "menuAvailability" altId "ERROR" why none)
           continue
-        | .ok () => pure ()
-        match promptMatcher p alt.promptSource with
-        | .error why =>
+        let matcher := promptMatcher p alt.promptSource
+        if let .error why := matcher then
           rows := rows.push (finding "menuAvailability" altId "ERROR" why none)
-        | .ok matchesAlt =>
-          let altVisits := allAltPool.filter matchesAlt
-          if altVisits.isEmpty then
-            rows := rows.push (finding "menuAvailability" altId "EVIDENCE_GAP"
-              s!"no scoped replay reached alternate prompt {alt.promptSource.scene}:{alt.promptSource.line}/{alt.promptSource.serial}" none)
-          else if let some bad := altVisits.find? fun v => !evalFormula v.events alt.availability then
-            rows := rows.push (finding "menuAvailability" altId "ERROR"
-              s!"trace {bad.hit.trace} step {bad.hit.start} reached alternate prompt with availability false" (some bad.hit.stop))
-          else
-            rows := rows.push (finding "menuAvailability" altId "PASS"
-              s!"checked {altVisits.size} alternate prompt replay(s), all satisfied availability" (altVisits[0]?.map (·.hit.stop)))
+          continue
+        let .ok matchesAlt := matcher | continue
+        if let some g := alt.returnGuard then
+          let row := checkAvailabilityGuard p db "menuAvailability" altId g none alt.availability
+          if row.status != "PASS" then
+            rows := rows.push row
+            continue
+        let samples := allAltPool.filterMap fun v =>
+          if alt.returnGuard.isNone || returns.any (· v) then some (matchesAlt v, v.events, v.hit) else none
+        rows := rows.push (checkAvailability "menuAvailability" altId
+          s!"{alt.promptSource.scene}:{alt.promptSource.line}/{alt.promptSource.serial}" alt.availability samples)
   -- Mutual exclusivity across sibling live-choice bindings sharing a parentId.
   let mut byParent : Std.HashMap String (Array Guide.Menu) := {}
   for m in table.bindings do
@@ -1440,70 +1506,7 @@ def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (
   -- Node-level availability predicates (from menus.json nodes).
   let nodeEntries := table.nodeAvailability.toArray.qsort fun a b => a.1 < b.1
   for (nodeId, spec) in nodeEntries do
-    match validateFormulaRefs c spec.availability with
-    | .error why =>
-      rows := rows.push (finding "nodeAvailability" nodeId "ERROR" why none)
-      continue
-    | .ok () => pure ()
-    match spec.guard with
-    | some g =>
-      let resolved := do
-        let pos ← atLine p (← sceneId g.scene) g.line
-        let (expr, taken) ← sourceGuard p g
-        return (pos, expr, taken)
-      match resolved with
-      | .error why =>
-        rows := rows.push (finding "nodeAvailability" nodeId "ERROR" why none)
-      | .ok (pos, expr, taken) =>
-        let hits := db.availabilityGuardHits[pos]?.getD #[]
-        if hits.isEmpty then
-          rows := rows.push (finding "nodeAvailability" nodeId "EVIDENCE_GAP"
-            s!"no replay reached guard {g.scene}:{g.line}" none)
-        else
-          let mut mismatch : Option (Bool × Bool × Hit) := none
-          let mut trueWitness : Option Hit := none
-          for (regs, events, hit) in hits do
-            let actual := (expr.eval regs != 0) == taken
-            let pred := evalFormula events spec.availability
-            if pred != actual && mismatch.isNone then
-              mismatch := some (actual, pred, hit)
-            if actual && trueWitness.isNone then
-              trueWitness := some hit
-          if let some (actual, pred, hit) := mismatch then
-            rows := rows.push (finding "nodeAvailability" nodeId "ERROR"
-              s!"trace {hit.trace} step {hit.start} at {g.scene}:{g.line}: guard={actual}, availability={pred}" (some hit.stop))
-          else if let some hit := trueWitness then
-            rows := rows.push (finding "nodeAvailability" nodeId "PASS"
-              s!"checked {hits.size} guard execution(s) at {g.scene}:{g.line}, exact equivalence" (some hit.stop))
-          else
-            rows := rows.push (finding "nodeAvailability" nodeId "EVIDENCE_GAP"
-              s!"no replay satisfied guard {g.scene}:{g.line} (taken={taken})" none)
-    | none =>
-      let target := spec.target.getD nodeId
-      let formulaHits := db.formulaHits[target]?.getD #[]
-      if !formulaHits.isEmpty then
-        if let some bad := formulaHits.find? fun h => !evalFormula h.events spec.availability then
-          rows := rows.push (finding "nodeAvailability" nodeId "ERROR"
-            s!"trace {bad.hit.trace} step {bad.hit.start} reached {target} with availability false" (some bad.hit.stop))
-        else
-          rows := rows.push (finding "nodeAvailability" nodeId "PASS"
-            s!"checked {formulaHits.size} replay(s) reaching {target}, all satisfied availability" (some formulaHits[0]!.hit.stop))
-      else
-        let mut menuVisits : Array PromptVisit := #[]
-        for m in table.bindings do
-          if m.parentId == target && m.role == "live-choice" then
-            if let .ok pos := declarationCursor p m then
-              if let .ok scope := menuScope p m pos then
-                menuVisits := menuVisits ++ ((db.promptVisits[pos]?.getD #[]).filter fun v => scopeMatches scope v.regs)
-        if menuVisits.isEmpty then
-          rows := rows.push (finding "nodeAvailability" nodeId "EVIDENCE_GAP"
-            s!"no replay reached target {target}" none)
-        else if let some bad := menuVisits.find? fun v => !evalFormula v.events spec.availability then
-          rows := rows.push (finding "nodeAvailability" nodeId "ERROR"
-            s!"trace {bad.hit.trace} step {bad.hit.start} reached {target} with availability false" (some bad.hit.stop))
-        else
-          rows := rows.push (finding "nodeAvailability" nodeId "PASS"
-            s!"checked {menuVisits.size} menu replay(s) reaching {target}, all satisfied availability" (menuVisits[0]?.map (·.hit.stop)))
+    rows := rows.push (nodeAvailabilityFinding p c db nodeId spec)
   return rows
 
 end Clannad.Verify

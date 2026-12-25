@@ -15,6 +15,7 @@ import { data } from './planner-snapshot.ts'
 
 test('shared physical menu outcomes do not replace occurrence-specific navigation', () => {
   const shared: MenuTable = {
+    alternatePrompts: {},
     menus: {
       '1004:275': {
         scene: '1004',

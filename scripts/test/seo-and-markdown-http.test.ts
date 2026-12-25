@@ -410,6 +410,7 @@ test('localized exits fall back only for missing destinations and variants follo
     menus: [menu],
   } = localizeMenus(
     {
+      alternatePrompts: {},
       menus: {
         m: {
           scene: 'scene',

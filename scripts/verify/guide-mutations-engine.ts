@@ -18,6 +18,7 @@ import { validateGuide } from '../web/validate-guide.ts'
 import { scanUiSources, type UiSourceScan } from '../web/validate-ui.ts'
 
 export const DECLARATION_FAMILIES = [
+  'menuAvailability',
   'conditionFormula',
   'conditionBasis',
   'optionGroups',

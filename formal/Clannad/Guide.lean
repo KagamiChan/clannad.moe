@@ -411,6 +411,7 @@ structure SourceLine where
 structure AlternatePrompt where
   availability : ConditionFormula
   promptSource : PromptSource
+  returnGuard : Option ScriptGuard := none
   deriving FromJson, Repr, Inhabited
 
 structure Menu where
@@ -439,9 +440,19 @@ structure HiddenMenu where
   choices : Array Choice
   deriving FromJson, Repr, Inhabited
 
+structure AvailabilityGuard where
+  source : ScriptGuard
+  scope : Option ScriptGuard := none
+  deriving Repr, Inhabited
+
+instance : FromJson AvailabilityGuard where
+  fromJson? j := do
+    let scope ← (j.getObjVal? "scope").toOption.mapM fromJson?
+    return ⟨← fromJson? j,scope⟩
+
 structure NodeAvailability where
   availability : ConditionFormula
-  guard : Option ScriptGuard := none
+  guards : Array AvailabilityGuard
   target : Option String := none
   deriving Repr, Inhabited
 

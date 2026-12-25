@@ -136,20 +136,19 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) (table : Guide
   let mut availabilityGuards : Std.HashSet Cursor := {}
   let mut index : CardTags := {}
   let mut historySites : Std.HashSet Cursor := {}
+  let guardSite := fun (g : Guide.ScriptGuard) => do atLine p (← sceneId g.scene) g.line
   for m in table.bindings do
     if let some f := m.availability then
       for (r,_) in formulaRefs f do formulaAtoms := formulaAtoms.insert r.nodeId
     for alt in m.alternatePrompts.getD #[] do
       for (r,_) in formulaRefs alt.availability do formulaAtoms := formulaAtoms.insert r.nodeId
-  for (nodeId, spec) in table.nodeAvailability do
+      if let some g := alt.returnGuard then
+        if let .ok pos := guardSite g then availabilityGuards := availabilityGuards.insert pos
+  for (_, spec) in table.nodeAvailability do
     for (r,_) in formulaRefs spec.availability do formulaAtoms := formulaAtoms.insert r.nodeId
-    match spec.guard with
-    | some g =>
-      if let .ok sc := sceneId g.scene then
-        if let .ok pos := atLine p sc g.line then
-          availabilityGuards := availabilityGuards.insert pos
-    | none =>
-      formulaArms := formulaArms.insert (spec.target.getD nodeId)
+    for g in spec.guards do
+      if let .ok pos := guardSite g.source then availabilityGuards := availabilityGuards.insert pos
+    if let some target := spec.target then formulaArms := formulaArms.insert target
   for (_,ch) in c.chapters do
     for n in ch.nodes do
       if let some f := n.conditionFormula then

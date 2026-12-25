@@ -19,6 +19,7 @@ export function menuSchema(zod: typeof z) {
   const alternatePrompt = z.strictObject({
     availability: formula,
     promptSource,
+    returnGuard: scriptGuard.optional(),
     promptId: id.optional(),
     outcomeId: id.optional(),
   })
@@ -69,7 +70,6 @@ export function menuSchema(zod: typeof z) {
     variantNoteId: id.optional(),
     variantNoteRefs: z.array(noteRef).min(1).optional(),
     availability: formula.optional(),
-    alternatePrompts: z.array(alternatePrompt).min(1).optional(),
     choiceNodes: z.array(id.nullable()),
     alternateScriptMenuIds: z.array(id).optional(),
     scope: scope.optional(),
@@ -80,6 +80,7 @@ export function menuSchema(zod: typeof z) {
   return z.strictObject({
     schemaVersion: z.literal(2),
     menus: z.record(id, menu),
+    alternatePrompts: z.record(serial, z.array(alternatePrompt).min(1)),
     bindings: z.array(binding),
     nodes: z.record(
       id,
@@ -88,7 +89,10 @@ export function menuSchema(zod: typeof z) {
         scriptNoteId: id.optional(),
         availability: formula.optional(),
         availabilityRole: availabilityRole.optional(),
-        availabilityGuard: scriptGuard.optional(),
+        availabilityGuards: z
+          .array(scriptGuard.extend({ scope: scriptGuard.optional() }))
+          .min(1)
+          .optional(),
         availabilityTarget: id.optional(),
         availabilityOutcomeId: id.optional(),
         menuRefs: z.array(id).optional(),
@@ -103,10 +107,12 @@ export function boundMenus(table: MenuTable) {
   return table.bindings.flatMap((binding) => {
     const menu = table.menus[binding.scriptMenuId]
     if (menu.visibility === 'hidden') return []
+    const source = binding.promptSource ?? menu.promptSource
     return [
       {
         ...menu,
         ...binding,
+        alternatePrompts: source && table.alternatePrompts[source.serial],
         choices: menu.choices.map((choice) => ({ ...choice, nodeId: binding.choiceNodes[choice.index] })),
       },
     ]

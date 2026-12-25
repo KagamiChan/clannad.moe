@@ -753,7 +753,7 @@ formation assertions. Only the declarations are supplied to discovery. -/
 def guideRegressionCorpus (sections : Array Guide.Section) (table : Guide.Menus)
     (corpus : Option System.FilePath := none) : IO Corpus := do
   let c ← IO.ofExcept (catalog program sections table)
-  let idx := watchLight program (tags program sections c)
+  let idx := watchLight program (tags program sections c table)
   let mut sites := idx.sites
   for (sc,line,_) in formations do
     sites := sites.insertIfNew (← IO.ofExcept (atLine program sc line)) #[]
