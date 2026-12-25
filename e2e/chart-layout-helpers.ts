@@ -37,15 +37,29 @@ export async function inspectChapters(
   chapters: string[],
   hints: boolean,
   desktop: boolean,
+  options?: { reusePage?: boolean },
 ) {
+  if (chapters.length === 0) return
   const { page } = guide
-  if (hints) await page.addInitScript(() => localStorage.setItem('clannad:saveHints', 'true'))
-  for (const section of chapters) {
+  const reusePage = options?.reusePage ?? false
+  if (hints && !reusePage) await page.addInitScript(() => localStorage.setItem('clannad:saveHints', 'true'))
+  for (const [index, section] of chapters.entries()) {
     await test.step(section + (hints ? ' + save hints' : ''), async () => {
-      await guide.gotoChapter(lang, section)
+      if (index === 0 && !reusePage) {
+        await guide.gotoChapter(lang, section)
+      } else {
+        if (!desktop && !(await page.locator('.nav.open').isVisible())) {
+          await page.locator('.site-header .menu').click()
+        }
+        const href = `/${lang}/guide/${section}`
+        await page.locator(`.nav a[href="${href}"]`).click()
+        await expect(page).toHaveURL(href)
+      }
       await expect(page.locator('.chart-shell[data-engine="custom"] .node').first()).toBeAttached()
       if (hints) {
-        if (!desktop) await page.locator('.site-header .menu').click()
+        if (!desktop && !(await page.locator('.nav.open').isVisible())) {
+          await page.locator('.site-header .menu').click()
+        }
         await expect(page.locator('.nav [data-save-count]').first()).toBeAttached()
         const count = await page
           .locator('.nav [aria-current=page] [data-save-count]')

@@ -13,6 +13,7 @@ export async function checkViewportGeometry(page: Page, lang: string, width: num
 
   await page.setViewportSize({ width, height })
   await page.goto('/' + lang + '/')
+  await expect(header.locator('select:enabled')).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   if (width === 390) {
     const paragraphs = await page.locator('.site-prose-home > p:not([class])').evaluateAll((items) =>
@@ -40,7 +41,25 @@ export async function checkViewportGeometry(page: Page, lang: string, width: num
   let bannerLayout: { height: number; titleTop: number } | undefined
   const editorial = width === 390 ? ['timeline'] : ['timeline', 'buy', 'about', 'staff']
   for (const path of [...editorial, 'guide/intro', 'guide/public/apr-20']) {
-    await page.goto('/' + lang + '/' + path)
+    const targetUrl = '/' + lang + '/' + path
+    if (path === 'guide/public/apr-20') {
+      if (width < 960) await header.locator('.menu').click()
+      await page.locator(`.nav a[href="${targetUrl}"]`).click()
+      await expect(page).toHaveURL(targetUrl)
+      await expect(page.locator('.chart-shell[data-engine="custom"] .node').first()).toBeAttached()
+    } else {
+      await header.locator(`nav a[href="${targetUrl}"]`).click()
+      await expect(page).toHaveURL(targetUrl)
+      await expect(header.locator(`nav a[href="${targetUrl}"]`)).toHaveAttribute('aria-current', 'page')
+      if (path === 'guide/intro') {
+        await expect(page.locator('.guide-intro')).toBeVisible()
+      } else {
+        await expect(page.locator('.editorial-banner h1')).toBeVisible()
+        await expect
+          .poll(() => page.locator('.editorial-banner').evaluate((el) => el.getBoundingClientRect().height))
+          .toBeGreaterThan(0)
+      }
+    }
     await expect(header.locator('select:enabled')).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     if (width === 320 && path === 'timeline') await checkTimeline(page)
