@@ -126,7 +126,7 @@ split presentation and layout suites (`presentation-corpus-parity.test.ts`,
 `presentation-corpus-sources-and-notes.test.ts`,
 `presentation-semantic-projection.test.ts`,
 `presentation-projection-outcomes.test.ts`, `presentation-drawer-slicing.test.ts`,
-`presentation-script-notes-and-rules.test.ts`, `seo-markdown-http-ssr.test.ts`,
+`presentation-script-notes-and-rules.test.ts`,
 `card-slots-badges-ssr.test.ts`, `locale-punctuation-and-labels.test.ts`,
 `menu-localization-and-dedup.test.ts`, `guide-guidance-and-hints.test.ts`,
 `guide-loader-cache.test.ts`, and `layout-geometry.test.ts`) (reusing the planner snapshot generated once by
