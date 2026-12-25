@@ -57,4 +57,46 @@ describe('canonical guide validation', () => {
   test('locale key parity and UI message catalogs', () => {
     assertValid((check) => validateLocalesAndUi(guide, planner, rootDir, check))
   })
+
+  test('rejects manual scriptNoteId on condition nodes with conditionFormula and duplicate option scriptNote text', () => {
+    const collectErrors = (mutatedGuide: typeof guide) => {
+      const errors: string[] = []
+      validateLocalesAndUi(mutatedGuide, planner, rootDir, (condition, message) => {
+        if (!condition) errors.push(message)
+      })
+      return errors
+    }
+
+    const withConditionNote: typeof guide = {
+      ...guide,
+      menuTable: {
+        ...guide.menuTable,
+        nodes: {
+          ...guide.menuTable.nodes,
+          kotomi_0650: { scriptNoteId: 'node.kotomi_0630.scriptNote' },
+        },
+      },
+    }
+    const conditionErrors = collectErrors(withConditionNote)
+    assert.ok(
+      conditionErrors.some((msg) => msg.includes('condition node kotomi_0650 with conditionFormula')),
+      `expected conditionFormula+scriptNoteId rejection, got: ${conditionErrors.join('; ')}`,
+    )
+
+    const withDuplicateOptionNote: typeof guide = {
+      ...guide,
+      menuTable: {
+        ...guide.menuTable,
+        nodes: {
+          ...guide.menuTable.nodes,
+          fuuko_0090: { ...guide.menuTable.nodes.fuuko_0090, scriptNoteId: 'node.fuuko_0150.scriptNote' },
+        },
+      },
+    }
+    const duplicateErrors = collectErrors(withDuplicateOptionNote)
+    assert.ok(
+      duplicateErrors.some((msg) => msg.includes('duplicate manual scriptNote text across option nodes')),
+      `expected duplicate option scriptNote text rejection, got: ${duplicateErrors.join('; ')}`,
+    )
+  })
 })

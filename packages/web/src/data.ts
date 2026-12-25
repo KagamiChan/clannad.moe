@@ -13,7 +13,7 @@ import { hydrateNodeIndex, type CompactNodeIndex, type ResumeIndex } from './dat
 import type { Lang, LangKey } from './i18n'
 import { LANG_KEY, loadCore } from './i18n'
 import { reducedParent } from './card-slots'
-import { localizeMenus, localizeSection, routeTextResolver, type SteamMenus } from './localize-guide'
+import { localizeMenus, localizeSection, routeTextResolver, visibleScriptNote, type SteamMenus } from './localize-guide'
 import { eventMarks } from './manifest'
 import { skipExplanationNodeIds } from './skip-explanation'
 
@@ -254,7 +254,8 @@ export function sliceNodeIndex(
       if (seg.kind === 'ref' && seg.ref.kind === 'node') add(seg.ref.nodeId)
     }
   }
-  for (const seg of steamMenus.nodes[node.id]?.scriptNoteSegments ?? []) {
+  const { scriptNoteSegments } = visibleScriptNote(section, node, steamMenus.nodes[node.id], model.semanticKind)
+  for (const seg of scriptNoteSegments ?? []) {
     if (seg.kind === 'ref' && seg.ref.kind === 'node') add(seg.ref.nodeId)
   }
 

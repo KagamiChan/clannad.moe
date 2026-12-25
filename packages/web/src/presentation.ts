@@ -3,7 +3,13 @@ import { counterFlags } from '@clannad/core/manifest-data'
 import { isDrawnEdge } from '@clannad/core/menu-table'
 import { classifyDetailNode, type SemanticNodeKind } from '@clannad/core/node-schema'
 import { isReplay, visualKind, type CardKind } from './node-schema.ts'
-import { deduplicateVisibleMenus, menusForNode, type SteamMenu, type SteamMenus } from './localize-guide.ts'
+import {
+  deduplicateVisibleMenus,
+  menusForNode,
+  visibleScriptNote,
+  type SteamMenu,
+  type SteamMenus,
+} from './localize-guide.ts'
 import { reducedParent } from './card-slots.ts'
 import { buildOptionAttribution, hasRemainingCommentBody, type OptionAttribution } from '@clannad/core/option-events'
 import { computeLayout, contractHiddenNodes } from './layout.ts'
@@ -164,7 +170,8 @@ export function attachRetryOutcomes(menus: SteamMenu[], nodes: readonly GraphNod
 export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context: FactContext) {
   const { attribution, steamMenus, nodeIndex, skipExplanation } = context
   const explanation = nodeIndex && skipExplanation(node, nodeIndex, lang)
-  const model = classifyDetailNode(node, section, new Set(section.liveMenuIds))
+  const liveMenuIds = new Set(section.liveMenuIds)
+  const model = classifyDetailNode(node, section, liveMenuIds)
   const table = steamMenus?.menus ?? []
   const detail = steamMenus?.nodes[node.id]
   const menus = attachRetryOutcomes(menusForNode(node, table), section.nodes)
@@ -294,9 +301,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   const hint = owned?.comment.selectSegments.length
     ? { id: owned.id + ':hint', segments: owned.comment.selectSegments }
     : undefined
-  const hideDerivedScriptNote = Boolean(
-    detail?.scriptNoteDerived && (node.formulaRef || (!node.conditionFormula && rules?.length)),
-  )
+  const { scriptNote, scriptNoteSegments } = visibleScriptNote(section, node, detail, model.semanticKind)
   return {
     model,
     source,
@@ -325,8 +330,8 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     hasCommentNoteBody,
     noteHeading,
     caution,
-    scriptNote: hideDerivedScriptNote ? undefined : detail?.scriptNote,
-    scriptNoteSegments: hideDerivedScriptNote ? undefined : detail?.scriptNoteSegments,
+    scriptNote,
+    scriptNoteSegments,
     events: comment && !comment.optionGroups.length ? [...attributed, comment] : attributed,
     hint,
     rules,

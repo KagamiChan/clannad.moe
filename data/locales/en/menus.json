@@ -328,10 +328,7 @@
     "menu.7600:86.prompt": "Nah... perhaps it's for the best if I just pretend this never happened, and walk away...",
     "node.apr23_0500.availabilityOutcome": "Necessary (not sufficient on its own) for the Forbidden Route; the April 16 drama club promise rules out the April 17 empty-classroom alternative",
     "node.apr23_0570.availabilityOutcome": "Restores Nagisa as a Fake Girlfriend candidate",
-    "node.fuuko_0090.scriptNote": "All three branches reach Fuko Master (6) on April 26. If you played a prank on April 24, the event offers the choices listed in the details. Otherwise it returns immediately. Both paths continue to April 27.",
-    "node.fuuko_0100.scriptNote": "All three branches reach Fuko Master (6) on April 26. If you played a prank on April 24, the event offers the choices listed in the details. Otherwise it returns immediately. Both paths continue to April 27.",
-    "node.fuuko_0120.scriptNote": "All three branches reach Fuko Master (6) on April 26. If you played a prank on April 24, the event offers the choices listed in the details. Otherwise it returns immediately. Both paths continue to April 27.",
-    "node.kotomi_0630.scriptNote": "“Confess” adds 1 to affection first.\n• 6 or more → skip the gentleman’s request.\n• 5 or less, or “Don't do it” → the request appears.",
-    "node.kotomi_0650.scriptNote": "“Confess” adds 1 to affection first.\n• 6 or more → skip the gentleman’s request.\n• 5 or less, or “Don't do it” → the request appears."
+    "node.fuuko_0150.scriptNote": "All three branches reach Fuko Master (6) on April 26. If you played a prank on April 24, the event offers the choices listed in the details. Otherwise it returns immediately. Both paths continue to April 27.",
+    "node.kotomi_0630.scriptNote": "“Confess” adds 1 to affection first.\n• 6 or more → skip the gentleman’s request.\n• 5 or less → the request appears."
   }
 }

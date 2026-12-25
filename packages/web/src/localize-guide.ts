@@ -13,7 +13,13 @@ import {
 } from '@clannad/core/condition-formula'
 import { optionTopics } from '@clannad/core/option-events'
 import { manifest } from '@clannad/core/manifest-data'
-import { boundMenus, choiceParents, type BoundMenu, type MenuTable } from '@clannad/core/menu-table'
+import {
+  boundMenus,
+  choiceParents,
+  type AvailabilityRole,
+  type BoundMenu,
+  type MenuTable,
+} from '@clannad/core/menu-table'
 import type {
   CommentSelectRef,
   CommentSelectSegment,
@@ -31,6 +37,7 @@ import {
   resolveCommentTitle,
   resolveNodeLabel,
 } from '@clannad/core/choice-ref'
+import { classifyDetailNode, type SemanticNodeKind } from '@clannad/core/node-schema'
 import { parseSelectTemplate, selectSegmentText } from './comment-template.ts'
 
 export type SteamOutcome = {
@@ -96,6 +103,7 @@ export type SteamMenus = {
       scriptNote?: string | null
       scriptNoteSegments?: CommentSelectSegment[]
       scriptNoteDerived?: boolean
+      availabilityRole?: AvailabilityRole
       menuRefs?: string[]
     }
   >
@@ -992,6 +1000,7 @@ export function localizeMenus(
             scriptNote: scriptNoteSegments ? selectSegmentText(scriptNoteSegments) : rawScriptNote,
             scriptNoteSegments,
             scriptNoteDerived: Boolean(scriptNoteSegments) || undefined,
+            availabilityRole: node.availabilityRole,
           },
         ]
       }),
@@ -1000,4 +1009,47 @@ export function localizeMenus(
       localizeMenu(menu, values, enrichedIndex, exits, routeText, lang, core, scopeFormulas),
     ),
   }
+}
+
+export function visibleScriptNote(
+  section: Section,
+  node: GraphNode,
+  detail: SteamMenus['nodes'][string] | undefined,
+  semanticKind?: SemanticNodeKind,
+): { scriptNote?: string; scriptNoteSegments?: CommentSelectSegment[] } {
+  if (!detail?.scriptNote && !detail?.scriptNoteSegments?.length) return {}
+  if (!detail.scriptNoteDerived || detail.availabilityRole === 'side-effect') {
+    return { scriptNote: detail.scriptNote ?? undefined, scriptNoteSegments: detail.scriptNoteSegments }
+  }
+  const liveMenuIds = new Set(section.liveMenuIds)
+  const kind = semanticKind ?? classifyDetailNode(node, section, liveMenuIds).semanticKind
+  const scriptNoteNodeIds = (detail.scriptNoteSegments ?? []).flatMap((seg) =>
+    seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
+  )
+  const selectNodeIds = new Set(
+    (node.comment?.selectSegments ?? []).flatMap((seg) =>
+      seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
+    ),
+  )
+  const coveredSelectNodeIds = new Set(selectNodeIds)
+  if (selectNodeIds.size > 0) {
+    coveredSelectNodeIds.add(node.id)
+    for (const edge of section.edges) {
+      if (liveMenuIds.has(edge.from) && selectNodeIds.has(edge.to)) {
+        coveredSelectNodeIds.add(edge.from)
+      }
+    }
+  }
+  const selectCoversDerivedScriptNote =
+    kind === 'choice-menu' &&
+    scriptNoteNodeIds.length > 0 &&
+    scriptNoteNodeIds.every((id) => coveredSelectNodeIds.has(id))
+  const hasRules = Boolean(node.derivedRules?.length)
+  const hidden = Boolean(
+    node.formulaRef ||
+    (!node.conditionFormula && hasRules) ||
+    (detail.availabilityRole === 'condition-summary' && hasRules) ||
+    selectCoversDerivedScriptNote,
+  )
+  return hidden ? {} : { scriptNote: detail.scriptNote ?? undefined, scriptNoteSegments: detail.scriptNoteSegments }
 }
