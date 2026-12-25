@@ -729,6 +729,23 @@ test('script note ownership and role-based suppression cover affected nodes and 
       apr23_0500.facts.caution?.text.includes(apr23ExclusionText[lang]),
       `apr23_0500 caution should preserve April 16/17 mutual exclusion (${lang})`,
     )
+    const apr23_0500Slice = fixture.mods.sliceNodeIndex(
+      apr23_0500.chapter.section,
+      apr23_0500.node,
+      { menus: [], nodes: { apr23_0500: steamMenus.nodes['apr23_0500'] } },
+      nodeIndex,
+    )
+    const apr23_0500ScriptNoteRefs = (steamMenus.nodes['apr23_0500'].scriptNoteSegments ?? []).flatMap((seg) =>
+      seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
+    )
+    assert.ok(apr23_0500ScriptNoteRefs.length > 0, `apr23_0500 raw scriptNoteSegments should have refs (${lang})`)
+    for (const refId of apr23_0500ScriptNoteRefs) {
+      assert.equal(
+        apr23_0500Slice[refId],
+        undefined,
+        `sliceNodeIndex must skip suppressed scriptNoteSegments ref ${refId} on apr23_0500 (${lang})`,
+      )
+    }
 
     const apr20_0120 = factsFor('public/apr-20', 'apr20_0120')
     assert.ok(apr20_0120.facts.hint, `apr20_0120 should keep comment.select hint (${lang})`)

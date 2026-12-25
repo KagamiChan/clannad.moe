@@ -3,7 +3,13 @@ import { counterFlags } from '@clannad/core/manifest-data'
 import { isDrawnEdge } from '@clannad/core/menu-table'
 import { classifyDetailNode, type SemanticNodeKind } from '@clannad/core/node-schema'
 import { isReplay, visualKind, type CardKind } from './node-schema.ts'
-import { deduplicateVisibleMenus, menusForNode, type SteamMenu, type SteamMenus } from './localize-guide.ts'
+import {
+  deduplicateVisibleMenus,
+  menusForNode,
+  visibleScriptNote,
+  type SteamMenu,
+  type SteamMenus,
+} from './localize-guide.ts'
 import { reducedParent } from './card-slots.ts'
 import { buildOptionAttribution, hasRemainingCommentBody, type OptionAttribution } from '@clannad/core/option-events'
 import { computeLayout, contractHiddenNodes } from './layout.ts'
@@ -242,35 +248,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   const hint = owned?.comment.selectSegments.length
     ? { id: owned.id + ':hint', segments: owned.comment.selectSegments }
     : undefined
-  const scriptNoteNodeIds = (detail?.scriptNoteSegments ?? []).flatMap((seg) =>
-    seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
-  )
-  const selectNodeIds = new Set(
-    (comment?.selectSegments ?? []).flatMap((seg) =>
-      seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
-    ),
-  )
-  const coveredSelectNodeIds = new Set(selectNodeIds)
-  if (selectNodeIds.size > 0) {
-    coveredSelectNodeIds.add(node.id)
-    for (const edge of section.edges) {
-      if (liveMenuIds.has(edge.from) && selectNodeIds.has(edge.to)) {
-        coveredSelectNodeIds.add(edge.from)
-      }
-    }
-  }
-  const selectCoversDerivedScriptNote =
-    model.semanticKind === 'choice-menu' &&
-    scriptNoteNodeIds.length > 0 &&
-    scriptNoteNodeIds.every((id) => coveredSelectNodeIds.has(id))
-  const hideDerivedScriptNote = Boolean(
-    detail?.scriptNoteDerived &&
-    detail.availabilityRole !== 'side-effect' &&
-    (node.formulaRef ||
-      (!node.conditionFormula && rules?.length) ||
-      (detail.availabilityRole === 'condition-summary' && rules?.length) ||
-      selectCoversDerivedScriptNote),
-  )
+  const { scriptNote, scriptNoteSegments } = visibleScriptNote(section, node, detail, model.semanticKind)
   return {
     model,
     source,
@@ -297,8 +275,8 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     hasCommentNoteBody,
     noteHeading,
     caution,
-    scriptNote: hideDerivedScriptNote ? undefined : detail?.scriptNote,
-    scriptNoteSegments: hideDerivedScriptNote ? undefined : detail?.scriptNoteSegments,
+    scriptNote,
+    scriptNoteSegments,
     events: comment && !comment.optionGroups.length ? [...attributed, comment] : attributed,
     hint,
     rules,
