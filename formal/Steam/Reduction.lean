@@ -306,12 +306,6 @@ theorem Matches.avoids {c stack s i goal pick}
       rw [← arity] at j
       exact .step b j (by rw [name]; exact other) (ih (all _ j))
 
-theorem required_sound {entry root s goal pick}
-    (ok : check p rows entry root s post = true)
-    (must : Required.disconnects rows root goal pick = true) :
-    ¬ Avoids p goal pick ⟨entry,0⟩ [] s :=
-  fun run => Required.disconnects_sound must ((check_sound ok).avoids run)
-
 theorem Matches.realize {q s goal pick}
     (m : Matches p rows post q s) (path : Required.Avoids rows goal pick q.2.2) :
     Avoids p goal pick q.1 q.2.1 s := by
@@ -328,12 +322,6 @@ theorem Matches.realize {q s goal pick}
     | done _ _ leaf => omega
     | step _ option other rest =>
       exact .choose fetch (arity ▸ option) (by rwa [← name]) (ih _ option rest)
-
-theorem optional_sound {entry root s goal pick}
-    (ok : check p rows entry root s post = true)
-    (alt : Required.optional rows root goal pick = true) :
-    Avoids p goal pick ⟨entry,0⟩ [] s :=
-  (check_sound ok).realize (Required.optional_sound alt)
 
 theorem batch_sound {entry root s back goal labels picks}
     (ok : check p rows entry root s post = true)

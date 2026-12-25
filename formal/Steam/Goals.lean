@@ -35,31 +35,10 @@ private def distances (rows : Reduction.Rows) (root limit : Nat) : Array Nat := 
         queue := queue.push child
   return dist
 
-private def allLt (n : Nat) (p : (i : Nat) → i < n → Bool) (i : Nat := 0) : Bool :=
-  if h : i < n then
-    if p i h then allLt n p (i + 1) else false
-  else true
-termination_by n - i
-
-private theorem allLt_true {n : Nat} {p : (i : Nat) → i < n → Bool} {k : Nat}
-    (ok : allLt n p k = true) : ∀ i (h : i < n), k ≤ i → p i h = true := by
-  intro i h hk
-  unfold allLt at ok
-  split at ok
-  · rename_i hk'
-    split at ok
-    · rename_i hp
-      by_cases heq : i = k
-      · subst heq; exact hp
-      · exact allLt_true ok i h (by omega)
-    · contradiction
-  · omega
-termination_by n - k
-
 /-- Each edge increases the label by at most one. Check every occurrence
 of the target, even when histories or scores split it into multiple rows. -/
 private def lowerBound (rows : Reduction.Rows) (goal : String) (n : Nat) (d : Nat → Nat) : Bool :=
-  allLt rows.size fun i h =>
+  Required.allLt rows.size fun i h =>
     let r := rows[i]'h
     (r.site != goal || !r.children.isEmpty || n ≤ d i) &&
       r.children.all fun child => d child ≤ d i + 1
@@ -68,7 +47,7 @@ private theorem lowerBound_sound {rows goal n d i path}
     (bound : lowerBound rows goal n d = true) (ok : follows rows goal i path = true) :
     n ≤ d i + path.length := by
   have atRow (u : Nat) (h : u < rows.size) :=
-    allLt_true bound u h (Nat.zero_le u)
+    Required.allLt_true bound u h (Nat.zero_le u)
   induction path generalizing i with
   | nil =>
     by_cases h : i < rows.size
@@ -96,7 +75,13 @@ private def shortest (rows : Reduction.Rows) (root : Nat) (goal : String) (n : N
   d root == 0 && lowerBound rows goal n d
 
 def checkTargets (rows : Reduction.Rows) (root : Nat) (targets : List String) : Bool :=
-  let exits := Required.terminals rows root
+  -- A simple path has fewer edges than vertices. Use the same BFS as
+  -- shortestness, with rows.size reserved for unreachable vertices.
+  let dist := distances rows root rows.size
+  let exits := (List.range rows.size).filterMap fun i => do
+    let r ← rows[i]?
+    guard (r.children.isEmpty && dist[i]?.any (· < rows.size))
+    return r.site
   exits.all targets.contains && targets.all exits.contains
 
 /-- The required list must be exactly the ordered mandatory subsequence.
@@ -107,19 +92,17 @@ def checkPlanWith (rows : Reduction.Rows) (back : Required.Parents) (root : Nat)
     witness.filter picks.contains == picks &&
     Required.batch rows back root goal witness picks
 
-def checkPlan (rows : Reduction.Rows) := checkPlanWith rows (Required.parents rows)
-
 theorem checkPlanWith_requirements {rows back root goal witness picks}
     (ok : checkPlanWith rows back root goal witness picks = true) :
     Required.Path rows goal none root ∧ ∀ p ∈ witness,
       (picks.contains p = false ↔ Required.Avoids rows goal p root) :=
   Required.batch_sound ((Bool.and_eq_true _ _).mp ok).2
 
-theorem checkPlan_shortest {rows root goal witness picks}
-    (ok : checkPlan rows root goal witness picks = true) :
+theorem checkPlan_shortest {rows back root goal witness picks}
+    (ok : checkPlanWith rows back root goal witness picks = true) :
     follows rows goal root witness.toList = true ∧
     ∀ other, follows rows goal root other = true → witness.size ≤ other.length := by
-  simp only [checkPlan, checkPlanWith, shortest, Bool.and_eq_true, beq_iff_eq] at ok
+  simp only [checkPlanWith, shortest, Bool.and_eq_true, beq_iff_eq] at ok
   refine ⟨ok.1.1.1, fun other pass => ?_⟩
   have result := lowerBound_sound ok.1.1.2.2 pass
   simpa [ok.1.1.2.1] using result
