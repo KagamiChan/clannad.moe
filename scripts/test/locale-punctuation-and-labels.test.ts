@@ -4,9 +4,15 @@ import { test } from 'vitest'
 import { renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
 import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
 import { parseSelectTemplate, qualifyCommentLinks, selectSegmentText } from '../../packages/web/src/comment-template.ts'
-import { chapterTitles } from '../../packages/web/src/presentation.ts'
+import { chapterTitles, sourceKind } from '../../packages/web/src/presentation.ts'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
 import { buildNodeIndex, sections } from './guide-fixture.ts'
+
+test('source labels distinguish endings, live choices and events', () => {
+  assert.equal(sourceKind({ kind: 'quit' }, true), 'ui_source_ending')
+  assert.equal(sourceKind({ kind: 'selection' }, true), 'ui_condition_source')
+  assert.equal(sourceKind({ kind: 'event' }, false), 'ui_source_event')
+})
 
 test('route entries qualify dates and chapter transitions distinguish destinations', () => {
   const bareDate = /^(?:\d{1,2}月\d{1,2}日|[A-Za-z]+ \d{1,2})$/
@@ -139,7 +145,7 @@ test('chapterTitles skips condition branches, falls back on duplicate safeTag, a
   assert.equal(qualify('e2', 'Bad Ending'), 'Bad Ending · Next branch on April 29')
 })
 
-test('chapter Markdown keeps variants nested and retries attached to their choice', () => {
+test('chapter Markdown pairs answers with forks and keeps variants and retries nested', () => {
   const chapter: ChapterContent = {
     lang: 'en',
     title: 'Example [April 20]',
@@ -181,8 +187,37 @@ test('chapter Markdown keeps variants nested and retries attached to their choic
       },
     ],
   }
-  const markdown = renderChapterMarkdown(chapter, [])
-  assert.equal(markdown, renderChapterMarkdown(structuredClone(chapter), []))
+  const answer: Omit<ChapterContent['nodes'][number], 'id' | 'title'> = {
+    kind: 'Answer',
+    cardKind: 'option',
+    semanticKind: 'choice-option',
+    isOption: true,
+    notes: [],
+    groups: [],
+  }
+  chapter.nodes.push(
+    { ...answer, id: 'yes', title: 'Yes' },
+    { ...answer, id: 'no', title: 'No' },
+    {
+      id: 'next',
+      title: 'Next',
+      kind: 'Event',
+      cardKind: 'event',
+      semanticKind: 'event',
+      isOption: false,
+      notes: [],
+      groups: [],
+    },
+  )
+  const markdown = renderChapterMarkdown(chapter, [
+    { id: 'a', from: 'example_0010', to: 'yes', source: 'test' },
+    { id: 'b', from: 'example_0010', to: 'no', source: 'test' },
+    { id: 'c', from: 'yes', to: 'next', source: 'test' },
+  ])
+  const next = markdown.split('<a id="next"></a>')[1]
+  const url = 'https://clannad.moe/en/guide-markdown/example#'
+  assert.ok(next.includes(`[Decide](${url}example_0010) → [Yes](${url}yes)`))
+  assert.ok(!next.includes(url + 'no)'))
   assert.ok(markdown.startsWith('# Example \\[April 20\\]\n'))
   assert.ok(
     markdown.includes(

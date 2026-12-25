@@ -36,6 +36,9 @@ type PlannerDomain = {
 }
 
 type PresentationMods = {
+  negotiateChapter: (request: Request, params: { lang: string; route: string }) => Promise<Response> | undefined
+  DangoSvg: SurfaceComponent
+  m: Record<string, (inputs: Record<string, number>, options: { locale: Lang }) => string>
   chapterMarkdown: (prefix: string, id: string) => Promise<Response>
   loadChapter: (id: string, lang: Lang) => Promise<{ section: Section; content: ChapterContent }>
   getCachedChapter: (id: string, lang: Lang) => ChapterContent | undefined
@@ -99,8 +102,9 @@ type PresentationFixture = {
 
 async function createPresentationFixture(): Promise<PresentationFixture> {
   const server = await presentationServer()
-  const [http, content, data, skip, card, panel, reading, comment, i18n, domain] = await Promise.all([
+  const [http, brand, content, data, skip, card, panel, reading, comment, i18n, domain] = await Promise.all([
     server.ssrLoadModule('/src/chapter-http.server.ts'),
+    server.ssrLoadModule('/src/brand.tsx'),
     server.ssrLoadModule('/src/chapter-content.ts'),
     server.ssrLoadModule('/src/data.ts'),
     server.ssrLoadModule('/src/skip-explanation.ts'),
@@ -112,6 +116,9 @@ async function createPresentationFixture(): Promise<PresentationFixture> {
     server.ssrLoadModule('/src/planner-domain.ts'),
   ])
   const mods: PresentationMods = {
+    negotiateChapter: http.negotiateChapter,
+    DangoSvg: brand.DangoSvg,
+    m: i18n.m,
     chapterMarkdown: http.chapterMarkdown,
     loadChapter: content.loadChapter,
     getCachedChapter: content.getCachedChapter,

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { onTestFinished, test } from 'vitest'
 import { renderSurface } from '../../packages/web/presentation-test.ts'
 import { cardSlots } from '../../packages/web/src/card-slots.ts'
@@ -6,6 +7,38 @@ import { measureCardHeight } from '../../packages/web/src/layout.ts'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
 import { buildNodeIndex, readLocale } from './guide-fixture.ts'
 import { getSharedPresentationFixture } from './presentation-fixture.ts'
+
+test('the favicon and brand mark share flat Dango shapes and fills', async () => {
+  const { mods } = await getSharedPresentationFixture()
+  const favicon = fs.readFileSync('packages/web/public/favicon.svg', 'utf8')
+  const mark = renderSurface(mods.DangoSvg, { id: 'test', size: 32 })
+  function shapes(svg: string) {
+    assert.doesNotMatch(svg, /<\w*gradient|<clipPath|\sstroke[-=]/i)
+    return [...svg.matchAll(/<(path|ellipse)\b([^>]*)>/g)].map(([, tag, attrs]) => [
+      tag,
+      Object.fromEntries([...attrs.matchAll(/(\w+)="([^"]*)"/g)].map(([, name, value]) => [name, value])),
+    ])
+  }
+  const expected = shapes(favicon)
+  assert.ok(expected.length > 0)
+  assert.deepEqual(shapes(mark), expected)
+})
+
+test('English counts select singular and plural forms', async () => {
+  const fixture = await getSharedPresentationFixture()
+  await fixture.getUi('en')
+  const { m } = fixture.mods
+  for (const [key, noun] of [
+    ['ui_plan_need_orbs_max', 'Light Orb'],
+    ['ui_save_scanned', '.sav file'],
+    ['ui_save_targets', 'ending and event record'],
+    ['ui_event_count', 'event'],
+  ]) {
+    const format = (count: number) => m[key]({ count, held: 2 }, { locale: 'en' })
+    assert.ok(format(1).includes('1 ' + noun) && !format(1).includes(noun + 's'), key)
+    assert.ok(format(2).includes('2 ' + noun + 's'), key)
+  }
+})
 
 test('compact event badges retain the full accessible name', async () => {
   const fixture = await getSharedPresentationFixture()

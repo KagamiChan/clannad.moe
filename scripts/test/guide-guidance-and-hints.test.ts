@@ -147,6 +147,7 @@ test('cascaded condition formulaRef derives shared downstream outcomes instead o
 })
 
 test('path-scoped optionGroups menus keep empty header eventMarks', () => {
+  let checked = 0
   for (const sectionId of guide.sections.keys()) {
     const localized = localize(sectionId, 'en')
     const attribution = buildOptionAttribution(localized, eventMarks)
@@ -156,6 +157,8 @@ test('path-scoped optionGroups menus keep empty header eventMarks', () => {
       const facts = nodeFacts(localized, node, 'en', { attribution, skipExplanation: () => undefined })
       assert.ok(facts.paths.length > 0, `${nodeId} should have path-scoped optionGroups`)
       assert.deepEqual(facts.eventMarks, [], `${nodeId} must omit menu-header eventMarks`)
+      checked++
     }
   }
+  assert.ok(checked > 0, 'Expected at least one path-scoped menu')
 })
