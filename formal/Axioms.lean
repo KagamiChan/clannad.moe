@@ -205,6 +205,8 @@ run_cmd do
     ``Clannad.EntryBound.route_bound,
     ``Clannad.EntryBound.afterStory_entries,
     ``Clannad.EntryBound.trueEnd_title_entries,
+    ``Clannad.EntryBound.afterStory_minimum,
+    ``Clannad.EntryBound.trueEnd_title_minimum,
     ``Clannad.Verify.checkPersistentSpan_sound,
     ``Clannad.Verify.checkOrderedRunFrom_sound,
     ``Clannad.Verify.checkPersistent_sound]

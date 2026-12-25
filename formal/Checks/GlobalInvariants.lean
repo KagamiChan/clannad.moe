@@ -28,7 +28,7 @@ def run : IO Unit := do
   expect (checkEndings base) "checkEndings should accept Generated.program"
 
   -- A call must not mint a second credit while the caller retains its own.
-  let doubleCredit := withExtraScene base (syntheticScene 99016 #[.call 6514 0])
+  let doubleCredit := replaceScene base 9999 (syntheticScene 9999 #[.call 6514 0])
   expect (!EntryBound.valid EntryBound.routes doubleCredit) "call into a paid region must fail"
 
   -- 2. Layer 1 (Monotonicity) negative regressions
