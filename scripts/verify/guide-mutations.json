@@ -2,6 +2,21 @@
   "schemaVersion": 1,
   "mutations": [
     {
+      "id": "ending-baseball-watch",
+      "family": "routeGuidance",
+      "description": "Let the wrong April 18 answer open the invitation while preserving both April 28 entrances.",
+      "file": "sections/gunfight.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/51/id", "value": "gunfight_0520" },
+        { "op": "replace", "path": "/nodes/51/choiceRef/nodeId", "value": "apr18_0350" },
+        { "op": "test", "path": "/nodes/52/id", "value": "gunfight_0530" },
+        { "op": "replace", "path": "/nodes/52/choiceRef/nodeId", "value": "apr18_0340" }
+      ],
+      "scope": { "sectionId": "gunfight", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
       "id": "cast-recovery",
       "family": "routeGuidance",
       "description": "Offer Nagisa after the April 21 exit on the failed spell branch and block the successful recovery.",
@@ -168,6 +183,20 @@
         { "op": "replace", "path": "/nodes/51/targetRule/clear", "value": 14 }
       ],
       "scope": { "only": "planner", "targetId": "tomoyo_0520" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "route-guidance-apr15-0110-wrong-step",
+      "family": "routeGuidance",
+      "description": "Use the sibling that leaves the courtyard instead of continuing the route sequence.",
+      "file": "sections/public/apr-15.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/10/id", "value": "apr15_0110" },
+        { "op": "test", "path": "/nodes/10/comment/optionGroups/0/choices/1/choiceRef/nodeId", "value": "apr15_0160" },
+        { "op": "replace", "path": "/nodes/10/comment/optionGroups/0/choices/1/choiceRef/nodeId", "value": "apr15_0150" }
+      ],
+      "scope": { "sectionId": "public/apr-15", "only": "badges" },
       "expected": "rejected",
       "expectedStage": "lean-verify"
     },

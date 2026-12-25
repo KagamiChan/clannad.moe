@@ -17,17 +17,20 @@ import {
   type MutationCaseResult,
 } from '../verify/guide-mutations-engine.ts'
 
-test('guide-mutations.json keeps one smoke case per declaration family and every patch applies cleanly to data/', () => {
+test('guide-mutations.json stays within the per-family smoke cap and every patch applies cleanly to data/', () => {
   const corpus = loadMutationCorpus()
   const counts = new Map<string, number>()
   for (const m of corpus.mutations) {
     counts.set(m.family, (counts.get(m.family) ?? 0) + 1)
   }
+  // `routeGuidance` covers three distinct Lean verifiers (`EndingGuidance`, `EventCast`, `RouteGuidance`).
+  const maxPerFamily = (family: (typeof DECLARATION_FAMILIES)[number]) => (family === 'routeGuidance' ? 3 : 1)
   for (const family of DECLARATION_FAMILIES) {
-    assert.equal(
-      counts.get(family) ?? 0,
-      1,
-      `Expected exactly 1 smoke mutation for declaration family '${family}' in guide-mutations.json`,
+    const count = counts.get(family) ?? 0
+    assert.ok(count >= 1, `Missing declaration family in guide-mutations.json: ${family}`)
+    assert.ok(
+      count <= maxPerFamily(family),
+      `Too many mutations for '${family}' in guide-mutations.json (${count} > ${maxPerFamily(family)})`,
     )
   }
 
