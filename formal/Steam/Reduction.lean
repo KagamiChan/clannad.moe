@@ -4,7 +4,7 @@ import Steam.Required
 
 /-! Certify the choice quotient directly against the compiled CLANNAD VM.
 A failed branch contributes false. A menu requires every legal continuation.
-Only the construction uses fuel. Exhausting it cannot justify a path. -/
+Construction descends in the choice and automatic control graphs. -/
 namespace Steam.Reduction
 open Clannad
 abbrev Rows := Array Required.Row
@@ -181,8 +181,67 @@ private def calculate (p : Compiled) (rows : Rows) (post : Post)
           (r.property s pass)⟩
     | _ => return Formula.reject
 
+/-- Compute heights bottom-up on a finite dependency graph. A pending node
+has provisional height zero. Cyclic guesses cannot enable recursion below:
+each edge actually used by the proof must decrease the resulting rank. -/
+private def heights {α : Type} [BEq α] [Hashable α] (vertices : List α)
+    (deps : α → List α) (combine : α → List Nat → Nat) : Std.HashMap α Nat :=
+  let rec visit (remaining : Nat) (v : α) : StateM (Std.HashMap α Nat) Nat := do
+    if let some h := (← get)[v]? then return h
+    match remaining with
+    | 0 => return 0
+    | n+1 =>
+      modify (·.insert v 0)
+      let children ← (deps v).mapM (visit n)
+      let h := combine v children + 1
+      modify (·.insert v h)
+      return h
+  let size := vertices.length
+  (vertices.forM fun v => discard (visit size v)).run {} |>.2
+
+private structure Ranks where
+  height : Std.HashMap Nat Nat
+  weight : Std.HashMap Cursor Nat
+
+private def ranks (p : Compiled) (rows : Rows) : Ranks :=
+  let height := heights (List.range rows.size)
+    (fun i => (rows[i]?.map (·.children.toList)).getD []) (fun _ => List.foldl max 0)
+  let pcs := p.program.sceneList.flatMap fun s =>
+    (List.range s.stream.extent).map (Cursor.mk s.id)
+  let deps := fun (c : Cursor) =>
+    let next := Cursor.mk c.scene (c.pc+1)
+    match (p.program.fetch c).map Instr.op with
+    | some (.test _ pc) => [next,⟨c.scene,pc⟩]
+    | some (.go pc) => [⟨c.scene,pc⟩]
+    | some (.jump sc pc) => [⟨sc,pc⟩]
+    | some (.call sc pc) => [next,⟨sc,pc⟩]
+    | some (.set ..) => [next]
+    | _ => []
+  let weight := heights pcs deps fun c ns =>
+    match (p.program.fetch c).map Instr.op with
+    | some (.call ..) => ns.sum
+    | _ => ns.foldl max 0
+  ⟨height,weight⟩
+
+private def Ranks.rank (r : Ranks) (q : Key) : Nat × Nat :=
+  let (c,stack,i) := q
+  (r.height[i]?.getD 0, ((c :: stack).map fun k => r.weight[k]?.getD 0).sum)
+
+/-- Menus descend in the choice DAG. Automatic steps spend PC credit,
+including prepaid return frames. Reject any non-descending dependency. -/
+private def solve (ranks : Ranks) (q : Key) :
+    StateM (Memo p rows post) (Result p rows post q) := do
+  if let some r := (← get).states.get? q then return r
+  let r ← calculate p rows post (fun k =>
+    if _h : Prod.Lex (· < ·) (· < ·) (ranks.rank k) (ranks.rank q) then solve ranks k
+    else pure Formula.reject) q
+  modify fun m => {m with states := m.states.insert q r}
+  return r
+termination_by ranks.rank q
+decreasing_by exact _h
+
 def precondition (p : Compiled) (rows : Rows) (post : Post) (entry root : Nat) :=
-  (Formula.memoSolve (calculate p rows post) 10000 (⟨entry,0⟩,[],root)).run' {}
+  (solve (p := p) (rows := rows) (post := post) (ranks p rows) (⟨entry,0⟩,[],root)).run' {}
 
 def check (p : Compiled) (rows : Rows) (entry root : Nat) (s : Store) (post : Post := unrestricted) :=
   ((Formula.evaluate s (precondition p rows post entry root).val).run' {}).val

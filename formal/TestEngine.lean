@@ -1,3 +1,4 @@
+import Steam.Reduction
 import Clannad.AutoDag
 import Clannad.CounterLoop
 import Clannad
@@ -444,7 +445,19 @@ private def verifyBatchMutationsTest : IO Unit := do
     unless deadlinesFindingIds == #["deadline/a_node/0:a_node:unknown_route"] do
       throw (IO.userError s!"expected only deadline finding, got {repr deadlinesFindingIds}")
 
+-- The same continuation either returns through a helper or recurses
+-- without a base case. A pending rank must never justify the latter.
+open Steam in
+private def returnsThrough (target : String) :=
+  (compile #[
+    ⟨⟨"s", 10⟩, .call ⟨target, 10⟩, 20⟩,
+    ⟨⟨"s", 20⟩, .exit, 30⟩,
+    ⟨⟨"helper", 10⟩, .ret, 20⟩]).any fun p =>
+      Reduction.check p #[⟨"s+20", #[]⟩] 0 0 []
+
 private def automaticMutants : Test Unit := do
+  expect (returnsThrough "helper") "rejected a returning helper"
+  expect (!returnsThrough "s") "accepted a recursive call without a base case"
   let some scene := program.findScene? 1003 | throw "missing loop scene"
   let mutate := fun (pc : Nat) (op : Op) =>
     let changed := { scene with stream := Code.flat (scene.code.set! pc ⟨0,op⟩) }
@@ -460,6 +473,13 @@ private def automaticMutants : Test Unit := do
     "accepted a write that breaks first-return stuttering"
 
   let menu := Cursor.mk 1003 31
+  let start : State := { cursor := some ⟨1003,30⟩ }
+  match Verify.advanceUntil program start menu with
+  | .ok s => expect (s.cursor == some menu) "lost the final boundary after return"
+  | .error _ => throw "rejected the original automatic save segment"
+  match Verify.advanceUntil (mutate 30 (.go 30)) start menu with
+  | .error ("EVIDENCE_GAP",_) => pure ()
+  | _ => throw "failed to flag a cyclic save segment"
   let bypass := fun p => ArmExclusion.excludes p menu ⟨1003,33⟩ { cursor := some menu } 1
   expect (bypass program) "lost a certified dispatch bypass"
   expect (!(bypass (mutate 32 (.go 32)))) "accepted a cyclic dispatch"
