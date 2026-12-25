@@ -344,7 +344,9 @@ private def verifyBatchMutationsTest : IO Unit := do
       "  \"school\": { \"requires\": 0, \"records\": [] },",
       "  \"transfers\": { \"keys\": [], \"runs\": [] },",
       "  \"endings\": [],",
-      "  \"resumes\": []",
+      "  \"resumes\": [],",
+      "  \"replayClear\": 0,",
+      "  \"endingSummaries\": []",
       "}"
     ] ++ "\n")
     let summaryFile := dir / "summary.json"

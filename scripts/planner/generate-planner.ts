@@ -1,4 +1,5 @@
 import { historyDiagram } from './history-diagram.ts'
+import { projectEndingSummaries } from '@clannad/core/ending-projection'
 import { resolveConditionBasis } from '@clannad/core/condition-formula'
 import { flagBit, forward, initialState, type State, type Value } from '@clannad/core/planner-transition'
 import { createPathPlanner, matchesSavePrefix } from '@clannad/core/path-planner'
@@ -28,7 +29,8 @@ function clear(flag: number, matches = true): PersistentGate {
 
 export function generatePlanner(guide = loadGuide()): PlannerData {
   const { graph } = generateGraph(guide)
-  const compiled = { ...graph, transfers: historySets(graph).schoolTransfers() }
+  const withTransfers = { ...graph, transfers: historySets(graph).schoolTransfers() }
+  const compiled = { ...withTransfers, endingSummaries: projectEndingSummaries(withTransfers, guide.sections.values()) }
   const completionKeys: PlannerData['completionKeys'] = {}
   for (const target of graph.targets) {
     completionKeys[target.id] = [target.eventKey ?? target.id]

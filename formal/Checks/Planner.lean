@@ -158,7 +158,118 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
         ({g with events := g.events.map fun ev => if ev.target == "fuuko_0850" then {ev with flag := 23} else ev},
           "event/fuuko_0850", .target (some "fuuko_0850")),
         ({g with events := g.events.map fun ev => if ev.target == "tomoyo_0520" then {ev with key := "Master"} else ev},
-          "event/tomoyo_0520", .target (some "tomoyo_0520"))
+          "event/tomoyo_0520", .target (some "tomoyo_0520")),
+        ({g with endingSummaries := g.endingSummaries.filter (·.id != "after_story_0590")},
+          "endingSummary/after_story_0590", .endingSummary),
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "fujibayashi_0680" then {s with endingKind := "bad"} else s},
+          "endingSummary/fujibayashi_0680", .endingSummary),
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_0590" then {s with awards := s.awards.map fun a => {a with flag := a.flag + 1}} else s},
+          "endingSummary/after_story_0590", .endingSummary),
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "nagisa_2010" then {s with awards := #[]} else s},
+          "endingSummary/nagisa_2010", .endingSummary),
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "tomoyo_0950" then {s with awards := s.awards.filter (·.cardId != "tomoyo_0930")} else s},
+          "endingSummary/tomoyo_0950", .endingSummary),
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_1860" then
+            {s with awards := s.awards.push {cardId := "after_story_0630", flag := 8, orbs := 1, conditional := some true}}
+          else s},
+          "endingSummary/after_story_1860", .endingSummary),
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "sunohara_0570" then {s with repeatOnlyFlag := none} else s},
+          "endingSummary/sunohara_0570", .endingSummary),
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "misae_0140" then {s with awards := s.awards.map fun a => {a with spend := some true}} else s},
+          "endingSummary/misae_0140", .endingSummary),
+        -- Reject fake choice gate using existing nodes not on paths to target
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "kappei_0270" then
+            {s with gates := s.gates.push {kind := "choice", menuId := some "kappei_0180", choiceIds := some #[some "kappei_0190"]}}
+          else s},
+          "endingSummary/kappei_0270", .endingSummary),
+        -- Reject non-global boundary orbs gate on Ushio Ending (replay path has 13 orbs)
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_1860" then
+            {s with gates := s.gates.push {kind := "orbs", exact := some 13, «matches» := some false}}
+          else s},
+          "endingSummary/after_story_1860", .endingSummary),
+        -- Reject incomplete clearTargets on shared clear flag 2
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "nagisa_1330" then
+            {s with gates := s.gates.map fun gt =>
+              if gt.kind == "clear" && gt.flag == some 2 then {gt with targetIds := some #["fuuko_1700"]} else gt}
+          else s},
+          "endingSummary/nagisa_1330", .endingSummary),
+        -- Reject conditionCard that exists in the same section but is not on any path to target
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "kotomi_0890" then
+            {s with conditionCards := s.conditionCards.push {cardId := "kotomi_0650", branchId := "kotomi_0660"}}
+          else s},
+          "endingSummary/kotomi_0890", .endingSummary),
+        -- A path through kotomi_0640 reaches this ending without testing the condition.
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "kotomi_0920" then
+            {s with conditionCards := s.conditionCards.push {cardId := "kotomi_0650", branchId := "kotomi_0660"}}
+          else s},
+          "endingSummary/kotomi_0920", .endingSummary),
+        -- A mandatory condition still needs the correct arm.
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "nagisa_1710" then
+            {s with conditionCards := #[{cardId := "nagisa_1660", branchId := "nagisa_1680"}]}
+          else s},
+          "endingSummary/nagisa_1710", .endingSummary),
+        -- Reject ambiguous conditionCard polarity on Ushio Ending (both Yes 1630 and No 1640 reach after_story_1860)
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_1860" then
+            {s with conditionCards := s.conditionCards.push {cardId := "after_story_1620", branchId := "after_story_1640"}}
+          else s},
+          "endingSummary/after_story_1860", .endingSummary),
+        -- Reject replay-only choice gate presented as unconditional on Ushio Ending
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_1860" then
+            {s with gates := s.gates.push {kind := "choice", menuId := some "after_story_1680", choiceIds := some #[some "after_story_1700"]}}
+          else s},
+          "endingSummary/after_story_1860", .endingSummary),
+        -- Reject replay-only choice gate presented as unconditional on True Ending
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_1740" then
+            {s with gates := s.gates.push {kind := "choice", menuId := some "after_story_1680", choiceIds := some #[some "after_story_1690"]}}
+          else s},
+          "endingSummary/after_story_1740", .endingSummary),
+        -- All three menus can lead to this ending, but the first ends the route
+        -- before the later menus. Appending them as a joint path is unsound.
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "misae_0150" then
+            {s with alternatives := s.alternatives.map fun alts => alts.push (alts.flatMap id)}
+          else s},
+          "endingSummary/misae_0150", .endingSummary),
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_1740" then {s with replayBranchFlag := none} else s},
+          "endingSummary/after_story_1740", .endingSummary),
+        -- Reject incomplete alternatives that omit a reachable ending path on Ushio Ending
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_1860" then
+            {s with alternatives := some #[#[{kind := "choice", menuId := some "after_story_1680", choiceIds := some #[some "after_story_1700"]}],
+              #[{kind := "choice", menuId := some "after_story_1800", choiceIds := some #[some "after_story_1810"]}]]}
+          else s},
+          "endingSummary/after_story_1860", .endingSummary),
+        -- Reject conditional orb award (Fuko's orb) falsely marked unconditional on Ushio Ending
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_1860" then
+            {s with awards := s.awards.map fun a =>
+              if a.cardId == "after_story_1830" then {a with conditional := none, firstClearOnly := some true} else a}
+          else s},
+          "endingSummary/after_story_1860", .endingSummary),
+        -- Reject conditional orb award (Misae's orb) falsely marked unconditional on Tomoyo Good Ending
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "tomoyo_0950" then
+            {s with awards := s.awards.map fun a =>
+              if a.cardId == "tomoyo_0930" then {a with conditional := none, firstClearOnly := some true} else a}
+          else s},
+          "endingSummary/tomoyo_0950", .endingSummary)
       ]
       let mutationTasks ← mutations.mapM fun (candidate,id,scope) =>
         IO.asTask (rejectMsg candidate id scope)
