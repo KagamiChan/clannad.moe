@@ -2,6 +2,27 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { assertCompleteShardMatrix, collectUses, jobNeeds, loadWorkflow } from './helpers/workflow-yaml.ts'
 
+function extractInvokedE2eProjects(script: string): Set<string> {
+  const projects = new Set<string>()
+  for (const match of script.matchAll(/--project(?:=|\s+)(?:"([^"]+)"|'([^']+)'|(\S+))/g)) {
+    const value = match[1] ?? match[2] ?? match[3]
+    const varMatch = value.match(/^\$(?:\{(\w+)\}|(\w+))$/)
+    if (!varMatch) {
+      projects.add(value)
+      continue
+    }
+    const varName = varMatch[1] ?? varMatch[2]
+    const listMatch = script.match(new RegExp(`\\bfor\\s+${varName}\\s+in\\s+([^;\\n]+)`))
+    if (listMatch) {
+      for (const token of listMatch[1].trim().split(/\s+/)) {
+        const cleaned = token.replace(/^['"]|['"]$/g, '')
+        if (cleaned) projects.add(cleaned)
+      }
+    }
+  }
+  return projects
+}
+
 test('check.yml wires scope gate, non-web-checks, build-once dist artifact, browser cache, and balanced E2E shards', () => {
   const workflow = loadWorkflow('.github/workflows/check.yml')
   const jobs = workflow.jobs ?? {}
@@ -111,13 +132,28 @@ test('check.yml wires scope gate, non-web-checks, build-once dist artifact, brow
     e2eSteps.some((step) => step.run?.includes('playwright install')),
     'e2e job must install Playwright Chromium when needed',
   )
-  const e2eRunStep = e2eSteps.find((step) => step.run?.includes('pnpm test:e2e'))
-  assert.ok(e2eRunStep?.run, 'e2e job must run sharded Playwright E2E tests')
-  const e2eRun = e2eRunStep.run
+  const e2eRunSteps = e2eSteps.filter((step) => step.run?.includes('pnpm test:e2e'))
+  assert.ok(e2eRunSteps.length > 0, 'e2e job must run sharded Playwright E2E tests')
+  const e2eRun = e2eRunSteps.map((step) => step.run ?? '').join('\n')
   assert.match(e2eRun, /--shard=["']?\$\{\{\s*matrix\.shard\s*\}\}["']?/, 'e2e run step must shard by matrix.shard')
-  for (const project of ['http', 'browser', 'chart', 'save']) {
-    assert.match(e2eRun, new RegExp(`\\b${project}\\b`), `e2e run step must cover the ${project} E2E project`)
-  }
+  assert.deepEqual(
+    extractInvokedE2eProjects(e2eRun),
+    new Set(['http', 'browser', 'chart', 'save']),
+    'e2e run step must pass all four E2E projects (http, browser, chart, save) to --project',
+  )
+  assert.ok(
+    e2eRun.includes('PLAYWRIGHT_BLOB_OUTPUT_DIR'),
+    'e2e run step must set PLAYWRIGHT_BLOB_OUTPUT_DIR for per-project blob collection',
+  )
+  assert.match(e2eRun, /--reporter(?:=|\s+)[^\s]*blob/, 'e2e run step must emit Playwright blob reports')
+  const allWorkflowRuns = Object.values(jobs)
+    .flatMap((job) => job.steps ?? [])
+    .map((step) => step.run ?? '')
+    .join('\n')
+  assert.ok(
+    allWorkflowRuns.includes('playwright merge-reports') && allWorkflowRuns.includes('blob-report'),
+    'check.yml must merge blob-report artifacts via playwright merge-reports',
+  )
 
   // Aggregate check job
   const checkJob = jobs.check
