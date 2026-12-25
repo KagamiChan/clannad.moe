@@ -192,7 +192,7 @@ test.describe(() => {
 test.describe(() => {
   test.use({ viewport: { width: 900, height: 768 } })
 
-  test('mobile navigation traps focus and dismisses competing drawers', async ({ page, guide, companion }) => {
+  test('mobile navigation traps focus and temporarily hides My Guide', async ({ page, guide, companion }) => {
     const statusBar = page.locator('.app > footer')
     await guide.gotoChapter('en', 'misae', 'missing')
     await expect(page).toHaveURL('/en/guide/misae')
@@ -207,9 +207,12 @@ test.describe(() => {
     await mobileNav.locator('a').first().focus()
     await page.keyboard.press('Shift+Tab')
     await expect(mobileNav.locator('button:focus')).toBeVisible()
-    await expect(guide.drawer).toHaveCount(0)
+    await expect(companion.panel).toBeHidden()
     await page.keyboard.press('Escape')
+    await expect(companion.panel).toBeVisible()
     await expect(page.locator('.site-header .menu:focus')).toBeVisible()
+    await companion.trigger.click()
+    await expect(companion.panel).toBeHidden()
     await page.goto('/en/guide/misae#tomoyo_0950')
     await expect(page).toHaveURL('/en/guide/tomoyo?node=tomoyo_0950')
     await expect(guide.drawer).toBeVisible()

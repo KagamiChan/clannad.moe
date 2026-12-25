@@ -359,8 +359,8 @@ test('keyboard quick reference links to the scrollable preface', async ({ page, 
   await expect(page).toHaveURL('/en/guide/public/apr-14')
   await expect(page.locator('.chapter-header .chapter-reading')).toBeVisible()
   expect(await introHeader.evaluate((el) => el.isConnected)).toBeTruthy()
-
-  await expect(guide.drawer).not.toBeAttached()
+  await expect(companion.panel).toBeVisible()
+  await expect(page.locator('[data-node-sheet]')).not.toBeAttached()
 })
 
 test('about credits and historical logos', async ({ page }) => {

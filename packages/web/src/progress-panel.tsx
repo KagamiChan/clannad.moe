@@ -98,14 +98,21 @@ export function ProgressTab({ model, save, dragging }: ProgressProps) {
     <>
       {model.domain && model.nodeIndex && <OrbSources model={model} domain={model.domain} />}
       <SaveImportCard model={model} save={save} dragging={dragging} />
-      <details data-manual-progress className="border-t border-border pt-2">
+      <details
+        onToggle={(e) => {
+          if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: 'start' })
+        }}
+        data-manual-progress
+        className="border-t border-border pt-2"
+      >
         <summary className="cursor-pointer py-2 text-sm font-medium text-[var(--accent-sky-deep)]">
           {m.ui_guide_edit_progress({}, { locale: model.lang })}
         </summary>
         <div className="grid gap-4 pt-2">
           <LightOrbTracker model={model} />
+          {model.domain && model.nodeIndex && <OrbSources editing model={model} domain={model.domain} />}
           {model.domain && model.nodeIndex && <Milestones model={model} domain={model.domain} />}
-          <SpecialEventsList model={model} />
+          {model.domain && model.nodeIndex && <SpecialEventsList model={model} domain={model.domain} />}
           <Separator />
           <ResetProgressControl lang={model.lang} save={save} />
         </div>
@@ -172,7 +179,7 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
 
   return (
     <Card variant={dragging ? 'warm' : 'muted'} className="save-import transition-colors">
-      <CardHeader className="pb-2">
+      <CardHeader className="pb-1">
         <CardTitle tabIndex={-1} data-save-heading>
           {m.ui_save_import_title({}, locale)}
         </CardTitle>
@@ -182,8 +189,12 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
           {saveImportNote(model)}
         </CardDescription>
         <details className="mb-2 text-xs">
-          <summary className="cursor-pointer font-semibold text-[var(--accent-sky-deep)]">
-            {m.ui_save_location({}, locale)}
+          <summary className="flex cursor-pointer items-center gap-1 text-muted-foreground">
+            <LockKeyhole size={11} className="shrink-0" aria-hidden="true" />
+            {m.ui_companion_save_privacy({}, locale)}
+            <span className="ml-auto font-semibold text-[var(--accent-sky-deep)] underline">
+              {m.ui_save_location({}, locale)}
+            </span>
           </summary>
           <CardDescription className="mt-1.5">{m.ui_save_import_hint({}, locale)}</CardDescription>
           <code className="block py-1 wrap-anywhere">
@@ -215,7 +226,7 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
             <Button
               type="button"
               variant="default"
-              className="mb-2 w-full gap-1.5"
+              className="w-full gap-1.5"
               disabled={saveBusy}
               onClick={() => {
                 if (typeof window.showDirectoryPicker === 'function') void onImportSave(pickFolder())
@@ -243,10 +254,6 @@ function SaveImportCard({ model, save, dragging }: ProgressProps) {
         ) : (
           hydrated && <p className="text-sm">{m.ui_save_folder_unavailable({}, locale)}</p>
         )}
-        <p className="mt-1.5 mb-0 flex items-center gap-1 text-[0.72rem] text-muted-foreground">
-          <LockKeyhole size={11} className="shrink-0" aria-hidden="true" />
-          <span>{m.ui_companion_save_privacy({}, locale)}</span>
-        </p>
 
         {saveBusy && (
           <Alert variant="info" className="mt-2">
@@ -792,26 +799,37 @@ function OrbAdjustments({ model, domain }: PlannerProgressProps) {
   )
 }
 
-function OrbSources({ model, domain }: PlannerProgressProps) {
+function OrbSources({ model, domain, editing = false }: PlannerProgressProps & { editing?: boolean }) {
   const { lang, progress, displayTitle, chapterTitle, onToggle, choose } = model
   const { orbTargets, pathPlanner } = domain
   const locale = { locale: lang }
   const obtained = orbTargets.filter((item) => item.flag !== undefined && progress.includes(plannerClearKey(item.flag)))
   return (
     <DisclosureCard
+      data-orb-list={editing ? 'edit' : 'view'}
       summary={
-        <>
-          <span>
-            {m.ui_orbs_obtained({ count: obtained.length }, locale)}
-            {localeSeparator(lang)}
-            {m.ui_companion_orb_list_toggle({}, locale)}
-          </span>
-          {obtained.length > 0 && (
-            <span className="mt-1 line-clamp-2 font-normal text-[var(--accent-leaf)] group-open:hidden">
-              {obtained.map((item) => displayTitle(item.id)).join(localeSeparator(lang))}
+        editing ? (
+          m.ui_edit_orb_sources({}, locale)
+        ) : (
+          <>
+            <span>
+              {m.ui_orbs_obtained({ count: obtained.length }, locale)}
+              {localeSeparator(lang)}
+              {m.ui_companion_orb_list_toggle({}, locale)}
             </span>
-          )}
-        </>
+            {progress.includes(plannerClearKey(spend.flag)) && (
+              <span className="block font-normal text-muted-foreground">{m.ui_orb_wish_spent({}, locale)}</span>
+            )}
+            {model.orbCount !== derivedOrbCount(progress, domain.orbKeys) && (
+              <span className="block font-normal text-muted-foreground">{m.ui_orb_count_independent({}, locale)}</span>
+            )}
+            {obtained.length > 0 && (
+              <span className="mt-1 line-clamp-2 font-normal text-[var(--accent-leaf)] group-open:hidden">
+                {obtained.map((item) => displayTitle(item.id)).join(localeSeparator(lang))}
+              </span>
+            )}
+          </>
+        )
       }
     >
       {[false, true].map((after) => {
@@ -828,8 +846,8 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
                 const obtained = Boolean(key && progress.includes(key))
                 return (
                   <li key={item.id} className="flex items-center justify-between gap-2 py-1.5">
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-                      {key && (
+                    <label className={cn('flex min-w-0 flex-1 items-center gap-2', editing && 'cursor-pointer')}>
+                      {editing && key && (
                         <input
                           type="checkbox"
                           data-orb-source={item.flag}
@@ -845,7 +863,15 @@ function OrbSources({ model, domain }: PlannerProgressProps) {
                         </small>
                       </span>
                     </label>
-                    {!obtained && (
+                    {!editing && obtained && (
+                      <CheckCircle2
+                        size={16}
+                        role="img"
+                        aria-label={m.ui_plan_collected({}, locale)}
+                        className="text-[var(--accent-leaf)]"
+                      />
+                    )}
+                    {!editing && !obtained && (
                       <button type="button" className={pivotClass} onClick={() => choose(item.id)}>
                         {m.ui_companion_get_orb({}, locale)}
                         <span className="sr-only">
@@ -926,8 +952,16 @@ function Milestones({ model, domain }: PlannerProgressProps) {
   )
 }
 
-function SpecialEventsList({ model }: { model: CompanionModel }) {
-  const { lang, progress, onToggle } = model
+function SpecialEventsList({ model, domain }: PlannerProgressProps) {
+  const { lang, progress, onToggle, displayTitle, nodeIndex } = model
+  const { eventTargets, completionKeys, isCompleted } = domain
+  // Legacy icon marks may cover multiple scenes. Never infer a specific completion from them.
+  const [previousMarks] = useState(() => marks.filter((mark) => progress.includes(mark)))
+  const legacy = marks.filter(
+    (mark) =>
+      (previousMarks.includes(mark) || progress.includes(mark)) &&
+      !eventTargets.some((item) => completionKeys(item).includes(mark)),
+  )
   const locale = { locale: lang }
   return (
     <section>
@@ -936,15 +970,17 @@ function SpecialEventsList({ model }: { model: CompanionModel }) {
           {m.ui_special_events({}, locale)}
         </h3>
         <span className="text-xs font-semibold tabular-nums text-muted-foreground" aria-hidden="true">
-          {marks.filter((mark) => progress.includes(mark)).length} / {marks.length}
+          {eventTargets.filter((item) => isCompleted(item, progress)).length} / {eventTargets.length}
         </span>
       </div>
       <div className="grid grid-cols-1 gap-1.5">
-        {marks.map((mark) => {
-          const active = progress.includes(mark)
+        {eventTargets.map((item) => {
+          const active = isCompleted(item, progress)
+          const [key] = completionKeys(item)
+          const tag = nodeIndex?.get(item.id)?.endingMeta?.safeTag
           return (
             <label
-              key={mark}
+              key={item.id}
               className={cn(
                 'check m-0 flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-[0.82rem] transition-colors',
                 active
@@ -956,14 +992,29 @@ function SpecialEventsList({ model }: { model: CompanionModel }) {
                 type="checkbox"
                 className="h-[15px] w-[15px] shrink-0 accent-[var(--accent-sky)]"
                 checked={active}
-                onChange={() => onToggle(mark)}
+                data-event-target={item.id}
+                onChange={() => onToggle(key)}
               />
-              <EventIcon mark={mark} active={active} size={19} />
-              <span className="min-w-0 flex-1">{coreValue(lang, 'event.' + mark + '.label', mark)}</span>
+              {item.eventMark && <EventIcon mark={item.eventMark} active={active} size={19} />}
+              <span className="min-w-0 flex-1">
+                {displayTitle(item.id)}
+                {tag && <small className="block text-muted-foreground">{tag}</small>}
+              </span>
             </label>
           )
         })}
       </div>
+      {legacy.length > 0 && (
+        <div className="mt-3 space-y-2 text-xs text-muted-foreground">
+          <p>{m.ui_legacy_events({}, locale)}</p>
+          {legacy.map((mark) => (
+            <label key={mark} className="flex items-center gap-2">
+              <input type="checkbox" checked={progress.includes(mark)} onChange={() => onToggle(mark)} />
+              {coreValue(lang, 'event.' + mark + '.label')}
+            </label>
+          ))}
+        </div>
+      )}
     </section>
   )
 }

@@ -81,6 +81,7 @@ export function SideSheet({
 }: SideSheetProps) {
   const sheet = React.useRef<HTMLDivElement>(null)
   React.useImperativeHandle(ref, () => sheet.current!, [])
+  const closeFocusedSheet = React.useEffectEvent(onClose)
   React.useEffect(() => {
     // Run before Radix's document capture listener without canceling the native Escape action.
     function guardNativeEscape(event: KeyboardEvent) {
@@ -90,7 +91,21 @@ export function SideSheet({
         return
       }
       const { target } = event
-      if (!(target instanceof HTMLSelectElement && CSS.supports('selector(:open)') && target.matches(':open'))) return
+      if (!(target instanceof HTMLSelectElement && CSS.supports('selector(:open)') && target.matches(':open'))) {
+        // Radix sends Escape to the newest layer regardless of which sheet has focus.
+        if (
+          target instanceof Element &&
+          target.closest('[role="dialog"]') === sheet.current &&
+          sheet.current?.parentElement?.dataset.split === 'true' &&
+          !event.defaultPrevented &&
+          !document.querySelector('[role="dialog"][aria-modal="true"]')
+        ) {
+          event.preventDefault()
+          event.stopPropagation()
+          closeFocusedSheet()
+        }
+        return
+      }
       event.stopPropagation()
       // Chromium can deliver Escape to the page without dismissing the native popup.
       requestAnimationFrame(() => {

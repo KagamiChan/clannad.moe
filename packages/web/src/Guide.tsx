@@ -42,6 +42,7 @@ import { loadPlannerDomain } from './planner-domain'
 import { countOrbs } from '@clannad/core/save'
 import { metNodeIds } from '@clannad/core/progress'
 import {
+  companionOpenAtom,
   companionTabAtom,
   guidePanelAtom,
   type Panel,
@@ -140,11 +141,13 @@ export function Guide({
   const [suppressedStep, setSuppressedStep] = useState<{ id: string; index: number } | null>(null)
 
   const menu = panel === 'menu'
-  const companionOpen = panel === 'companion'
+  const [companionOpen, setCompanionOpen] = useAtom(companionOpenAtom)
+  const [showPlanFirst, setShowPlanFirst] = useState(false)
   const guideOpen = panel === 'help'
   const n = data?.nodes.find((node) => node.id === focus)
   const atStep = suppressedStep?.id === focus && suppressedStep.index === locationIndex
-  const nodeDrawerOpen = !panel && !searchOpen && Boolean(n) && !atStep
+  const nodeDrawerOpen = !panel && !searchOpen && Boolean(n) && !atStep && !(mobile && companionOpen && showPlanFirst)
+  const companionVisible = companionOpen && !menu && !(mobile && nodeDrawerOpen)
 
   const menuResource = useAsyncResource(
     loadMenuTable,
@@ -183,6 +186,13 @@ export function Guide({
   useLayoutEffect(() => {
     companionBody.current?.scrollTo(0, 0)
   }, [companionTab, target, companion])
+
+  useLayoutEffect(() => {
+    if (returning?.preview)
+      companionBody.current
+        ?.querySelector<HTMLElement>('[data-preview-target][aria-expanded=true]')
+        ?.focus({ preventScroll: true })
+  }, [returning])
 
   // Repeating a jump to the current card does not change the URL.
   const [repeat, setRepeat] = useState<{ seq: number; key?: string; mode?: 'jump' | 'select' }>({ seq: 0 })
@@ -275,6 +285,7 @@ export function Guide({
   const jumpToNode = useCallback(
     (section: string, id: string, view?: ChartView, replace = false) => {
       setSuppressedStep(null)
+      setShowPlanFirst(false)
       switchPanel(null)
       if (section === 'guide') {
         setPanel('help')
@@ -318,9 +329,10 @@ export function Guide({
           preview: state.guidePreview === true ? undefined : state.guidePreview,
         })
       } else if (companionOpen) setPreviewVisit(undefined)
+      setShowPlanFirst(false)
       if (guideStep) {
         setSuppressedStep({ id: guideStep, index })
-        if (mobile) setPanel(null)
+        if (mobile) setCompanionOpen(false)
       } else {
         switchPanel(null)
       }
@@ -330,9 +342,10 @@ export function Guide({
       if (action.type === 'REPLACE') return
       if (action.type === 'PUSH') {
         applyPush(location.pathname, location.search, location.state)
-      } else if (previewVisit && location.state.__TSR_key === previewVisit.from) {
-        switchPanel('companion')
       } else {
+        const restoring = !!previewVisit && previewVisit.from === location.state.__TSR_key
+        setShowPlanFirst(restoring)
+        if (restoring) setCompanionOpen(true)
         switchPanel(null)
       }
     })
@@ -352,7 +365,7 @@ export function Guide({
       unsubscribeHistory()
       unsubscribeSameLocation()
     }
-  }, [focus, lang, mobile, pathname, router, setPanel, switchPanel, companionOpen, locationKey, previewVisit])
+  }, [focus, lang, mobile, pathname, router, setCompanionOpen, switchPanel, companionOpen, locationKey, previewVisit])
 
   useEffect(
     () => () => {
@@ -361,21 +374,20 @@ export function Guide({
     [sectionId, setPanel],
   )
 
-  const openCompanion = useCallback(
-    (tab?: CompanionTab) => {
-      if (tab) setCompanionTab(tab)
-      if (companionOpen && tab && tab === companionTab) {
-        companionBody.current?.scrollTo(0, 0)
-        return
-      }
-      if (companionOpen && !tab) {
-        switchPanel(null)
-        return
-      }
-      switchPanel('companion')
-    },
-    [companionOpen, companionTab, setCompanionTab, switchPanel],
-  )
+  function closeCompanion() {
+    setPreviewVisit(undefined)
+    setCompanionOpen(false)
+    setShowPlanFirst(false)
+  }
+
+  function openCompanion(tab?: CompanionTab) {
+    if (companionVisible && !tab) return closeCompanion()
+    if (tab) setCompanionTab(tab)
+    if (companionVisible && tab === companionTab) companionBody.current?.scrollTo(0, 0)
+    switchPanel(null)
+    setShowPlanFirst(true)
+    setCompanionOpen(true)
+  }
 
   const setZoom = useCallback(
     (next: number) => {
@@ -413,7 +425,6 @@ export function Guide({
 
   const close = useCallback(() => {
     if (panel) {
-      if (panel === 'companion') setPreviewVisit(undefined)
       if (panel === 'reading')
         document.querySelector<HTMLElement>('.chapter-reading summary')?.focus({ preventScroll: true })
       switchPanel(null)
@@ -436,6 +447,7 @@ export function Guide({
       if (
         sectionId === 'intro' &&
         !panel &&
+        !companionOpen &&
         !nodeDrawerOpen &&
         !railPublicOpen &&
         !e.metaKey &&
@@ -466,7 +478,7 @@ export function Guide({
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [sectionId, searchOpen, close, guideOpen, panel, nodeDrawerOpen, railPublicOpen])
+  }, [sectionId, searchOpen, close, guideOpen, panel, companionOpen, nodeDrawerOpen, railPublicOpen])
 
   const met = useMemo(() => metNodeIds(data?.nodes ?? [], value), [data, value])
   const orbCount = countOrbs(value)
@@ -583,7 +595,8 @@ export function Guide({
         jumpToNode={jumpToNode}
         orbCount={orbCount}
         hasOverlay={hasOverlay}
-        openCompanion={() => openCompanion()}
+        companionOpen={companionVisible}
+        openCompanion={openCompanion}
       />
       {!menu && <RouteSidebar {...navigation} rail={rail} onToggle={toggleSidebar} />}
 
@@ -613,92 +626,98 @@ export function Guide({
         <GuideChartContext value={chart}>{children}</GuideChartContext>
       </main>
 
-      {companionOpen && (
-        <SideSheet
-          key="companion"
-          bodyRef={companionBody}
-          scrollable={false}
-          label={m.ui_companion_title({}, locale)}
-          closeLabel={m.ui_companion_close({}, locale)}
-          ref={setSheet}
-          onClose={close}
-        >
-          <ReferenceOverlay value={chartOverlay}>
-            <GuideCompanion
-              lang={lang}
-              companion={companion}
-              initialPreview={returning?.preview}
-              savePoints={savePoints}
-              retry={plannerResource.failed || indexResource.failed ? retryPlanner : undefined}
-              focus={focus || data?.nodes.find((node) => node.dateRole === 'entry')?.id || ''}
-              plan={plan}
-              sectionId={sectionId}
-              readingNode={readingRoute ? readingNode : undefined}
-              onJumpStep={jumpToStep}
-              onFindScene={() => {
-                switchPanel(null)
-                setSearchOpen(true)
-              }}
-              onViewChart={() => {
-                if (n) setSuppressedStep({ id: n.id, index: locationIndex })
-                switchPanel(null)
-              }}
-              nodeIndex={fullNodeIndex}
-              steamMenus={menuResource.value ?? steamMenus ?? undefined}
-            />
-          </ReferenceOverlay>
-        </SideSheet>
-      )}
+      {(companionOpen || nodeDrawerOpen) && (
+        <div ref={setSheet} className="guide-sheets" hidden={menu} data-split={companionVisible && nodeDrawerOpen}>
+          {companionOpen && (
+            <SideSheet
+              key="companion"
+              bodyRef={companionBody}
+              scrollable={false}
+              label={m.ui_companion_title({}, locale)}
+              closeLabel={m.ui_companion_close({}, locale)}
+              data-companion-sheet
+              className={companionVisible ? undefined : 'hidden'}
+              onClose={closeCompanion}
+            >
+              <ReferenceOverlay value={chartOverlay}>
+                <GuideCompanion
+                  lang={lang}
+                  companion={companion}
+                  initialPreview={returning?.preview}
+                  savePoints={savePoints}
+                  retry={plannerResource.failed || indexResource.failed ? retryPlanner : undefined}
+                  focus={focus || data?.nodes.find((node) => node.dateRole === 'entry')?.id || ''}
+                  plan={plan}
+                  sectionId={sectionId}
+                  readingNode={readingRoute ? readingNode : undefined}
+                  onJumpStep={jumpToStep}
+                  onFindScene={() => {
+                    switchPanel(null)
+                    setSearchOpen(true)
+                  }}
+                  onViewChart={() => {
+                    if (n) setSuppressedStep({ id: n.id, index: locationIndex })
+                    closeCompanion()
+                  }}
+                  nodeIndex={fullNodeIndex}
+                  steamMenus={menuResource.value ?? steamMenus ?? undefined}
+                />
+              </ReferenceOverlay>
+            </SideSheet>
+          )}
 
-      {nodeDrawerOpen && data && attribution && n && (
-        <SideSheet
-          key={focus}
-          fallbackFocus={`[data-node="${focus}"] .node-main`}
-          bookmarkAction={
-            kindById?.get(n.id) === 'selection'
-              ? {
-                  label: (bookmark === n.id ? m.ui_bookmark_remove : m.ui_bookmark_set)({}, locale),
-                  pressed: bookmark === n.id,
-                  onToggle: () => setBookmark(bookmark === n.id ? '' : n.id),
-                }
-              : undefined
-          }
-          locateAction={{ label: m.ui_detail_locate({}, locale), onLocate: () => setLocateSeq((seq) => seq + 1) }}
-          historyNav={{
-            backLabel: m.ui_detail_back({}, locale),
-            forwardLabel: m.ui_detail_forward({}, locale),
-            onBack:
-              previewVisit && previewVisit.to === locationKey ? () => router.history.back() : historyAction(cursor - 1),
-            onForward: historyAction(cursor + 1),
-          }}
-          label={m.ui_drawer_label({}, locale)}
-          closeLabel={m.ui_close({}, locale)}
-          ref={setSheet}
-          onClose={close}
-        >
-          <ReferenceOverlay value={chartOverlay}>
-            <NodeDetailPanel
-              attribution={attribution}
-              data={data}
-              chapterHeading={chapterHeading ?? data.title}
-              node={n}
-              savePoint={
-                activeSavePointForMenu(savePoints, n.id) ?? savePoints?.returns.find((entry) => entry.menu === n.id)
+          {nodeDrawerOpen && data && attribution && n && (
+            <SideSheet
+              key={focus}
+              fallbackFocus={`[data-node="${focus}"] .node-main`}
+              bookmarkAction={
+                kindById?.get(n.id) === 'selection'
+                  ? {
+                      label: (bookmark === n.id ? m.ui_bookmark_remove : m.ui_bookmark_set)({}, locale),
+                      pressed: bookmark === n.id,
+                      onToggle: () => setBookmark(bookmark === n.id ? '' : n.id),
+                    }
+                  : undefined
               }
-              lang={lang}
-              nodeIndex={nodeIndex}
-              steamMenus={steamMenus ?? menuResource.value}
-              steamMenusLoading={!steamMenus && !menuResource.value && !menuResource.failed}
-              detailLoadFailed={menuResource.failed || indexResource.failed}
-              jumpToNode={jumpToNode}
-              navigateNode={navigateNode}
-              planner={kindById ? plannerState(kindById.get(n.id)!, n.id, chartOverlay) : undefined}
-              plan={chartOverlay ? plan : undefined}
-            />
-          </ReferenceOverlay>
-        </SideSheet>
+              locateAction={{ label: m.ui_detail_locate({}, locale), onLocate: () => setLocateSeq((seq) => seq + 1) }}
+              historyNav={{
+                backLabel: m.ui_detail_back({}, locale),
+                forwardLabel: m.ui_detail_forward({}, locale),
+                onBack:
+                  previewVisit && previewVisit.to === locationKey
+                    ? () => router.history.back()
+                    : historyAction(cursor - 1),
+                onForward: historyAction(cursor + 1),
+              }}
+              label={m.ui_drawer_label({}, locale)}
+              closeLabel={m.ui_close({}, locale)}
+              data-node-sheet
+              onClose={close}
+            >
+              <ReferenceOverlay value={chartOverlay}>
+                <NodeDetailPanel
+                  attribution={attribution}
+                  data={data}
+                  chapterHeading={chapterHeading ?? data.title}
+                  node={n}
+                  savePoint={
+                    activeSavePointForMenu(savePoints, n.id) ?? savePoints?.returns.find((entry) => entry.menu === n.id)
+                  }
+                  lang={lang}
+                  nodeIndex={nodeIndex}
+                  steamMenus={steamMenus ?? menuResource.value}
+                  steamMenusLoading={!steamMenus && !menuResource.value && !menuResource.failed}
+                  detailLoadFailed={menuResource.failed || indexResource.failed}
+                  jumpToNode={jumpToNode}
+                  navigateNode={navigateNode}
+                  planner={kindById ? plannerState(kindById.get(n.id)!, n.id, chartOverlay) : undefined}
+                  plan={chartOverlay ? plan : undefined}
+                />
+              </ReferenceOverlay>
+            </SideSheet>
+          )}
+        </div>
       )}
-
       <SiteFooter lang={lang} variant="compact" className="hidden guide-wide:flex" />
     </div>
   )

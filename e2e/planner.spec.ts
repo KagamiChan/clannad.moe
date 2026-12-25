@@ -351,7 +351,7 @@ test('manual orbs unlock AFTER STORY and replay restores step checks', async ({ 
   await button(/同步标记已解锁/).click()
   await expect(orbs).toHaveValue('13')
   await orbs.fill('12')
-  await panel.locator('details:has([data-orb-source]) > summary').click()
+  await panel.locator('[data-orb-list=edit] > summary').click()
   for (const flag of [8, 11, 7, 14]) await panel.locator('[data-orb-source="' + flag + '"]').check()
   await plan.click()
   await change.click()
@@ -467,6 +467,22 @@ test('import recommendations retain manual answers and flag orb discrepancies', 
   await expect(mismatch).toHaveCount(0)
   await panel.locator('[data-category=orb]').click()
   await expect(mismatch).toHaveCount(0)
+})
+
+test('manual event progress filters individual scenes independently', async ({ guide, companion }) => {
+  await guide.gotoChapter('zh', 'public/apr-18')
+  const event = companion.panel.locator('[data-event-target=sunohara_0130]')
+  for (const completed of [true, false]) {
+    await companion.open('progress')
+    await companion.editProgress()
+    await event.setChecked(completed)
+    await companion.open('plan')
+    await companion.openCatalog()
+    await companion.panel.locator('[data-category=event]').click()
+    await companion.panel.locator('[data-plan-filter=incomplete]').click()
+    await expect(companion.target('sunohara_0130')).toHaveCount(completed ? 0 : 1)
+    await expect(companion.target('sunohara_0170')).toBeVisible()
+  }
 })
 
 test('persisted progress restores checked controls and home continue link', async ({ page, guide, companion }) => {
@@ -705,7 +721,8 @@ for (const width of [390, 1280]) {
         ['plannerHistory', 'progress', 'plannerChecklist'].map((name) => localStorage.getItem('clannad:' + name)),
       )
     const initial = await record()
-    await companion.active.locator('[data-view-chart]').click()
+    if (width <= 760) await companion.active.locator('[data-view-chart]').click()
+    else await guide.closeDrawer()
     for (const id of ['apr18_0370', 'apr18_0380']) {
       await expect(guide.chartCard(id)).toHaveAttribute('data-planner-node', 'free')
       await expect(page.locator(`[data-from=apr18_0360][data-to=${id}]`)).toHaveAttribute('data-planner-edge', 'path')
@@ -839,8 +856,10 @@ test('blocked target pivots to a conditional plan with linked route notes', asyn
   await expect(companion.panel).toBeVisible()
   const pathEdge = page.locator('[data-planner-edge=path]').first()
   const trapEdge = page.locator('[data-planner-edge=trap]').first()
-  await active.locator('[data-view-chart]').click()
-  await expect(guide.drawer).toHaveCount(0)
+  await expect(active.locator('[data-view-chart]')).toBeHidden()
+  await companion.trigger.click()
+  await expect(companion.panel).toBeHidden()
+  await expect(page.locator('[data-node-sheet]')).toBeVisible()
   await expect(page).toHaveURL('/en/guide/misae?node=misae_0030')
   await expect(trapButton).toBeVisible()
   await companion.open()
@@ -851,7 +870,7 @@ test('blocked target pivots to a conditional plan with linked route notes', asyn
   const trapLayout = () =>
     trapCard.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight])
   const highlightedLayout = await trapLayout()
-  await page.locator('.planner-clear-overlay').click()
+  await overlayToggle.click()
   await expect(trapButton).toHaveCount(0)
   expect(await trapLayout()).toEqual(highlightedLayout)
   await expect(pill).toHaveCount(0)
@@ -961,7 +980,7 @@ test('starting at the current card persists steps until the target changes', asy
   await expect(decisions).toHaveCount(2)
   await expect(banner).toContainText('2')
   await expect(decisions.first().locator('input')).toBeChecked()
-  await page.locator('.planner-clear-overlay').click()
+  await overlayToggle.click()
   await changeTarget.press('Enter')
   const resume = page.locator('[data-resume-target]')
   await expect(resume).toBeFocused()

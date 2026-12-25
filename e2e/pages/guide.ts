@@ -9,7 +9,7 @@ export class GuidePage {
   }
 
   get drawer() {
-    return this.page.locator('.drawer')
+    return this.page.locator('[data-node-sheet], [data-companion-sheet]:only-child')
   }
   get reading() {
     return this.page.locator('.chapter-reading')

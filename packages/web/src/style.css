@@ -620,9 +620,29 @@
   box-shadow: inset 0 0 0 2px var(--focus-halo);
 }
 @media (width > 760px) {
+  .guide-sheets:not([hidden]) {
+    position: absolute;
+    grid-row: 3 / 4;
+    inset: 0 0 0 auto;
+    width: var(--sheet-width);
+    display: flex;
+    flex-direction: column;
+    z-index: var(--z-sheet);
+  }
+  .guide-sheets > .drawer { position: relative; width: 100%; min-width: 0; flex: 1; }
+  .guide-sheets > .drawer + .drawer { border-top: 1px solid var(--border-strong); }
+  @media (width >= 1280px) {
+    .app:has(.guide-sheets[data-split=true]) { --sheet-width: min(744px, 50vw); }
+    .guide-sheets:not([hidden]) { flex-direction: row; }
+    .guide-sheets > .drawer + .drawer { border-top: none; }
+  }
   .app .chapter { justify-content: flex-start; }
-  .app .chapter:has(.planner-target-pill) { padding-right: calc(var(--sheet-width) + 1rem); }
+  .app .chapter:has(.planner-target-pill),
+  .app:has(.guide-sheets[data-split=true]) .chapter { padding-right: calc(var(--sheet-width) + 1rem); }
   .app:has(.drawer) .minimap { right: calc(var(--sheet-width) + 1rem); }
+  @media (min-width: 960px) {
+    .app:has(.guide-sheets[data-split=true]) .minimap { bottom: 4rem; }
+  }
 }
 .app .tools { min-width: 0; max-width: 100%; }
 @container (max-width: 900px) {
@@ -662,6 +682,8 @@
   .app .chapter { flex-wrap: wrap; padding: 6px 12px; gap: 6px; }
 }
 @media (max-width: 760px) {
+  .guide-sheets { position: fixed; inset: auto 0 0; z-index: var(--z-sheet); }
+  .guide-sheets > .drawer { position: relative; }
   .app:has(.drawer) .zoom { visibility: hidden; }
   .app .viewport { --sheet-space: 29dvh; }
   .app .chapter-title { display: flex; flex-direction: column; gap: 1px; }

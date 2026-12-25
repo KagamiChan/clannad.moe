@@ -1063,7 +1063,13 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
         )}
         {!effectiveAchieved && activePlan.overlay && (
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button data-view-chart size="sm" variant="default" className="flex-1" onClick={planner.onViewChart}>
+            <Button
+              data-view-chart
+              size="sm"
+              variant="default"
+              className="flex-1 guide-desktop:hidden"
+              onClick={planner.onViewChart}
+            >
               {m.ui_companion_view_chart({}, locale)}
               <ArrowRight size={14} aria-hidden="true" />
             </Button>
@@ -1074,7 +1080,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
               onPressedChange={onOverlay}
             >
               {overlay ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}
-              {m.ui_plan_overlay({}, locale)}
+              {(overlay ? m.ui_plan_clear_overlay : m.ui_plan_overlay)({}, locale)}
             </Toggle>
           </div>
         )}

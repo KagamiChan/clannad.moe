@@ -5,6 +5,42 @@ import { nodeIndex, waitForHydration } from './helpers.ts'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
+for (const width of [390, 1024, 1440]) {
+  test(`My Guide retains progress while inspecting a card at ${width}px`, async ({ page, guide, companion }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await guide.gotoChapter('zh', 'public/apr-18')
+    await companion.open('progress')
+    await companion.editProgress()
+    await guide.openNode('apr18_0010')
+    const detail = page.locator('[data-node-sheet]')
+    await expect(detail).toBeVisible()
+    if (width === 390) await expect(companion.panel).toBeHidden()
+    else {
+      await expect(companion.panel).toBeVisible()
+      const a = await page.locator('[data-companion-sheet]').boundingBox()
+      const b = await detail.boundingBox()
+      expect(a!.x + a!.width <= b!.x || a!.y + a!.height <= b!.y).toBeTruthy()
+      const map = await page.locator('.minimap').boundingBox()
+      const zoom = await page.locator('.zoom').boundingBox()
+      expect(map!.y + map!.height).toBeLessThanOrEqual(zoom!.y)
+    }
+    await detail.locator('.close').click()
+    await expect(detail).not.toBeAttached()
+    await expect(companion.orbInput()).toBeInViewport()
+    if (width === 1440) {
+      await page.locator('a[href="/zh/guide/public/apr-19"]:visible').first().click()
+      await expect(page).toHaveURL(/apr-19$/)
+      await expect(companion.orbInput()).toBeInViewport()
+      await page.goBack()
+      await expect(companion.orbInput()).toBeInViewport()
+      await guide.openNode('apr18_0010')
+      await companion.tab('progress').press('Escape')
+      await expect(companion.panel).not.toBeAttached()
+      await expect(detail).toBeVisible()
+    }
+  })
+}
+
 test('date and selection pills have the same height in the drawer', async ({ guide }) => {
   await guide.gotoChapter('en', 'public/apr-14', 'apr14_0010')
   const date = await guide.drawer.locator('[data-card-kind="date"]').evaluate((el) => el.getBoundingClientRect().height)
@@ -296,9 +332,11 @@ test('AFTER STORY badges and references link to named targets', async ({ page, g
   await field.press('Escape')
   await field.press('Escape')
   await companion.open('progress')
-  const orbList = companion.panel.locator('details').filter({ has: page.locator('[data-orb-source]') })
+  const orbList = companion.panel.locator('[data-orb-list=view]')
   await orbList.locator('summary').click()
-  await expect(orbList.locator('[data-orb-source]:visible')).toHaveCount(14)
+  await expect(orbList.getByRole('listitem')).toHaveCount(14)
+  await expect(orbList.getByRole('checkbox')).toHaveCount(0)
+  await expect(orbList.getByRole('button').first()).toBeVisible()
 
   await guide.gotoChapter('en', 'fuuko', 'fuuko_0120')
   const choice = nodeIndex('en').fuuko_0120.text

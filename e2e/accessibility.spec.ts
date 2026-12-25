@@ -205,7 +205,7 @@ test('TabsContent, DialogContent, and .viewport show unclipped focus-visible rin
   // 3. DialogContent focus-visible ring on keyboard open, none on mouse click
   const helpBtn = page.locator('.guide-help-btn')
   await helpBtn.click()
-  const dialog = page.locator('[role="dialog"]')
+  const dialog = page.locator('.guide-dialog[role="dialog"]')
   await expect(dialog).toBeVisible()
   expect(await dialog.evaluate((el) => el.matches(':focus-visible'))).toBe(false)
   await page.keyboard.press('Escape')

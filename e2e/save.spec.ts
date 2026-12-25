@@ -54,7 +54,8 @@ async function gotoSection(
     `localized orb control in ${lang.prefix}`,
   ).toHaveCount(1)
   await expect(companion.orbInput()).toHaveValue(String(orbs))
-  await guide.closeDrawer()
+  await companion.trigger.click()
+  await expect(companion.panel).toBeHidden()
 }
 
 async function assertNodeMet(page: Page, nodeId: string, expected: boolean, metLabel: string): Promise<void> {
@@ -348,7 +349,6 @@ test.describe(() => {
     await companion.open('progress')
     await april15.click()
     await expect(page).toHaveURL(/guide\/public\/apr-15/)
-    // The URL changes before the new chapter replaces the previous drawer and its file input.
     await expect(page.locator('.node.focused[data-node="apr15_0010"]')).toBeVisible()
     await companion.open('progress')
     await companion.uploadSaves({

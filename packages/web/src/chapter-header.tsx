@@ -2,15 +2,15 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { useAtom, useSetAtom } from 'jotai'
-import { ArrowLeft, Target, X } from 'lucide-react'
+import { useAtom } from 'jotai'
+import { ArrowLeft, Target } from 'lucide-react'
 import { ChapterReading } from './chapter-reading'
 import type { ChapterContent } from './chapter-types'
 import type { ActiveSavePoints } from './save-points'
 import { sectionTitle, m, type Lang } from './i18n'
 import { RouteIcon } from './icons'
 import { sectionExists, sectionLink } from './manifest'
-import { guidePanelAtom, plannerOverlayAtom, type Panel } from './state'
+import { guidePanelAtom, type Panel } from './state'
 
 const LAST_PUBLIC_KEY = 'clannad:lastPublicSection'
 
@@ -41,7 +41,6 @@ export function ChapterHeader({
 }) {
   const locale = { locale: lang }
   const [panel, setPanel] = useAtom(guidePanelAtom)
-  const setOverlay = useSetAtom(plannerOverlayAtom)
   const [lastPublicSection, setLastPublicSection] = useState('')
 
   useEffect(() => {
@@ -113,22 +112,12 @@ export function ChapterHeader({
               >
                 <button
                   type="button"
-                  className="inline-flex h-full min-w-0 items-center gap-1.5 rounded-l-lg px-2.5 hover:bg-[var(--accent-leaf)]/10"
+                  className="inline-flex h-full min-w-0 items-center gap-1.5 rounded-lg px-2.5 hover:bg-[var(--accent-leaf)]/10"
+                  aria-label={m.ui_target_path_pill({ target: overlayTitle }, locale)}
                   onClick={onShowPlan}
                 >
                   <Target size={13} strokeWidth={2.2} aria-hidden="true" />
-                  <span className="max-w-[14rem] truncate">
-                    {m.ui_target_path_pill({ target: overlayTitle }, locale)}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="planner-clear-overlay inline-flex h-full shrink-0 items-center rounded-r-lg border-l border-[var(--accent-leaf)]/25 px-2 hover:bg-[var(--accent-leaf)]/10"
-                  aria-label={m.ui_plan_clear_overlay({}, locale)}
-                  title={m.ui_plan_clear_overlay({}, locale)}
-                  onClick={() => setOverlay(false)}
-                >
-                  <X size={13} aria-hidden="true" />
+                  <span className="max-w-[14rem] truncate">{overlayTitle}</span>
                 </button>
               </Badge>
             )}
