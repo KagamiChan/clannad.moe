@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.ts'
+import { nodeIndex } from './helpers.ts'
 import fs from 'node:fs'
 import { GuidePage } from './pages/guide.ts'
 import { CompanionPanel } from './pages/companion.ts'
@@ -48,12 +49,10 @@ async function gotoSection(
 ): Promise<void> {
   await guide.gotoChapter(lang.prefix, sectionId, node)
   await companion.open('progress')
-  await expect(
-    guide.page.getByLabel(lang.orbLabel, { exact: true }),
-    `localized orb control in ${lang.prefix}`,
-  ).toHaveCount(1)
-  await expect(companion.orbInput()).toHaveValue(String(orbs))
-  await guide.closeDrawer()
+  await expect(companion.orbSummary, `localized orb summary in ${lang.prefix}`).toContainText(lang.orbLabel)
+  await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', String(orbs))
+  await companion.close()
+  await expect(companion.panel).toBeHidden()
 }
 
 async function assertNodeMet(page: Page, nodeId: string, expected: boolean, metLabel: string): Promise<void> {
@@ -106,13 +105,14 @@ test('Steam upload persists achievement progress', async ({ page, guide, compani
   await expect(page.locator('.node').first()).toBeVisible()
   await companion.open('progress')
   const flags = Array.from({ length: 123 }, (_, i) => ([101, 102, 114, 115, 120, 121].includes(i) ? 1 : 0))
-  await companion.uploadSaves({
-    name: 'global.sav',
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.from(syntheticGlobal(flags)),
-  })
+  await companion.uploadGlobal('global.sav', flags)
   await expect(page.locator('.save-result[data-file="global.sav"]')).toBeVisible()
+  await companion.applySave()
   expect((await companion.readProgress()).sort()).toEqual(keys.sort())
+  await page.getByRole('button', { name: '按最新进度推荐下一条路线' }).click()
+  const recommendations = companion.panel.locator('[data-smart-next=school]')
+  await expect(recommendations.locator('[data-recommend-target]').first()).toBeFocused()
+  await expect(recommendations.locator('[data-recommend-target]').first()).toBeInViewport()
 })
 
 test.describe(() => {
@@ -145,8 +145,11 @@ test.describe(() => {
     await companion.open('progress')
     await page.locator('.save-import input[webkitdirectory]').setInputFiles(saves)
     const result = page.locator('.save-result[data-file="save999.sav"]')
+    await expect(result.locator('[data-save-slot="save000.sav"] button')).toBeVisible()
+    expect(await companion.readProgress()).toEqual([])
+    await companion.applySave()
     await expect(result.locator('[data-save-school]')).toBeVisible()
-    await expect(companion.orbInput()).toHaveValue('11')
+    await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '11')
     const progress = await companion.readProgress()
     expect(isSubset(['64HIT', 'fujibayashi_0490', 'after_story_1860', 'gunfight_0760'], progress)).toBeTruthy()
     expect(!progress.includes('Master') && !progress.includes('apr20_0360')).toBeTruthy()
@@ -161,6 +164,7 @@ test.describe(() => {
       await page.screenshot({ path: path.join(screens, 'reallive-folder-import.png') })
     }
     await companion.open('plan')
+    await companion.openCatalog()
     await page.getByRole('button', { name: /^光玉（/ }).click()
     await companion.pickTarget('after_story_0630')
     await expect(page.locator('.planner-panel[data-plan-status=reachable]')).toBeVisible()
@@ -170,11 +174,10 @@ test.describe(() => {
     await expect(page).toHaveURL(/guide\/public\/apr-16/)
     await expect(page.locator('.node.focused[data-node="apr16_0010"]')).toBeVisible()
     await companion.open('progress')
-    const input = companion.saveInput
-    await input.setInputFiles(path.join(saves, 'SIGLUSENGINE_STEAM.sav'))
+    await companion.uploadSaves(path.join(saves, 'SIGLUSENGINE_STEAM.sav'))
     await expect(page.locator('.save-error')).toBeVisible()
     expect(await companion.readProgress()).toEqual(progress)
-    await input.setInputFiles(path.join(saves, 'save000.sav'))
+    await companion.uploadSaves(path.join(saves, 'save000.sav'))
     await expect(page.locator('.save-result[data-kind="slot"] button')).toBeVisible()
     expect(await companion.readProgress()).toEqual(progress)
   })
@@ -183,10 +186,10 @@ test.describe(() => {
 test.describe(() => {
   test.use({ viewport: { width: 1400, height: 1120 } })
 
-  test('dropping both global files without paths leaves progress unchanged', async ({ page, guide, companion }) => {
+  test('dropping loose files asks for a folder and preserves progress', async ({ page, guide, companion }) => {
     await guide.gotoChapter('zh', 'after-story')
+    await companion.seedProgress(FULL_ORBS.slice(0, 7))
     await companion.open('progress')
-    await companion.orbInput().fill('7')
     const before = await companion.readProgress()
     await companion.panel.evaluate(
       (panel, { english, chinese }) => {
@@ -198,7 +201,7 @@ test.describe(() => {
       { english: Array.from(makeRealLiveGlobalSave({ 0: 3 })), chinese: Array.from(syntheticGlobal([11])) },
     )
     await expect(page.locator('.save-error')).toHaveText(/\S/)
-    await expect(companion.orbInput()).toHaveValue('7')
+    await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '7')
     expect(await companion.readProgress()).toEqual(before)
   })
 
@@ -219,21 +222,23 @@ test.describe(() => {
     fs.writeFileSync(path.join(chinese, 'global.sav'), syntheticGlobal(fields))
 
     await guide.gotoChapter('zh', 'after-story')
+    await companion.seedProgress(FULL_ORBS.slice(0, 7))
     await companion.open('progress')
-    await companion.orbInput().fill('7')
     const before = await companion.readProgress()
     const input = page.locator('.save-import input[webkitdirectory]')
     await input.setInputFiles(root)
     await expect(page.locator('.save-error')).toHaveText(/\S/)
     await expect(page.locator('.save-result')).toHaveCount(0)
-    await expect(companion.orbInput()).toHaveValue('7')
+    await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '7')
     expect(await companion.readProgress()).toEqual(before)
 
     await input.setInputFiles(english)
-    await expect(companion.orbInput()).toHaveValue('3')
+    await companion.applySave()
+    await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '3')
     await expect(page.locator('.save-error')).toHaveCount(0)
     await input.setInputFiles(chinese)
-    await expect(companion.orbInput()).toHaveValue('11')
+    await companion.applySave()
+    await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '11')
   })
 
   function sampleGlobalFields() {
@@ -310,8 +315,9 @@ test.describe(() => {
     const input = page.locator('.save-import input[webkitdirectory][multiple]')
     await input.setInputFiles(dir)
     const result = page.locator('.save-result')
+    await companion.applySave()
     await expect(result.locator('[data-save-school]')).toBeVisible()
-    await expect(companion.orbInput()).toHaveValue('11')
+    await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '11')
     const progress = await companion.readProgress()
     expect(
       isSubset(
@@ -347,6 +353,7 @@ test.describe(() => {
       await page.screenshot({ path: path.join(screens, 'folder-import-result.png') })
     }
     await companion.open('plan')
+    await companion.openCatalog()
     await page.getByRole('button', { name: /^光玉（/ }).click()
     await companion.pickTarget('after_story_0630')
     await expect(page.locator('.planner-panel[data-plan-status=reachable]')).toBeVisible()
@@ -371,7 +378,6 @@ test.describe(() => {
     await expect(april15).toBeVisible()
     await april15.click()
     await expect(page).toHaveURL(/guide\/public\/apr-15/)
-    // The URL changes before the new chapter replaces the previous drawer and its file input.
     await expect(page.locator('.node.focused[data-node="apr15_0010"]')).toBeVisible()
   })
 
@@ -389,17 +395,18 @@ test.describe(() => {
     await expect(page.locator('.node').first()).toBeVisible()
     await companion.open('progress')
     await page.locator('.save-import input[webkitdirectory][multiple]').setInputFiles(dir)
+    await companion.applySave()
     const result = page.locator('.save-result')
     await expect(result.locator('[data-save-school]')).toBeVisible()
-    await companion.uploadSaves({
-      name: 'fresh.sav',
-      mimeType: 'application/octet-stream',
-      buffer: Buffer.from(syntheticGlobal(new Array(123).fill(0))),
-    })
+    await companion.uploadGlobal('fresh.sav', new Array(123).fill(0))
+    await companion.panel.locator('[data-review-save]').click()
+    await expect(result.locator('[data-review-school]')).toHaveCount(1)
+    for (const keep of await result.locator('[data-keep-local]').all()) await keep.uncheck()
+    await result.locator('[data-apply-sync]').click()
     await expect(result.locator('[data-save-blank="true"]')).toBeVisible()
     await expect(result).toHaveAttribute('data-file', 'fresh.sav')
     await expect(result.locator('[data-save-school]')).toHaveCount(0)
-    await expect(companion.orbInput()).toHaveValue('0')
+    await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '0')
     expect(
       await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:plannerHistory')!).school),
     ).toBeUndefined()
@@ -450,7 +457,8 @@ test.describe(() => {
       Array.from(syntheticGlobal(fields)),
     )
     await page.getByRole('button', { name: '选择存档文件夹' }).click()
-    await expect(companion.orbInput()).toHaveValue('11')
+    await companion.applySave()
+    await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '11')
     await expect(result.locator('> p:has(code)')).toHaveText(/\b1\b/)
     await page.evaluate(() =>
       Object.defineProperty(window, 'showDirectoryPicker', {
@@ -464,37 +472,23 @@ test.describe(() => {
     await expect(result).toHaveText(/CLANNAD/, { useInnerText: true })
   })
 
-  test('file and folder drag-and-drop import save slots and directories', async ({
-    page,
-    guide,
-    companion,
-    tempDir,
-  }) => {
+  test('dropping a save directory imports its global record and slots', async ({ page, guide, companion, tempDir }) => {
     const dir = path.join(tempDir, 'CLANNAD')
     const saves = path.join(dir, 'savedata_zh')
     fs.mkdirSync(saves, { recursive: true })
     fs.writeFileSync(path.join(saves, 'read.sav'), '')
     fs.writeFileSync(path.join(dir, 'ignore.txt'), 'ignored')
-    const { recent } = populateSteamSaves(saves)
+    const { fields } = populateSteamSaves(saves)
     await guide.gotoChapter('zh', 'after-story')
     await expect(page.locator('.node').first()).toBeVisible()
     await companion.open('progress')
     const result = page.locator('.save-result')
     const slots = result.locator('[data-save-slot]')
 
-    const synced = await companion.readProgress()
-    await companion.panel.evaluate((panel, bytes) => {
-      const dataTransfer = new DataTransfer()
-      for (let i = 0; i < 4; i++) dataTransfer.items.add(new File([new Uint8Array(bytes)], i + '.sav'))
-      panel.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer }))
-    }, Array.from(recent))
-    await expect(result.locator('[data-save-slot]').first()).toBeVisible()
-    await expect(slots).toHaveCount(4)
-    expect(await companion.readProgress()).toEqual(synced)
-
+    const before = await companion.readProgress()
     // Exercise Chromium's directory entries with a real folder drop.
     const client = await page.context().newCDPSession(page)
-    const box = await page.locator('.save-import').boundingBox()
+    const box = await companion.panel.boundingBox()
     if (!box) throw new Error('Save drop zone is missing')
     for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
       await client.send('Input.dispatchDragEvent', {
@@ -504,10 +498,16 @@ test.describe(() => {
         data: { items: [], files: [dir], dragOperationsMask: 1 },
       })
     }
-    await expect(result.locator('[data-save-school]')).toBeVisible()
+    await expect(result.locator('[data-review-save]')).toBeVisible()
+    expect(await companion.readProgress()).toEqual(before)
     await expect(slots).toHaveCount(4)
     await expect(result.locator('> p:has(code)')).toHaveText(/\b6\b/)
     await expect(result.locator('> p code')).toHaveText('CLANNAD')
+    await companion.applySave()
+    await expect(result.locator('[data-save-school]')).toBeVisible()
+    // The same global record has no changes only after the first sync.
+    await companion.uploadGlobal('global.sav', fields)
+    await expect(result.locator('[data-save-unchanged]')).toBeVisible()
   })
 })
 
@@ -547,22 +547,24 @@ test.describe('Installed PWA', () => {
       await installed.open('progress')
       const fields = new Array<number>(120).fill(0)
       fields[0] = 11
+      fields[1] = 1
       fields[22] = 1
       const writes: string[] = []
       app.on('request', (request) => {
         if (request.method() !== 'GET') writes.push(request.url())
       })
-      await installed.uploadSaves({
-        name: 'offline.sav',
-        mimeType: 'application/octet-stream',
-        buffer: Buffer.from(syntheticGlobal(fields)),
-      })
+      await installed.uploadGlobal('offline.sav', fields)
       await expect(app.locator('.save-result[data-kind=global][data-file="offline.sav"]')).toBeVisible()
-      await expect(installed.orbInput()).toHaveValue('11')
+      await installed.panel.locator('[data-review-save]').click()
+      await installed.panel.locator('[data-review-school] summary').click()
+      await expect(installed.panel.locator('[data-review-school] li').first()).toHaveText(/\S/)
+      await expect(installed.panel.locator('[data-review-school]')).not.toContainText('nagisa_')
+      await installed.panel.locator('[data-apply-sync]').click()
+      await expect(installed.orbSummary).toHaveAttribute('data-summary-orbs', '11')
       await test.step('Reload the standalone app without network access', async () => {
         await app.reload()
         await installed.open('progress')
-        await expect(installed.orbInput()).toHaveValue('11')
+        await expect(installed.orbSummary).toHaveAttribute('data-summary-orbs', '11')
         expect((await installed.readProgress()).includes('Master')).toBeTruthy()
         expect(writes).toEqual([])
       })
@@ -572,7 +574,7 @@ test.describe('Installed PWA', () => {
   })
 })
 
-test('manual orb sources and event marks hydrate', async ({ page, guide, companion }) => {
+test('stored orb counts and event marks hydrate', async ({ page, guide, companion }) => {
   const lang = LANGS[0]
   await guide.gotoChapter(lang.prefix, 'public/apr-20')
   const manual = ['apr26_0010', ...FULL_ORBS, 'Master', '64HIT', 'FakeGF']
@@ -588,17 +590,16 @@ test('manual orb sources and event marks hydrate', async ({ page, guide, compani
 })
 
 test('invalid input and wrong extension leave progress intact', async ({ page, guide, companion }) => {
-  // File picker: invalid .sav reads bytes; a wrong extension is rejected first.
+  // The directory reader skips unrelated files before reading their contents.
   const fileTestManual = ['apr26_0010', ...FULL_ORBS, 'FakeGF']
   await guide.gotoChapter('en', 'public/apr-20')
   await expect(page.locator('.node').first()).toBeVisible()
   await companion.seedProgress(fileTestManual)
   await companion.open('progress')
-  const fileInput = companion.saveInput
-  await expect(fileInput).toHaveAttribute('accept', '.sav')
+  await expect(companion.saveInput).toHaveJSProperty('webkitdirectory', true)
   await instrumentArrayBuffer(page)
 
-  await fileInput.setInputFiles({
+  await companion.uploadSaves({
     name: 'broken.sav',
     mimeType: 'application/octet-stream',
     buffer: Buffer.from('not a CLANNAD save'),
@@ -611,9 +612,8 @@ test('invalid input and wrong extension leave progress intact', async ({ page, g
   await expect(page.locator('.node').first()).toBeVisible()
   await companion.open('progress')
   await instrumentArrayBuffer(page)
-  const wrong = companion.saveInput
   await expect(page.locator('.save-error')).toHaveCount(0)
-  await wrong.setInputFiles({
+  await companion.uploadSaves({
     name: 'global.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from('not a save extension'),
@@ -641,22 +641,112 @@ test('slot facts and chapter jumps leave progress intact', async ({ page, guide,
     })
     const slot = page.locator('.save-result[data-kind="slot"][data-file="' + name + '"]')
     await expect(slot).toBeVisible()
-    await assertFacts(slot, describeSave(parseSaveBuffer(bytes)))
+    await expect(slot.locator('[data-save-slot]')).toHaveAttribute('data-save-slot', name)
     await expect(slot.locator('[data-fact="orbs"]'), 'slot shows no orb value').toHaveCount(0)
-    await expect(companion.orbInput()).toHaveValue('13')
+    await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '13')
     expect(await companion.readProgress(), 'slot inspection changes no progress').toEqual(fileTestManual)
   }
 
+  await companion.uploadSaves({
+    name: 'unknown.sav',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from(syntheticSlot(0, 0, 'seen9999')),
+  })
+  await companion.panel.locator('[data-find-scene]').click()
+  await expect(page.getByRole('combobox', { name: 'Search the guide' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await companion.open('progress')
   await companion.uploadSaves({
     name: 'day.sav',
     mimeType: 'application/octet-stream',
     buffer: Buffer.from(syntheticSlot(0, 0, 'seen0421')),
   })
   const slotJump = page.locator('.save-result[data-file="day.sav"] button')
-  expect(await slotJump.evaluate((el) => el.previousSibling?.textContent?.endsWith(' '))).toBeTruthy()
   await slotJump.click()
   await expect(page).toHaveURL('/en/guide/public/apr-21?node=apr21_0010')
   expect(await companion.readProgress()).toEqual(fileTestManual)
+})
+
+test('a folder opens a slot without syncing and preserves an independent local mark by default', async ({
+  page,
+  guide,
+  companion,
+  tempDir,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const dir = path.join(tempDir, 'savedata_zh')
+  fs.mkdirSync(dir)
+  const fields = new Array<number>(123).fill(0)
+  fields[0] = 5
+  fields[31] = 1 // Misae's first award
+  fields[32] = 1 // One Light Orb spent
+  fs.writeFileSync(path.join(dir, 'global.sav'), syntheticGlobal(fields))
+  fs.writeFileSync(path.join(dir, '0000.sav'), syntheticSlot(0, 0, 'seen0418'))
+  await guide.gotoChapter('zh', 'public/apr-15', 'apr15_0140')
+  await guide.drawer.locator('[data-reading-bookmark]').click()
+  await companion.open()
+  await companion.pickTarget('kotomi_0950')
+  await companion.seedProgress([...FULL_ORBS, 'Master', 'clear:31', 'clear:32'])
+  await companion.open('progress')
+  const state = () =>
+    page.evaluate(() =>
+      ['progress', 'plannerTarget', 'plannerHistory', 'plannerChecklist', 'readingBookmark', 'lastSaveSync'].map(
+        (key) => localStorage.getItem('clannad:' + key),
+      ),
+    )
+  const initial = await state()
+  await companion.panel.locator('input[webkitdirectory]').setInputFiles(dir)
+  const sources = companion.panel.locator('[data-save-orb-sources]')
+  await expect(sources.locator('> p')).toHaveText(nodeIndex('zh').tomoyo_0930.text)
+  await sources.locator('summary').click()
+  await expect(sources.locator('details p')).toContainText(nodeIndex('zh').tomoyo_0940.text)
+  await expect(sources.locator('details p')).not.toContainText(nodeIndex('zh').tomoyo_0930.text)
+  await companion.panel.locator('[data-save-slot] button').click()
+  await expect(guide.chartCard('apr18_0010')).toHaveClass(/focused/)
+  expect(await state()).toEqual(initial)
+  await companion.open('progress')
+  const review = companion.panel.locator('[data-review-save]')
+  const keep = companion.panel.locator('[data-keep-local=Master]')
+  const apply = companion.panel.locator('[data-apply-sync]')
+  await review.click()
+  await expect(keep).toBeChecked()
+  await expect(apply).toHaveAttribute('data-apply-sync', '1')
+  await keep.uncheck()
+  await expect(apply).toHaveAttribute('data-apply-sync', '2')
+  await companion.panel.locator('[data-cancel-sync]').click()
+  await expect(review).toBeFocused()
+  expect(await state()).toEqual(initial)
+  await companion.applySave()
+  await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '5')
+  expect(await companion.readProgress()).toContain('Master')
+  expect((await state()).slice(1, 5)).toEqual(initial.slice(1, 5))
+  await expect(companion.panel.locator('[data-save-kept]')).toBeVisible()
+  await companion.uploadSaves(path.join(dir, 'global.sav'))
+  await review.click()
+  await expect(apply).toBeDisabled()
+  await keep.uncheck()
+  await apply.click()
+  expect(await companion.readProgress()).not.toContain('Master')
+  await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '5')
+})
+
+test('a queued storage change cannot be overwritten by a stale review', async ({ page, guide, companion }) => {
+  await guide.gotoChapter('en', 'public/apr-16')
+  await companion.open('progress')
+  await companion.uploadSaves({
+    name: 'save999.sav',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from(makeRealLiveGlobalSave({ 0: 5 })),
+  })
+  await companion.panel.locator('[data-review-save]').click()
+  // Simulate the gap between a second tab's write and the receiving storage event.
+  await page.locator('[data-apply-sync]').evaluate((button: HTMLButtonElement) => {
+    localStorage.setItem('clannad:progress', JSON.stringify(['Master']))
+    button.click()
+  })
+  await expect(companion.panel.locator('.save-error')).toBeVisible()
+  expect(await companion.readProgress()).toEqual(['Master'])
+  expect(await page.evaluate(() => localStorage.getItem('clannad:lastSaveSync'))).toBeNull()
 })
 
 test('global import syncs across tabs and persists across reload', async ({ page, context, guide, companion }) => {
@@ -683,31 +773,10 @@ test('global import syncs across tabs and persists across reload', async ({ page
   const lowerResult = page.locator('.save-result[data-kind="global"][data-file="lower.sav"]')
   await expect(lowerResult).toBeVisible()
   await assertFacts(lowerResult, lowerReport)
-  await expect(companion.orbInput()).toHaveValue('4')
-  await expect(otherTab.orbInput()).toHaveValue('4')
-  await second
-    .locator('[data-orb-source]')
-    .first()
-    .evaluate((input) => (input.closest('details')!.open = true))
-  const syncCount = page.getByRole('button', { name: 'Sync count to checked sources (1)' })
-  await second.locator('[data-orb-source]').first().check()
-  await expect(syncCount).toBeVisible()
-  expect(countOrbs(await companion.readProgress()), 'retrospective checks preserve the imported count').toBe(4)
-  await syncCount.click()
-  await expect(otherTab.orbInput()).toHaveValue('1')
-  await expect(syncCount).toHaveCount(0)
-  for (let index = 1; index < 4; index++) await second.locator('[data-orb-source]').nth(index).check()
-  await expect(companion.orbInput()).toHaveValue('4')
-  await second.locator('[data-plan-clear="32"]').check()
-  await expect(companion.orbInput()).toHaveValue('3')
-  await second.locator('[data-plan-clear="32"]').uncheck()
-  await expect(companion.orbInput()).toHaveValue('4')
+  await companion.applySave()
+  await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '4')
+  await expect(otherTab.orbSummary).toHaveAttribute('data-summary-orbs', '4')
   await second.close()
-  const orbInput = companion.orbInput()
-  await orbInput.clear()
-  expect(countOrbs(await companion.readProgress())).toBe(4)
-  await orbInput.blur()
-  await expect(companion.orbInput()).toHaveValue('4')
   await page.reload()
   await companion.open('progress')
   await expect(page.locator('[data-last-sync]')).toHaveText(/lower.sav/, { useInnerText: true })
@@ -725,32 +794,26 @@ test('imported global save orb thresholds and events update chart outcomes', asy
   await guide.gotoChapter('en', 'after-story')
   await expect(page.locator('.node').first()).toBeVisible()
   await companion.open('progress')
-  await companion.uploadSaves({
-    name: 'lower.sav',
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.from(syntheticGlobal(lowerG)),
-  })
-  await expect(companion.orbInput()).toHaveValue('4')
-  await guide.closeDrawer()
+  await companion.uploadGlobal('lower.sav', lowerG)
+  await companion.applySave()
+  await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '4')
+  await companion.close()
   await assertNodeMet(page, 'after_story_0460', false, LANGS[1].met)
   await assertNodeMet(page, 'after_story_1620', false, LANGS[1].met)
 
   // The two verified orb thresholds change the chart independently.
-  await companion.open('progress')
-  await page.getByLabel(LANGS[1].orbLabel, { exact: true }).fill('11')
-  await expect(companion.orbInput()).toHaveValue('11')
-  await guide.closeDrawer()
-  await assertNodeMet(page, 'after_story_0460', true, LANGS[1].met)
-  await assertNodeMet(page, 'after_story_1620', false, LANGS[1].met)
+  for (const count of [11, 13]) {
+    lowerG[0] = count
+    await companion.open('progress')
+    await companion.uploadGlobal(`threshold-${count}.sav`, lowerG)
+    await companion.applySave()
+    await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', String(count))
+    await guide.closeDrawer()
+    await assertNodeMet(page, 'after_story_0460', true, LANGS[1].met)
+    await assertNodeMet(page, 'after_story_1620', count === 13, LANGS[1].met)
+  }
 
-  await companion.open('progress')
-  await page.getByLabel(LANGS[1].orbLabel, { exact: true }).fill('13')
-  await expect(companion.orbInput()).toHaveValue('13')
-  await guide.closeDrawer()
-  await assertNodeMet(page, 'after_story_0460', true, LANGS[1].met)
-  await assertNodeMet(page, 'after_story_1620', true, LANGS[1].met)
-
-  // Imported events use the same chart outcomes as manual checks.
+  // Imported events affect their chart outcomes too.
   await gotoSection(guide, companion, 'fuuko', LANGS[1], 13, 'fuuko_0850')
   await assertNodeMet(page, 'fuuko_0850', true, LANGS[1].met)
   await gotoSection(guide, companion, 'tomoyo', LANGS[1], 13)
@@ -760,8 +823,7 @@ test('imported global save orb thresholds and events update chart outcomes', asy
 test('global import changes planner eligibility without reloading', async ({ page, guide, companion }) => {
   await guide.gotoChapter('en', 'after-story')
   await companion.seedProgress(FULL_ORBS)
-  // A selected target responds to both the checked count and a global import
-  // in the same document. A lower save removes its overlay immediately.
+  // A lower save removes the active overlay without a page reload.
   await gotoSection(guide, companion, 'after-story', LANGS[1], 13)
   await companion.open('plan')
   const planTarget = companion.active
@@ -777,26 +839,14 @@ test('global import changes planner eligibility without reloading', async ({ pag
   readyG[56] = 2 // Exercise manual answers when carryover is invalid.
   readyG[0] = 11
   await companion.open('progress')
-  const activeSave = companion.saveInput
-  await activeSave.setInputFiles({
-    name: 'planner-ready.sav',
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.from(syntheticGlobal(readyG)),
-  })
-  await expect(companion.orbInput()).toHaveValue('11')
-  await expect(page.locator('[data-planner-node=critical]').first()).toBeVisible()
-  await page.getByLabel(LANGS[1].orbLabel, { exact: true }).fill('10')
-  await expect(companion.orbInput()).toHaveValue('10')
-  await expect(page.locator('[data-planner-node]')).toHaveCount(0)
-  await page.getByLabel(LANGS[1].orbLabel, { exact: true }).fill('11')
+  await companion.uploadGlobal('planner-ready.sav', readyG)
+  await companion.applySave()
+  await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '11')
   await expect(page.locator('[data-planner-node=critical]').first()).toBeVisible()
   readyG[0] = 10
-  await activeSave.setInputFiles({
-    name: 'planner-lower.sav',
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.from(syntheticGlobal(readyG)),
-  })
-  await expect(companion.orbInput()).toHaveValue('10')
+  await companion.uploadGlobal('planner-lower.sav', readyG)
+  await companion.applySave()
+  await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '10')
   await expect(page.locator('[data-planner-node]')).toHaveCount(0)
   await companion.open('plan')
   await expect(page.locator('.planner-panel[data-plan-status=blocked]')).toBeVisible()
@@ -821,7 +871,6 @@ test('reset cancels pending imports and blank saves do not report updates', asyn
   await companion.open('progress')
   const readyG = new Array<number>(120).fill(0)
   readyG[0] = 10
-  const activeSave = companion.saveInput
   await page.evaluate(() => {
     const read = File.prototype.arrayBuffer
     File.prototype.arrayBuffer = async function () {
@@ -833,30 +882,22 @@ test('reset cancels pending imports and blank saves do not report updates', asyn
       return bytes
     }
   })
-  await activeSave.setInputFiles({
-    name: 'delayed.sav',
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.from(syntheticGlobal(readyG)),
-  })
+  await companion.uploadGlobal('delayed.sav', readyG)
   await page.waitForFunction(() => Boolean(window.releaseSaveRead))
-  await expect(companion.orbInput()).toHaveValue('1')
+  await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '1')
   const reset = page.getByRole('button', { name: 'Reset progress' })
   await reset.click()
   await page.getByRole('button', { name: 'Confirm reset' }).click()
   await expect(reset).toBeFocused()
-  await expect(companion.orbInput()).toHaveValue('0')
+  await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '0')
   await expect.poll(() => companion.readProgress()).toEqual([])
   await page.evaluate(() => window.releaseSaveRead())
-  await expect(companion.orbInput()).toHaveValue('0')
+  await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '0')
   expect(await companion.readProgress(), 'reset invalidates pending file reads').toEqual([])
   await expect(page.locator('.save-result')).toHaveCount(0)
 
   // Blank global.sav onto empty progress does not falsely report updated route clears.
-  await companion.uploadSaves({
-    name: 'blank.sav',
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.from(syntheticGlobal(new Array<number>(123).fill(0))),
-  })
+  await companion.uploadGlobal('blank.sav', new Array<number>(123).fill(0))
   await expect(page.locator('.save-result[data-file="blank.sav"] [data-save-blank="true"]')).toBeVisible()
   await expect(page.locator('.save-result [data-save-target], .save-result [data-save-school]')).toHaveCount(0)
 })
@@ -873,8 +914,9 @@ test('copied global.sav preserves manual marks', async ({ page, guide, companion
   const globalResult = page.locator(`.save-result[data-kind="global"][data-file="${path.basename(globalPath)}"]`)
   await expect(globalResult).toBeVisible()
   await assertFacts(globalResult, globalReport)
+  await companion.applySave()
   if (globalReport.import.orbs !== undefined) {
-    await expect(companion.orbInput()).toHaveValue(String(globalReport.import.orbs))
+    await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', String(globalReport.import.orbs))
   }
   const afterGlobal = await companion.readProgress()
   const currentOrbs = countOrbs(afterGlobal)
@@ -898,75 +940,4 @@ test('copied global.sav preserves manual marks', async ({ page, guide, companion
     (await companion.readProgress()).includes('apr26_0010') || (await companion.readProgress()).includes('FakeGF'),
     'visited/event progress survives imports',
   ).toBeTruthy()
-})
-
-test('light orb input shows explicit range validation feedback and recovers cleanly', async ({
-  page,
-  guide,
-  companion,
-}) => {
-  await guide.gotoChapter('en', 'public/apr-14')
-  await companion.open('progress')
-
-  const orbInput = companion.orbInput()
-  const alert = companion.panel.getByRole('alert')
-
-  await expect(orbInput).toHaveValue('0')
-  await expect(orbInput).not.toHaveAttribute('aria-invalid')
-  await expect(orbInput).toHaveAttribute('aria-describedby', 'orb-count-hint')
-  await expect(alert).toHaveCount(0)
-
-  for (const invalid of ['99', '-1', '1.5']) {
-    await orbInput.fill(invalid)
-    await expect(orbInput).toHaveValue(invalid)
-    await expect(orbInput).toHaveAttribute('aria-invalid', 'true')
-    await expect(alert).toBeVisible()
-    await expect(alert).toHaveText(/\S/)
-    const errorId = await alert.getAttribute('id')
-    expect(errorId).toBeTruthy()
-    await expect(orbInput).toHaveAttribute('aria-describedby', `${errorId} orb-count-hint`)
-
-    // Blurring retains the invalid draft and validation alert without silently reverting.
-    await orbInput.blur()
-    await expect(orbInput).toHaveValue(invalid)
-    await expect(orbInput).toHaveAttribute('aria-invalid', 'true')
-    await expect(alert).toBeVisible()
-    expect(countOrbs(await companion.readProgress())).toBe(0)
-  }
-
-  // Typing a valid value clears the error and updates progress.
-  await orbInput.fill('7')
-  await expect(orbInput).toHaveValue('7')
-  await expect(orbInput).not.toHaveAttribute('aria-invalid')
-  await expect(orbInput).toHaveAttribute('aria-describedby', 'orb-count-hint')
-  await expect(alert).toHaveCount(0)
-  expect(countOrbs(await companion.readProgress())).toBe(7)
-
-  // Step buttons clear an invalid draft and update from the saved count.
-  await orbInput.fill('99')
-  await expect(orbInput).toHaveAttribute('aria-invalid', 'true')
-  await expect(alert).toBeVisible()
-  await page.getByRole('button', { name: 'Decrease Light Orbs by 1' }).click()
-  await expect(orbInput).toHaveValue('6')
-  await expect(orbInput).not.toHaveAttribute('aria-invalid')
-  await expect(alert).toHaveCount(0)
-  expect(countOrbs(await companion.readProgress())).toBe(6)
-
-  await orbInput.fill('99')
-  await expect(orbInput).toHaveAttribute('aria-invalid', 'true')
-  await page.getByRole('button', { name: 'Increase Light Orbs by 1' }).click()
-  await expect(orbInput).toHaveValue('7')
-  await expect(orbInput).not.toHaveAttribute('aria-invalid')
-  await expect(alert).toHaveCount(0)
-  expect(countOrbs(await companion.readProgress())).toBe(7)
-
-  // Clearing the input does not flash an error and restores the saved count on blur.
-  await orbInput.clear()
-  await expect(orbInput).toHaveValue('')
-  await expect(orbInput).not.toHaveAttribute('aria-invalid')
-  await expect(alert).toHaveCount(0)
-  await orbInput.blur()
-  await expect(orbInput).toHaveValue('7')
-  await expect(orbInput).not.toHaveAttribute('aria-invalid')
-  await expect(alert).toHaveCount(0)
 })

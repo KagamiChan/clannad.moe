@@ -31,6 +31,11 @@
   to { opacity: 1; transform: translateX(0); }
 }
 
+@keyframes clannad-sheet-left {
+  from { opacity: 0; transform: translateX(-14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
 @keyframes clannad-sheet-up {
   from { opacity: 0; transform: translateY(18px); }
   to { opacity: 1; transform: translateY(0); }
@@ -620,9 +625,32 @@
   box-shadow: inset 0 0 0 2px var(--focus-halo);
 }
 @media (width > 760px) {
+  .guide-sheets:not([hidden]) {
+    position: absolute;
+    grid-row: 3 / 4;
+    inset: 0 0 0 auto;
+    width: var(--sheet-width);
+    display: flex;
+    flex-direction: column;
+    z-index: var(--z-sheet);
+  }
+  .guide-sheets > .drawer { position: relative; width: 100%; min-width: 0; flex: 1; }
+  .guide-sheets[data-inline=true] { inset: 0 auto 0 0; width: 320px; }
+  .guide-sheets[data-inline=true] > .drawer {
+    box-shadow: none;
+    border-left: 0;
+    border-right: 1px solid var(--border-soft);
+    animation-name: clannad-sheet-left;
+  }
   .app .chapter { justify-content: flex-start; }
-  .app .chapter:has(.planner-target-pill) { padding-right: calc(var(--sheet-width) + 1rem); }
-  .app:has(.drawer) .minimap { right: calc(var(--sheet-width) + 1rem); }
+  .app:has(.guide-sheets[data-inline=false]:not([hidden])) .chapter:has(.planner-target-pill) { padding-right: calc(var(--sheet-width) + 1rem); }
+  .app:has(.guide-sheets[data-inline=false]:not([hidden])) .minimap { right: calc(var(--sheet-width) + 1rem); }
+  @media (min-width: 960px) {
+    .app[data-sidebar-collapsed=false] .mast .companion-btn { display: none; }
+  }
+  @media (1280px <= width < 1440px) {
+    .app { --sheet-width: 360px; }
+  }
 }
 .app .tools { min-width: 0; max-width: 100%; }
 @container (max-width: 900px) {
@@ -662,16 +690,14 @@
   .app .chapter { flex-wrap: wrap; padding: 6px 12px; gap: 6px; }
 }
 @media (max-width: 760px) {
-  .app:has(.drawer) .zoom { visibility: hidden; }
-  .app:has(.mobile-companion-bar) .planner-target-pill { display: none; }
+  .guide-sheets { position: fixed; inset: auto 0 0; z-index: var(--z-sheet); }
+  .guide-sheets > .drawer { position: relative; }
+  .app:has(.guide-sheets:not([hidden])) .zoom { visibility: hidden; }
   .app .viewport { --sheet-space: 29dvh; }
-  .app:has(.mobile-companion-bar) .zoom { margin-bottom: 52px; }
-  .app:has(.mobile-companion-bar) .minimap { bottom: 100px; }
   .app .chapter-title { display: flex; flex-direction: column; gap: 1px; }
   .app .chapter-title h1 { font-size: 1.04rem; }
   .app .tools { padding: 0; gap: 4px; }
-  .app .tools :is(button, .return-public-link) { font-size: 12px; padding-inline: 7px; }
-  .app .tools .return-public-link { gap: 2px; }
+  .app .tools button { font-size: 12px; padding-inline: 7px; }
 }
 @media (max-width: 640px) {
   .app .minimap[data-mobile-open="false"] { display: none; }

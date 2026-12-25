@@ -140,7 +140,7 @@ test('deep links center cards at saved zoom across locales and drawer widths', a
           const book = document.querySelector('.book')!.getBoundingClientRect()
           return (
             getComputedStyle(el).position !== 'fixed' &&
-            sheet.right === book.right &&
+            (innerWidth >= 960 && innerWidth < 1280 ? sheet.right === book.left : sheet.right === book.right) &&
             sheet.top === book.top &&
             sheet.bottom === book.bottom
           )

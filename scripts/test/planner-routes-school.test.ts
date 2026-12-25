@@ -7,6 +7,14 @@ import { describeSave, parseSaveBuffer, plannerClearKey } from '@clannad/core/sa
 import { data } from './planner-snapshot.ts'
 import { planner, fragment, withTarget } from './planner-fixture.ts'
 
+test('a required branch does not turn one optional teammate into a required event', () => {
+  const koumura = planner.plan('nagisa_1690', [])
+  assert.ok(koumura.path.includes('nagisa_1670'))
+  assert.deepEqual(planner.routeLandmarks(koumura).observations, [])
+  const misae = planner.plan('tomoyo_0930', [plannerClearKey(13)])
+  assert.deepEqual(planner.routeLandmarks(misae).observations, [{ event: 'apr20_0810', condition: 'tomoyo_0840' }])
+})
+
 test('April 20 game overs cannot bypass the choices leading to forced escape', () => {
   const exit = 'apr20_0800'
   const game = withTarget(exit)

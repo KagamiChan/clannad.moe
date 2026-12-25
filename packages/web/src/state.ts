@@ -118,14 +118,23 @@ export const sidebarCollapsedAtom = atomWithStorage<boolean>('clannad:sidebarCol
 export type CompanionTab = 'plan' | 'progress'
 export const companionTabAtom = atom<CompanionTab>('plan')
 export const plannerReplayAtom = atom('')
-export type Panel = 'menu' | 'companion' | 'help' | 'reading' | null
+export const companionOpenAtom = atom(false)
+export type Panel = 'menu' | 'help' | 'reading' | null
 export const guidePanelAtom = atom<Panel>(null)
 export const plannerTargetAtom = atomWithStorage<string>(
   'clannad:plannerTarget',
   '',
   storage<string>((v) => (nodeId(v) || steamAchievementId(v) ? v : '')),
 )
+export const readingBookmarkAtom = atomWithStorage<string>(
+  'clannad:readingBookmark',
+  '',
+  storage<string>((v) => (nodeId(v) ? v : '')),
+)
 export const plannerOverlayAtom = atomWithStorage<boolean>('clannad:plannerOverlay', true, booleanStorage)
 export const plannerHistoryAtom = atomWithStorage<RunHistory>('clannad:plannerHistory', {}, historyStorage)
+export function latestPlannerHistory(current: RunHistory) {
+  return historyStorage.getItem('clannad:plannerHistory', current)
+}
 export const plannerChecklistAtom = atomWithStorage<string[]>('clannad:plannerChecklist', [], stringListStorage)
 export const lastSaveSyncAtom = atomWithStorage<SaveSync | null>('clannad:lastSaveSync', null, syncStorage)

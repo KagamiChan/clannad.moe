@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { RouterContextProvider } from '@tanstack/react-router'
+import { storyRouter } from './node-example-loader'
 import { SideSheet } from '@/components/ui/sheet'
 import { PlannerTab } from '@/companion-panel'
 import { loadNodeIndex } from '@/data'
@@ -9,12 +11,19 @@ import { loadPlannerDomain } from '@/planner-domain'
 import type { LoadedSaveReport, SaveImportError } from '@/save-actions'
 import { m, type Lang } from '@/i18n'
 import type { RunHistory } from '@clannad/core/path-planner'
-import { AFTER_STORY_CLEAR_FLAGS, PLANNER_CLEAR_FLAGS, plannerClearKey, setOrbCount } from '@clannad/core/save'
+import {
+  AFTER_STORY_CLEAR_FLAGS,
+  PLANNER_CLEAR_FLAGS,
+  plannerClearKey,
+  saveChanges,
+  setOrbCount,
+} from '@clannad/core/save'
 import type { CompanionTab } from '@/state'
 import { storyLocale } from './story-locale'
 
 const GLOBAL_REPORT: LoadedSaveReport = {
   fileName: 'global.sav',
+  folder: { name: 'savedata_zh', count: 1, slots: [], hasReadSav: false },
   kind: 'global',
   facts: [
     { key: 'orbs', value: '13' },
@@ -43,6 +52,7 @@ const GLOBAL_REPORT: LoadedSaveReport = {
 
 const BLANK_GLOBAL_REPORT: LoadedSaveReport = {
   fileName: 'global.sav',
+  folder: { name: 'savedata_zh', count: 1, slots: [], hasReadSav: false },
   kind: 'global',
   facts: [
     { key: 'orbs', value: '0' },
@@ -72,12 +82,23 @@ const BLANK_GLOBAL_REPORT: LoadedSaveReport = {
 
 const SLOT_REPORT: LoadedSaveReport = {
   fileName: '0000.sav',
+  folder: {
+    name: 'savedata_zh',
+    count: 1,
+    hasReadSav: false,
+    slots: [
+      {
+        fileName: '0000.sav',
+        savedAt: '2026-12-06 21:30',
+        title: '4月20日',
+        scene: 'seen0420',
+        slotSectionId: 'public/apr-20',
+        timestamp: Date.UTC(2026, 11, 6, 21, 30),
+      },
+    ],
+  },
   kind: 'slot',
-  facts: [
-    { key: 'savedAt', value: '2026-12-06 21:30' },
-    { key: 'title', value: '4月20日' },
-    { key: 'scene', value: 'seen0420' },
-  ],
+  facts: [],
   import: {
     inspectOnly: true,
     events: [],
@@ -89,6 +110,7 @@ function CompanionSheetDemo({
   hints = false,
   initialTab = 'plan',
   achievements = false,
+  previewOrb,
   initialTarget = '',
   initialOrbs = 6,
   initialProgress = ['Master'],
@@ -100,6 +122,7 @@ function CompanionSheetDemo({
   hints?: boolean
   initialTab?: CompanionTab
   achievements?: boolean
+  previewOrb?: string
   initialTarget?: string
   initialOrbs?: number
   initialProgress?: string[]
@@ -134,7 +157,8 @@ function CompanionSheetDemo({
         <CompanionTabs
           lang={lang}
           tab={tab}
-          initialGroup={achievements ? 'achievement' : 'ending'}
+          initialGroup={achievements ? 'achievement' : undefined}
+          initialPreview={previewOrb ? { id: previewOrb, query: '', filter: 'all' } : undefined}
           onTabChange={setTab}
           companion={companion}
           tracking={{ progress, update: setProgress }}
@@ -158,6 +182,9 @@ function CompanionSheetDemo({
             history,
             onHistory: setHistory,
             onJumpStep: () => {},
+            sectionId: 'public/apr-18',
+            readingNode: 'apr18_0290',
+            onViewChart: () => {},
             overlay,
             onOverlay: setOverlay,
             replayTarget,
@@ -170,6 +197,15 @@ function CompanionSheetDemo({
             saveBusy: false,
             saveError,
             saveReport,
+            review:
+              saveReport && !saveReport.import.inspectOnly && !saveReport.sync
+                ? {
+                    report: saveReport,
+                    changes: saveChanges(progress, history.school, saveReport.import),
+                  }
+                : null,
+            onApply: () => {},
+            onFindScene: () => {},
             onImportSave: () => {},
             onResetProgress: () => {
               setProgress([])
@@ -186,6 +222,13 @@ function CompanionSheetDemo({
 
 const meta = {
   title: 'Guide/CompanionPanel',
+  decorators: [
+    (Story) => (
+      <RouterContextProvider router={storyRouter}>
+        <Story />
+      </RouterContextProvider>
+    ),
+  ],
   parameters: {
     layout: 'fullscreen',
   },
@@ -206,7 +249,13 @@ export const NewGuide: Story = {
 
 export const RoutePlanActive: Story = {
   render: (_args, { globals }) => (
-    <CompanionSheetDemo lang={storyLocale(globals)} initialTab="plan" initialTarget="misae_0140" />
+    <CompanionSheetDemo lang={storyLocale(globals)} initialTab="plan" initialTarget="kotomi_0950" />
+  ),
+}
+
+export const CrossRoutePreview: Story = {
+  render: (_, { globals }) => (
+    <CompanionSheetDemo lang={storyLocale(globals)} initialTarget="kotomi_0950" previewOrb="tomoyo_0930" />
   ),
 }
 
@@ -219,6 +268,26 @@ export const GlobalSaveImported: Story = {
       initialProgress={['Master', '64HIT', ...AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey)]}
       saveReport={GLOBAL_REPORT}
       minHeight={900}
+    />
+  ),
+}
+
+export const ReviewLocalConflict: Story = {
+  render: (_args, { globals }) => (
+    <CompanionSheetDemo
+      lang={storyLocale(globals)}
+      initialTab="progress"
+      initialOrbs={8}
+      saveReport={{
+        fileName: 'global.sav',
+        folder: { name: 'savedata_zh', count: 1, slots: [], hasReadSav: false },
+        kind: 'global',
+        facts: [
+          { key: 'orbs', value: '5' },
+          { key: 'master', value: 'false' },
+        ],
+        import: { inspectOnly: false, orbs: 5, events: [], eventStates: [{ key: 'Master', unlocked: false }] },
+      }}
     />
   ),
 }

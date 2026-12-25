@@ -24,7 +24,8 @@ test('chart region, tab stops, keyboard pan and drawer focus', async ({ page, gu
   }
   await companion.open()
   await expect(companion.panel).toBeVisible()
-  await checkDrawer()
+  await expect(guide.drawer).not.toBeAttached()
+  await companion.close()
 
   const tabStops = await viewport.locator('.node button').evaluateAll((buttons) => {
     const active = buttons.filter((button) => button.tabIndex === 0)

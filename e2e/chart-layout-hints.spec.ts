@@ -14,6 +14,7 @@ if (!saveHints) {
             test.slow()
             await guide.gotoChapter(lang, 'intro')
             await guide.toggleSaveHints()
+            if (touch) await page.locator('.site-header .menu').click()
             const markers = page.locator('.nav a:has([data-save-count])')
             await expect(markers.first()).toBeAttached()
             const marked = await markers.evaluateAll((links) =>

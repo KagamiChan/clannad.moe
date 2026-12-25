@@ -42,6 +42,7 @@ export const detailStoryExamples = {
     'sunohara_0590',
   ],
   condition: [
+    'apr15_0230',
     'gunfight_0700',
     'gunfight_0710',
     'fuuko_1690',
@@ -63,6 +64,7 @@ export const detailStoryExamples = {
     'apr14_0050',
   ],
   'condition-branch': [
+    'apr14_0060',
     'apr21_0540',
     'apr21_0550',
     'apr21_0570',
@@ -75,7 +77,7 @@ export const detailStoryExamples = {
     'apr24_0650',
     'apr17_0310',
   ],
-  ending: ['nagisa_2010', 'after_story_1860', 'after_story_1180'],
+  ending: ['nagisa_2010', 'after_story_1860', 'after_story_1180', 'fuuko_1700'],
   event: [
     'apr20_0810',
     'apr22_0090',

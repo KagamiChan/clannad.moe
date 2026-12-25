@@ -86,9 +86,27 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   const sources = new Set([...live, ...choices])
   const parents = choiceParents(menuTable)
   const allDerivedAsides = deriveSkillAsideKeys(sections.values(), menuTable)
+  // The installed reader can be offline before the planner or full node
+  // index has ever loaded. Ship only labels and entry points used by saves.
+  const chapters: Record<string, string> = {}
+  for (const node of planner.nodes) {
+    if (node.date) chapters[planner.sections[node.section]] ??= node.id
+  }
+  const clears = Object.fromEntries(
+    guide.saves.clears.map(({ flag }) => [flag, planner.clearTargets?.[flag] ?? [planner.clears[flag]]]),
+  )
+  const saveIds = new Set([
+    ...Object.values(clears).flat(),
+    ...guide.saves.targets.map((t) => t.id),
+    ...guide.saves.school.records.flatMap(({ question, answers, fallback }) =>
+      [question, ...answers.map((a) => a.value), fallback].filter((id): id is string => !!id),
+    ),
+  ])
+  const saveLabels: Record<string, Record<string, string>> = {}
   for (const lang of languages) {
     const index = indexes[lang]
     const core = guide.chunkValues(lang, 'core')
+    saveLabels[lang] = Object.fromEntries([...saveIds].map((id) => [id, index[id].text]))
     emit('node-index-' + lang, compactNodeIndex(index))
     emit('guide-search-' + lang, compactSearchIndex(search[lang]))
     emit('resume-index-' + lang, buildResumeIndex(index, planner.targets, core))
@@ -200,6 +218,8 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
       })
     }
   }
+
+  emit('save-index', { chapters, clears, labels: saveLabels })
 
   // Finish validation and serialization before touching the last good snapshot.
   mkdirSync(directory, { recursive: true })

@@ -48,7 +48,6 @@
   "ui_clear_search": "Clear search",
   "ui_close": "Close details",
   "ui_companion_close": "Close My Guide",
-  "ui_companion_bar_close": "Close My Guide bar",
   "ui_routes_close": "Close routes",
   "ui_route_popover_close": "Close {route}",
   "ui_chapter_reading_close": "Close chapter text",
@@ -77,6 +76,9 @@
   "ui_detail_basis": "Condition basis",
   "ui_detail_back": "Back",
   "ui_detail_forward": "Forward",
+  "ui_bookmark_set": "Bookmark this choice menu",
+  "ui_bookmark_remove": "Remove reading bookmark",
+  "ui_bookmark_return": "Return to bookmark",
   "ui_detail_locate": "Scroll into view",
   "ui_detail_counter": "Counter",
   "ui_detail_route": "Route status",
@@ -95,10 +97,6 @@
   "ui_language": "Language",
   "ui_light_orbs": "Light Orbs",
   "ui_light_orbs_count_label": "Current Light Orbs",
-  "ui_light_orbs_dec": "Decrease Light Orbs by 1",
-  "ui_light_orbs_inc": "Increase Light Orbs by 1",
-  "ui_light_orbs_count_hint": "There are 14 Light Orb sources. The wish for Fuko on Nagisa’s route uses any one Light Orb you hold, so you can hold at most 13.",
-  "ui_light_orbs_count_error": "Enter a whole number from 0 to 13.",
   "ui_chapter_loading_orbs": "Gathering Light Orbs…",
   "ui_chapter_loading_wish": "Making a wish…",
   "ui_chapter_loading_dango": "Dango lining up…",
@@ -194,7 +192,8 @@
   "ui_search_results": "Search results",
   "ui_search_placeholder": "Search scenes, choices or notes…",
   "ui_skip": "Skip to content",
-  "ui_special_events": "Special events",
+  "ui_guide_next": "Suggested route",
+  "ui_guide_more_routes": "Other suggestions",
   "ui_untrigger": "Not triggered",
   "ui_variant_active": "Drawn in this guide",
   "ui_variant_reference": "The official wording changes with the invited teammate.",
@@ -205,7 +204,6 @@
   "ui_zoom_reset": "Reset zoom to 100%",
   "ui_zoom_out": "Zoom out",
   "ui_save_import_title": "Import PC save",
-  "ui_plan_start_here": "Start plan from here",
   "ui_plan_resume": "Resume plan · {target}",
   "ui_plan_no_results": "No matching targets",
   "ui_plan_search": "Search targets or routes",
@@ -213,9 +211,8 @@
   "ui_plan_all": "All",
   "ui_plan_filter_positive": "Good / True",
   "ui_plan_filter_bad": "Bad",
-  "ui_plan_sync_orbs": "Sync count to checked sources ({count})",
   "ui_plan_incomplete": "Incomplete",
-  "ui_plan_mismatch": "All 14 sources are marked. Check the count and the Light Orb spent for Fuko in My Progress.",
+  "ui_plan_mismatch": "All 14 Light Orbs have been collected. You currently hold fewer than 13.",
   "ui_plan_no_orb": "Check your Light Orb count and earlier choices before collecting the remaining Light Orbs.",
   "ui_plan_need_orbs_max": [
     {
@@ -233,21 +230,22 @@
     }
   ],
   "ui_plan_unlock_title": "Unlock AFTER STORY first (School Life clears {done}/12)",
-  "ui_plan_unlock_after_story": "I’ve unlocked AFTER STORY (mark all 12)",
   "ui_plan_remaining": "Show remaining routes",
-  "ui_plan_mark_school": "Mark all (AFTER STORY unlocked)",
-  "ui_plan_clear_school": "Clear all 12",
-  "ui_plan_school_tip": "School Life awards up to 8 Light Orbs.",
-  "ui_plan_sync_school": "Sync all 12 clears for AFTER STORY",
-  "ui_plan_manual": "Manual count (checked sources: {derived})",
   "ui_plan_wish": "Spend 1 Light Orb on the wish for Fuko on Nagisa’s route to unlock the last 2 Light Orbs.",
   "ui_plan_mark_done": "Mark as achieved",
   "ui_plan_undo_done": "Achieved (click to undo)",
-  "ui_plan_school_conflict": "Your School Life choices conflict with this target. Load a save before the School Life choice below and clear Nagisa’s route again to update the choices inherited by AFTER STORY. If you recorded an answer incorrectly, remove it below and enter it again.",
-  "ui_plan_rewind_then": "Then, when the skipped choice appears, pick",
-  "ui_plan_rewind": "Load a save before this choice and pick",
-  "ui_plan_spent": "School Life · Nagisa’s route, Apr 29 · Spent 1 Light Orb for Fuko",
-  "ui_save_location": "Where are my saves?",
+  "ui_goal_preview": "Details",
+  "ui_goal_earned_in": "Earned on",
+  "ui_goal_prior": "Complete first",
+  "ui_goal_prior_done": "Prerequisite met",
+  "ui_goal_inherited": "Inherited School Life choice",
+  "ui_goal_this_run": "In this run",
+  "ui_goal_on_route": "Choice on this route",
+  "ui_goal_recorded": "Your recorded choice",
+  "ui_plan_school_conflict": "The inherited School Life choices conflict with this goal. Correct a mistaken record below. To change the choices in the game, revise them in School Life and clear Nagisa’s route again.",
+  "ui_plan_rewind_then": "Then, if the skipped choice appears, pick",
+  "ui_plan_rewind": "On another attempt, try",
+  "ui_save_location": "Supported editions and save locations",
   "ui_save_en": "Steam (English)",
   "ui_save_zh": "Steam (Simplified Chinese)",
   "ui_save_japanese_pc": "Japanese PC editions",
@@ -255,7 +253,8 @@
   "ui_save_jump": "Go to {day}",
   "ui_save_partial": "Some values could not be read. Only verified values were applied. Other records were kept.",
   "ui_save_last": "Last sync · {file} · {date}",
-  "ui_save_import_hint": "Choose a folder or .sav file from Steam in Simplified Chinese (SiglusEngine 2.0) or English (RealLive v10002), or a compatible Japanese PC release such as Memorial Edition (RealLive v10002).",
+  "ui_save_import_hint": "Supports the Simplified Chinese and English Steam editions and compatible Japanese PC releases, including Memorial Edition.",
+  "ui_save_folder_unavailable": "Open the guide in a browser that supports folder selection.",
   "ui_save_folder": "Select save folder",
   "ui_save_selection": "Selected files",
   "ui_save_scanned": [
@@ -288,18 +287,62 @@
       }
     }
   ],
-  "ui_save_school": "All 8 School Life choices carried into AFTER STORY synced automatically.",
+  "ui_save_school": "Synced the School Life choices inherited by AFTER STORY.",
   "ui_save_recent": "Recent slots",
-  "ui_save_read": "Found read.sav. Read text does not change clear marks.",
-  "ui_save_import_button": "Select a .sav file",
+  "ui_save_read": "Text history (read.sav)",
   "ui_save_import_reading": "Reading save…",
-  "ui_save_import_result": "Verified save data",
-  "ui_save_import_file": "File",
+  "ui_save_import_result": "Save contents",
   "ui_save_import_kind_global": "Global save",
   "ui_save_import_kind_slot": "Slot save",
-  "ui_save_multiple_editions": "Saves found for both editions. Select the SAVEDATA or savedata_zh folder directly. Your progress has not changed.",
-  "ui_save_import_error": "No readable saves found. Select a save folder, global.sav, save999.sav or a supported slot file.",
-  "ui_save_import_applied": "Progress from this save",
+  "ui_save_multiple_editions": "Saves from two editions found. Choose one edition’s SAVEDATA or savedata_zh folder.",
+  "ui_save_import_error": "No readable saves found. Choose your save folder.",
+  "ui_orbs_obtained": "Light Orbs collected ({count})",
+  "ui_orbs_missing": "Still to collect ({count})",
+  "ui_save_file_values": "View values in the file",
+  "ui_save_loaded": "Save loaded.",
+  "ui_save_review": "Review progress changes",
+  "ui_save_unchanged": "No changes to verified records.",
+  "ui_save_unmarked": "Unrecorded",
+  "ui_save_add": "Add",
+  "ui_save_remove": "Will remove",
+  "ui_save_local_only": "Only marked locally",
+  "ui_save_keep": "Keep local record",
+  "ui_save_carryover": "View linked School Life choices",
+  "ui_save_changed_answers": "Inherited choices differ",
+  "ui_save_linked": "Linked endings include {endings}",
+  "ui_save_apply": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Sync {count} record",
+        "countPlural=other": "Sync {count} records"
+      }
+    }
+  ],
+  "ui_save_kept": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Kept {count} local record.",
+        "countPlural=other": "Kept {count} local records."
+      }
+    }
+  ],
+  "ui_save_no_changes": "Nothing to sync",
+  "ui_save_changed_elsewhere": "Local progress changed in another window. Review the changes again.",
+  "ui_save_import_applied": "Synced to this device",
   "ui_save_import_applied_orbs": [
     {
       "declarations": [
@@ -316,8 +359,7 @@
     }
   ],
   "ui_save_import_applied_event": "Verified event: {event}",
-  "ui_save_import_inspect_only": "This slot is shown for reference only. No guide progress was changed.",
-  "ui_save_import_merge_note": "Importing updates your Light Orbs and any progress this save records, including manual checks. Other records stay as they are. Individual slots are preview only.",
+  "ui_save_import_merge_note": "Choose your save folder to see which Light Orbs you’ve collected and your recent slots.",
   "ui_save_fact_orbs": "Current Light Orbs",
   "ui_save_fact_master": "Fuko Master",
   "ui_save_fact_hit64": "64-hit combo",
@@ -329,8 +371,7 @@
   "ui_plan_pick": "Choose a target",
   "ui_plan_event": "Special Event",
   "ui_plan_loading": "Loading planner…",
-  "ui_plan_overlay": "Show on flowchart",
-  "ui_plan_overlay_shown": "Shown on flowchart",
+  "ui_plan_overlay": "Highlight route",
   "ui_plan_ready": [
     {
       "declarations": [
@@ -341,13 +382,13 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "Follow 1 key choice to reach this target",
-        "countPlural=other": "Follow these {count} key choices to reach this target"
+        "countPlural=one": "1 key choice on this route",
+        "countPlural=other": "{count} key choices on this route"
       }
     }
   ],
   "ui_plan_none": "Keep playing. No key choices remain.",
-  "ui_plan_restart": "This target is no longer reachable from your current position.",
+  "ui_plan_restart": "No path found from the recorded starting point and choices.",
   "ui_plan_history_reset": "Clear answers",
   "ui_plan_conditional": [
     {
@@ -359,8 +400,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "Follow this key choice (additional route conditions apply)",
-        "countPlural=other": "Follow these {count} key choices (additional route conditions apply)"
+        "countPlural=one": "1 key choice on this route (additional conditions apply)",
+        "countPlural=other": "{count} key choices on this route (additional conditions apply)"
       }
     }
   ],
@@ -380,6 +421,13 @@
   "ui_plan_blocked": "Unmet prerequisites",
   "ui_plan_collected": "Achieved",
   "ui_plan_critical": "Required",
+  "ui_plan_free_choice": "Any",
+  "ui_free_choice_desc": "Any option with this label works for your current target. Scenes may differ.",
+  "ui_plan_pick_this": "Suggested",
+  "ui_plan_pick_if_shown": "If shown",
+  "ui_plan_missing_option": "Don’t see “{choice}”?",
+  "ui_plan_route_start": "See the start of the route ({chapter})",
+  "ui_plan_nearby": "{chapter} · Choices near this view",
   "ui_plan_key_choice": "Key choice",
   "ui_plan_path": "On path",
   "ui_plan_trap": "Avoid",
@@ -415,7 +463,7 @@
     }
   ],
   "ui_plan_clear_absent": "Load a save from before you reached “{target}”.",
-  "ui_plan_event_need": "Confirm “{event}” in My Progress.",
+  "ui_plan_event_need": "Complete {event} first.",
   "ui_plan_from_title": "Restart plan from Apr 14",
   "ui_plan_from_after": "Restart plan from AFTER STORY",
   "ui_plan_from_card": "Continue from current card",
@@ -426,8 +474,8 @@
   "ui_plan_history_skip": "Didn’t encounter this choice",
   "ui_plan_history_yes": "This happened",
   "ui_plan_history_no": "This did not happen",
-  "ui_plan_clear_overlay": "Clear planned path",
-  "ui_plan_choices": "Key choices",
+  "ui_plan_clear_overlay": "Hide route highlights",
+  "ui_plan_choices": "View key choices",
   "ui_plan_unlisted": "Other choices may change which menus appear later.",
   "ui_plan_action": "Plan",
   "ui_positive_ending": "Good / True Ending",
@@ -440,27 +488,28 @@
   "ui_companion_school_progress": "School Life {count}/12",
   "ui_companion_after_unlocked": "AFTER STORY Unlocked",
   "ui_companion_import_save": "Import save",
-  "ui_companion_back_to_plan": "Back to My Guide · {target}",
-  "ui_companion_expand_checklist": "Show checklist",
   "ui_companion_change_target": "Change target",
+  "ui_guide_later_orb": "This ending is a prerequisite for collecting {orb} on {route}’s route.",
+  "ui_guide_complete": "You’ve finished the suggested routes. Choose another goal to keep exploring.",
+  "ui_companion_view_chart": "Back to chart",
+  "ui_companion_end_plan": "Clear target",
   "ui_companion_view_replay": "View replay route",
   "ui_companion_hide_replay": "Hide replay route",
   "ui_companion_start_label": "Start",
   "ui_companion_start_school": "April 14",
   "ui_companion_start_after": "AFTER STORY start",
-  "ui_companion_next_school": "Recommended next ({left} left to unlock AFTER STORY)",
-  "ui_companion_next_orbs": "Recommended next (collect remaining Light Orbs)",
+  "ui_companion_next_school": "School Life progress toward AFTER STORY · {left} remaining",
+  "ui_companion_next_orbs": "Collect the remaining Light Orbs.",
   "ui_companion_next_true": "All 13 Light Orbs ready!",
   "ui_companion_next_explore": "Suggested routes to explore",
   "ui_companion_go_true": "Go to Nagisa’s True Ending",
   "ui_companion_get_orb": "Get Light Orb",
   "ui_companion_get_orb_target": ": {target}",
-  "ui_companion_orb_list_toggle": "View all 14 Light Orb sources",
-  "ui_companion_school_clears_title": "School Life clears (unlocks AFTER STORY: {count}/12)",
-  "ui_companion_after_clears_title": "AFTER STORY key milestones",
-  "ui_companion_save_synced_badge": "Can import from save",
-  "ui_companion_save_privacy": "Read-only access in this browser. Saves are never uploaded or modified.",
-  "ui_companion_save_summary": "Save loaded · Light Orbs {orbs}/13 · School Life {school}/12",
+  "ui_orb_wish_spent": "You spent one Light Orb wishing for Fuko. You don’t need to collect it again.",
+  "ui_orb_count_independent": "Your current count is tracked separately from this list.",
+  "ui_companion_orb_list_toggle": "View checklist",
+  "ui_companion_save_privacy": "Save files are read locally.",
+  "ui_companion_save_summary": "Current progress · Light Orbs {orbs}/13 · School Life {school}/12",
   "ui_companion_save_blank": "This save has no progress yet · Light Orbs 0/13 · School Life 0/12.",
   "ui_companion_save_cta_next": "Recommend next route from save",
   "ui_companion_reset_progress": "Reset progress",
@@ -479,9 +528,6 @@
   "ui_target_path_pill": "{target} · Active",
   "ui_sidebar_collapse": "Collapse route sidebar",
   "ui_sidebar_expand": "Expand route sidebar",
-  "ui_return_public": "Common Route (Apr 14)",
-  "ui_return_public_day": "Back to Common Route · {day}",
-  "ui_return_school": "Back to School Life",
   "ui_route_era_school": "School Life",
   "ui_planner_offline": "Planner unavailable. Reconnect and try again. My Progress works offline.",
   "ui_planner_retry": "Retry",
@@ -512,9 +558,9 @@
   "ui_source_event": "Source event",
   "ui_source_ending": "Source ending",
   "ui_plan_short": "Plan",
-  "ui_quick_plan": "Choose a target in My Guide to highlight the recommended path in green. Select a key choice in the checklist to jump to its card.",
+  "ui_quick_plan": "Choose a goal in My Guide and follow the green lines on the chart. Pin a choice menu to bookmark your place.",
   "ui_quick_menu": "Open a decision card to see the in-game choices in Steam order.",
-  "ui_quick_save": "In My Progress, choose global.sav or save999.sav to check route clears and Light Orbs. The browser reads PC saves locally and never uploads them.",
+  "ui_quick_save": "Choose your save folder in My Progress to see collected Light Orbs and recent slots.",
   "ui_positive_desc": "Route complete",
   "ui_prior_desc": "Result of a check",
   "ui_jump_desc": "Jump to the linked card or chapter",
@@ -525,7 +571,7 @@
   "ui_intro": "Introduction",
   "ui_intro_description": "How routes, Light Orbs, and AFTER STORY fit together in CLANNAD, plus how to read the chart and check a local PC save.",
   "ui_intro_flow": "From School Life to the True Ending",
-  "ui_intro_routes": "School Life starts on the Common Route. Your choices lead to different characters’ routes. Complete the 12 School Life goals listed in My Progress to unlock AFTER STORY.",
+  "ui_intro_routes": "School Life starts on the Common Route. Your choices lead to different characters’ routes. Complete the 12 School Life goals to unlock AFTER STORY.",
   "ui_intro_orbs": "Some endings and events award Light Orbs. There are 14 sources across the game. One Light Orb is spent along the way, so you can hold at most 13. With all 13, return to AFTER STORY to pursue the True Ending.",
   "ui_intro_start": "Start reading · Prologue – April 14",
   "ui_intro_link": "Read full guide introduction →",

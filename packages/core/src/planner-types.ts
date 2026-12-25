@@ -117,6 +117,7 @@ export type PathOverlay = {
   nodes: ReadonlySet<string>
   edges: ReadonlySet<string>
   critical: ReadonlySet<string>
+  free: ReadonlySet<string>
   traps: ReadonlySet<string>
   trapEdges: ReadonlySet<string>
 }

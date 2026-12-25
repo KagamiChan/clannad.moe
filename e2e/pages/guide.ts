@@ -9,7 +9,7 @@ export class GuidePage {
   }
 
   get drawer() {
-    return this.page.locator('.drawer')
+    return this.page.locator('[data-node-sheet], [data-companion-sheet]:only-child:visible')
   }
   get reading() {
     return this.page.locator('.chapter-reading')
@@ -35,7 +35,9 @@ export class GuidePage {
     await expect(this.drawer).toBeVisible()
   }
 
-  closeDrawer() {
+  async closeDrawer() {
+    if (!(await this.drawer.isVisible()) && (await this.page.locator('.guide-sidebar .companion-panel').isVisible()))
+      return this.page.locator('[data-companion-tab=routes]').click()
     return this.drawer.locator('.close').click()
   }
   get back() {

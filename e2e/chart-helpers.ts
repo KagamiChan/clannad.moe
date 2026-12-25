@@ -9,7 +9,7 @@ export async function assertCentered(page: Page, id: string, horizontal = false)
       const pane = document.querySelector<HTMLElement>('.viewport')!
       const card = pane.querySelector(`.node.focused[data-node="${nodeId}"]`)!.getBoundingClientRect()
       const bounds = pane.getBoundingClientRect()
-      const sheet = document.querySelector('.drawer')
+      const sheet = document.querySelector('.guide-sheets[data-inline=false]:not([hidden])')
       const bottom =
         sheet && innerWidth <= 760 ? Math.min(bounds.bottom, sheet.getBoundingClientRect().top) : bounds.bottom
       const right = sheet && innerWidth > 760 ? sheet.getBoundingClientRect().left : bounds.right

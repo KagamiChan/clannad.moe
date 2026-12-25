@@ -144,7 +144,8 @@ test('keyboard quick reference links to the scrollable preface', async ({ page, 
   await expect(page).toHaveURL('/en/guide/public/apr-14')
   await expect(page.locator('.chapter-header .chapter-reading')).toBeVisible()
   expect(await introHeader.evaluate((el) => el.isConnected)).toBeTruthy()
-  await expect(guide.drawer).not.toBeAttached()
+  await expect(companion.panel).toBeVisible()
+  await expect(page.locator('[data-node-sheet]')).not.toBeAttached()
 })
 
 for (const lang of ['zh', 'en']) {
@@ -184,6 +185,7 @@ test('Companion event incomplete filter hides completed event IDs', async ({ pag
   )
   await guide.gotoChapter('zh', 'public/apr-20')
   await companion.open()
+  await companion.openCatalog()
   await page.locator('[data-category=event]').click()
   await expect(page.locator('[data-pick-target]')).toHaveCount(14)
   const incomplete = page.locator('[data-plan-filter=incomplete]')

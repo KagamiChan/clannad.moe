@@ -97,8 +97,9 @@ test('Shift+Tab keeps focused controls unobstructed in chapter reading and My Gu
 
   // 2. My Guide drawer: Plan tab & Progress tab
   await companion.open('plan')
-  const sheetBodySelector = '.drawer .companion-panel .overflow-auto'
-  const tabHeaderSelector = '.drawer .companion-panel > div:first-child'
+  await companion.openCatalog()
+  const sheetBodySelector = '.companion-panel .overflow-auto'
+  const tabHeaderSelector = '.companion-panel > div:first-child'
   await expect(companion.panel.locator('[data-pick-target]').first()).toBeVisible()
 
   const lastPlanControl = page.locator(sheetBodySelector).locator('button, a, input, select, summary').last()
@@ -113,15 +114,16 @@ test('Shift+Tab keeps focused controls unobstructed in chapter reading and My Gu
   })
   expect(await page.locator(sheetBodySelector).evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   await companion.tab('progress').click()
-  await expect(companion.orbInput()).toBeVisible()
+  await expect(companion.orbSummary).toBeVisible()
   expect(await page.locator(sheetBodySelector).evaluate((el) => el.scrollTop)).toBe(0)
 
-  // Progress tab reverse Shift+Tab including "Prior-run assumptions" summary
+  // Exercise reverse tabbing across the expanded collection.
+  await companion.panel.locator('[data-orb-list] summary').click()
   const lastProgressControl = page.locator(sheetBodySelector).locator('button, a, input, select, summary').last()
   await lastProgressControl.scrollIntoViewIfNeeded()
   await lastProgressControl.focus()
   const progressVisited = await assertReverseTabUnobstructed(tabHeaderSelector, sheetBodySelector, 80)
-  expect(progressVisited.some((item) => item.includes('Prior-run assumptions'))).toBe(true)
+  expect(progressVisited.length).toBeGreaterThan(14)
 
   // 3. 200% browser zoom check (via CSS zoom = 2) on both ChapterReading and My Guide drawer
   await page.evaluate(() => {
@@ -149,6 +151,7 @@ test('Shift+Tab keeps focused controls unobstructed in chapter reading and My Gu
   })
   await page.setViewportSize({ width: 390, height: 844 })
   await companion.open('plan')
+  await companion.openCatalog()
   await expect(companion.panel.locator('[data-pick-target]').first()).toBeVisible()
   const mobileScroll = await page.locator(sheetBodySelector).evaluate((el) => ({
     scrollHeight: el.scrollHeight,

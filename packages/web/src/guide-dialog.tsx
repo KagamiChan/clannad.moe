@@ -9,6 +9,7 @@ import { Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import {
   EventBadge,
+  PathBadge,
   FlowchartNodeCard,
   JumpPill,
   KeyChoiceBadge,
@@ -146,6 +147,7 @@ function BadgeLegend({ lang }: { lang: Lang }) {
           [<RouteEffectBadge lang={lang} effect="enter" />, m.ui_badge_enter_desc({}, locale)],
           [<RouteEffectBadge lang={lang} effect="exit" />, m.ui_badge_exit_desc({}, locale)],
           [<KeyChoiceBadge lang={lang} />, m.ui_key_choice_desc({}, locale)],
+          [<PathBadge kind="free" lang={lang} />, m.ui_free_choice_desc({}, locale)],
           [<TrapBadge lang={lang} />, m.ui_avoid_desc({}, locale)],
           [<RouteEffectBadge lang={lang} effect="untrigger" />, m.ui_badge_untrigger_desc({}, locale)],
           [<RouteEffectBadge lang={lang} effect="skipped" />, m.ui_skipped_desc({}, locale)],

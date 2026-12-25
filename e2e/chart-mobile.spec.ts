@@ -145,7 +145,7 @@ test.describe(() => {
 test.describe(() => {
   test.use({ viewport: { width: 900, height: 768 } })
 
-  test('mobile navigation traps focus and dismisses competing drawers', async ({ page, guide, companion }) => {
+  test('mobile navigation traps focus and temporarily hides My Guide', async ({ page, guide, companion }) => {
     const statusBar = page.locator('.app > footer')
     await guide.gotoChapter('en', 'misae', 'missing')
     await expect(page).toHaveURL('/en/guide/misae')
@@ -160,21 +160,27 @@ test.describe(() => {
     await mobileNav.locator('a').first().focus()
     await page.keyboard.press('Shift+Tab')
     await expect(mobileNav.locator('button:focus')).toBeVisible()
-    await expect(guide.drawer).toHaveCount(0)
+    await expect(companion.panel).toBeHidden()
     await page.keyboard.press('Escape')
+    await expect(companion.panel).toBeVisible()
     await expect(page.locator('.site-header .menu:focus')).toBeVisible()
+    await companion.trigger.click()
+    await expect(companion.panel).toBeHidden()
     await page.goto('/en/guide/misae#tomoyo_0950')
     await expect(page).toHaveURL('/en/guide/tomoyo?node=tomoyo_0950')
     await expect(guide.drawer).toBeVisible()
     await page.setViewportSize({ width: 960, height: 768 })
+    await guide.closeDrawer()
     await companion.trigger.press('Enter')
-    await expect(page.locator('.drawer:focus-within .companion-panel')).toBeVisible()
+    await expect(companion.tab('plan')).toBeFocused()
     await expect(page.locator('.app')).toHaveAttribute('data-sidebar-collapsed', 'false')
     await page.locator('.sidebar-collapse-btn').click()
     await expect(page.locator('.app')).toHaveAttribute('data-sidebar-collapsed', 'true')
-    await expect(companion.panel).toBeVisible()
+    await expect(companion.panel).toBeHidden()
+    await companion.open()
     await guide.openChapterReading()
-    await page.locator('.return-public-link').click()
+    await companion.close()
+    await page.locator('.nav a[href="/en/guide/public/apr-14"]').click()
     await expect(page.locator('.chapter-reading:not([open])')).toBeVisible()
   })
 })
@@ -227,24 +233,4 @@ test.describe(() => {
     await narrowResults.getByRole('option').first().click()
     await assertCentered(page, 'fuuko_0800')
   })
-})
-
-test('return links include the remembered date once at both widths', async ({ page, guide }) => {
-  for (const [lang, sectionId] of [
-    ['zh', 'nagisa'],
-    ['en', 'misae'],
-    ['ja', 'fuuko'],
-  ]) {
-    await guide.gotoChapter(lang, 'public/apr-26')
-    const date = await page.locator('.chapter-title h1').innerText()
-    await guide.gotoChapter(lang, sectionId)
-    const link = page.locator('.return-public-link')
-    await expect(link).toHaveAttribute('href', '/' + lang + '/guide/public/apr-26')
-    for (const width of [1440, 350]) {
-      await page.setViewportSize({ width, height: 900 })
-      const text = await link.textContent()
-      expect(text!.split(date)).toHaveLength(2)
-      await expect(link).toHaveAccessibleName(text!)
-    }
-  }
 })

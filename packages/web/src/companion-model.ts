@@ -3,10 +3,10 @@ import type { ActiveSavePoints } from './save-points'
 import type { Lang } from './i18n'
 import type { RunHistory } from '@clannad/core/path-planner'
 import type { PlannerDomain, TargetGroup } from './planner-domain'
-import type { LoadedSaveReport, SaveImportError } from './save-actions'
+import type { LoadedSaveReport, SaveImportError, SaveReview } from './save-actions'
 import type { SaveSource } from './save-files'
 import type { SteamMenus } from './data'
-import type { CompanionTab, SaveSync } from './state'
+import type { SaveSync } from './state'
 
 export type SaveControls = {
   lastSync: SaveSync | null
@@ -14,18 +14,24 @@ export type SaveControls = {
   saveBusy: boolean
   saveError: SaveImportError | null
   saveReport: LoadedSaveReport | null
+  review: SaveReview | null
+  onApply: (review: SaveReview, accepted: ReadonlySet<string>) => void
+  onFindScene: () => void
   onImportSave: (source: SaveSource) => void | Promise<void>
 }
 
 export type PlannerControls = {
   savePoints?: ActiveSavePoints
   focus: string
+  sectionId: string
+  readingNode?: string
   target: string
   onTarget: (id: string) => void
   plan?: ReturnType<PlannerDomain['buildActivePlan']>
   history: RunHistory
   onHistory: (next: RunHistory) => void
   onJumpStep: (section: string, id: string) => void
+  onViewChart: () => void
   overlay: boolean
   onOverlay: (show: boolean) => void
   nodeIndex: ReadonlyMap<string, NodeIndexEntry> | undefined
@@ -51,14 +57,18 @@ export type CompanionModel = {
   displayTitle: (id: string) => string
   chapterTitle: (section: string) => string
   schoolLabel: (id: string) => string
-  choose: (id: string, group?: TargetGroup, start?: string) => void
+  browse: (group?: TargetGroup | 'next') => void
+  choose: (id: string, from?: 'entry' | 'focus') => void
   onToggle: (key: string) => void
-  markSchool: (marked: boolean) => void
-  onOrbCountChange: (next: number) => void
   onJumpStep: PlannerControls['onJumpStep']
 }
 
-type PickerState = {
+export type OrbPreview = { id: string; query: string; filter: PickerState['filter'] }
+
+export type PickerState = {
+  home: boolean
+  preview?: string
+  setPreview: (id: string | undefined) => void
   group: TargetGroup
   query: string
   setQuery: (value: string) => void
@@ -69,8 +79,7 @@ type PickerState = {
 export type PlannerTabProps = {
   model: CompanionModel
   planner: PlannerControls
-  picker: PickerState
-  onTabChange: (next: CompanionTab) => void
+  picker: PickerState | undefined
 }
 
 export const linkClass =

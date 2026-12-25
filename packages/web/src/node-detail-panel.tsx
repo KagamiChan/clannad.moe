@@ -8,6 +8,7 @@ import { DisclosureCard } from '@/components/ui/disclosure'
 import { Separator } from '@/components/ui/separator'
 import { Fragment, useMemo, type ReactNode } from 'react'
 import type { SemanticNodeKind } from '@clannad/core/node-schema'
+import type { ChoiceStep, Plan } from '@clannad/core/path-planner'
 import type { plannerState } from './node-schema'
 import type { OptionAttribution } from '@clannad/core/option-events'
 import { ArrowUpRight } from 'lucide-react'
@@ -32,7 +33,7 @@ import {
   ReferenceToken,
 } from './comment-body'
 import { qualifyCommentLinks } from './comment-template'
-import { GameMenu, VariantNote } from './game-menu'
+import { choiceHint, GameMenu, VariantNote } from './game-menu'
 import {
   chapterTitles,
   distinctNoteTitle,
@@ -48,6 +49,7 @@ import type { SteamMenus } from './data'
 import type { NodeRef } from '@clannad/core/choice-ref'
 
 type Props = PanelProps & {
+  step?: ChoiceStep
   facts: ReturnType<typeof nodeFacts>
   projection: NodeSemanticProjection
   qualifiedTitle: string
@@ -66,7 +68,7 @@ type PanelProps = {
   jumpToNode: (section: string, id: string) => void
   navigateNode: (id: string) => void
   planner?: ReturnType<typeof plannerState>
-  planFromHere?: () => void
+  plan?: Plan
 }
 
 const action = 'h-auto justify-start py-2 text-left whitespace-normal text-[var(--accent-sky-deep)]'
@@ -94,7 +96,7 @@ function NodeDetailHeader({ facts, projection, qualifiedTitle: title, chapterHea
       {(planner || n.skipBadge || n.routeBadges.length > 0 || events.length > 0 || safeTag) && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {planner === 'critical' && <KeyChoiceBadge lang={lang} placement="inline" />}
-          {planner === 'path' && <PathBadge lang={lang} placement="inline" />}
+          {(planner === 'free' || planner === 'path') && <PathBadge kind={planner} lang={lang} placement="inline" />}
           {planner === 'trap' && <TrapBadge lang={lang} />}
           {n.skipBadge && <SkipBadge lang={lang} badge={n.skipBadge} />}
           {n.routeBadges.map((badge, index) => (
@@ -209,15 +211,14 @@ function ReplayOutcomes(props: Props) {
 }
 
 function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticNodeKind; children: ReactNode }) {
-  const { lang, detailLoadFailed, steamMenusLoading, planFromHere, navigateNode } = props
+  const { lang, detailLoadFailed, steamMenusLoading, navigateNode } = props
   const locale = { locale: lang }
   const { reduced, returnLabels, jumps, continuations } = props.facts
   const { waitingReturnLabels, transitionJumps, hasReplayOutcomes } = replayOutcomeData(props)
   const showContinuations = Boolean(reduced || jumps.some((jump) => jump.kind !== 'transition'))
   const visibleContinuations = !waitingReturnLabels && showContinuations ? continuations : []
   const showFooterReplay = kind !== 'choice-option' && hasReplayOutcomes
-  const hasFooter =
-    transitionJumps.length > 0 || showFooterReplay || visibleContinuations.length > 0 || Boolean(planFromHere)
+  const hasFooter = transitionJumps.length > 0 || showFooterReplay || visibleContinuations.length > 0
 
   return (
     <section className="grid min-w-0 gap-3 wrap-anywhere">
@@ -253,11 +254,6 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
               <ReferenceToken reference={{ nodeId: to }}>{destination(props, to, true)}</ReferenceToken>
             </Button>
           ))}
-          {planFromHere && (
-            <Button data-start-plan className={action} onClick={planFromHere}>
-              {m.ui_plan_start_here({}, locale)}
-            </Button>
-          )}
         </div>
       )}
     </section>
@@ -474,6 +470,7 @@ function MenuList({ referenced, ...props }: Props & { referenced?: boolean }) {
   return (
     <GameMenu
       menus={menus}
+      step={referenced ? undefined : props.step}
       lang={lang}
       mode={referenced ? 'referenced' : 'current'}
       sectionId={data.sectionId}
@@ -716,26 +713,35 @@ function ChoiceOptionDetail(props: Props) {
                 </h4>
               )}
               <ol className="grid gap-1">
-                {menu.choices.map((choice) => (
-                  <li
-                    key={choice.index}
-                    aria-current={choice.nodeId === n.id || undefined}
-                    className="rounded-md px-2 py-1 aria-current:bg-[var(--accent-sky-soft)] aria-current:font-semibold"
-                  >
-                    {choice.index + 1}.{' '}
-                    {!choice.nodeId ? (
-                      choice.text
-                    ) : choice.nodeId === n.id ? (
-                      <ReferenceToken reference={{ nodeId: n.id }} className="no-underline font-semibold">
-                        {choice.text}
-                      </ReferenceToken>
-                    ) : (
-                      <button type="button" className="text-left" onClick={() => props.navigateNode(choice.nodeId!)}>
-                        <ReferenceToken reference={{ nodeId: choice.nodeId }}>{choice.text}</ReferenceToken>
-                      </button>
-                    )}
-                  </li>
-                ))}
+                {menu.choices.map((choice) => {
+                  const hint = choiceHint(props.step, choice.nodeId, lang)
+                  return (
+                    <li
+                      key={choice.index}
+                      aria-current={choice.nodeId === n.id || undefined}
+                      data-plan-answer={hint ? choice.nodeId : undefined}
+                      className="rounded-md px-2 py-1 aria-current:bg-[var(--accent-sky-soft)] aria-current:font-semibold"
+                    >
+                      {choice.index + 1}.{' '}
+                      {!choice.nodeId ? (
+                        choice.text
+                      ) : choice.nodeId === n.id ? (
+                        <ReferenceToken reference={{ nodeId: n.id }} className="no-underline font-semibold">
+                          {choice.text}
+                        </ReferenceToken>
+                      ) : (
+                        <button type="button" className="text-left" onClick={() => props.navigateNode(choice.nodeId!)}>
+                          <ReferenceToken reference={{ nodeId: choice.nodeId }}>{choice.text}</ReferenceToken>
+                        </button>
+                      )}
+                      {hint && (
+                        <Badge variant="leaf" size="compact" className="ml-1">
+                          {hint}
+                        </Badge>
+                      )}
+                    </li>
+                  )
+                })}
               </ol>
             </div>
           ))}
@@ -892,7 +898,16 @@ export function NodeDetailPanel(input: PanelProps) {
   const facts = nodeFacts(data, node, lang, { ...input, skipExplanation })
   const projection = projectNodeSemantics(data, node, facts, { qualifiedTitle, savePoint })
   const { model } = facts
-  const props = { ...input, facts, projection, qualifiedTitle }
+  const menu =
+    model.semanticKind === 'choice-option'
+      ? model.parent.id
+      : model.semanticKind === 'choice-menu'
+        ? node.id
+        : undefined
+  const visits = menu ? input.plan?.choices.filter((step) => step.menu === menu) : undefined
+  // A static card cannot identify the current visit to a repeated menu.
+  const step = visits?.length === 1 ? visits[0] : undefined
+  const props = { ...input, facts, projection, qualifiedTitle, step }
   function detail() {
     switch (model.semanticKind) {
       case 'choice-menu':

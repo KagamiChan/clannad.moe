@@ -2,25 +2,32 @@
 
 Select the PC `SAVEDATA` or `savedata_zh` folder or its parent `CLANNAD` in My Progress.
 The guide requests read-only directory access where supported and otherwise
-uses a directory file input. You can also choose a single file, drop several
-files, or drop a folder in browsers that expose directory entries. The guide
+uses a directory file input. Browsers with directory drag-and-drop also accept a folder. The guide
 never uploads or modifies saves.
+
+The global save identifies each collected Light Orb from its first-award flag. The folder report lists collected sources and lets the player inspect the remaining known sources before syncing. You can open a slot's chapter immediately,
+even when the folder contains a global save. Review the global changes separately.
+A change only takes effect when you press **Sync**. Canceling, looking at a
+different slot or following a chapter link leaves the local record untouched.
+The import rules below describe changes accepted during that review.
 
 The scan covers the selected directory and its immediate `SAVEDATA/` and `savedata_zh/` children.
 The Steam English edition uses `SAVEDATA/save999.sav`. The Steam Simplified Chinese edition uses `savedata_zh/global.sav`. Japanese PC editions use `SAVEDATA/`, with files such as `save999.sav` and `global.sav`.
 On Steam Deck, also check the Proton prefix under `steamapps/compatdata/324160`.
 If both subfolders contain `.sav` files or the selection includes both `save999.sav`
 and `global.sav`, the guide leaves progress unchanged and asks you to select one
-edition’s folder. This also applies to files dropped without folder paths.
+edition’s folder.
 Only `.sav` files count, regardless of case. The reader identifies containers
 by content and prefers a valid `global.sav`, then `save999.sav`, then renamed copies.
 It skips unsupported files and reports an error without changing progress if
-there is neither a valid global save nor a valid slot. A single file with any
-other extension is rejected before reading its contents.
+there is neither a valid global save nor a valid slot.
 
 ## Binding ownership
 
 `data/save-bindings.json` links physical registers to clear roles, unlocks, school answers, events and engine-specific marks. Steam-only registers are resolved through the achievement catalog. Section awards identify the script writes, while persistent guards bind their tests to script points. A shared ending clear cannot identify the individual ending. The browser reads the small register catalog independently of the lazy planner graph.
+Guide generation projects the localized save labels and first dated node of
+each chapter into `save-index.json`. The installed reader can show those
+values offline before the full planner has loaded.
 
 Current Light Orb slots use `orb:1` through `orb:13`. Storage reads normalize legacy `光玉 ` slots and collapse duplicate slots before subsequent writes. The held count remains separate from first-award flags.
 
@@ -33,7 +40,7 @@ progress fields from the game's own `_CL_sys01.inc`:
 
 | Field | Source | Guide result |
 | --- | --- | --- |
-| Current Light Orbs | `G[0]` (line 302) | Sets the current count exactly, from 0 to 13. A lower verified count replaces a higher manual count. |
+| Current Light Orbs | `G[0]` (line 302) | Sets the current count exactly, from 0 to 13. A lower verified count replaces a higher count. |
 | Fuko Master | `G[22]` (line 321), or achievement `G[117]` (line 371) | Sets the **Fuko Master** event mark to the verified save value. |
 | Tomoyo's 64-hit combo | Achievement `G[118]` (line 372) | Sets the **64HIT** event mark to the verified save value. |
 | April 14 tape menu | `G[20]` (`seen0414.ss:720`) | Zero skips the menu. Values 1 through 7 unlock it after the April 15 morning scene (`seen0415.ss:313–370`). |
@@ -42,7 +49,7 @@ progress fields from the game's own `_CL_sys01.inc`:
 `G[0]` is a current count, not a lifetime total. The scripts decrement it when
 an orb is spent (`seen6429.ss:414`, `seen6729.ss:322`), test it against 11 for
 the P64 branch (`seen6800.ss:10667`), and test it against exactly 13 for the P67
-branch (`seen6801.ss:5055`). The guide therefore labels the control “Current Light Orbs” and imports the saved value rather than keeping the larger
+branch (`seen6801.ss:5055`). The guide therefore labels the balance “Current Light Orbs” and imports the saved value rather than keeping the larger
 number.
 
 The report shows the orb count and the two event marks. If `G[0]` is absent or outside 0–13,
@@ -53,7 +60,7 @@ The planner maps the AFTER STORY unlock flags from the title promotion at
 `seen0001.ss:859` and the first-award flags from the sections' `clearAwards`.
 It also reads `G[43]` for the repeat True Ending branch at `seen6803.ss:46`.
 These are separate from visited cards and the current orb total. The target
-panel shows which clears and awards are recorded and lets the reader edit them.
+panel shows the recorded awards and the remaining unlock requirements.
 Siglus saves also sync six dedicated Steam achievement keys independently
 of flowchart visits. Achievements outside the mapped clears, events, targets
 and six keys remain untouched. Gallery, music and voice unlock tables and
@@ -64,18 +71,18 @@ Fuko’s True Ending and both Good Endings share the route clear at
 progress. Undoing the last ending mark removes the clear only if those
 marks were its sole source.
 
-Unchecking Fuko’s route clear (`clear:2`), unchecking all School Life clears
-or importing `G[2] === 0` removes all three ending marks (`fuuko_1700`,
-`fuuko_1860` and `fuuko_1870`). Checking the route clear or importing
-`G[2] === 1` preserves existing ending marks without adding any. The flag
-alone cannot identify which ending was reached. If the save omits `G[2]`,
-both the route clear and the ending marks stay unchanged.
+Accepting `G[2] === 0` removes all three ending marks (`fuuko_1700`,
+`fuuko_1860` and `fuuko_1870`), whereas undoing an individual ending mark
+removes `clear:2` only when no other Fuko ending marks remain and `clear:2` was
+derived from them. Importing `G[2] === 1` preserves existing ending marks
+without adding any. The flag alone cannot identify which ending was reached. If
+the save omits `G[2]`, both the route clear and the ending marks stay unchanged.
 
 ### Additional Siglus ending and event targets
 
 Each of these four targets shares one mark between planner completion and
-the chart’s visited tick. A verified 1 sets both and a verified 0 clears both,
-even if you marked the card manually. Missing or nonbinary inputs leave the
+the chart’s visited tick. A verified 1 sets both. Accepting a verified 0 clears both.
+Missing or nonbinary inputs leave the
 mark alone. Other cards keep their visited ticks.
 
 | Global flags | Target | Evidence |
@@ -195,14 +202,14 @@ Condition nodes check the current Light Orb count with `orbs` in
 - `tomoyo` `tomoyo_0520` (“Tomoyo’s 64-hit combo”) is confirmed by the
   **64HIT** event mark.
 
-Manual checkboxes and imported keys use the same marks, so both paths produce
-the same chart state. The indicator is separate from the visited tick. A missing
-mark never removes an edge or makes an unverified branch unreachable.
+Goal-completion toggles and imported keys use the same marks, so both paths
+produce the same chart state. The indicator is separate from the visited tick. A
+missing mark never removes an edge or makes an unverified branch unreachable.
 
 ### Slot reports
 
-Folder reports list all valid slots, newest first by the embedded timestamp.
-Single-file and folder reports use the same chapter links. For Siglus, the
+Folder reports list all valid slots, newest first by the embedded timestamp, and
+link each slot to its chapter. For Siglus, the
 reader first looks up the scene name (case-insensitive, with an optional
 `.ss` suffix). The table in `packages/core/src/save.ts` uses chapter script points
 and Steam scene calls. For example, `seen0415` calls `seen3415`, so both
@@ -221,8 +228,8 @@ title carries that April date.
 
 For an absent, unknown or unmapped transition scene (such as `seen0444` or
 `seen9999`), the reader checks the normalized slot title for the same dates and
-AFTER STORY titles as RealLive. If neither field resolves, the report omits the
-jump.
+AFTER STORY titles as RealLive. If neither field resolves, the reader offers guide search alongside the
+available metadata.
 
 The report shows the save date, title and, for Siglus slots such as
 `0000.sav`, scene name. This is reference information only. The 256 local
@@ -240,39 +247,50 @@ registers alone would not resolve that case.
 ### `read.sav`
 
 `read.sav` stores which dialogue text has been displayed. That is not route or
-event completion, so the guide does not import it. Folder scans note its presence without reading its contents. A standalone file is rejected with the
-same localized unsupported-format message as any other unsupported save.
+event completion, so the guide does not import it. Folder scans note its presence without reading its contents.
 
 ## Import behaviour
+
+The review lists changes to verified facts, including additions, removals
+and the old and new held counts. Existing marks have no reliable provenance.
+A conflicting mark is described as local and kept by default. Uncheck **Keep
+local record** to accept the save's value. The button counts the changes
+that will be applied. It stays disabled if every difference is retained.
+
+Count a shared Fuko clear with any affected endings as one decision. Keep
+the derived clear marker with those endings. Nagisa’s clear and all affected
+School Life answers also form one decision. A lower held count and the Fuko
+Master event are independent. A newly read file replaces the pending review.
+If a concurrent edit changes the proposed actions, review them again before
+applying. Unrelated edits survive the sync.
 
 - Both engines replace verified values for 20 clears and first awards and
   track the tape counter separately from the 12 School Life clears.
 - Both engines set Fuko Master (`Master`) and `64HIT` to the save’s verified values.
-  True adds the mark. Verified false clears even a manual mark and can re-lock
+  True adds the mark. Accepting a verified false clears the mark and can re-lock
   dependent outcomes or achievements. Unknown or nonbinary event states leave
   the corresponding marks unchanged.
 - Siglus can replace four additional ending and event marks together with
   their visited ticks. It also syncs six independent Steam achievement keys.
 - RealLive can replace the Ushio and Amateur Baseball marks and can add Ryou.
   It leaves every `ach:*` mark untouched.
-- Both engines remove all three Fuko ending marks when `G[2] === 0` and
+- Both engines remove all three Fuko ending marks when you accept `G[2] === 0` and
   preserve them when `G[2] === 1` or the flag is missing. Both engines
   preserve other manual marks.
 - A valid saved orb count replaces the current count exactly, including a lower
   count after the game spends an orb. An unknown count leaves the count alone.
 - Unavailable flag values leave the corresponding marks alone.
-- A single malformed, unsupported or non-`.sav` file shows a concise localized error
-  and makes no progress change.
-- When the held count matches the checked sources minus the Fuko spend
-  (bounded to 0–13), editing those marks updates the count. Otherwise the
-  browser keeps the manual or imported count and offers a one-click sync.
+- A folder containing no supported saves shows a localized error.
+- The collection list shows first awards independently of the current balance. Spending a Light Orb leaves the source marked as collected.
 
 The browser stores marks and the held count in `clannad:progress`. The
 `clannad:lastSaveSync` entry contains only the filename, sync time, orb count
 and School Life clear count. The planner stores the target, overlay preference,
 run history and checked steps in `clannad:plannerTarget`, `clannad:plannerOverlay`,
 `clannad:plannerHistory` and `clannad:plannerChecklist`. These entries stay in
-local storage. The guide never persists or uploads raw save bytes.
+local storage. A reading bookmark in `clannad:readingBookmark` stores just
+the selected choice menu ID. Reading or syncing a save never moves it. The
+guide never persists or uploads raw save bytes.
 
 ## Siglus format evidence
 

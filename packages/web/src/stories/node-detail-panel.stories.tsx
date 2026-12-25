@@ -1,6 +1,8 @@
 import { loadPlannerDomain, type PlannerDomain } from '../planner-domain'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { RouterContextProvider } from '@tanstack/react-router'
+import { plannerState } from '../node-schema'
+import { displayKinds } from '../presentation'
 import { NodeDetailPanel } from '../node-detail-panel'
 import { loadExamples, storyRouter, type Example } from './node-example-loader'
 import { detailStoryExamples, saveMenus } from './node-examples'
@@ -12,12 +14,12 @@ export default {
   parameters: { controls: { disable: true } },
 } satisfies Meta<typeof NodeDetailPanel>
 
-function gallery(kind: keyof typeof detailStoryExamples, ids = detailStoryExamples[kind]): StoryObj {
+function gallery(kind: keyof typeof detailStoryExamples, ids = detailStoryExamples[kind], target?: string): StoryObj {
   return {
     loaders: [
       async ({ globals }) => {
         const [panels, domain] = await Promise.all([loadExamples(ids, storyLocale(globals)), loadPlannerDomain()])
-        return { panels, domain }
+        return { panels, domain, plan: target ? domain.buildActivePlan(target, [], {}, false) : undefined }
       },
     ],
     render: (_, { loaded }) => (
@@ -36,7 +38,8 @@ function gallery(kind: keyof typeof detailStoryExamples, ids = detailStoryExampl
                     savePoint={(loaded.domain as PlannerDomain)
                       .savePointsForGuide(new Set(), props.nodeIndex, lang)
                       .get(node.id)}
-                    planFromHere={node.id === 'apr24_0780' ? () => {} : undefined}
+                    planner={plannerState(displayKinds(props.data).get(node.id)!, node.id, loaded.plan?.overlay)}
+                    plan={loaded.plan}
                   />
                 </div>
               </section>
@@ -48,6 +51,11 @@ function gallery(kind: keyof typeof detailStoryExamples, ids = detailStoryExampl
   }
 }
 
+export const ReadingRoute = gallery(
+  'choice-menu',
+  ['apr18_0290', 'apr18_0360', 'apr18_0380', 'apr18_0390'],
+  'kotomi_0950',
+)
 export const SavePoints = gallery('choice-menu', saveMenus)
 export const ChoiceMenu = gallery('choice-menu')
 export const ChoiceOption = gallery('choice-option')

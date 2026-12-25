@@ -45,11 +45,13 @@ export async function inspectChapters(
       await guide.gotoChapter(lang, section)
       await expect(page.locator('.chart-shell[data-engine="custom"] .node').first()).toBeAttached()
       if (hints) {
+        if (!desktop) await page.locator('.site-header .menu').click()
         await expect(page.locator('.nav [data-save-count]').first()).toBeAttached()
         const count = await page
           .locator('.nav [aria-current=page] [data-save-count]')
           .first()
           .evaluateAll((markers) => Number(markers[0]?.getAttribute('data-save-count') ?? 0))
+        if (!desktop) await page.keyboard.press('Escape')
         await expect(page.locator('.node-actions .save-point-pill')).toHaveCount(count)
       }
       await page.evaluate(async () => {
