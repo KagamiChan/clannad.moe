@@ -629,13 +629,16 @@ def refreshOpenGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters :
         let wt1 ← IO.monoNanosNow
         return elapsedMs wt0 wt1
     | none => pure none
-  let plannerPh1 ← match planner, opts.targetId with
-    | some g, none => some <$> Planner.launchComparePhase1 p c g book table d.db (some baseTags)
-    | _, _ => pure none
-  let plannerTargetTask ← match planner, opts.targetId with
-    | some g, some targetId =>
+  let plannerPh1 ← match planner, opts.only, opts.targetId with
+    | some _, some .deadlines, _ => pure none
+    | some g, _, none => some <$> Planner.launchComparePhase1 p c g book table d.db (some baseTags)
+    | _, _, _ => pure none
+  let plannerTargetTask ← match planner, opts.only, opts.targetId with
+    | some g, some .deadlines, _ =>
+      some <$> IO.asTask (Planner.compareDeadlinesIO g book d.db)
+    | some g, _, some targetId =>
       some <$> IO.asTask (Planner.compareTargetIO p c g book table d.db targetId (some baseTags))
-    | _, _ => pure none
+    | _, _, _ => pure none
   let domainPh2 ← advanceDomainPhase2 domainPh1
   let plannerPh2 ← match plannerPh1 with
     | some ph1 => some <$> Planner.advanceComparePhase2 ph1
@@ -817,7 +820,7 @@ def verifyAll (p : Program) (opts : VerifyOptions)
     (skipCauses : Option Guide.SkipCauses := none)
     (saveData : Option Guide.SaveData := none) : IO Unit := do
   validateOutputPaths opts
-  let planner ← if opts.includes .planner && opts.sectionId.isNone then
+  let planner ← if (opts.includes .planner || opts.only == some .deadlines) && opts.sectionId.isNone then
     some <$> Planner.load (opts.plannerGraph.getD "planner-graph.json")
   else pure none
   let report ← verifyBook p sections table opts planner skipCauses saveData
@@ -872,6 +875,7 @@ private def parseDomainName (value : String) : Except String Domain :=
   | "badges" => pure Domain.badges
   | "jumps" => pure Domain.jumps
   | "planner" => pure Domain.planner
+  | "deadlines" => pure Domain.deadlines
   | _ => throw s!"unknown verification domain {value}"
 
 private structure PreparedBatchCase where
@@ -938,11 +942,10 @@ def verifyBatchMutations (p : Program) (manifestPath corpusPath : System.FilePat
         let prepMs := elapsedMs startNs (← IO.monoNanosNow)
         pure (.catalogError entry ⟨#[finding "menu" "source-inventory" "ERROR" msg none]⟩ prepMs)
       | .ok c =>
-        let planner ← if opts.includes .planner && opts.sectionId.isNone then
+        let planner ← if (opts.includes .planner || opts.only == some .deadlines) && opts.sectionId.isNone then
           some <$> Planner.load (opts.plannerGraph.getD "planner-graph.json")
         else pure none
-        let (scopedTable, _) := scopeMenuTable chapters table opts.sectionId
-        let baseTags := tags p sections c scopedTable
+        let baseTags := tags p sections c table
         let idx := watchLight p baseTags
         let key := idx.cacheKey
         let hit := seenKeys.contains key

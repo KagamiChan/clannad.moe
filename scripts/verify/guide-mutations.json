@@ -211,7 +211,7 @@
         { "op": "remove", "path": "/nodes/4/routeDeadlines/0/lockoutBranch" },
         { "op": "remove", "path": "/nodes/4/routeDeadlines/0/laterMenu" }
       ],
-      "scope": { "only": "planner" },
+      "scope": { "only": "deadlines" },
       "expected": "rejected",
       "expectedStage": "lean-verify"
     },
