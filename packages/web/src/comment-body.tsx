@@ -312,7 +312,6 @@ export function OptionPathSection({
 export function CommentBody({
   comment,
   rules,
-  preserveRuleOrder = false,
   lang,
   headerEvents = false,
   caution,
@@ -322,7 +321,6 @@ export function CommentBody({
 }: {
   comment: Comment
   rules?: (GuidanceRule & { id?: string })[]
-  preserveRuleOrder?: boolean
   lang: Lang
   headerEvents?: boolean
   caution?: ReactNode
@@ -330,15 +328,24 @@ export function CommentBody({
   optionGroups?: Comment['optionGroups']
   pathsHeading?: string | null
 }) {
-  const ordered = preserveRuleOrder || rules?.some((rule) => rule.date)
-  const outcomes = ordered ? undefined : rules?.filter((rule) => rule.kind === 'outcome')
-  const supporting = ordered ? rules : rules?.filter((rule) => rule.kind !== 'outcome')
   const secondary = rules?.length || comment.selectSegments.length || (includeCaution && comment.caution)
   return (
     <>
-      {!!outcomes?.length && <ConditionRules rules={outcomes} lang={lang} />}
+      {comment.summary && (
+        <p className={cn(bodyParaClass, secondary && 'text-sm text-muted-foreground')}>
+          {comment.summarySegments ? (
+            <CommentSegments segments={comment.summarySegments} lang={lang} />
+          ) : (
+            comment.summary
+          )}
+        </p>
+      )}
+      <OptionPathSection optionGroups={optionGroups} lang={lang} heading={pathsHeading} />
+      {!comment.optionGroups.length && (comment.events.some(Boolean) || comment.eventNote) && (
+        <EventFlags group={headerEvents ? { ...comment, events: [] } : comment} lang={lang} />
+      )}
+      {!!rules?.length && <ConditionRules rules={rules} lang={lang} />}
       <ChoiceHint segments={comment.selectSegments} lang={lang} />
-      {!!supporting?.length && <ConditionRules rules={supporting} lang={lang} />}
       {includeCaution &&
         comment.caution &&
         (caution ?? (
@@ -355,19 +362,6 @@ export function CommentBody({
             </p>
           </section>
         ))}
-      {comment.summary && (
-        <p className={cn(bodyParaClass, secondary && 'text-sm text-muted-foreground')}>
-          {comment.summarySegments ? (
-            <CommentSegments segments={comment.summarySegments} lang={lang} />
-          ) : (
-            comment.summary
-          )}
-        </p>
-      )}
-      <OptionPathSection optionGroups={optionGroups} lang={lang} heading={pathsHeading} />
-      {!comment.optionGroups.length && (comment.events.some(Boolean) || comment.eventNote) && (
-        <EventFlags group={headerEvents ? { ...comment, events: [] } : comment} lang={lang} />
-      )}
     </>
   )
 }

@@ -347,7 +347,7 @@ test('real-node semantic projection and commentNote ordering', async () => {
     })
     const projection = projectNodeSemantics(section, rawNode, facts, { qualifiedTitle: rawNode.text })
     assert.equal(projection.conditionBasis.showBasisInChapter, false, id + ' showBasisInChapter')
-    assert.equal(projection.conditionBasis.showOrbInChapter, false, id + ' showOrbInChapter')
+    assert.equal(projection.conditionBasis.showOrbSummary, false, id + ' showOrbSummary')
     const entry = content.nodes.find((n) => n.id === id)!
     assert.equal(
       entry.groups.some((g) => g.kind === 'basis'),
@@ -684,6 +684,119 @@ test('cascaded condition formulaRef derives shared downstream outcomes instead o
   assert.ok(outcomeText.includes('Fuko’s Bad Ending'), outcomeText)
   assert.ok(!outcomeText.includes('Call out to it'), outcomeText)
   assert.ok(!outcomeText.includes('Keep watching'), outcomeText)
+})
+
+test('detail panel aligns orb gating, rule order, and non-condition note order with projectNodeSemantics', async () => {
+  const { ui, nodeIndex, steamMenus } = await fixture.getLocale('en', false)
+  const renderDrawer = async (sectionId: string, nodeId: string) => {
+    const { section } = await fixture.mods.loadChapter(sectionId, 'en')
+    const node = section.nodes.find((n: Section['nodes'][number]) => n.id === nodeId)!
+    const { attribution } = presentChapter(section, eventMarks)
+    const facts = nodeFacts(section, node, 'en', {
+      attribution,
+      steamMenus,
+      nodeIndex,
+      skipExplanation: fixture.mods.skipExplanation,
+    })
+    const projection = projectNodeSemantics(section, node, facts, { qualifiedTitle: node.text })
+    const html = renderSurface(fixture.mods.NodeDetailPanel, {
+      data: section,
+      node,
+      attribution,
+      steamMenus,
+      nodeIndex,
+      lang: 'en',
+      chapterHeading: section.title,
+    })
+    return { node, facts, projection, html }
+  }
+
+  // 1. Orb threshold conditions omit duplicate orbRequirement line in data-condition-check.
+  for (const [id, digits] of [
+    ['after_story_0460', '11'],
+    ['after_story_1620', '13'],
+  ] as const) {
+    const { facts, projection, html } = await renderDrawer('after-story', id)
+    assert.equal(projection.conditionBasis.showOrbSummary, false, id + ' showOrbSummary')
+    const checkBlock = html.split('data-condition-check')[1].split('data-condition-factors')[0]
+    assert.ok(!checkBlock.includes(ui.ui_light_orbs), id + ' must not duplicate orb summary in data-condition-check')
+    assert.ok(!checkBlock.includes(digits), id + ' must not duplicate orb threshold in data-condition-check')
+    const factorsBlock = html.split('data-condition-factors')[1]
+    assert.ok(factorsBlock.includes(digits), id + ' must render orb threshold in data-condition-factors')
+    assert.deepEqual(
+      [...factorsBlock.matchAll(/data-rule="([^"]+)"/g)].map((m) => m[1]),
+      facts.rules!.map((r) => r.id),
+      id + ' rules order',
+    )
+    assert.deepEqual(
+      facts.rules!.map((r) => r.kind),
+      ['require', 'outcome'],
+      id + ' rule kinds',
+    )
+  }
+
+  // 2. Non-condition multi-rule menus keep summary and paths before premise-first rules (no outcome hoisting).
+  for (const [sectionId, id, expectedKinds] of [
+    ['misae', 'misae_0020', ['case', 'case', 'outcome']],
+    ['public/apr-15', 'apr15_0110', ['checklist', 'outcome']],
+    ['public/apr-17', 'apr17_0450', ['case', 'checklist', 'outcome']],
+    ['nagisa', 'nagisa_0290', ['case', 'case', 'case', 'case', 'case', 'outcome']],
+  ] as const) {
+    const { node, facts, html } = await renderDrawer(sectionId, id)
+    assert.deepEqual(
+      facts.rules!.map((r) => r.kind),
+      expectedKinds,
+      id + ' rule kinds',
+    )
+    const note = html.slice(html.indexOf('data-note='))
+    assert.deepEqual(
+      [...note.matchAll(/data-rule="([^"]+)"/g)].map((m) => m[1]),
+      facts.rules!.map((r) => r.id),
+      id + ' drawer rule order must not hoist outcome',
+    )
+    const summaryIdx = note.indexOf('<p ')
+    const rulesIdx = note.indexOf('<ol ')
+    assert.ok(summaryIdx >= 0 && rulesIdx > summaryIdx, id + ' comment.summary must precede ConditionRules')
+    if (node.comment?.optionGroups.length) {
+      const pathIdx = note.indexOf(ui.ui_choice_path)
+      assert.ok(
+        pathIdx > summaryIdx && pathIdx < rulesIdx,
+        id + ' OptionPathSection must follow summary and precede ConditionRules',
+      )
+    }
+  }
+
+  // 3. Summary precedes ChoiceHint on non-condition nodes.
+  {
+    const { html } = await renderDrawer('public/apr-14', 'apr14_0020')
+    const note = html.slice(html.indexOf('data-note='))
+    const summaryIdx = note.indexOf('<p ')
+    const hintIdx = note.indexOf(ui.ui_choice_hint)
+    assert.ok(summaryIdx >= 0 && hintIdx > summaryIdx, 'apr14_0020 comment.summary must precede ChoiceHint')
+  }
+
+  // 4. Preserved counterexamples: event progressRequirement gates and existing formulaRules premise order.
+  for (const [sectionId, id, key] of [
+    ['tomoyo', 'tomoyo_0520', '64HIT'],
+    ['fuuko', 'fuuko_0850', 'Master'],
+  ] as const) {
+    const { node, facts } = await renderDrawer(sectionId, id)
+    assert.deepEqual(node.progressRequirement, { kind: 'event', key }, id + ' progressRequirement preserved')
+    assert.equal(facts.rules, undefined, id + ' has no formulaRules')
+  }
+  {
+    const { facts, html } = await renderDrawer('fuuko', 'fuuko_1600')
+    assert.deepEqual(
+      facts.rules!.map((r) => r.kind),
+      ['case', 'case', 'case', 'outcome'],
+      'fuuko_1600 preserves premise-before-outcome order',
+    )
+    assert.deepEqual(
+      [...html.matchAll(/data-rule="([^"]+)"/g)].map((m) => m[1]),
+      facts.rules!.map((r) => r.id),
+      'fuuko_1600 drawer preserves rule order',
+    )
+  }
 })
 
 test('shared projection preserves direct outcomes, conditional retries, caution tiers, and intentional surface boundaries across corpus', async () => {

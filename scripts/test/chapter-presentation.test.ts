@@ -157,20 +157,32 @@ test('sunohara, apr-24, nagisa targets and sliced SSR drawers match full nodeInd
         for (const entry of content.nodes) {
           const node = cards.get(entry.id)!
           const drawer = drawers.get(entry.id)!
-          if (node.derivedRules?.some((rule) => rule.date)) {
+          if (node.derivedRules?.length) {
             const order = [...drawer.matchAll(/data-rule="([^"]+)"/g)].map((m) => m[1])
             assert.deepEqual(
               order,
               node.derivedRules.map((_, i) => node.id + ':rule:' + i),
               node.id,
             )
+            if (node.kind === 'condition' && drawer.includes('data-condition-check')) {
+              const checkBlock = drawer.split('data-condition-check')[1].split('data-condition-factors')[0]
+              assert.ok(!checkBlock.includes(ui.ui_light_orbs), node.id + ' must not duplicate orb summary')
+            }
+          }
+          if (node.kind !== 'condition' && node.comment?.summary && drawer.includes('data-note=')) {
+            const note = drawer.slice(drawer.indexOf('data-note='))
+            const summaryIdx = note.indexOf('<p ')
+            const rulesIdx = note.indexOf('<ol ')
+            const hintIdx = note.indexOf(ui.ui_choice_hint)
+            if (rulesIdx >= 0) assert.ok(summaryIdx >= 0 && summaryIdx < rulesIdx, node.id + ' summary before rules')
+            if (hintIdx >= 0) assert.ok(summaryIdx >= 0 && summaryIdx < hintIdx, node.id + ' summary before hint')
           }
           if (entry.id === 'nagisa_2010') {
             assert.deepEqual(drawer.match(/ending-note-box|data-caution/g), ['ending-note-box', 'data-caution'])
           }
           if (entry.id === 'misae_0020') {
             const note = drawer.slice(drawer.indexOf('data-note='))
-            assert.deepEqual(note.match(/<\/ol>|data-caution/g), ['</ol>', '</ol>', 'data-caution'])
+            assert.deepEqual(note.match(/<\/ol>|data-caution/g), ['</ol>', 'data-caution'])
           }
           const slicedMenus = await fixture.mods.loadSteamMenus(node, lang)
           const slicedIndex = fixture.mods.sliceNodeIndex(section, node, slicedMenus, nodeIndex)

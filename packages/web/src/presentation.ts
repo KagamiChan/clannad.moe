@@ -356,7 +356,7 @@ export type NodeSemanticProjection = {
     basisKey?: ConditionBasisKey
     orbRequirement?: OrbRequirement
     showBasisInChapter: boolean
-    showOrbInChapter: boolean
+    showOrbSummary: boolean
   }
   savePoint?: ActiveSavePoint
   replay: ReplayProjection
@@ -433,7 +433,7 @@ export function projectNodeSemantics(
       !node.progressRequirement &&
       !orbRequirement,
     ),
-    showOrbInChapter: Boolean(
+    showOrbSummary: Boolean(
       model.semanticKind === 'condition' && orbRequirement && !facts.rules?.length && !facts.hint,
     ),
   }
