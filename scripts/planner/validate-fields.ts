@@ -1,7 +1,12 @@
-import { formulaBranches, formulaOutcomes, isDisplayableFormula } from '@clannad/core/condition-formula'
+import {
+  formulaBranches,
+  formulaOutcomes,
+  isDisplayableFormula,
+  isFormattableFormula,
+} from '@clannad/core/condition-formula'
 import { z } from 'zod'
 import { classifyDetailNode, nodeSchemas } from '@clannad/core/node-schema'
-import type { ConditionFormula, Edge, NeutralSection, NeutralNode } from '@clannad/core/types'
+import type { ChoiceRef, ConditionFormula, Edge, NeutralSection, NeutralNode } from '@clannad/core/types'
 
 export type Check = (condition: unknown, message: string) => void
 
@@ -137,6 +142,94 @@ export function checkConditionFormula(
     }
   }
   visit(formula)
+}
+
+export function checkSelectionHint(
+  node: NeutralNode,
+  nodes: ReadonlyMap<string, { sectionId: string; node: { kind: string } }>,
+  parents: ReadonlyMap<string, string>,
+  routes: ReadonlySet<string>,
+  values: Readonly<Record<string, string>>,
+  core: Readonly<Record<string, string>>,
+  check: Check,
+): void {
+  const hint = node.selectionHint
+  if (!hint) return
+  const checkRef = (ref: ChoiceRef | undefined, label: string) => {
+    if (!ref) return
+    const target = nodes.get(ref.nodeId)
+    check(
+      target && target.sectionId === ref.sectionId,
+      `${node.id}: invalid selectionHint ${label} reference ${ref.sectionId}/${ref.nodeId}`,
+    )
+  }
+  const checkRoute = (routeId: string | undefined, label: string) => {
+    if (!routeId) return
+    check(routes.has(routeId) || routeId === 'koumura', `${node.id}: invalid selectionHint ${label} route ${routeId}`)
+  }
+  // Hard gate: selectionHint may never coexist with legacy selectId, cautionId, or asideNoteIds overrides for the same rule.
+  check(node.comment?.selectId === undefined, `${node.id}: selectionHint conflicts with legacy comment.selectId`)
+  const surface = 'surface' in hint && hint.surface ? hint.surface : 'select'
+  if (surface === 'caution') {
+    check(
+      node.comment?.cautionId === undefined,
+      `${node.id}: selectionHint (caution) conflicts with legacy comment.cautionId`,
+    )
+  } else if (node.comment?.cautionId) {
+    check(
+      !(values[node.comment.cautionId] ?? '').trim(),
+      `${node.id}: selectionHint conflicts with non-empty legacy comment.cautionId`,
+    )
+  }
+  if (surface === 'aside') {
+    check(
+      node.asideNoteIds.length === 0 && node.asideRefs === undefined,
+      `${node.id}: selectionHint (aside) conflicts with legacy asideNoteIds`,
+    )
+  }
+  switch (hint.kind) {
+    case 'routeCommit':
+      checkRef(hint.option, 'option')
+      checkRef(hint.exitOption, 'exitOption')
+      checkRoute(hint.route, 'route')
+      break
+    case 'formulaSummary':
+      check(node.conditionFormula !== undefined, `${node.id}: formulaSummary requires conditionFormula on the node`)
+      if (node.conditionFormula && Object.keys(core).length > 0) {
+        check(
+          isFormattableFormula(node.conditionFormula, core),
+          `${node.id}: formulaSummary conditionFormula is not formattable with core templates`,
+        )
+      }
+      checkRef(hint.reference, 'reference')
+      break
+    case 'lastChance':
+      checkRef(hint.option, 'option')
+      checkRoute(hint.route, 'route')
+      checkRef(hint.target, 'target')
+      checkRef(hint.earlierOption, 'earlierOption')
+      checkRef(hint.exitOption, 'exitOption')
+      checkRef(hint.replacedOption, 'replacedOption')
+      for (const step of hint.followUp ?? []) checkRef(step, 'followUp')
+      for (const r of hint.additionalRoutes ?? []) checkRoute(r, 'additionalRoutes')
+      if (hint.alternateOption) {
+        checkRef(hint.alternateOption.option, 'alternateOption.option')
+        for (const r of hint.alternateOption.routes) checkRoute(r, 'alternateOption.routes')
+      }
+      if (hint.when) checkConditionFormula(hint.when, nodes, parents, routes, check)
+      break
+    case 'endingExclusion':
+      checkRef(hint.choice, 'choice')
+      for (const e of hint.excludedEndings) checkRef(e, 'excludedEndings')
+      for (const e of hint.remainingEndings ?? []) checkRef(e, 'remainingEndings')
+      checkRef(hint.alternativeChoice, 'alternativeChoice')
+      checkRef(hint.condition, 'condition')
+      checkRoute(hint.route, 'route')
+      checkRoute(hint.enteredRoute, 'enteredRoute')
+      checkRoute(hint.alternativeRoute, 'alternativeRoute')
+      if (hint.when) checkConditionFormula(hint.when, nodes, parents, routes, check)
+      break
+  }
 }
 
 export function validCommentTarget(kind: string): boolean {

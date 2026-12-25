@@ -214,6 +214,76 @@ structure ShrinkingQuiz where
   badEnding : String
   deriving FromJson, Repr, Inhabited, DecidableEq
 
+structure AlternateOption where
+  option : Ref
+  routes : Array String
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+inductive SelectionHint where
+  | routeCommit (option : Ref) (route : String) (exitOption : Option Ref := none)
+      (closesPublic : Option Bool := none)
+  | formulaSummary (surface : Option String := none) (reference : Option Ref := none)
+  | lastChance (option : Ref) (route : Option String := none) (target : Option Ref := none)
+      (when : Option ConditionFormula := none) (earlierOption : Option Ref := none)
+      (exitOption : Option Ref := none) (followUp : Option (Array Ref) := none)
+      (additionalRoutes : Option (Array String) := none)
+      (alternateOption : Option AlternateOption := none)
+      (replacedOption : Option Ref := none)
+  | endingExclusion (choice : Option Ref := none) (excludedEndings : Array Ref)
+      (route : Option String := none) (remainingEndings : Option (Array Ref) := none)
+      (alternativeChoice : Option Ref := none) (enteredRoute : Option String := none)
+      (alternativeRoute : Option String := none) (condition : Option Ref := none)
+      (when : Option ConditionFormula := none) (surface : Option String := none)
+  deriving Repr, Inhabited
+
+instance : FromJson SelectionHint where
+  fromJson? j := do
+    let optField {α : Type} [FromJson α] (name : String) : Except String (Option α) :=
+      match j.getObjVal? name with
+      | .ok Json.null | .error _ => pure none
+      | .ok v => some <$> fromJson? v
+    match ← j.getObjValAs? String "kind" with
+    | "routeCommit" =>
+      return .routeCommit
+        (← j.getObjValAs? Ref "option")
+        (← j.getObjValAs? String "route")
+        (← optField "exitOption")
+        (← optField "closesPublic")
+    | "formulaSummary" =>
+      return .formulaSummary
+        (← optField "surface")
+        (← optField "reference")
+    | "lastChance" =>
+      let option ← j.getObjValAs? Ref "option"
+      let route : Option String ← optField "route"
+      let target : Option Ref ← optField "target"
+      unless route.isSome || target.isSome do
+        throw "expected route or target on lastChance selectionHint"
+      return .lastChance option route target
+        (← optField "when")
+        (← optField "earlierOption")
+        (← optField "exitOption")
+        (← optField "followUp")
+        (← optField "additionalRoutes")
+        (← optField "alternateOption")
+        (← optField "replacedOption")
+    | "endingExclusion" =>
+      let excludedEndings ← j.getObjValAs? (Array Ref) "excludedEndings"
+      if excludedEndings.isEmpty then
+        throw "expected non-empty excludedEndings on endingExclusion selectionHint"
+      return .endingExclusion
+        (← optField "choice")
+        excludedEndings
+        (← optField "route")
+        (← optField "remainingEndings")
+        (← optField "alternativeChoice")
+        (← optField "enteredRoute")
+        (← optField "alternativeRoute")
+        (← optField "condition")
+        (← optField "when")
+        (← optField "surface")
+    | k => throw s!"unknown selectionHint kind {k}"
+
 structure Node where
   persistentGuard : Option RuleKind := none
   conditionMatch : Option ConditionMatch := none
@@ -240,6 +310,7 @@ structure Node where
   jumps : Array Jump
   routeBadges : Array Badge
   comment : Option Comment := none
+  selectionHint : Option SelectionHint := none
   shrinkingQuiz : Option ShrinkingQuiz := none
   deriving FromJson, Repr, Inhabited
 

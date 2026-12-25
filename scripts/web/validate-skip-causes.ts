@@ -56,7 +56,7 @@ export function checkSkipCauses(
       }
       used.add(source)
       branches.set(node.id, { source, mixed: !!node.includesSkipped })
-      if (parent.conditionFormula) {
+      if (context) {
         formulaSources.add(source)
         // A skipped menu on this formula arm requires missing a second choice.
         // The other bypass of the menu selects the opposite result.

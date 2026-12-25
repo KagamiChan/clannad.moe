@@ -163,10 +163,6 @@
     "node.nagisa_0180.comment.optionNote.0": "Kouko can attend {0}. This is an alternative way to get her there.",
     "node.nagisa_1010.comment.optionNote.0": "If you found no teammate on the morning of April 28, {0} in Akio’s place. Yoshino takes priority over both if you chose {2} for him on April 20 and {3} on April 26. See {4}. You skip the scene checked at {1}.",
     "node.nagisa_1130.comment.optionNote.0": "Kouko attends {0}. This is an alternative way to get her there.",
-    "node.nagisa_1270.comment.select": "• You’ve reached {0}, {1} or {2}.\n• You hold at least one Light Orb.\n• You haven’t wished for Fuko before.",
-    "node.nagisa_1320.comment.select": "• You’ve reached {0}, {1} or {2}.\n• You hold at least one Light Orb.\n• You haven’t wished for Fuko before.",
-    "node.nagisa_1600.comment.select": "Recruit one of the teammates above during {3} or {4}. If you get {5}, the choices at {0} are {2} then {1}. See {0} for the other teammates’ choices.",
-    "node.nagisa_1780.comment.select": "Choose {0} to obtain {1} in AFTER STORY.",
     "node.nagisa_0300.text": "Finding teammates: which building",
     "node.nagisa_0300.comment.title": "Deciding where to look",
     "node.nagisa_0300.comment.summary": "",
@@ -185,7 +181,6 @@
     "node.nagisa_0390.comment.summary": "",
     "node.nagisa_0390.comment.caution": "",
     "node.nagisa_0390.comment.eventNote": "",
-    "node.nagisa_0390.comment.select": "During {6}, at {0} and {2}, each of {1}, {3}, {4} and {5} triggers a scene only the first time you choose it.",
     "node.nagisa_0400.text": "No",
     "node.nagisa_0410.text": "Yes",
     "node.nagisa_0420.text": "April 17: Sunohara challenges Tomoyo (round 4)",
@@ -287,7 +282,6 @@
     "node.nagisa_2010.comment.summary": "Before you unlock AFTER STORY, reaching this ending automatically saves your School Life choices.",
     "node.nagisa_2010.comment.caution": "After you unlock AFTER STORY, the game asks whether to save after the credits each time you reach this ending. Choose Yes (left) to overwrite the School Life choices inherited by AFTER STORY with this run’s choices, or No (right) to keep the previous ones.",
     "node.nagisa_2010.comment.eventNote": "",
-    "aside.lastShot": "With any teammate, passing ends {0}. If you met the condition {2}, you enter Koumura’s route; otherwise you get {1}. Taking the shot yourself keeps {0} open and rules out Koumura’s.",
     "node.nagisa_0320.retry": "If you have searched both the empty classrooms and the reference room, you return to this menu"
   }
 }

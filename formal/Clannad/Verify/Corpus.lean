@@ -186,6 +186,45 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) (table : Guide
               for dst in eventTargets ev do
                 let ids := routes[src]?.getD #[]
                 unless ids.contains dst do routes := routes.insert src (ids.push dst)
+    for n in ch.nodes do
+      let some hint := n.selectionHint | continue
+      match hint with
+      | .routeCommit opt route _ _ =>
+        for dst in commitRouteTargets route do
+          let ids := routes[opt.nodeId]?.getD #[]
+          unless ids.contains dst do routes := routes.insert opt.nodeId (ids.push dst)
+        let children := ch.nodes.filter fun child => child.kind == "option" &&
+          ch.edges.any (fun e => e.fromId == n.id && e.to == child.id)
+        let sibs := (children.filter (·.id != opt.nodeId)).map (·.id)
+        for child in children do
+          if child.id == opt.nodeId then continue
+          for b in child.routeBadges do
+            if b.effect == "enter" && badgeKeyToRoute b.key != route then
+              for src in sibs do
+                for dst in routeTargets b.key do
+                  let ids := routes[src]?.getD #[]
+                  unless ids.contains dst do routes := routes.insert src (ids.push dst)
+      | .endingExclusion choice excludedEndings _ _ altChoice enteredRoute altRoute _ _ _ =>
+        if let some chRef := choice then
+          let parents := (ch.edges.filter (·.to == chRef.nodeId)).map (·.fromId)
+          let sibs := ch.edges.filterMap fun e =>
+            if e.to != chRef.nodeId && parents.contains e.fromId &&
+                ch.nodes.any (fun child => child.id == e.to && child.kind == "option")
+            then some e.to else none
+          if altRoute.all (fun altR => excludedEndings.any (fun ex => ex.sectionId == altR)) then
+            for src in sibs do
+              for excl in excludedEndings do
+                let ids := routes[src]?.getD #[]
+                unless ids.contains excl.nodeId do routes := routes.insert src (ids.push excl.nodeId)
+          if let some r := enteredRoute then
+            for dst in commitRouteTargets r do
+              let ids := routes[chRef.nodeId]?.getD #[]
+              unless ids.contains dst do routes := routes.insert chRef.nodeId (ids.push dst)
+        if let (some alt, some r) := (altChoice, altRoute) then
+          for dst in commitRouteTargets r do
+            let ids := routes[alt.nodeId]?.getD #[]
+            unless ids.contains dst do routes := routes.insert alt.nodeId (ids.push dst)
+      | _ => continue
   for ch in book do
     for n in ch.nodes do
       let dests := routes[n.id]?.getD #[] ++ (n.jumps.filter (·.kind == .transition)).map (·.target.nodeId)

@@ -925,40 +925,7 @@
       "asideNoteIds": [],
       "comment": {
         "summaryId": "node.apr23_0500.comment.summary",
-        "cautionId": "node.apr23_0500.comment.caution",
         "eventNoteId": "node.apr23_0500.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0510"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0530"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0540"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0560"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0300"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0260"
-          }
-        ],
         "events": [
           false,
           false,
@@ -1043,6 +1010,10 @@
             }
           }
         ]
+      },
+      "selectionHint": {
+        "kind": "formulaSummary",
+        "surface": "caution"
       }
     },
     {

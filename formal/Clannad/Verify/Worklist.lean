@@ -23,7 +23,7 @@ def workItems (p : Program) (book : Array Guide.Section) (c : Catalog)
   for ch in book do
     if !scope.sectionMatches ch.sectionId then continue
     if scope.includes .badges then
-      work := work ++ badgeTasks p c ch ++ optionGroupTasks p c ch
+      work := work ++ badgeTasks p c ch ++ optionGroupTasks p c ch ++ selectionHintBadgeTasks p c ch
     let histories := chapterHistorySites c ch
     let localHistory := !ch.nodes.any (usesSchoolSave c)
     work := work ++ graphTasks p c ch histories localHistory scope
@@ -105,7 +105,7 @@ private def ReplayMemo.matches (m : ReplayMemo) (hits : Array Hit) (sameTrace : 
 private abbrev ReplayResult := Proved × Std.HashMap (String × String) SearchDiag
 
 private def isReplayTaskKind (kind : String) : Bool :=
-  ["edge","jump","badge","optionGroup","choiceRef","includesSkipped","persistentOutcome",
+  ["edge","jump","badge","optionGroup","selectionHintBadge","choiceRef","includesSkipped","persistentOutcome",
    "skippedOnlyWitness","skipEntranceWitness","skipBypassWitness"].contains kind
 
 /-- Maximum number of uncached candidate hits pre-populated per pending replay

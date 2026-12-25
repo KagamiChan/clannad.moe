@@ -74,7 +74,6 @@
     "node.fujibayashi_0670.guideNote": "若走到5月7日，选{0}，或选{1}但未通过4月28日的{2}、5月3日的{3}、4日的{4}或5日的{5}中任一判定，5月13日进入公共 Bad Ending 1。",
     "node.fujibayashi_0680.text": "杏 Good Ending",
     "node.fujibayashi_0680.safeTag": "5/7 · 杏的分支",
-    "node.fujibayashi_0680.guideNote": "通过此前四项判定后选{0}。若尚未获得{1}，这次就能拿到。",
-    "node.fujibayashi_0510.comment.select": "• 5月7日选{0}，并通过4月28日及5月3日至5日的全部判定，进入{2}。\n• 选{1}或任一判定未通过，5月13日进入{3}。"
+    "node.fujibayashi_0680.guideNote": "通过此前四项判定后选{0}。若尚未获得{1}，这次就能拿到。"
   }
 }

@@ -132,6 +132,48 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
     z.strictObject({ kind: orbs, exact: int }),
   ])
   const eventRequirement = z.strictObject({ kind: z.literal('event'), key: id })
+  const selectionHint = z.discriminatedUnion('kind', [
+    z.strictObject({
+      kind: z.literal('routeCommit'),
+      option: ref,
+      route: id,
+      exitOption: ref.optional(),
+      closesPublic: z.literal(true).optional(),
+    }),
+    z.strictObject({
+      kind: z.literal('formulaSummary'),
+      surface: z.enum(['select', 'caution']).optional(),
+      reference: ref.optional(),
+    }),
+    z
+      .strictObject({
+        kind: z.literal('lastChance'),
+        option: ref,
+        route: id.optional(),
+        target: ref.optional(),
+        when: formula.optional(),
+        earlierOption: ref.optional(),
+        exitOption: ref.optional(),
+        followUp: z.array(ref).min(1).optional(),
+        additionalRoutes: z.array(id).min(1).optional(),
+        alternateOption: z.strictObject({ option: ref, routes: z.array(id).min(1) }).optional(),
+        replacedOption: ref.optional(),
+      })
+      .refine((h) => h.route !== undefined || h.target !== undefined, 'Expected route or target on lastChance'),
+    z.strictObject({
+      kind: z.literal('endingExclusion'),
+      choice: ref.optional(),
+      excludedEndings: z.array(ref).min(1),
+      route: id.optional(),
+      remainingEndings: z.array(ref).min(1).optional(),
+      alternativeChoice: ref.optional(),
+      enteredRoute: id.optional(),
+      alternativeRoute: id.optional(),
+      condition: ref.optional(),
+      when: formula.optional(),
+      surface: z.enum(['select', 'caution', 'aside']).optional(),
+    }),
+  ])
   const common = {
     id,
     textId: id,
@@ -144,6 +186,7 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
     asideNoteIds: z.array(id),
     asideRefs: z.array(selectRef).optional(),
     comment: comment.optional(),
+    selectionHint: selectionHint.optional(),
     routeBadges: z.array(
       z.strictObject({
         side: z.enum(['left', 'right']),

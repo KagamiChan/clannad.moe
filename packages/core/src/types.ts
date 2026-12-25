@@ -136,6 +136,46 @@ export type NeutralComment = {
     eventNoteId?: string
   }[]
 }
+export type SelectionHint =
+  | {
+      kind: 'routeCommit'
+      option: ChoiceRef
+      route: string
+      exitOption?: ChoiceRef
+      closesPublic?: boolean
+    }
+  | {
+      kind: 'formulaSummary'
+      surface?: 'select' | 'caution'
+      reference?: ChoiceRef
+    }
+  | {
+      kind: 'lastChance'
+      option: ChoiceRef
+      route?: string
+      target?: ChoiceRef
+      when?: ConditionFormula
+      earlierOption?: ChoiceRef
+      exitOption?: ChoiceRef
+      followUp?: ChoiceRef[]
+      additionalRoutes?: string[]
+      alternateOption?: { option: ChoiceRef; routes: string[] }
+      replacedOption?: ChoiceRef
+    }
+  | {
+      kind: 'endingExclusion'
+      choice?: ChoiceRef
+      excludedEndings: ChoiceRef[]
+      route?: string
+      remainingEndings?: ChoiceRef[]
+      alternativeChoice?: ChoiceRef
+      enteredRoute?: string
+      alternativeRoute?: string
+      condition?: ChoiceRef
+      when?: ConditionFormula
+      surface?: 'select' | 'caution' | 'aside'
+    }
+
 export type NeutralNode = Omit<
   GraphNode,
   'endingMeta' | 'text' | 'asideNotes' | 'asideNoteSegments' | 'routeBadges' | 'comment' | 'skipBadge' | 'jumps'
@@ -155,6 +195,7 @@ export type NeutralNode = Omit<
   asideNoteIds: string[]
   asideRefs?: CommentSelectRef[]
   comment?: NeutralComment
+  selectionHint?: SelectionHint
   targetRule?:
     | { kind: 'skills'; condition: string; exclude?: string[] }
     | { kind: 'choices'; groups: string[][]; clear?: number; exactlyOne?: [string, string]; exclude?: string[] }

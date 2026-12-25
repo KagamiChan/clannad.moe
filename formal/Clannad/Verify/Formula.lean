@@ -123,8 +123,11 @@ def formulaTasks (p : Program) (c : Catalog) (n : Guide.Node) : Array Task := Id
     titleStateOnly := true }
 
 def formulaFindings (p : Program) (c : Catalog) (n : Guide.Node) (db : Corpus) : Array Finding := Id.run do
-  let some f := n.conditionFormula | return #[]
   let row := finding "conditionFormula" n.id
+  let some f := n.conditionFormula | do
+    if n.selectionHint matches some (.formulaSummary _ _) then
+      return #[row "ERROR" "formulaSummary requires a verified conditionFormula" none]
+    return #[]
   for (r,pick) in formulaRefs f do
     if let .error why := checkRefSection c r then return #[row "ERROR" why none]
     unless (sitesFor c r.nodeId).any (fun g => !pick || (g.site.action matches some (.choose _))) do

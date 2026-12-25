@@ -904,63 +904,7 @@
       "comment": {
         "summaryId": "node.apr16_0410.comment.summary",
         "cautionId": "node.apr16_0410.comment.caution",
-        "selectId": "node.apr16_0410.comment.select",
         "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0420"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0430"
-          },
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "misae",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "kappei",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "tomoyo",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0530"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0380"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0400"
-          },
-          {
-            "kind": "route",
-            "routeId": "kotomi",
-            "effect": "enter"
-          },
           {
             "kind": "node",
             "sectionId": "yukine",
@@ -991,6 +935,28 @@
             "eventNoteId": "node.apr16_0410.comment.optionNote.0"
           }
         ]
+      },
+      "selectionHint": {
+        "kind": "lastChance",
+        "option": {
+          "sectionId": "public/apr-16",
+          "nodeId": "apr16_0420"
+        },
+        "route": "nagisa",
+        "additionalRoutes": [
+          "fuuko"
+        ],
+        "alternateOption": {
+          "option": {
+            "sectionId": "public/apr-16",
+            "nodeId": "apr16_0430"
+          },
+          "routes": [
+            "misae",
+            "kappei",
+            "tomoyo"
+          ]
+        }
       }
     },
     {

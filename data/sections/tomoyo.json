@@ -858,27 +858,11 @@
       "comment": {
         "summaryId": "node.tomoyo_0490.comment.summary",
         "cautionId": "node.tomoyo_0490.comment.caution",
-        "selectId": "node.tomoyo_0490.comment.select",
         "selectRefs": [
           {
             "kind": "node",
             "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0500"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
             "nodeId": "tomoyo_0520"
-          },
-          {
-            "kind": "route",
-            "routeId": "tomoyo",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0800"
           }
         ],
         "optionGroups": [
@@ -905,6 +889,17 @@
             "eventNoteId": "node.tomoyo_0490.comment.optionNote.0"
           }
         ]
+      },
+      "selectionHint": {
+        "kind": "lastChance",
+        "option": {
+          "sectionId": "tomoyo",
+          "nodeId": "tomoyo_0500"
+        },
+        "target": {
+          "sectionId": "tomoyo",
+          "nodeId": "tomoyo_0520"
+        }
       }
     },
     {
@@ -1097,89 +1092,6 @@
         "summaryId": "node.tomoyo_0870.comment.summary",
         "cautionId": "node.tomoyo_0870.comment.caution",
         "eventNoteId": "node.tomoyo_0870.comment.eventNote",
-        "selectId": "node.tomoyo_0870.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0860"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0870"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0120"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0160"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0180"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0190"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0200"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0210"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0230"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0880"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0170"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0130"
-          },
-          {
-            "kind": "node",
-            "sectionId": "misae",
-            "nodeId": "misae_0140"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0930"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0290"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0540"
-          }
-        ],
         "events": [
           false,
           false,
@@ -1191,6 +1103,17 @@
           false
         ],
         "optionGroups": []
+      },
+      "selectionHint": {
+        "kind": "lastChance",
+        "option": {
+          "sectionId": "tomoyo",
+          "nodeId": "tomoyo_0880"
+        },
+        "target": {
+          "sectionId": "tomoyo",
+          "nodeId": "tomoyo_0930"
+        }
       }
     },
     {

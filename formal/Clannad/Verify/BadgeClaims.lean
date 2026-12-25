@@ -22,6 +22,22 @@ def routeTargets : String → Array String
   | "kouko" => #["after_story_1840"]
   | _ => #[]
 
+/-- Canonical manifest route IDs (plus `koumura`) mapped to their route ending targets. -/
+def commitRouteTargets : String → Array String
+  | "fujibayashi" => routeTargets "kyou" ++ routeTargets "ryou"
+  | "sunohara" => routeTargets "mei"
+  | "fuuko" => routeTargets "fuko"
+  | "gunfight" => #["gunfight_0760", "gunfight_0770", "gunfight_0780", "gunfight_0810", "gunfight_0830"]
+  | "after-story" => #["after_story_1740", "after_story_1860"]
+  | other => routeTargets other
+
+/-- Map a badge key (such as `kyou`, `mei`, `fuko`) to its canonical route ID. -/
+def badgeKeyToRoute : String → String
+  | "kyou" | "ryou" => "fujibayashi"
+  | "mei" => "sunohara"
+  | "fuko" => "fuuko"
+  | other => other
+
 structure BadgeClaim where
   id : String
   badge : Guide.Badge

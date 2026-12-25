@@ -1,25 +1,29 @@
 import { nodeLabels, routeTextResolver } from '@clannad/core/node-labels'
 export { routeTextResolver }
 import { skipBadgeKind } from '@clannad/core/skip-causes'
-import type { LangKey } from '@clannad/core/language'
+import { localeSeparator, type LangKey } from '@clannad/core/language'
 import {
   formulaOutcomes,
   formatAvailabilityFormula,
   formatConditionFormula,
   isDisplayableFormula,
+  isFormattableFormula,
   scopeFormulaKey,
   type ScopeFormulaIndex,
 } from '@clannad/core/condition-formula'
 import { deriveOptionEventNote } from '@clannad/core/option-events'
 import { boundMenus, choiceParents, type BoundMenu, type MenuTable } from '@clannad/core/menu-table'
 import type {
+  ChoiceRef,
   CommentSelectRef,
   CommentSelectSegment,
   ConditionFormula,
   GraphNode,
   NeutralComment,
+  NeutralNode,
   NeutralSection,
   Section,
+  SelectionHint,
 } from '@clannad/core/types'
 import {
   resolveChoiceLabel,
@@ -233,6 +237,239 @@ export function localizeComment(
   }
 }
 
+function joinSegments(items: CommentSelectSegment[][], sep: string): CommentSelectSegment[] {
+  const out: CommentSelectSegment[] = []
+  items.forEach((seg, i) => {
+    if (i > 0) out.push({ kind: 'text', text: sep })
+    out.push(...seg)
+  })
+  return out
+}
+
+function renderHintTemplate(template: string, slots: CommentSelectSegment[][]): CommentSelectSegment[] {
+  if (!template) return []
+  const out: CommentSelectSegment[] = []
+  let last = 0
+  for (const match of template.matchAll(/\{(\d+)\}/g)) {
+    const start = match.index ?? 0
+    if (start > last) out.push({ kind: 'text', text: template.slice(last, start) })
+    const idx = Number(match[1])
+    if (slots[idx]) out.push(...slots[idx])
+    last = start + match[0].length
+  }
+  if (last < template.length) out.push({ kind: 'text', text: template.slice(last) })
+  return out
+}
+
+function renderSelectionHint(
+  hint: SelectionHint,
+  node: NeutralNode,
+  core: Readonly<Record<string, string>>,
+  context: CommentContext,
+  localNodeLabel: (nodeId: string) => string | undefined,
+): { surface: 'select' | 'caution' | 'aside'; segments: CommentSelectSegment[] } | undefined {
+  const lang = context.lang ?? 'en'
+  const sep = localeSeparator(lang)
+  const nodeSeg = (ref: ChoiceRef): CommentSelectSegment[] => {
+    const labelText = localNodeLabel(ref.nodeId) ?? resolveNodeLabel(context.nodeIndex, ref) ?? ref.nodeId
+    return [{ kind: 'ref', ref: { kind: 'node', ...ref }, text: labelText }]
+  }
+  const routeSeg = (routeId: string): CommentSelectSegment[] => {
+    const resolved = context.routeText?.(routeId)
+    const labelText =
+      (resolved && resolved !== routeId ? resolved : undefined) ??
+      core['route.' + routeId + '.title'] ??
+      core['badge.' + routeId + '.label'] ??
+      routeId
+    return [{ kind: 'ref', ref: { kind: 'route', routeId }, text: labelText }]
+  }
+  const chainSeg = (first: ChoiceRef, rest?: ChoiceRef[]): CommentSelectSegment[] =>
+    rest?.length ? joinSegments([nodeSeg(first), ...rest.map(nodeSeg)], ' → ') : nodeSeg(first)
+  const formulaSeg = (formula: ConditionFormula): CommentSelectSegment[] => {
+    if (!context.lang || !context.nodeIndex) return []
+    return formatAvailabilityFormula(formula, lang, context.nodeIndex, core)
+  }
+
+  switch (hint.kind) {
+    case 'routeCommit': {
+      const opt = nodeSeg(hint.option)
+      const route = routeSeg(hint.route)
+      if (hint.closesPublic) {
+        return {
+          surface: 'select',
+          segments: renderHintTemplate(core['selectionHint.routeCommit.closesPublic'] ?? '', [
+            opt,
+            route,
+            routeSeg('public'),
+          ]),
+        }
+      }
+      if (hint.exitOption) {
+        return {
+          surface: 'select',
+          segments: renderHintTemplate(core['selectionHint.routeCommit.withExit'] ?? '', [
+            opt,
+            route,
+            nodeSeg(hint.exitOption),
+          ]),
+        }
+      }
+      return {
+        surface: 'select',
+        segments: renderHintTemplate(core['selectionHint.routeCommit.basic'] ?? '', [opt, route]),
+      }
+    }
+    case 'formulaSummary': {
+      const surface = hint.surface ?? 'select'
+      if (hint.reference) {
+        return {
+          surface,
+          segments: renderHintTemplate(core['selectionHint.formulaSummary.see'] ?? '', [nodeSeg(hint.reference)]),
+        }
+      }
+      if (
+        node.conditionFormula &&
+        context.lang &&
+        context.nodeIndex &&
+        isFormattableFormula(node.conditionFormula, core)
+      ) {
+        return {
+          surface,
+          segments: formatAvailabilityFormula(node.conditionFormula, lang, context.nodeIndex, core),
+        }
+      }
+      return undefined
+    }
+    case 'lastChance': {
+      const opt = chainSeg(hint.option, hint.followUp)
+      const routes = [
+        ...(hint.route ? [routeSeg(hint.route)] : []),
+        ...(hint.additionalRoutes?.map(routeSeg) ?? []),
+        ...(hint.target
+          ? [
+              nodeSeg(
+                hint.target.nodeId === hint.option.nodeId
+                  ? { sectionId: hint.option.sectionId, nodeId: node.id }
+                  : hint.target,
+              ),
+            ]
+          : []),
+      ]
+      const targetSeg = joinSegments(routes, sep)
+      if (hint.replacedOption && hint.when && hint.route) {
+        return {
+          surface: 'select',
+          segments: renderHintTemplate(core['selectionHint.lastChance.replaced'] ?? '', [
+            opt,
+            routeSeg(hint.route),
+            formulaSeg(hint.when),
+            nodeSeg(hint.replacedOption),
+          ]),
+        }
+      }
+      if (hint.alternateOption) {
+        return {
+          surface: 'select',
+          segments: renderHintTemplate(core['selectionHint.lastChance.split'] ?? '', [
+            opt,
+            targetSeg,
+            nodeSeg(hint.alternateOption.option),
+            joinSegments(hint.alternateOption.routes.map(routeSeg), sep),
+          ]),
+        }
+      }
+      if (hint.earlierOption) {
+        return {
+          surface: 'select',
+          segments: renderHintTemplate(core['selectionHint.lastChance.deferred'] ?? '', [
+            opt,
+            targetSeg,
+            nodeSeg(hint.earlierOption),
+          ]),
+        }
+      }
+      if (hint.when) {
+        return {
+          surface: 'select',
+          segments: renderHintTemplate(core['selectionHint.lastChance.when'] ?? '', [
+            opt,
+            targetSeg,
+            formulaSeg(hint.when),
+          ]),
+        }
+      }
+      if (hint.exitOption) {
+        return {
+          surface: 'select',
+          segments: renderHintTemplate(core['selectionHint.lastChance.withExit'] ?? '', [
+            opt,
+            targetSeg,
+            nodeSeg(hint.exitOption),
+          ]),
+        }
+      }
+      const key = hint.target && !hint.route ? 'selectionHint.lastChance.target' : 'selectionHint.lastChance.basic'
+      return {
+        surface: 'select',
+        segments: renderHintTemplate(core[key] ?? '', [opt, targetSeg]),
+      }
+    }
+    case 'endingExclusion': {
+      const surface = hint.surface ?? 'select'
+      const excluded = joinSegments(hint.excludedEndings.map(nodeSeg), sep)
+      const remaining = hint.remainingEndings?.length ? joinSegments(hint.remainingEndings.map(nodeSeg), sep) : []
+      let segments: CommentSelectSegment[]
+      if (!hint.choice && hint.when) {
+        segments = renderHintTemplate(core['selectionHint.endingExclusion.when'] ?? '', [
+          formulaSeg(hint.when),
+          excluded,
+        ])
+      } else if (surface === 'aside' && hint.route && remaining.length) {
+        segments = renderHintTemplate(core['selectionHint.endingExclusion.asideRouteRemains'] ?? '', [
+          hint.choice ? nodeSeg(hint.choice) : [],
+          excluded,
+          routeSeg(hint.route),
+          remaining,
+        ])
+      } else if (hint.choice && hint.alternativeChoice && hint.enteredRoute) {
+        segments = renderHintTemplate(core['selectionHint.endingExclusion.dualRoute'] ?? '', [
+          nodeSeg(hint.choice),
+          excluded,
+          nodeSeg(hint.alternativeChoice),
+          routeSeg(hint.enteredRoute),
+        ])
+      } else if (hint.choice && hint.route && remaining.length) {
+        segments = renderHintTemplate(core['selectionHint.endingExclusion.routeRemains'] ?? '', [
+          nodeSeg(hint.choice),
+          excluded,
+          routeSeg(hint.route),
+          remaining,
+        ])
+      } else if (hint.choice && hint.alternativeChoice) {
+        segments = renderHintTemplate(core['selectionHint.endingExclusion.withAlternative'] ?? '', [
+          nodeSeg(hint.choice),
+          excluded,
+          nodeSeg(hint.alternativeChoice),
+        ])
+      } else if (hint.choice) {
+        segments = renderHintTemplate(core['selectionHint.endingExclusion.basic'] ?? '', [
+          nodeSeg(hint.choice),
+          excluded,
+        ])
+      } else {
+        segments = []
+      }
+      if (hint.condition && segments.length) {
+        segments = [
+          ...segments,
+          ...renderHintTemplate(core['selectionHint.endingExclusion.withCondition'] ?? '', [nodeSeg(hint.condition)]),
+        ]
+      }
+      return segments.length ? { surface, segments } : undefined
+    }
+  }
+}
+
 export function localizeSection(
   section: NeutralSection,
   values: Record<string, string>,
@@ -344,7 +581,12 @@ export function localizeSection(
           ? nodes.get(node.formulaRef.nodeId)
           : undefined
       const formula = formulaSource?.conditionFormula
-      if (formula && formulaSource && isDisplayableFormula(formula) && context.lang && context.nodeIndex) {
+      const canFormatFormula =
+        formula &&
+        formulaSource &&
+        (isDisplayableFormula(formula) ||
+          (node.selectionHint?.kind === 'formulaSummary' && isFormattableFormula(formula, core)))
+      if (canFormatFormula && formula && formulaSource && context.lang && context.nodeIndex) {
         const { yes, no } = formulaOutcomes(section, node.id, formulaSource.id)
         // A self-reference records the first visit, before returning to the search menu.
         let previousVisit: CommentSelectSegment[] | undefined
@@ -367,7 +609,13 @@ export function localizeSection(
           },
         })
       }
-      const { endingMeta, asideRefs, jumps, shrinkingQuiz: _, ...base } = node
+      const { endingMeta, asideRefs, jumps, shrinkingQuiz: _, selectionHint, ...base } = node
+      const renderedHint = selectionHint
+        ? renderSelectionHint(selectionHint, node, core, context, (id) => {
+            const local = nodes.get(id)
+            return local ? label(local) : undefined
+          })
+        : undefined
       const derivedIds = context.derivedAsides?.[node.id] ?? []
       const asideEntries = [
         ...[...node.asideNoteIds.map((id) => text(values, id)), ...derivedIds.map((id) => text(core, id))]
@@ -377,6 +625,9 @@ export function localizeSection(
             const segments = parseSelectTemplate(raw, asideRefs ?? [], (ref) => selectRefText(ref, context))
             return { text: selectSegmentText(segments), segments }
           }),
+        ...(renderedHint?.surface === 'aside'
+          ? [{ text: selectSegmentText(renderedHint.segments), segments: renderedHint.segments }]
+          : []),
         ...(quizAsides.get(node.id) ?? []).map((raw) => ({ text: raw, segments: undefined })),
       ]
       const asideNotes = asideEntries.map((entry) => entry.text)
@@ -385,7 +636,7 @@ export function localizeSection(
         : undefined
       const localizedComment = localizeComment(node.comment, values, context, nodeText)
       const derivedQuiz = quizOwners.get(node.id)
-      const comment =
+      const withQuiz =
         derivedQuiz && localizedComment
           ? {
               ...localizedComment,
@@ -394,6 +645,29 @@ export function localizeSection(
               cautionSegments: derivedQuiz.cautionSegments ?? localizedComment.cautionSegments,
             }
           : localizedComment
+      const baseComment: NonNullable<GraphNode['comment']> = withQuiz ?? {
+        title: nodeText,
+        summary: '',
+        rules: [],
+        caution: '',
+        selectSegments: [],
+        events: [],
+        eventNote: '',
+        optionGroups: [],
+      }
+      const comment =
+        renderedHint && renderedHint.surface !== 'aside'
+          ? renderedHint.surface === 'caution'
+            ? {
+                ...baseComment,
+                caution: selectSegmentText(renderedHint.segments),
+                cautionSegments: renderedHint.segments,
+              }
+            : {
+                ...baseComment,
+                selectSegments: renderedHint.segments,
+              }
+          : withQuiz
       return {
         ...base,
         jumps: jumps.map(({ retry, ...jump }) =>

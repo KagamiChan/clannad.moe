@@ -25,6 +25,7 @@ import fs from 'node:fs'
 import { test, onTestFinished } from 'vitest'
 import { resolveNodeLabel } from '@clannad/core/choice-ref'
 import { parseSelectTemplate, selectSegmentText } from '../../packages/web/src/comment-template.ts'
+import { localizeSection } from '../../packages/web/src/localize-guide.ts'
 import { routeTextResolver } from '@clannad/core/node-labels'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
 import { schemas, checkRouteRequiredFields, type RouteFields } from '../planner/validate-fields.ts'
@@ -934,4 +935,90 @@ test('save markers require planner visit evidence and the physical options of on
       }
   for (const step of plan.choices) delete step.fork
   assert.equal(render((id) => id).size, 0)
+})
+
+test('selectionHint covers all 45 migrated nodes and rejects legacy handwritten overlap', () => {
+  const hintNodes = sections.flatMap((section) =>
+    section.nodes.filter((node) => node.selectionHint).map((node) => ({ section, node })),
+  )
+  assert.equal(hintNodes.length, 45)
+
+  for (const lang of ['zh', 'en', 'ja'] as const) {
+    const core = guide.chunkValues(lang, 'core')
+    const rawIndex = buildNodeIndex(lang)
+    const parentById = new Map<string, string>()
+    for (const s of sections) for (const e of s.edges) if (!parentById.has(e.to)) parentById.set(e.to, e.from)
+    const nodeIndex = new Map(
+      sections.flatMap((s) =>
+        s.nodes.map((n) => [
+          n.id,
+          {
+            sectionId: s.sectionId,
+            text: rawIndex[n.id].text,
+            kind: n.kind,
+            parentId: parentById.get(n.id),
+          },
+        ]),
+      ),
+    )
+    for (const { section, node } of hintNodes) {
+      const localized = localizeSection(section, guide.chunkValues(lang, 'sections/' + section.sectionId), {
+        lang,
+        nodeIndex,
+        core,
+      })
+      const locNode = localized.nodes.find((n) => n.id === node.id)!
+      const hint = node.selectionHint!
+      const surface =
+        hint.kind === 'formulaSummary' || hint.kind === 'endingExclusion' ? (hint.surface ?? 'select') : 'select'
+      if (surface === 'select') {
+        assert.ok(locNode.comment?.selectSegments.length, `${lang} ${node.id} selectSegments`)
+        assert.ok(selectSegmentText(locNode.comment.selectSegments).trim(), `${lang} ${node.id} select text`)
+      } else if (surface === 'caution') {
+        assert.ok(locNode.comment?.caution.trim(), `${lang} ${node.id} caution`)
+        assert.ok(locNode.comment?.cautionSegments?.length, `${lang} ${node.id} cautionSegments`)
+      } else {
+        assert.ok((locNode.asideNotes?.length ?? 0) > 0, `${lang} ${node.id} asideNotes`)
+        assert.ok(locNode.asideNoteSegments?.length, `${lang} ${node.id} asideNoteSegments`)
+      }
+    }
+  }
+
+  // Hard gate: selectionHint on select surface cannot coexist with legacy comment.selectId.
+  const commitSec = structuredClone(sections.find((s) => s.sectionId === 'public/apr-24')!)
+  const commitNode = commitSec.nodes.find((n) => n.id === 'apr24_0130')!
+  commitNode.comment = {
+    ...(commitNode.comment ?? { summaryId: '', optionGroups: [] }),
+    selectId: 'node.apr24_0130.select',
+  }
+  rejectGuide('sections/public/apr-24.json', commitSec, /conflicts with legacy comment\.selectId/)
+
+  // Hard gate: selectionHint on caution surface cannot coexist with legacy comment.cautionId.
+  const cautionSec = structuredClone(sections.find((s) => s.sectionId === 'public/apr-22')!)
+  const cautionNode = cautionSec.nodes.find((n) => n.id === 'apr22_0820')!
+  cautionNode.comment = {
+    ...(cautionNode.comment ?? { summaryId: '', optionGroups: [] }),
+    cautionId: 'node.apr22_0820.caution',
+  }
+  rejectGuide('sections/public/apr-22.json', cautionSec, /conflicts with legacy comment\.cautionId/)
+
+  // Hard gate: selectionHint on aside surface cannot coexist with legacy asideNoteIds.
+  const asideSec = structuredClone(sections.find((s) => s.sectionId === 'nagisa')!)
+  const asideNode = asideSec.nodes.find((n) => n.id === 'nagisa_1630')!
+  asideNode.asideNoteIds = ['aside.lastShot']
+  rejectGuide('sections/nagisa.json', asideSec, /conflicts with legacy asideNoteIds/)
+
+  // Hard gate: formulaSummary requires conditionFormula.
+  const formulaSec = structuredClone(sections.find((s) => s.sectionId === 'nagisa')!)
+  const formulaNode = formulaSec.nodes.find((n) => n.id === 'nagisa_1270')!
+  delete formulaNode.conditionFormula
+  rejectGuide('sections/nagisa.json', formulaSec, /formulaSummary requires conditionFormula/)
+
+  // Hard gate: unknown route in routeCommit is rejected.
+  const badRouteSec = structuredClone(sections.find((s) => s.sectionId === 'public/apr-24')!)
+  const badRouteNode = badRouteSec.nodes.find((n) => n.id === 'apr24_0130')!
+  if (badRouteNode.selectionHint?.kind === 'routeCommit') {
+    badRouteNode.selectionHint.route = 'unknown_route'
+  }
+  rejectGuide('sections/public/apr-24.json', badRouteSec, /invalid selectionHint route route unknown_route/)
 })

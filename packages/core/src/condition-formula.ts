@@ -149,8 +149,28 @@ export function isDisplayableFormula(formula: ConditionFormula): boolean {
 
 type Normalized =
   | { kind: 'picked' | 'observed'; ref: ChoiceRef; negative: boolean }
+  | { kind: 'flag'; flag: number; negative: boolean }
+  | { kind: 'orbs'; minimum?: number; maximum?: number; exact?: number; negative: boolean }
   | { kind: 'all' | 'any'; routes?: string[]; items: Normalized[] }
   | { kind: 'atLeast'; minimum: number; items: Normalized[] }
+
+export function isFormattableFormula(formula: ConditionFormula, core?: Readonly<Record<string, string>>): boolean {
+  switch (formula.kind) {
+    case 'picked':
+    case 'observed':
+      return true
+    case 'orbs':
+      return true
+    case 'flag':
+      return !core || Boolean(core[`formula.flag.${formula.flag}`])
+    case 'not':
+      return isFormattableFormula(formula.expr, core)
+    case 'all':
+    case 'any':
+    case 'atLeast':
+      return formula.items.every((item) => isFormattableFormula(item, core))
+  }
+}
 
 // Push negations to the leaves so every displayed group has a positive connective.
 function normalize(formula: ConditionFormula, negative = false): Normalized {
@@ -172,12 +192,56 @@ function normalize(formula: ConditionFormula, negative = false): Normalized {
     return { ...formula, kind, items: formula.items.map((item) => normalize(item, negative)) }
   }
   if (formula.kind === 'picked' || formula.kind === 'observed') return { ...formula, negative }
-  throw Error(`Unsupported formula kind in formatter: ${formula.kind}`)
+  if (formula.kind === 'flag') return { kind: 'flag', flag: formula.flag, negative }
+  if (formula.kind === 'orbs') {
+    return {
+      kind: 'orbs',
+      minimum: 'minimum' in formula ? formula.minimum : undefined,
+      maximum: 'maximum' in formula ? formula.maximum : undefined,
+      exact: 'exact' in formula ? formula.exact : undefined,
+      negative,
+    }
+  }
+  throw Error(`Unsupported formula kind in formatter: ${(formula as { kind: string }).kind}`)
 }
 
 type Rules = NonNullable<NonNullable<GraphNode['comment']>['rules']>
 type Segment = CommentSelectSegment
 const text = (text: string): Segment => ({ kind: 'text', text })
+
+function formatOrbsLeaf(
+  item: Extract<Normalized, { kind: 'orbs' }>,
+  core: Readonly<Record<string, string>>,
+): Segment[] {
+  if (item.minimum !== undefined) {
+    const key = item.negative ? 'formula.orbs.below' : 'formula.orbs.minimum'
+    const tmpl = core[key] ?? (item.negative ? 'fewer than {count} Light Orbs' : 'at least {count} Light Orb(s)')
+    return [text(tmpl.replace('{count}', String(item.minimum)))]
+  }
+  if (item.maximum !== undefined) {
+    const key = item.negative ? 'formula.orbs.above' : 'formula.orbs.maximum'
+    const tmpl = core[key] ?? (item.negative ? 'more than {count} Light Orbs' : 'at most {count} Light Orb(s)')
+    return [text(tmpl.replace('{count}', String(item.maximum)))]
+  }
+  const key = item.negative ? 'formula.orbs.notExact' : 'formula.orbs.exact'
+  const tmpl = core[key] ?? (item.negative ? 'not {count} Light Orbs' : 'exactly {count} Light Orbs')
+  return [text(tmpl.replace('{count}', String(item.exact ?? 0)))]
+}
+
+function formatFlagLeaf(
+  item: Extract<Normalized, { kind: 'flag' }>,
+  core: Readonly<Record<string, string>>,
+): Segment[] {
+  const key = item.negative ? `formula.flag.absent.${item.flag}` : `formula.flag.${item.flag}`
+  const label = core[key]
+  if (label) return [text(label)]
+  const positive = core[`formula.flag.${item.flag}`]
+  if (item.negative && positive) {
+    const absent = core['formula.absent'] ?? 'Not: '
+    return [text(absent + positive)]
+  }
+  throw Error(`Missing core label for formula flag ${item.flag}`)
+}
 
 function createFormulaRenderer(
   lang: LangKey,
@@ -200,6 +264,8 @@ function createFormulaRenderer(
     return { kind: 'ref', ref: { kind: 'node', ...ref }, text: target.text }
   }
   return function render(item: Normalized, nested = false): Segment[] {
+    if (item.kind === 'flag') return formatFlagLeaf(item, core)
+    if (item.kind === 'orbs') return formatOrbsLeaf(item, core)
     if (item.kind === 'atLeast') {
       const segments: Segment[] = []
       const [openParen, closeParen] = localeParenPair(lang)

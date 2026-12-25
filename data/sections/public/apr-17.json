@@ -185,18 +185,7 @@
         "titleId": "node.apr17_0110.comment.title",
         "summaryId": "node.apr17_0110.comment.summary",
         "cautionId": "node.apr17_0110.comment.caution",
-        "selectId": "node.apr17_0110.comment.select",
         "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0130"
-          },
-          {
-            "kind": "route",
-            "routeId": "tomoyo",
-            "effect": "enter"
-          },
           {
             "kind": "node",
             "sectionId": "public/apr-23",
@@ -242,6 +231,18 @@
             "eventNoteId": "node.apr17_0110.comment.optionNote.0"
           }
         ]
+      },
+      "selectionHint": {
+        "kind": "lastChance",
+        "option": {
+          "sectionId": "public/apr-17",
+          "nodeId": "apr17_0120"
+        },
+        "route": "tomoyo",
+        "exitOption": {
+          "sectionId": "public/apr-17",
+          "nodeId": "apr17_0130"
+        }
       }
     },
     {
@@ -889,38 +890,7 @@
         "titleId": "node.apr17_0360.comment.title",
         "summaryId": "node.apr17_0360.comment.summary",
         "cautionId": "node.apr17_0360.comment.caution",
-        "selectId": "node.apr17_0360.comment.select",
         "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0410"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0420"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0370"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0400"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0440"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          },
           {
             "kind": "node",
             "sectionId": "public/apr-23",
@@ -975,6 +945,28 @@
             "eventNoteId": "node.apr17_0360.comment.optionNote.0"
           }
         ]
+      },
+      "selectionHint": {
+        "kind": "lastChance",
+        "option": {
+          "sectionId": "public/apr-17",
+          "nodeId": "apr17_0370"
+        },
+        "route": "fuuko",
+        "followUp": [
+          {
+            "sectionId": "public/apr-17",
+            "nodeId": "apr17_0400"
+          },
+          {
+            "sectionId": "public/apr-17",
+            "nodeId": "apr17_0440"
+          }
+        ],
+        "exitOption": {
+          "sectionId": "public/apr-17",
+          "nodeId": "apr17_0380"
+        }
       }
     },
     {

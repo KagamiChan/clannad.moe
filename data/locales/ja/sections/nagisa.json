@@ -163,10 +163,6 @@
     "node.nagisa_0180.comment.optionNote.0": "条件次第で公子が{0}に出席。公子を出席させるもう一つの方法。",
     "node.nagisa_1010.comment.optionNote.0": "4月28日の午前中に仲間が見つからなければ、通常は秋生の代わりに{0}。4月20日に芳野に{2}、26日に{3}を選んでいれば、秋生や渚より芳野が優先される。詳しくは{4}を参照。{1}の場面は発生しない。",
     "node.nagisa_1130.comment.optionNote.0": "公子が{0}に出席。公子を出席させるもう一つの方法。",
-    "node.nagisa_1270.comment.select": "• {0}、{1}、{2}のいずれかをクリア済み。\n• 光の玉を1個以上所持。\n• まだ風子のために願っていない。",
-    "node.nagisa_1320.comment.select": "• {0}、{1}、{2}のいずれかをクリア済み。\n• 光の玉を1個以上所持。\n• まだ風子のために願っていない。",
-    "node.nagisa_1600.comment.select": "{3}か{4}で上記の仲間のいずれかを加える。{5}の場合、{0}では{2}、{1}の順に表示。他の仲間の選択肢は{0}を参照。",
-    "node.nagisa_1780.comment.select": "{0}を選ぶと、AFTER STORY で{1}を入手できる。",
     "node.nagisa_0300.text": "バスケ仲間探し：新校舎か旧校舎か",
     "node.nagisa_0300.comment.title": "捜す場所を決める",
     "node.nagisa_0300.comment.summary": "",
@@ -185,7 +181,6 @@
     "node.nagisa_0390.comment.summary": "",
     "node.nagisa_0390.comment.caution": "",
     "node.nagisa_0390.comment.eventNote": "",
-    "node.nagisa_0390.comment.select": "{6}の{0}と{2}では、{1}、{3}、{4}、{5}はそれぞれ初回のみイベントが発生する。",
     "node.nagisa_0400.text": "いいえ",
     "node.nagisa_0410.text": "はい",
     "node.nagisa_0420.text": "4月17日、春原が智代に挑む（4回目）",
@@ -287,7 +282,6 @@
     "node.nagisa_2010.comment.summary": "AFTER STORY 解放前は、このエンドを迎えると今回の学園編の選択が自動で保存される。",
     "node.nagisa_2010.comment.caution": "解放後に再びクリアすると、スタッフロール後に保存するか聞かれる。左の「はい」で AFTER STORY に引き継ぐ学園編の選択を今回の内容で上書きし、右の「いいえ」で前回の内容を残す。",
     "node.nagisa_2010.comment.eventNote": "",
-    "aside.lastShot": "誰が仲間でも結果は同じ。パスすると{0}を離れ、{2}の条件を満たしていれば幸村ルートへ、そうでなければ{1}へ進む。自分でシュートを打つと{0}が続き、幸村ルートには進めない。",
     "node.nagisa_0320.retry": "空き教室と資料室を両方調べてあると、このメニューに戻る"
   }
 }

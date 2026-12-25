@@ -10,6 +10,7 @@ import { catalogSchema, type Catalog } from './catalog-schema.ts'
 import {
   checkFormulaRef,
   checkNodeSchema,
+  checkSelectionHint,
   resolveBranches,
   steamCatalogSchema,
   schemas,
@@ -337,6 +338,9 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       for (const ref of formulaRefs(node.conditionFormula)) atLeastChoices.add(ref.nodeId)
     }
   }
+  const hintParents = new Map<string, string>()
+  for (const section of sections.values())
+    for (const edge of section.edges) if (!hintParents.has(edge.to)) hintParents.set(edge.to, edge.from)
   const routes = new Set(manifest.routes.map((route) => route.id))
   function resolve(ref: { sectionId: string; nodeId: string }, kind: string) {
     const target = nodeIndex.get(ref.nodeId)
@@ -357,6 +361,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     if (node.conditionRef) resolve(node.conditionRef, 'conditionRef')
     if (node.conditionFormula) for (const ref of formulaRefs(node.conditionFormula)) resolve(ref, 'conditionFormula')
     if (node.formulaRef) checkFormulaRef(sectionId, sections.get(sectionId)!, node, nodeIndex, check)
+    if (node.selectionHint) checkSelectionHint(node, nodeIndex, hintParents, routes, {}, {}, check)
     if (node.choiceRef) {
       const target = resolve(node.choiceRef, 'choiceRef')
       check(

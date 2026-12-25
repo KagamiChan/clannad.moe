@@ -289,6 +289,150 @@ def badgeFindings (ch : Guide.Section) (proved : Proved) : Array Finding := Id.r
           "every option carries the same route badge" none)
   return rows
 
+private def selectionOptionChildren (ch : Guide.Section) (nodeId : String) : Array Guide.Node :=
+  ch.nodes.filter fun child => child.kind == "option" &&
+    ch.edges.any (fun e => e.fromId == nodeId && e.to == child.id)
+
+private def makeHintEnterTask (p : Program) (c : Catalog) (claimKey optId : String)
+    (targets : Array String) : Option Task :=
+  let pairs := targets.map (optId, ·)
+  let plans := pairs.toList.flatMap fun (src, dst) => (objectives c [src, dst]).toOption.getD []
+  if plans.isEmpty then none
+  else
+    let hits := fun (db : Corpus) => pairs.flatMap fun pair => db.jumps[pair]?.getD #[]
+    let accepts := checkBadgeEnter p c optId targets
+    let acceptsFrom := checkBadgeEnterFrom p c optId targets
+    some {
+      key := ("selectionHintBadge", claimKey)
+      plans, accepts
+      acceptsFrom := some acceptsFrom
+      indexed := some hits
+      covered := fun db => (hits db).any fun hit => ((extract db p hit).toOption.any accepts)
+      titleStateOnly := !(#[optId] ++ targets).any (fun id => (sitesFor c id).any (·.fromSave)) }
+
+private def makeHintExitTask (p : Program) (c : Catalog) (claimKey optId : String)
+    (siblings targets : Array String) : Option Task :=
+  let pairs := siblings.flatMap fun src => targets.map (src, ·)
+  let plans := pairs.toList.flatMap fun (src, dst) => (objectives c [src, dst]).toOption.getD []
+  if plans.isEmpty then none
+  else
+    let hits := fun (db : Corpus) => pairs.flatMap fun pair => db.jumps[pair]?.getD #[]
+    let accepts := checkBadgeExit p c optId optId siblings targets
+    let acceptsFrom := checkBadgeExitFrom p c optId optId siblings targets
+    some {
+      key := ("selectionHintBadge", claimKey)
+      plans, accepts
+      acceptsFrom := some acceptsFrom
+      indexed := some hits
+      covered := fun db => (hits db).any fun hit => ((extract db p hit).toOption.any accepts)
+      titleStateOnly := !(#[optId] ++ siblings ++ targets).any (fun id => (sitesFor c id).any (·.fromSave)) }
+
+private def siblingExcludedRoutes (children : Array Guide.Node) (optId route : String) : Array String := Id.run do
+  let mut keys : Array String := #[]
+  for child in children do
+    if child.id == optId then continue
+    for b in child.routeBadges do
+      if b.effect == "enter" && badgeKeyToRoute b.key != route && !keys.contains b.key then
+        keys := keys.push b.key
+  return keys
+
+private def parentOptionSiblings (ch : Guide.Section) (optId : String) : Array String := Id.run do
+  let parents := (ch.edges.filter (·.to == optId)).map (·.fromId)
+  let mut sibs : Array String := #[]
+  for e in ch.edges do
+    if e.to != optId && parents.contains e.fromId &&
+        ch.nodes.any (fun child => child.id == e.to && child.kind == "option") &&
+        !sibs.contains e.to then
+      sibs := sibs.push e.to
+  return sibs
+
+def selectionHintBadgeTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Task := Id.run do
+  let mut work := #[]
+  for n in ch.nodes do
+    let some hint := n.selectionHint | continue
+    match hint with
+    | .routeCommit opt route _ _ =>
+      let children := selectionOptionChildren ch n.id
+      let siblings := (children.filter (·.id != opt.nodeId)).map (·.id)
+      let targets := commitRouteTargets route
+      if !targets.isEmpty then
+        if let some t := makeHintEnterTask p c s!"{n.id}:commit:enter:{route}" opt.nodeId targets then
+          work := work.push t
+      for otherKey in siblingExcludedRoutes children opt.nodeId route do
+        let otherTargets := routeTargets otherKey
+        if !otherTargets.isEmpty && !siblings.isEmpty then
+          if let some t := makeHintExitTask p c s!"{n.id}:commit:exit:{otherKey}" opt.nodeId siblings otherTargets then
+            work := work.push t
+    | .endingExclusion choice excludedEndings _ _ altChoice enteredRoute altRoute _ _ _ =>
+      if let some chRef := choice then
+        let siblings := parentOptionSiblings ch chRef.nodeId
+        if !siblings.isEmpty && altRoute.all (fun altR => excludedEndings.any (fun ex => ex.sectionId == altR)) then
+          for excl in excludedEndings do
+            if let some t := makeHintExitTask p c s!"{n.id}:exclude:{excl.nodeId}" chRef.nodeId siblings #[excl.nodeId] then
+              work := work.push t
+        if let some r := enteredRoute then
+          let targets := commitRouteTargets r
+          if !targets.isEmpty then
+            if let some t := makeHintEnterTask p c s!"{n.id}:exclude:enter:{r}" chRef.nodeId targets then
+              work := work.push t
+      if let (some alt, some r) := (altChoice, altRoute) then
+        let targets := commitRouteTargets r
+        if !targets.isEmpty then
+          if let some t := makeHintEnterTask p c s!"{n.id}:exclude:alt:{r}" alt.nodeId targets then
+            work := work.push t
+    | _ => continue
+  return work
+
+def selectionHintBadgeFindings (ch : Guide.Section) (proved : Proved) : Array Finding := Id.run do
+  let mut rows := #[]
+  let mkRow := fun (key : String) =>
+    let steps := (proved[("selectionHintBadge", key)]?).map (·.stop)
+    result "selectionHintBadge" key (steps.elim (.error "no checked selectionHint witness") .ok)
+  for n in ch.nodes do
+    let some hint := n.selectionHint | continue
+    match hint with
+    | .routeCommit opt route exitOpt _ =>
+      let children := selectionOptionChildren ch n.id
+      let childIds := children.map (·.id)
+      let targets := commitRouteTargets route
+      if !childIds.contains opt.nodeId then
+        rows := rows.push (finding "selectionHintBadge" s!"{n.id}:commit:option" "ERROR"
+          s!"routeCommit option {opt.nodeId} is not a child option of {n.id}" none)
+      else if targets.isEmpty then
+        rows := rows.push (finding "selectionHintBadge" s!"{n.id}:commit:route" "ERROR"
+          s!"unknown routeCommit route {route}" none)
+      else
+        if let some ex := exitOpt then
+          if ex.nodeId == opt.nodeId || !childIds.contains ex.nodeId then
+            rows := rows.push (finding "selectionHintBadge" s!"{n.id}:commit:exitOption" "ERROR"
+              s!"routeCommit exitOption {ex.nodeId} is not a distinct sibling option of {n.id}" none)
+        rows := rows.push (mkRow s!"{n.id}:commit:enter:{route}")
+        for otherKey in siblingExcludedRoutes children opt.nodeId route do
+          unless (routeTargets otherKey).isEmpty do
+            rows := rows.push (mkRow s!"{n.id}:commit:exit:{otherKey}")
+    | .endingExclusion choice excludedEndings _ _ altChoice enteredRoute altRoute _ _ _ =>
+      if let some chRef := choice then
+        let siblings := parentOptionSiblings ch chRef.nodeId
+        if let some alt := altChoice then
+          if alt.nodeId == chRef.nodeId || !siblings.contains alt.nodeId then
+            rows := rows.push (finding "selectionHintBadge" s!"{n.id}:exclude:altChoice" "ERROR"
+              s!"endingExclusion alternativeChoice {alt.nodeId} is not a distinct sibling of {chRef.nodeId}" none)
+        if !siblings.isEmpty && altRoute.all (fun altR => excludedEndings.any (fun ex => ex.sectionId == altR)) then
+          for excl in excludedEndings do
+            rows := rows.push (mkRow s!"{n.id}:exclude:{excl.nodeId}")
+        if let some r := enteredRoute then
+          if (commitRouteTargets r).isEmpty then
+            rows := rows.push (finding "selectionHintBadge" s!"{n.id}:exclude:enter:{r}" "ERROR"
+              s!"unknown endingExclusion enteredRoute {r}" none)
+          else rows := rows.push (mkRow s!"{n.id}:exclude:enter:{r}")
+      if let (some _, some r) := (altChoice, altRoute) then
+        if (commitRouteTargets r).isEmpty then
+          rows := rows.push (finding "selectionHintBadge" s!"{n.id}:exclude:alt:{r}" "ERROR"
+            s!"unknown endingExclusion alternativeRoute {r}" none)
+        else rows := rows.push (mkRow s!"{n.id}:exclude:alt:{r}")
+    | _ => continue
+  return rows
+
 /-- Stop at the next input so a later answer cannot supply the claimed
 effect. Failure or fuel exhaustion gives no evidence for either polarity. -/
 private def observeEffect (p : Program) (effect : EventEffect) (start : State)

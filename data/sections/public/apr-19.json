@@ -990,7 +990,6 @@
         "titleId": "node.apr19_0230.comment.title",
         "summaryId": "node.apr19_0230.comment.summary",
         "cautionId": "node.apr19_0230.comment.caution",
-        "selectId": "node.apr19_0230.comment.select",
         "selectRefs": [
           {
             "kind": "node",
@@ -1006,31 +1005,6 @@
             "kind": "node",
             "sectionId": "tomoyo",
             "nodeId": "tomoyo_0520"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0240"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0250"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0260"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0320"
-          },
-          {
-            "kind": "route",
-            "routeId": "yukine",
-            "effect": "enter"
           }
         ],
         "optionGroups": [
@@ -1057,6 +1031,30 @@
             "eventNoteId": "node.apr19_0230.comment.optionNote.0"
           }
         ]
+      },
+      "selectionHint": {
+        "kind": "lastChance",
+        "option": {
+          "sectionId": "public/apr-19",
+          "nodeId": "apr19_0260"
+        },
+        "route": "yukine",
+        "followUp": [
+          {
+            "sectionId": "public/apr-19",
+            "nodeId": "apr19_0320"
+          }
+        ],
+        "when": {
+          "kind": "not",
+          "expr": {
+            "kind": "picked",
+            "ref": {
+              "sectionId": "public/apr-18",
+              "nodeId": "apr18_0560"
+            }
+          }
+        }
       }
     },
     {
@@ -1253,44 +1251,6 @@
         "summaryId": "node.apr19_0330.comment.summary",
         "cautionId": "node.apr19_0330.comment.caution",
         "eventNoteId": "node.apr19_0330.comment.eventNote",
-        "selectId": "node.apr19_0330.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0580"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0590"
-          },
-          {
-            "kind": "route",
-            "routeId": "yukine",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0340"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0350"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0360"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0260"
-          }
-        ],
         "events": [
           false,
           false,
@@ -1302,6 +1262,23 @@
           false
         ],
         "optionGroups": []
+      },
+      "selectionHint": {
+        "kind": "endingExclusion",
+        "excludedEndings": [
+          {
+            "sectionId": "yukine",
+            "nodeId": "yukine_0620"
+          }
+        ],
+        "route": "yukine",
+        "when": {
+          "kind": "picked",
+          "ref": {
+            "sectionId": "public/apr-18",
+            "nodeId": "apr18_0590"
+          }
+        }
       }
     },
     {

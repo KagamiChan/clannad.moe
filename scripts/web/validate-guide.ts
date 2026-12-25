@@ -25,6 +25,7 @@ import {
   checkMenuBranch,
   checkRouteRequiredFields,
   checkSectionRouteBadges,
+  checkSelectionHint,
   type Check,
 } from '../planner/validate-fields.ts'
 
@@ -883,6 +884,24 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
         for (const lang of LANGS) {
           checkAsideTemplates(node, values[lang], (ok, message) =>
             check(ok, `locale ${lang} aside ${node.id} ${message}`),
+          )
+        }
+      }
+    }
+    const routeIdSet = new Set(manifest.routes.map((route) => route.id))
+    const optionParents = choiceParents(guide.menuTable)
+    for (const section of sections.values()) {
+      for (const node of section.nodes) {
+        if (!node.selectionHint) continue
+        for (const lang of LANGS) {
+          checkSelectionHint(
+            node,
+            nodeIndex,
+            optionParents,
+            routeIdSet,
+            values[lang],
+            chunkValues(lang, 'core'),
+            (ok, message) => check(ok, `locale ${lang} ${message}`),
           )
         }
       }

@@ -38,7 +38,11 @@ export function routeTextResolver(core: Readonly<Record<string, string>>): (rout
   return (routeId) => {
     const key = 'route.' + routeId
     const title = core[key + '.title']
-    return title ? pattern.replace('{route}', title) : (core[key + '.name'] ?? core[key + '.label'] ?? routeId)
+    if (title) return pattern.replace('{route}', title)
+    const named = core[key + '.name'] ?? core[key + '.label']
+    if (named) return named
+    const badge = core['badge.' + routeId + '.label']
+    return badge ? pattern.replace('{route}', badge) : routeId
   }
 }
 

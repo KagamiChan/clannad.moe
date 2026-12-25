@@ -462,39 +462,6 @@
         "summaryId": "node.apr26_0110.comment.summary",
         "cautionId": "node.apr26_0110.comment.caution",
         "eventNoteId": "node.apr26_0110.comment.eventNote",
-        "selectId": "node.apr26_0110.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-26",
-            "nodeId": "apr26_0150"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-26",
-            "nodeId": "apr26_0160"
-          },
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1700"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1870"
-          }
-        ],
         "events": [
           false,
           false,
@@ -506,6 +473,32 @@
           false
         ],
         "optionGroups": []
+      },
+      "selectionHint": {
+        "kind": "endingExclusion",
+        "choice": {
+          "sectionId": "public/apr-26",
+          "nodeId": "apr26_0160"
+        },
+        "excludedEndings": [
+          {
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1700"
+          }
+        ],
+        "route": "fuuko",
+        "remainingEndings": [
+          {
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1870"
+          }
+        ],
+        "enteredRoute": "fuuko",
+        "alternativeChoice": {
+          "sectionId": "public/apr-26",
+          "nodeId": "apr26_0150"
+        },
+        "alternativeRoute": "nagisa"
       }
     },
     {
@@ -558,59 +551,6 @@
         "summaryId": "node.apr26_0130.comment.summary",
         "cautionId": "node.apr26_0130.comment.caution",
         "eventNoteId": "node.apr26_0130.comment.eventNote",
-        "selectId": "node.apr26_0130.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0780"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0790"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0330"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0350"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-26",
-            "nodeId": "apr26_0170"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-26",
-            "nodeId": "apr26_0220"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1700"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1860"
-          }
-        ],
         "events": [
           false,
           false,
@@ -622,6 +562,34 @@
           false
         ],
         "optionGroups": []
+      },
+      "selectionHint": {
+        "kind": "endingExclusion",
+        "choice": {
+          "sectionId": "public/apr-26",
+          "nodeId": "apr26_0180"
+        },
+        "excludedEndings": [
+          {
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1700"
+          },
+          {
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_1860"
+          }
+        ],
+        "remainingEndings": [
+          {
+            "sectionId": "public/apr-26",
+            "nodeId": "apr26_0220"
+          }
+        ],
+        "alternativeChoice": {
+          "sectionId": "public/apr-26",
+          "nodeId": "apr26_0170"
+        },
+        "alternativeRoute": "fuuko"
       }
     },
     {

@@ -1,3 +1,4 @@
+import Clannad.Verify.BadgeClaims
 import Clannad.Verify.Corpus
 import Clannad.Verify.PlannerHot
 
@@ -1766,6 +1767,253 @@ private def evalForksIO (prep : PreparedCorpus) (g : Export) (claims : Array For
     out := mergeResults out (← IO.wait task >>= IO.ofExcept)
   return out
 
+private def checkSchoolOnlyGates (schoolHist : History) (gates : Option (Array Gate)) : Bool :=
+  (gates.getD #[]).all fun gate =>
+    if gate.kind == "history" && gate.school == some true then
+      gate.accepts.any (·.contains schoolHist[gate.key.getD ""]?)
+    else true
+
+private def reqSubsumes (prev req : Std.HashMap String (Array (Option String))) : Bool :=
+  if prev.size > req.size then false
+  else prev.toList.all fun (k, accPrev) =>
+    match req[k]? with
+    | none => false
+    | some accReq => accReq.all accPrev.contains
+
+/-- Backward constraint-propagating reachability over the compiled `PlannerGraph`
+from `goal` to `startId`, checking choice-history gates (and `schoolHist` for
+cross-arc School Life transfers). Uses constraint subsumption and prioritizes
+states with fewer active constraints so satisfiable paths converge quickly and
+unsatisfiable branches prune cleanly. -/
+private def canReachWithHistory (nodes : Nodes)
+    (rev : Std.HashMap String (Array (String × Edge)))
+    (keyDesc : Std.HashMap String (Std.HashSet String))
+    (startId : String) (fromStart : Std.HashSet String)
+    (schoolHist : History) (goal : String) (gates : Array Gate)
+    (forcePick : Option (String × String) := none) (maxSteps : Nat := 25000) : Bool := Id.run do
+  if !fromStart.contains goal then return false
+  let mut initReq := routeHistoryMap gates
+  if let some (fk, fv) := forcePick then
+    match initReq[fk]? with
+    | some acc =>
+      unless acc.contains (some fv) do return false
+      initReq := initReq.insert fk #[some fv]
+    | none =>
+      initReq := initReq.insert fk #[some fv]
+  let some goalNode := nodes[goal]? | return false
+  unless checkSchoolOnlyGates schoolHist goalNode.gates do return false
+  let mut gReq := initReq
+  if let some (k, val) := goalNode.pick then
+    if let some acc := gReq[k]? then
+      unless acc.contains (some val) do return false
+      gReq := gReq.erase k
+  if goalNode.seen == some true then
+    if let some acc := gReq[goal]? then
+      unless acc.contains (some goal) do return false
+      gReq := gReq.erase goal
+  let some gReq1 := intersectHistoryGates gReq goalNode.gates | return false
+  let some gReq2 := pruneDeadReqs keyDesc goal gReq1 | return false
+  let mut buckets : Array (Array (String × Std.HashMap String (Array (Option String)))) := #[]
+  let pushBucket (bs : Array (Array (String × Std.HashMap String (Array (Option String)))))
+      (u : String) (r : Std.HashMap String (Array (Option String))) :=
+    Id.run do
+      let s := r.size
+      let mut out := bs
+      while out.size <= s do
+        out := out.push #[]
+      return out.set! s (out[s]!.push (u, r))
+  buckets := pushBucket buckets goal gReq2
+  let mut seenAt : Std.HashMap String (Array (Std.HashMap String (Array (Option String)))) :=
+    ({} : Std.HashMap _ _).insert goal #[gReq2]
+  let mut budget := maxSteps
+  while budget > 0 do
+    let mut popped : Option (String × Std.HashMap String (Array (Option String))) := none
+    for s in [:buckets.size] do
+      let b := buckets[s]!
+      if !b.isEmpty then
+        popped := some b.back!
+        buckets := buckets.set! s b.pop
+        break
+    let some (u, req) := popped | break
+    budget := budget - 1
+    if u == startId then
+      if req.toList.all (fun (_, acc) => acc.contains none) then
+        return true
+      continue
+    for (p, edge) in rev[u]?.getD #[] do
+      if !fromStart.contains p then continue
+      if edge.unresolved == some true then continue
+      unless checkSchoolOnlyGates schoolHist edge.gates do continue
+      let some r1 := intersectHistoryGates req edge.gates | continue
+      let some r1 := pruneDeadReqs keyDesc p r1 | continue
+      let some pNode := nodes[p]? | continue
+      unless checkSchoolOnlyGates schoolHist pNode.gates do continue
+      let mut r2 := r1
+      let mut ok := true
+      if let some (k, val) := pNode.pick then
+        if let some acc := r2[k]? then
+          if acc.contains (some val) then
+            r2 := r2.erase k
+          else
+            ok := false
+      if !ok then continue
+      if pNode.seen == some true then
+        if let some acc := r2[p]? then
+          if acc.contains (some p) then
+            r2 := r2.erase p
+          else
+            ok := false
+      if !ok then continue
+      let some r3 := intersectHistoryGates r2 pNode.gates | continue
+      let some r3 := pruneDeadReqs keyDesc p r3 | continue
+      let prevList := seenAt[p]?.getD #[]
+      if prevList.any (fun prev => reqSubsumes prev r3) then continue
+      seenAt := seenAt.insert p (prevList.push r3)
+      buckets := pushBucket buckets p r3
+  return false
+
+private def mkHistoryGate (key : String) (accepts : Array (Option String)) : Gate :=
+  { kind := "history", key := some key, accepts := some accepts, school := none,
+    flag := none, «matches» := none, requirement := none }
+
+private def forbidPickGate (menuOptions : Std.HashMap String (Array (String × String)))
+    (menuKey optVal : String) : Gate :=
+  let sibs := (menuOptions[menuKey]?.getD #[]).filterMap fun (_, v) =>
+    if v == optVal then none else some (some v)
+  mkHistoryGate menuKey (#[none] ++ sibs)
+
+private partial def compileHintFormula (nodes : Nodes)
+    (menuOptions : Std.HashMap String (Array (String × String))) :
+    Guide.ConditionFormula → Option (Array Gate)
+  | .picked ref =>
+    match nodes[ref.nodeId]?.bind (·.pick) with
+    | some (k, v) => some #[mkHistoryGate k #[some v]]
+    | none => none
+  | .not (.picked ref) =>
+    match nodes[ref.nodeId]?.bind (·.pick) with
+    | some (k, v) => some #[forbidPickGate menuOptions k v]
+    | none => none
+  | .observed ref =>
+    some #[mkHistoryGate ref.nodeId #[some ref.nodeId]]
+  | .not (.observed ref) =>
+    some #[mkHistoryGate ref.nodeId #[none]]
+  | .all children => do
+    let mut acc := #[]
+    for child in children do
+      acc := acc ++ (← compileHintFormula nodes menuOptions child)
+    return acc
+  | _ => none
+
+/-- Verify `lastChance` (deadline necessity) and `endingExclusion` (excluded ending
+unreachability + remaining ending reachability) selection hints against the
+compiled planner graph. -/
+private def evalSelectionHints (g : Export) (book : Array Guide.Section) : Results := Id.run do
+  let mut out : Results := {}
+  let nodes := buildNodes g
+  let rev := reverseAdjEdges g
+  let keyDesc := buildKeyDescendants g nodes
+  let fromSchool := descendantsOfMany nodes #[g.roots.school]
+  let fromAfter := descendantsOfMany nodes #[g.roots.after]
+  let mut menuOptions : Std.HashMap String (Array (String × String)) := {}
+  for n in g.nodes do
+    if let some (k, v) := n.pick then
+      menuOptions := menuOptions.alter k fun arr => some ((arr.getD #[]).push (n.id, v))
+  let canReach := fun (goal : String) (gates : Array Gate) (forcePick : Option (String × String)) =>
+    if fromSchool.contains goal then
+      canReachWithHistory nodes rev keyDesc g.roots.school fromSchool {} goal gates forcePick
+    else if fromAfter.contains goal then
+      let schoolHist : History := match forcePick with
+        | some (k, v) => ({} : History).insert k v
+        | none => {}
+      canReachWithHistory nodes rev keyDesc g.roots.after fromAfter schoolHist goal #[] none
+    else false
+  for ch in book do
+    for n in ch.nodes do
+      match n.selectionHint with
+      | some (.lastChance option route target whenFormula _earlierOption _exitOption _followUp _additionalRoutes _alternateOption _replacedOption) =>
+        let fid := s!"selectionHint/{n.id}/lastChance"
+        let goals : Array String := match target, route with
+          | some t, _ => #[t.nodeId]
+          | none, some r => commitRouteTargets r
+          | none, none => #[]
+        if goals.isEmpty then
+          out := record out fid false s!"lastChance on {n.id} has no verifiable target or route"
+          continue
+        let some (menuKey, optVal) := nodes[option.nodeId]?.bind (·.pick) | do
+          out := record out fid false s!"lastChance option {option.nodeId} has no planner pick"
+          continue
+        let whenGates? : Option (Array Gate) := match whenFormula with
+          | none => some #[]
+          | some wf => compileHintFormula nodes menuOptions wf
+        let some whenGates := whenGates? | do
+          out := record out fid false s!"lastChance on {n.id} has unsupported when formula"
+          continue
+        let posOk := goals.any fun goal => canReach goal whenGates (some (menuKey, optVal))
+        if !posOk then
+          out := record out fid false s!"lastChance option {option.nodeId} cannot reach {goals}"
+          continue
+        let negOk := goals.all fun goal =>
+          let sibs := (menuOptions[menuKey]?.getD #[]).filter (·.2 != optVal)
+          if fromSchool.contains goal then
+            !sibs.isEmpty && sibs.all fun (_, sibVal) =>
+              !canReachWithHistory nodes rev keyDesc g.roots.school fromSchool {} goal
+                whenGates (some (menuKey, sibVal))
+          else if fromAfter.contains goal then
+            !sibs.isEmpty && sibs.all fun (_, sibVal) =>
+              !canReachWithHistory nodes rev keyDesc g.roots.after fromAfter
+                (({} : History).insert menuKey sibVal) goal #[] none
+          else false
+        out := record out fid negOk
+          (if negOk then s!"lastChance verified: skipping {option.nodeId} locks out {goals}"
+           else s!"lastChance FAILED: {goals} remains reachable without {option.nodeId}")
+      | some (.endingExclusion choice excludedEndings _route remainingEndings alternativeChoice _enteredRoute alternativeRoute _condition whenFormula _surface) =>
+        let fid := s!"selectionHint/{n.id}/endingExclusion"
+        if excludedEndings.isEmpty then
+          out := record out fid false s!"endingExclusion on {n.id} has empty excludedEndings"
+          continue
+        let whenGates? : Option (Array Gate) := match whenFormula with
+          | none => some #[]
+          | some wf => compileHintFormula nodes menuOptions wf
+        let some whenGates := whenGates? | do
+          out := record out fid false s!"endingExclusion on {n.id} has unsupported when formula"
+          continue
+        let choicePick? : Option (Option (String × String)) := match choice with
+          | none => some none
+          | some c => (nodes[c.nodeId]?.bind (·.pick)).map some
+        let some choicePick := choicePick? | do
+          out := record out fid false s!"endingExclusion choice on {n.id} has no planner pick"
+          continue
+        let excludedBlocked := excludedEndings.all fun ex =>
+          !canReach ex.nodeId whenGates choicePick
+        if !excludedBlocked then
+          out := record out fid false s!"endingExclusion FAILED on {n.id}: an excluded ending remains reachable"
+          continue
+        let remainingOk := (remainingEndings.getD #[]).all fun rem =>
+          canReach rem.nodeId whenGates choicePick
+        if !remainingOk then
+          out := record out fid false s!"endingExclusion FAILED on {n.id}: a declared remaining ending is unreachable"
+          continue
+        let altOk := match alternativeChoice with
+          | none => true
+          | some alt =>
+            match nodes[alt.nodeId]?.bind (·.pick) with
+            | none => false
+            | some altPick =>
+              match alternativeRoute with
+              | some altR =>
+                if excludedEndings.all (fun ex => ex.sectionId != altR) then
+                  let altGoals := commitRouteTargets altR
+                  !altGoals.isEmpty && altGoals.any fun gId => canReach gId whenGates (some altPick)
+                else
+                  excludedEndings.any fun ex => canReach ex.nodeId whenGates (some altPick)
+              | none =>
+                excludedEndings.any fun ex => canReach ex.nodeId whenGates (some altPick)
+        out := record out fid altOk
+          (if altOk then s!"endingExclusion verified on {n.id}"
+           else s!"endingExclusion FAILED on {n.id}: alternativeChoice cannot reach excluded endings")
+      | _ => pure ()
+  return out
+
 def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all) : Array Finding := Id.run do
   match scope with
   | .award cardId =>
@@ -1787,6 +2035,7 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all
       (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
     out := mergeResults out (evalForksPure prep g (associations g))
     out := mergeResults out (evalTargets prep g none)
+    out := mergeResults out (evalSelectionHints g prep.book)
     return sortFindings out
 
 def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
@@ -1820,6 +2069,7 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
     let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
     let awardTask ← IO.asTask (IO.lazyPure fun _ => evalAwardsFiltered prep nodes (eventFlagMap g) none)
     let targetTask ← IO.asTask (IO.lazyPure fun _ => evalTargets prep g none)
+    let selectionHintTask ← IO.asTask (IO.lazyPure fun _ => evalSelectionHints g prep.book)
     let n := prep.db.observations.size
     let chunkSize := max 1 ((n + 7) / 8)
     let mut obsTasks := #[]
@@ -1836,6 +2086,7 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
       out := mergeResults out (← IO.wait task >>= IO.ofExcept)
     out := mergeResults out forkOut
     out := mergeResults out (← IO.wait targetTask >>= IO.ofExcept)
+    out := mergeResults out (← IO.wait selectionHintTask >>= IO.ofExcept)
     return sortFindings out
 
 structure ComparePhase1 where
@@ -1856,6 +2107,7 @@ structure ComparePhase1 where
   hintTasks : Array (_root_.Task (Except IO.Error Solver.Path))
   obsTasks : Array (_root_.Task (Except IO.Error Results))
   targetTask : _root_.Task (Except IO.Error Results)
+  selectionHintTask : _root_.Task (Except IO.Error Results)
 
 structure ComparePhase2 where
   baseOut : Results
@@ -1864,6 +2116,7 @@ structure ComparePhase2 where
   awardEvalTask : _root_.Task (Except IO.Error Results)
   forkTasks : Array (_root_.Task (Except IO.Error Results))
   targetTask : _root_.Task (Except IO.Error Results)
+  selectionHintTask : _root_.Task (Except IO.Error Results)
 
 /-- Launch all Phase 1 planner leaf tasks (suggestion chunks, award prep, guided
 hints, and observation chunks). All `IO.wait` calls stay on the main thread. -/
@@ -1882,6 +2135,7 @@ def launchComparePhase1 (p : Program) (c : Catalog) (g : Export) (book : Array G
     (g.hints.filter (!·.isEmpty)).mapM fun choices =>
       IO.asTask (IO.lazyPure fun _ => guided p c choices)
   let targetTask ← IO.asTask (IO.lazyPure fun _ => evalTargets stubPrep g none)
+  let selectionHintTask ← IO.asTask (IO.lazyPure fun _ => evalSelectionHints g book)
   let n := db.observations.size
   let chunkSize := max 1 ((n + 7) / 8)
   let mut obsTasks := #[]
@@ -1893,7 +2147,7 @@ def launchComparePhase1 (p : Program) (c : Catalog) (g : Export) (book : Array G
       evalObservationRange stubPrep g nodes flags endings resumesByStart start stop))
     pos := stop
   return ⟨p,c,g,book,table,db,picks,idx,clearAwards,nodes,baseOut,claims,
-    suggestionTasks,awardPrepTasks,hintTasks,obsTasks,targetTask⟩
+    suggestionTasks,awardPrepTasks,hintTasks,obsTasks,targetTask,selectionHintTask⟩
 
 /-- Join Phase 1 planner prep tasks on the main thread and launch Phase 2 leaf
 tasks (`evalAwardsFiltered` and `evalForkGroup` workers). -/
@@ -1918,7 +2172,7 @@ def advanceComparePhase2 (ph1 : ComparePhase1) : IO ComparePhase2 := do
     (groupForkMenus ph1.table ph1.claims).mapM fun group =>
       IO.asTask (IO.lazyPure fun _ =>
         evalForkGroup ph1.program ph1.catalog ph1.exportData ph1.clearAwards extra ph1.db tapes group)
-  return ⟨ph1.baseOut, ph1.claims, ph1.obsTasks, awardEvalTask, forkTasks, ph1.targetTask⟩
+  return ⟨ph1.baseOut, ph1.claims, ph1.obsTasks, awardEvalTask, forkTasks, ph1.targetTask, ph1.selectionHintTask⟩
 
 /-- Join all remaining planner leaf tasks on the main thread and assemble sorted findings. -/
 def joinCompare (ph2 : ComparePhase2) : IO (Array Finding) := do
@@ -1931,6 +2185,7 @@ def joinCompare (ph2 : ComparePhase2) : IO (Array Finding) := do
     forkOut := mergeResults forkOut (← IO.wait task >>= IO.ofExcept)
   out := mergeResults out forkOut
   out := mergeResults out (← IO.wait ph2.targetTask >>= IO.ofExcept)
+  out := mergeResults out (← IO.wait ph2.selectionHintTask >>= IO.ofExcept)
   return sortFindings out
 
 def compareIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
