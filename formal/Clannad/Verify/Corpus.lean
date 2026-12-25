@@ -421,6 +421,9 @@ structure Corpus where
   promptVisits : Std.HashMap Cursor (Array PromptVisit) := {}
   availabilityGuardHits : Std.HashMap Cursor (Array (Store × FormulaEvents × Hit)) := {}
   observations : Array (Array ReplayEvent) := #[]
+  /-- Candidate traces in tape order, once per card per trace. The replay
+  events still determine order within a run and across saves. -/
+  cardTraces : Std.HashMap String (Array Nat) := {}
   formulaHits : Std.HashMap String (Array FormulaHit) := {}
   features : Array (Std.HashSet TraceFeature) := #[]
   newPoints : Array (Cursor × Checkpoint) := #[]
@@ -726,6 +729,11 @@ private def menuArrival (p : Program) (pend : PendingOutcome) (cursor : Option C
       unless ids.contains t.card.id do groups := groups.insert t.sectionId (ids.push t.card.id)
     for (ch, ids) in groups do
       rows := rows.push (.cards ch ids i)
+      for id in ids do
+        let cardTraces := db.cardTraces.alter id fun old =>
+          let ts := old.getD #[]
+          some (if ts.back? == some trace then ts else ts.push trace)
+        db := {db with cardTraces}
       if let some (sources, startIndex) := last[ch]? then
         if let #[src] := sources then
           if let #[dst] := ids then
@@ -998,6 +1006,7 @@ def Corpus.mergeTrace (db part : Corpus) : Corpus :=
     features := db.features ++ part.features
     traces := db.traces ++ part.traces
     observations := db.observations ++ part.observations
+    cardTraces := appendMapArray db.cardTraces part.cardTraces
     newPoints := points
     checkpoints := keys
     pool, edges, titles, titleSet

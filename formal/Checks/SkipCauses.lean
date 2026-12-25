@@ -8,7 +8,38 @@ private def replaceNode (book : Array Section) (targetId : String) (f : Node →
   book.map fun ch =>
     {ch with nodes := ch.nodes.map fun n => if n.id == targetId then f n else n}
 
+private def checkSkipCandidates (book : Array Section) (c : Catalog) (causes : SkipCauses) : IO Unit := do
+  let tasks := skipCausesTasks program c book causes {}
+  let check := fun (work : Array Clannad.Verify.Task) (key : String × String)
+      (observations : Array (Array ReplayEvent)) (expected : Array (Nat × Nat)) => do
+    let some scan := (work.find? (·.key == key)).bind (·.indexed)
+      | throw (IO.userError s!"missing skip candidate scanner for {key}")
+    let hits := (scan {observations}).map fun h => (h.trace, h.start)
+    unless hits == expected do
+      throw (IO.userError s!"{key}: expected {expected}, got {hits}")
+  let card := fun id step => ReplayEvent.cards "public/apr-15" #[id] step
+  let entrance := card "apr15_0120"
+  let menu := card "apr15_0140"
+  -- Separate groups at a single instruction share the same strict prefix.
+  check tasks ("skipEntranceWitness", "apr15_0140/apr15_0120")
+    #[#[entrance 1, menu 1, .enter [], menu 3], #[entrance 1, menu 2]] #[(1, 2)]
+  let bypass := card "apr15_0250"
+  let rejoin := card "apr15_0290"
+  check tasks ("skipBypassWitness", "apr15_0260/apr15_0250")
+    #[#[bypass 1, rejoin 1, menu 2, rejoin 3], #[bypass 1, card "apr15_0260" 2, rejoin 3],
+      #[bypass 1, .enter [], rejoin 3, bypass 4, menu 5, rejoin 5]] #[(2, 5)]
+  let seen := ReplayEvent.cards "gunfight" #["gunfight_0080"] 1
+  let branch := fun i => ReplayEvent.cards "gunfight" #["gunfight_0380"] i
+  let key := ("skippedOnlyWitness", "gunfight_0380")
+  check tasks key #[#[seen, branch 1, branch 2, .enter [], branch 4]] #[(0, 1), (0, 4)]
+  -- Put the same branch across a run boundary to exercise loaded history.
+  let cross := {c with sectionsByNode := c.sectionsByNode.insert key.2 "after-story"}
+  check (skipCausesTasks program cross book causes {}) key
+    #[#[.transfer false, branch 1], #[seen, .transfer true, .enter [], .transfer false, branch 4],
+      #[.transfer true, .enter [], branch 2, .transfer false, branch 4, .enter [], branch 6]] #[(2, 4)]
+
 def skipBypassTests (book : Array Section) (c : Catalog) (causes : SkipCauses) : IO Unit := do
+  checkSkipCandidates book c causes
   -- 1. Reject malformed SkipCause JSON
   let badNot := Json.mkObj [("kind", toJson "other"), ("expr", Json.mkObj [("kind", toJson "any"), ("items", .arr #[])])]
   if (fromJson? (α := SkipCause) badNot).isOk then
@@ -54,6 +85,13 @@ def skipBypassTests (book : Array Section) (c : Catalog) (causes : SkipCauses) :
 def skipCausesTests (book : Array Section) (table : Menus) (causes : SkipCauses) (db : Corpus) : IO Unit := do
   -- 2. Positive verification on the real dataset and corpus
   let c ← IO.ofExcept (catalog program book table)
+  for id in #["apr15_0120", "gunfight_0380"] do
+    let expected := (Array.range db.observations.size).filter fun i =>
+      db.observations[i]!.any fun
+        | .cards _ ids _ => ids.contains id
+        | _ => false
+    unless db.cardTraces[id]? == some expected do
+      throw (IO.userError s!"{id}: card index lost tape order or repeated a trace")
   let rows := skipCausesFindings program c book book causes db false
   let skippedOnlyRows := rows.filter (·.kind == "skippedOnly")
   let skipCauseRows := rows.filter (·.kind == "skipCause")

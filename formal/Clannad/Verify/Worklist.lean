@@ -112,7 +112,9 @@ private def isReplayTaskKind (kind : String) : Bool :=
 task in one `buildTracePrefixCache` pass, bounding retained `EdgeStart` snapshots. -/
 private def prefixCacheHitWindow : Nat := 16
 
-@[noinline] private def collectNeededPrefixOffsets (tasks : Array Task) (db : Corpus)
+private abbrev IndexedTask := Task × Array Hit
+
+@[noinline] private def collectNeededPrefixOffsets (tasks : Array IndexedTask) (db : Corpus)
     (previous : Option (Array (Array (Option ReplayMemo)))) (sameTrace : Array Bool)
     (cache : TracePrefixCache) : Std.HashMap Nat (Std.HashSet Nat) := Id.run do
   let mut needed : Std.HashMap Nat (Std.HashSet Nat) := {}
@@ -121,9 +123,8 @@ private def prefixCacheHitWindow : Nat := 16
     let shardMemos := previous.map fun ms => ms[base/16]?.getD #[]
     let stop := min tasks.size (base + 16)
     for offset in [:stop - base] do
-      let some task := tasks[base + offset]? | continue
+      let some (task,hits) := tasks[base + offset]? | continue
       unless isReplayTaskKind task.key.1 && !seenKey.contains task.key do continue
-      let hits := task.indexed.map (· db) |>.getD #[]
       let priorMemo := shardMemos.bind fun ms => ms[offset]?.join
       if priorMemo.any (·.matches hits sameTrace) then
         if priorMemo.any (·.hit.isSome) then seenKey := seenKey.insert task.key
@@ -155,7 +156,7 @@ private def prefixCacheHitWindow : Nat := 16
     cache := cache.set! traceIdx merged
   return cache
 
-private def buildTracePrefixCache (p : Program) (tasks : Array Task) (db : Corpus)
+private def buildTracePrefixCache (p : Program) (tasks : Array IndexedTask) (db : Corpus)
     (previous : Option (Array (Array (Option ReplayMemo)))) (sameTrace : Array Bool)
     (priorCache : TracePrefixCache) : IO TracePrefixCache := do
   let cache : TracePrefixCache := (Array.range db.traces.size).map fun i =>
@@ -164,18 +165,17 @@ private def buildTracePrefixCache (p : Program) (tasks : Array Task) (db : Corpu
   if needed.isEmpty then return cache
   mergePrefixCacheJobs p db cache needed
 
-private def replayShard (p : Program) (tasks : Array Task) (db : Corpus)
+private def replayShard (p : Program) (tasks : Array IndexedTask) (db : Corpus)
     (cache : TracePrefixCache)
     (prior : Option (Array (Option ReplayMemo))) (sameTrace : Array Bool) :
     ReplayResult × Array (Option ReplayMemo) := Id.run do
   let mut proved : Proved := {}
   let mut diags : Std.HashMap (String × String) SearchDiag := {}
   let mut memos := #[]
-  for (task,i) in tasks.zipWithIndex do
+  for ((task,hits),i) in tasks.zipWithIndex do
     unless isReplayTaskKind task.key.1 && !proved.contains task.key do
       if prior.isSome then memos := memos.push none
       continue
-    let hits := task.indexed.map (· db) |>.getD #[]
     let priorMemo := prior.bind fun ms => ms[i]?.join
     let cached := priorMemo.filter (·.matches hits sameTrace)
     let (hit,diag) := match cached with
@@ -200,6 +200,11 @@ private def runProofReplay (p : Program) (tasks : Array Task) (db : Corpus)
     (previous : Option (Array (Array (Option ReplayMemo)))) (sameTrace : Array Bool)
     (priorCache : TracePrefixCache := #[]) :
     IO (ReplayResult × Array (Array (Option ReplayMemo)) × TracePrefixCache) := do
+  -- The prefix cache and the checker need the same candidates. Preserve task
+  -- positions (including duplicate keys) so shard memos stay aligned.
+  let tasks := tasks.map fun task =>
+    let hits := if isReplayTaskKind task.key.1 then (task.indexed.map (· db)).getD #[] else #[]
+    (task, hits)
   let cache ← buildTracePrefixCache p tasks db previous sameTrace priorCache
   let mut jobs := #[]
   for base in [:tasks.size:16] do
