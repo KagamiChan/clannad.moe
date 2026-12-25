@@ -49,6 +49,20 @@ export function sourceKind(target: { kind: string }, liveChoice: boolean) {
 
 export type NoteFact = { id: string; text: string; segments?: CommentSelectSegment[] }
 
+export type SiblingScopePriority = 'primary' | 'secondary' | 'none'
+
+export type SiblingVariantNote = {
+  text: string
+  segments?: CommentSelectSegment[]
+}
+
+export type SiblingMenuGroup = {
+  key: string
+  choices: Pick<SteamMenu['choices'][number], 'index' | 'text' | 'nodeId'>[]
+  variantNotes: SiblingVariantNote[]
+  scopePriority: SiblingScopePriority
+}
+
 type CommentOptionGroup = NonNullable<GraphNode['comment']>['optionGroups'][number]
 
 export type OptionPathOwner = 'option' | 'sibling-path'
@@ -170,16 +184,11 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
         section.nodes,
       )
     : []
-  const parentMenus =
+  const parentLiveMenus =
     model.semanticKind === 'choice-option'
       ? deduplicateVisibleMenus(
           table
-            .filter(
-              (menu) =>
-                menu.role === 'live-choice' &&
-                menu.parentId === model.parent.id &&
-                menu.choices.some((choice) => choice.nodeId === node.id),
-            )
+            .filter((menu) => menu.role === 'live-choice' && menu.parentId === model.parent.id)
             .map(({ scriptMenuId, parentId, role, choices, variantNote, variantNoteSegments }) => ({
               variantNote,
               variantNoteSegments,
@@ -190,6 +199,50 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
             })),
         )
       : []
+  const parentLiveMenuCount = parentLiveMenus.length
+  const parentMenus = parentLiveMenus.filter((menu) => menu.choices.some((choice) => choice.nodeId === node.id))
+  const groupedSiblingMenus = new Map<
+    string,
+    {
+      choices: Pick<SteamMenu['choices'][number], 'index' | 'text' | 'nodeId'>[]
+      variantNotes: SiblingVariantNote[]
+      seenVariantNotes: Set<string>
+    }
+  >()
+  for (const menu of parentMenus) {
+    const sortedChoices = [...menu.choices].sort((a, b) => a.index - b.index)
+    const signature = JSON.stringify(sortedChoices.map((choice) => [choice.index, choice.text, choice.nodeId ?? '']))
+    let group = groupedSiblingMenus.get(signature)
+    if (!group) {
+      group = { choices: sortedChoices, variantNotes: [], seenVariantNotes: new Set<string>() }
+      groupedSiblingMenus.set(signature, group)
+    }
+    if (menu.variantNote && !group.seenVariantNotes.has(menu.variantNote)) {
+      group.seenVariantNotes.add(menu.variantNote)
+      group.variantNotes.push({
+        text: menu.variantNote,
+        segments: menu.variantNoteSegments,
+      })
+    }
+  }
+  const matchingMenuCount = parentMenus.length
+  const groupCount = groupedSiblingMenus.size
+  const siblingMenuGroups: SiblingMenuGroup[] = [...groupedSiblingMenus.entries()].map(([key, group]) => {
+    const scopePriority: SiblingScopePriority =
+      parentLiveMenuCount <= 1 || group.variantNotes.length === 0
+        ? 'none'
+        : groupCount > 1 || matchingMenuCount < parentLiveMenuCount
+          ? 'primary'
+          : groupCount === 1 && matchingMenuCount === parentLiveMenuCount && group.variantNotes.length > 1
+            ? 'secondary'
+            : 'none'
+    return {
+      key,
+      choices: group.choices,
+      variantNotes: group.variantNotes,
+      scopePriority,
+    }
+  })
   const parentRetry = retryRuleFor(node)
   const { jumps } = node
   const returns = jumps.filter((jump) => jump.kind === 'menuReturn').map((jump) => jump.target)
@@ -257,6 +310,8 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     refs,
     referenced,
     parentMenus,
+    parentLiveMenuCount,
+    siblingMenuGroups,
     reduced,
     continuations,
     returnLabels: detail?.returnLabels,
@@ -361,7 +416,7 @@ export type NodeSemanticProjection = {
     basisKey?: ConditionBasisKey
     orbRequirement?: OrbRequirement
     showBasisInChapter: boolean
-    showOrbInChapter: boolean
+    showOrbSummary: boolean
   }
   savePoint?: ActiveSavePoint
   replay: ReplayProjection
@@ -438,7 +493,7 @@ export function projectNodeSemantics(
       !node.progressRequirement &&
       !orbRequirement,
     ),
-    showOrbInChapter: Boolean(
+    showOrbSummary: Boolean(
       model.semanticKind === 'condition' && orbRequirement && !facts.rules?.length && !facts.hint,
     ),
   }

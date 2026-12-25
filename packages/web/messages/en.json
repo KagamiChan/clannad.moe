@@ -635,6 +635,7 @@
   "ui_option_direct_outcome": "Direct outcome",
   "ui_option_downstream": "Downstream impact",
   "ui_sibling_options": "Choices in this menu",
+  "ui_sibling_menu_scopes": "Menu conditions ({count})",
   "ui_parent_menu_notes": "Parent menu notes",
   "ui_parent_menu_other_paths": "Other paths & menu notes",
   "ui_other_choice_paths": "Other choice paths"

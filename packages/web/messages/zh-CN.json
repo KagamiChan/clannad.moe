@@ -479,6 +479,7 @@
   "ui_option_direct_outcome": "直接结果",
   "ui_option_downstream": "后续影响",
   "ui_sibling_options": "本菜单的选项",
+  "ui_sibling_menu_scopes": "适用条件（{count}）",
   "ui_parent_menu_notes": "所属菜单注释",
   "ui_parent_menu_other_paths": "其他路径与菜单注释",
   "ui_other_choice_paths": "其他选项的路径"

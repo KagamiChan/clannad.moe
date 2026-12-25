@@ -8,7 +8,13 @@ import type { SteamMenu, SteamOutcome } from './data'
 import { localeParens, localeSeparator, m, type Lang } from './i18n'
 import { menuHasVisibleDetails } from './localize-guide'
 
-export function VariantNote({ menu, lang }: { menu: SteamMenu; lang: Lang }) {
+export function VariantNote({
+  menu,
+  lang,
+}: {
+  menu: Pick<SteamMenu, 'variantNote' | 'variantNoteSegments'>
+  lang: Lang
+}) {
   return menu.variantNoteSegments ? (
     <span className="leading-[1.9] [&_.token-ref]:inline-block [&_.token-ref]:max-w-full [&_.token-ref]:leading-normal">
       <CommentSegments segments={menu.variantNoteSegments} lang={lang} />

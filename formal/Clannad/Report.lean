@@ -693,7 +693,8 @@ def refreshOpenGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters :
       (kind, id) :: supportingTaskKeys strategyMenus kind id)
     IO.println s!"Entry exploration ({pass.label}): {gaps.size} open rows, {final.traces.size} checked replays."
     (← IO.getStdout).flush
-    let ((refined, nextPhaseCache), searchMs) ← timeIO (discoverEntriesCached p graph cg.get tasks idx final missing pass phaseCache)
+    let ((refined, nextPhaseCache), searchMs) ← timeIO
+      (discoverEntriesCached p graph cg.get tasks idx final missing pass phaseCache (some finalProved))
     phaseCache := nextPhaseCache
     if refined.traces.size == final.traces.size then
       IO.println s!"Entry pass {pass.label}: discoverEntries {searchMs} ms (no new traces)."
@@ -779,7 +780,7 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
     let replay ← newProofReplay p tasks
     let beforeDiscover := db.traces.size
     let (initialProofs, initialIndexed) ← replay db
-    let d ← discover p graph tasks idx db initialProofs (c := c) (book := book)
+    let d ← discover p graph tasks idx db (some initialProofs) (c := c) (book := book)
     let ((db, cache, downstreamRows), postExpandMs) ← timeIO do
       if d.db.traces.size == beforeDiscover then pure (d.db, cache, initialDownstreamRows)
       else expand d.db cache

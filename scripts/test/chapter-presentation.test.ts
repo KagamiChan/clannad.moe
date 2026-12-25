@@ -157,20 +157,32 @@ test('sunohara, apr-24, nagisa targets and sliced SSR drawers match full nodeInd
         for (const entry of content.nodes) {
           const node = cards.get(entry.id)!
           const drawer = drawers.get(entry.id)!
-          if (node.derivedRules?.some((rule) => rule.date)) {
+          if (node.derivedRules?.length) {
             const order = [...drawer.matchAll(/data-rule="([^"]+)"/g)].map((m) => m[1])
             assert.deepEqual(
               order,
               node.derivedRules.map((_, i) => node.id + ':rule:' + i),
               node.id,
             )
+            if (node.kind === 'condition' && drawer.includes('data-condition-check')) {
+              const checkBlock = drawer.split('data-condition-check')[1].split('data-condition-factors')[0]
+              assert.ok(!checkBlock.includes(ui.ui_light_orbs), node.id + ' must not duplicate orb summary')
+            }
+          }
+          if (node.kind !== 'condition' && node.comment?.summary && drawer.includes('data-note=')) {
+            const note = drawer.slice(drawer.indexOf('data-note='))
+            const summaryIdx = note.indexOf('<p ')
+            const rulesIdx = note.indexOf('<ol ')
+            const hintIdx = note.indexOf(ui.ui_choice_hint)
+            if (rulesIdx >= 0) assert.ok(summaryIdx >= 0 && summaryIdx < rulesIdx, node.id + ' summary before rules')
+            if (hintIdx >= 0) assert.ok(summaryIdx >= 0 && summaryIdx < hintIdx, node.id + ' summary before hint')
           }
           if (entry.id === 'nagisa_2010') {
             assert.deepEqual(drawer.match(/ending-note-box|data-caution/g), ['ending-note-box', 'data-caution'])
           }
           if (entry.id === 'misae_0020') {
             const note = drawer.slice(drawer.indexOf('data-note='))
-            assert.deepEqual(note.match(/<\/ol>|data-caution/g), ['</ol>', '</ol>', 'data-caution'])
+            assert.deepEqual(note.match(/<\/ol>|data-caution/g), ['</ol>', 'data-caution'])
           }
           const slicedMenus = await fixture.mods.loadSteamMenus(node, lang)
           const slicedIndex = fixture.mods.sliceNodeIndex(section, node, slicedMenus, nodeIndex)
@@ -657,5 +669,148 @@ test('sources, retries, reduced menus, borrowed notes, rules, and ending notes m
       }
     }
     assert.equal(optionHints, 6)
+  }
+})
+
+test('loadSteamMenus, nodeFacts, and ChoiceOptionDetail group sibling menus and track parentLiveMenuCount', async () => {
+  const { lang, nodeIndex, steamMenus, chapters } = await fixture.getLocale('en')
+  const bySection = new Map(chapters.map((chapter) => [chapter.sectionId, chapter]))
+  const getNode = (sectionId: string, nodeId: string) => {
+    const chapter = bySection.get(sectionId)!
+    const node = chapter.cards.get(nodeId)!
+    const facts = nodeFacts(chapter.section, node, lang, {
+      attribution: chapter.attribution,
+      steamMenus,
+      nodeIndex,
+      skipExplanation: fixture.mods.skipExplanation,
+    })
+    const drawer = chapter.drawers.get(nodeId)!
+    const siblingCard =
+      drawer.split('data-sibling-options=')[1]?.split('</section>')[0]?.split('<details data-parent-menu-notes')[0] ??
+      ''
+    return { chapter, node, facts, drawer, siblingCard }
+  }
+
+  // 1. Exclusive option apr22_0560 ("Tomoyo"): SSR loadSteamMenus includes all live menus of apr22_0530,
+  // and ChoiceOptionDetail displays the 5422:406 variantNote inline above the 3-choice sibling list.
+  const tomoyo = getNode('public/apr-22', 'apr22_0560')
+  const slicedTomoyoMenus = await fixture.mods.loadSteamMenus(tomoyo.node, lang)
+  const parentLiveIds = slicedTomoyoMenus.menus
+    .filter((menu) => menu.role === 'live-choice' && menu.parentId === 'apr22_0530')
+    .map((menu) => menu.scriptMenuId)
+    .sort()
+  assert.deepEqual(parentLiveIds, ['5422:406', '5422:816'])
+  assert.equal(tomoyo.facts.parentLiveMenuCount, 2)
+  assert.equal(tomoyo.facts.siblingMenuGroups.length, 1)
+  assert.equal(tomoyo.facts.siblingMenuGroups[0].scopePriority, 'primary')
+  assert.equal(tomoyo.facts.siblingMenuGroups[0].choices.length, 3)
+  assert.equal(tomoyo.facts.siblingMenuGroups[0].variantNotes.length, 1)
+  assert.equal(count(tomoyo.siblingCard, '<ol '), 1)
+  assert.equal(count(tomoyo.siblingCard, 'class="menu-alternative '), 1)
+  assert.equal(count(tomoyo.siblingCard, 'data-sibling-scopes='), 0)
+  assert.ok(tomoyo.siblingCard.indexOf('class="menu-alternative ') < tomoyo.siblingCard.indexOf('<ol '))
+  const tomoyoHeading = tomoyo.siblingCard.split('class="menu-alternative ')[1].split('</h4>')[0]
+  for (const seg of tomoyo.facts.siblingMenuGroups[0].variantNotes[0].segments ?? []) {
+    if (seg.kind === 'ref' && seg.ref.kind === 'node') {
+      assert.ok(tomoyoHeading.includes('node=' + seg.ref.nodeId), `apr22_0560 missing ref ${seg.ref.nodeId}`)
+    }
+  }
+
+  const slicedTomoyoDrawer = renderSurface(fixture.mods.NodeDetailPanel, {
+    data: tomoyo.chapter.section,
+    node: tomoyo.node,
+    attribution: tomoyo.chapter.attribution,
+    nodeIndex: new Map(
+      Object.entries(fixture.mods.sliceNodeIndex(tomoyo.chapter.section, tomoyo.node, slicedTomoyoMenus, nodeIndex)),
+    ),
+    lang,
+    steamMenus: slicedTomoyoMenus,
+    chapterHeading: tomoyo.chapter.section.title,
+  })
+  assert.equal(slicedTomoyoDrawer, tomoyo.drawer)
+
+  // 2. All 8 prompt-only options render one sibling <ol> list with all distinct variantNotes in a disclosure.
+  const promptOnlyCases = [
+    ['public/apr-21', 'apr21_0610', 2],
+    ['public/apr-21', 'apr21_0640', 2],
+    ['public/apr-22', 'apr22_0860', 3],
+    ['public/apr-22', 'apr22_0870', 3],
+    ['public/apr-23', 'apr23_0910', 2],
+    ['public/apr-23', 'apr23_0920', 2],
+    ['public/apr-23', 'apr23_0940', 2],
+    ['public/apr-23', 'apr23_0950', 2],
+  ] as const
+  for (const [sectionId, nodeId, expectedScopes] of promptOnlyCases) {
+    const item = getNode(sectionId, nodeId)
+    assert.equal(item.facts.parentLiveMenuCount, expectedScopes, nodeId)
+    assert.equal(item.facts.siblingMenuGroups.length, 1, nodeId)
+    const group = item.facts.siblingMenuGroups[0]
+    assert.equal(group.scopePriority, 'secondary', nodeId)
+    assert.equal(group.variantNotes.length, expectedScopes, nodeId)
+    assert.equal(count(item.siblingCard, '<ol '), 1, nodeId)
+    assert.equal(count(item.siblingCard, 'class="menu-alternative '), 0, nodeId)
+    assert.equal(count(item.siblingCard, 'data-sibling-scopes='), 1, nodeId)
+    const disclosure = item.siblingCard.split('data-sibling-scopes=')[1].split('</details>')[0]
+    assert.equal(count(disclosure, '<li>'), expectedScopes, nodeId)
+    for (const note of group.variantNotes) {
+      for (const seg of note.segments ?? []) {
+        if (seg.kind === 'ref' && seg.ref.kind === 'node') {
+          assert.ok(disclosure.includes('node=' + seg.ref.nodeId), `${nodeId} missing ref ${seg.ref.nodeId}`)
+        }
+      }
+    }
+  }
+
+  // 3. Variable-choice counterexamples apr22_0540 ("Kyou") and apr22_0550 ("Ryou") keep 2 separate sibling lists.
+  for (const nodeId of ['apr22_0540', 'apr22_0550']) {
+    const item = getNode('public/apr-22', nodeId)
+    assert.equal(item.facts.parentLiveMenuCount, 2, nodeId)
+    assert.equal(item.facts.siblingMenuGroups.length, 2, nodeId)
+    assert.deepEqual(
+      item.facts.siblingMenuGroups.map((g) => g.choices.length),
+      [3, 2],
+      nodeId,
+    )
+    assert.deepEqual(
+      item.facts.siblingMenuGroups.map((g) => g.scopePriority),
+      ['primary', 'primary'],
+      nodeId,
+    )
+    assert.equal(count(item.siblingCard, '<ol '), 2, nodeId)
+    assert.equal(count(item.siblingCard, 'class="menu-alternative '), 2, nodeId)
+    assert.equal(count(item.siblingCard, 'data-sibling-scopes='), 0, nodeId)
+  }
+
+  // 4. Branch-scoped single-menu counterexamples suppress variantNote.
+  for (const [sectionId, parentId] of [
+    ['public/apr-22', 'apr22_0370'],
+    ['public/apr-22', 'apr22_0600'],
+    ['nagisa', 'nagisa_1630'],
+  ] as const) {
+    const chapter = bySection.get(sectionId)!
+    const parentMenus = menusForNode(chapter.cards.get(parentId)!, steamMenus.menus)
+    assert.equal(parentMenus.length, 1, parentId)
+    for (const choice of parentMenus[0].choices) {
+      if (!choice.nodeId) continue
+      const item = getNode(sectionId, choice.nodeId)
+      assert.equal(item.facts.parentLiveMenuCount, 1, choice.nodeId)
+      assert.equal(item.facts.siblingMenuGroups.length, 1, choice.nodeId)
+      assert.equal(item.facts.siblingMenuGroups[0].scopePriority, 'none', choice.nodeId)
+      assert.equal(count(item.siblingCard, 'class="menu-alternative '), 0, choice.nodeId)
+      assert.equal(count(item.siblingCard, 'data-sibling-scopes='), 0, choice.nodeId)
+    }
+  }
+
+  // 5. Recalled historical menus still collapse to 1 historical menu via menusForNode.
+  for (const [sectionId, nodeId] of [
+    ['fuuko', 'fuuko_1690'],
+    ['fuuko', 'fuuko_1710'],
+    ['public/apr-24', 'apr24_0170'],
+    ['public/apr-24', 'apr24_0560'],
+  ] as const) {
+    const chapter = bySection.get(sectionId)!
+    const historical = menusForNode(chapter.cards.get(nodeId)!, steamMenus.menus)
+    assert.equal(historical.length, 1, nodeId)
+    assert.equal(historical[0].role, 'historical-choice', nodeId)
   }
 })
