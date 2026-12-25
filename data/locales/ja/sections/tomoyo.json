@@ -9,8 +9,6 @@
     "node.tomoyo_0040.text": "支度を始める",
     "node.tomoyo_0050.text": "4月26日",
     "node.tomoyo_0060.text": "デートで食事をする場所を選ぶ",
-    "node.tomoyo_0060.comment.summary": "{1}の条件を満たすと幸村が{0}に参加する。",
-    "node.tomoyo_0060.comment.caution": "",
     "node.tomoyo_0070.text": "外で食べる",
     "node.tomoyo_0080.text": "学食で食べる",
     "node.tomoyo_0090.text": "5月2日",

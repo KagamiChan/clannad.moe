@@ -44,7 +44,7 @@ private def hiddenArmsTest : IO Unit := do
   | .error _ => pure ()
   | .ok _ => throw (IO.userError "duplicate gamebook arms were accepted")
   let menu : GameMenu := ⟨⟨0,0⟩,0,#[]⟩
-  let variant : Guide.Variant := {id := "audit",active := true,choices := #[]}
+  let variant : Guide.Variant := {id := "audit", partnerNodeId := "partner", active := true, choices := #[]}
   let partnerArm (option : Nat) (route : Cursor) : Arm :=
     ⟨{state := {cursor := some route}},[(menu.cursor,option)],none⟩
   let partnerPair : ArmReplay := fun _ _ _ =>

@@ -173,9 +173,34 @@ def persistentTest : IO Unit := do
   let shortMoves := [.enter 0,.advance,.advance]
   let shortState ← IO.ofExcept ((replay p {} shortMoves).elim (.error "illegal write-only prefix") pure)
   let shortCert := Certificate.mk .steamDefault [] shortMoves shortState
+  -- A title entry / interrupt separating the write from the card must reset the
+  -- pending arm rather than accepting a cross-run pair.
+  let splitCode : Array Instr := #[
+    ⟨1, .test (.bin .eq (.read flag) (.lit 0)) 3⟩,
+    ⟨2, .set flag (.lit 1)⟩,
+    ⟨3, .returnmenu⟩,
+    ⟨4, .set lights increment⟩,
+    ⟨5, .returnmenu⟩]
+  let splitProg := programFor splitCode
+  let splitPoint : Guide.ScriptPoint := {(default : Guide.ScriptPoint) with scene := "seen0001.ss", line := 4}
+  let splitCard : Guide.Node := {(default : Guide.Node) with id := "split_light", kind := "option", scriptPoints := some #[splitPoint]}
+  let splitCh : Guide.Section := {(default : Guide.Section) with sectionId := "split", nodes := #[splitCard]}
+  let splitCat ← IO.ofExcept (catalog splitProg #[splitCh] {})
+  let splitWriteCursor ← IO.ofExcept (atLine splitProg 1 2)
+  let splitChanged := Expr.bin .ne (.read flag) (.lit 1)
+  let splitWriteGoal := Observation.mk splitWriteCursor (some .advance) none (some (splitChanged, true)) 0
+  let splitCardSite := (splitCat.goals[splitCard.id]!)[0]!
+  let splitCardGoal := {splitCardSite with action := some .advance}
+  let splitBound : PersistentBinding :=
+    { card := splitCard.id, site := splitCardSite,
+      goals := [⟨splitWriteGoal, false⟩, ⟨splitCardGoal, true⟩], span := 0, write := some splitWriteGoal }
+  let crossRunMoves := [.enter 0, .advance, .advance, .advance, .enter 0, .advance, .advance]
+  let crossRunState ← IO.ofExcept ((replay splitProg {} crossRunMoves).elim (.error "illegal cross-run fixture") pure)
+  let crossRunCert := Certificate.mk .steamDefault [] crossRunMoves crossRunState
   unless checkPersistent p c writeBound fullCert &&
-      !checkPersistent p c writeBound shortCert do
-    throw (IO.userError "write-only persistent binding lost the card or rejected a later title entry")
+      !checkPersistent p c writeBound shortCert &&
+      !checkPersistent splitProg splitCat splitBound crossRunCert do
+    throw (IO.userError "write-only persistent binding lost the card, accepted a cross-run pair, or rejected a later title entry")
   IO.println "Checked the paired clear and light changes, repeat entry, scope and source mutations."
 
 end Clannad.Verify

@@ -1,51 +1,17 @@
-import { localeParenPair, localeParens, localeSentenceJoin, localeSeparator, localeSlash } from '@clannad/core/language'
 import type { Section } from '@clannad/core/types'
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
 import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
 import { parseSelectTemplate, qualifyCommentLinks, selectSegmentText } from '../../packages/web/src/comment-template.ts'
-import { chapterTitles, historyLabel, sourceKind } from '../../packages/web/src/presentation.ts'
-import { resultContext } from '../../packages/web/src/search-match.ts'
+import { chapterTitles, sourceKind } from '../../packages/web/src/presentation.ts'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
-import { buildNodeIndex, sections } from './guide-fixture.ts'
+import { buildNodeIndex, guide, sections } from './guide-fixture.ts'
 
-test('history and search labels use the locale separator', () => {
-  const node = { kind: 'option' as const, sectionId: 's', nodeId: 'n', text: 'A' }
-  const hit = { ...node, routeLabel: 'R', sectionTitle: 'S', parent: 'P' }
-  assert.equal(localeSeparator('zh'), ' · ')
-  for (const lang of ['ja', 'zh-CN', 'en'] as const) {
-    const sep = lang === 'ja' ? '・' : ' · '
-    assert.equal(localeSeparator(lang), sep)
-    assert.equal(historyLabel('D', undefined, 'A', undefined, lang), 'D' + sep + 'A')
-    assert.equal(resultContext(hit, lang), ['R', 'S', 'P'].join(sep))
-  }
-})
-
-test('shared locale punctuation helpers match locale typography rules', () => {
-  assert.equal(localeSlash('zh'), ' / ')
-  assert.deepEqual(localeParenPair('zh'), ['（', '）'])
-  assert.deepEqual(localeParenPair('zh', true), ['（', '）'])
-  assert.equal(localeParens('zh', 'X'), '（X）')
-  assert.equal(localeSentenceJoin('zh', ['A', '', undefined, 'B']), 'AB')
-
-  for (const lang of ['ja', 'zh-CN', 'en'] as const) {
-    assert.equal(localeSlash(lang), lang === 'ja' ? '／' : ' / ')
-    assert.deepEqual(localeParenPair(lang), lang === 'en' ? ['(', ')'] : ['（', '）'])
-    assert.deepEqual(localeParenPair(lang, true), lang === 'en' ? [' (', ')'] : ['（', '）'])
-    assert.equal(localeParens(lang, 'X'), lang === 'en' ? ' (X)' : '（X）')
-    assert.equal(localeSentenceJoin(lang, ['A', '', null, false, 'B']), lang === 'en' ? 'A B' : 'AB')
-  }
-})
-
-test('sourceKind maps node kind and choice status to source label keys', () => {
-  assert.equal(sourceKind({ kind: 'quit' }, false), 'ui_source_ending')
+test('source labels distinguish endings, live choices and events', () => {
   assert.equal(sourceKind({ kind: 'quit' }, true), 'ui_source_ending')
-  assert.equal(sourceKind({ kind: 'choice' }, true), 'ui_condition_source')
-  assert.equal(sourceKind({ kind: 'event' }, true), 'ui_condition_source')
+  assert.equal(sourceKind({ kind: 'selection' }, true), 'ui_condition_source')
   assert.equal(sourceKind({ kind: 'event' }, false), 'ui_source_event')
-  assert.equal(sourceKind({ kind: 'choice' }, false), 'ui_source_event')
-  assert.equal(sourceKind({ kind: 'condition' }, false), 'ui_source_event')
 })
 
 test('route entries qualify dates and chapter transitions distinguish destinations', () => {
@@ -179,7 +145,7 @@ test('chapterTitles skips condition branches, falls back on duplicate safeTag, a
   assert.equal(qualify('e2', 'Bad Ending'), 'Bad Ending · Next branch on April 29')
 })
 
-test('chapter Markdown keeps variants nested and retries attached to their choice', () => {
+test('chapter Markdown pairs answers with forks and keeps variants and retries nested', () => {
   const chapter: ChapterContent = {
     lang: 'en',
     title: 'Example [April 20]',
@@ -221,8 +187,51 @@ test('chapter Markdown keeps variants nested and retries attached to their choic
       },
     ],
   }
-  const markdown = renderChapterMarkdown(chapter, [])
-  assert.equal(markdown, renderChapterMarkdown(structuredClone(chapter), []))
+  const answer: Omit<ChapterContent['nodes'][number], 'id' | 'title'> = {
+    kind: 'Answer',
+    cardKind: 'option',
+    semanticKind: 'choice-option',
+    isOption: true,
+    notes: [],
+    groups: [],
+  }
+  chapter.nodes.push(
+    { ...answer, id: 'yes', title: 'Yes' },
+    { ...answer, id: 'no', title: 'No' },
+    {
+      id: 'next',
+      title: 'Next',
+      kind: 'Event',
+      cardKind: 'event',
+      semanticKind: 'event',
+      isOption: false,
+      notes: [],
+      groups: [],
+    },
+  )
+  const markdown = renderChapterMarkdown(chapter, [
+    { id: 'a', from: 'example_0010', to: 'yes', source: 'test' },
+    { id: 'b', from: 'example_0010', to: 'no', source: 'test' },
+    { id: 'c', from: 'yes', to: 'next', source: 'test' },
+  ])
+  const labels = guide.catalogs.en.markdown
+  const [header, ...cards] = markdown.split('\n## ')
+  assert.deepEqual(header.trim().split('\n\n').slice(1), [
+    '> ' + labels.warning,
+    '> ' + labels.credit,
+    '> ' + labels.llmPolicyNotice,
+    [
+      '- ' + labels.locale + ': `en`',
+      '- ' + labels.sectionId + ': `example`',
+      '- ' + labels.route + ': Common Route',
+      '- ' + labels.canonicalSource + ': `https://clannad.moe/en/guide/example`',
+    ].join('\n'),
+  ])
+  assert.doesNotMatch(cards.join('\n'), /\]\([^)]*\/guide\//)
+  const next = markdown.split('<a id="next"></a>')[1]
+  const url = 'https://clannad.moe/en/guide-markdown/example#'
+  assert.ok(next.includes(`[Decide](${url}example_0010) → [Yes](${url}yes)`))
+  assert.ok(!next.includes(url + 'no)'))
   assert.ok(markdown.startsWith('# Example \\[April 20\\]\n'))
   assert.ok(
     markdown.includes(

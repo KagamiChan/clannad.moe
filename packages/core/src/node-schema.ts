@@ -68,7 +68,7 @@ export function nodeSchemas(zod: typeof z) {
   const flags = z.array(z.boolean()).length(8)
   const comment = z.strictObject({
     titleId: id.optional(),
-    summaryId: id,
+    summaryId: id.optional(),
     cautionId: id.optional(),
     eventNoteId: id.optional(),
     selectId: id.optional(),
