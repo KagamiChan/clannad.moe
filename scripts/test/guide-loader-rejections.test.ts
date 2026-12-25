@@ -151,7 +151,7 @@ test('catalog owners and translations must match the checked guide', () => {
 })
 
 test('event requirements and optionGroups reject invalid, duplicate, or redundant event metadata', () => {
-  for (const event of ['Baseball', '64HIT']) {
+  for (const event of ['Baseball', '64HIT'] as const) {
     const section = structuredClone(guide.sections.get('public/apr-15')!)
     const node = section.nodes.find((n) => n.id === 'apr15_0170')!
     node.comment!.optionGroups[0].eventRoles!.push({ event, role: 'required' })

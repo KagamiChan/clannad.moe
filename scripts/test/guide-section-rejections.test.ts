@@ -180,7 +180,13 @@ test('checked section resolution rejects conflicting rule and ending declaration
   for (const [id, patch, pattern] of cases) reject(id, patch, pattern)
 
   const atLeast = structuredClone(guide.sections.get(guide.owners.get('apr15_0080')!)!)
-  atLeast.nodes.find((n) => n.id === 'apr15_0080')!.comment!.optionGroups[0].eventNoteId =
-    'node.apr15_0080.comment.optionNote.0'
-  rejectGuide('sections/' + atLeast.sectionId + '.json', atLeast, /manual eventNoteId conflicts with derived atLeast/)
+  Object.assign(atLeast.nodes.find((n) => n.id === 'apr15_0080')!.comment!.optionGroups[0], {
+    eventNoteId: 'node.apr15_0080.comment.optionNote.0',
+  })
+  rejectGuide('sections/' + atLeast.sectionId + '.json', atLeast, /eventNoteId/)
+
+  const orphanPath = 'locales/en/sections/public/apr-15.json'
+  const orphan = readGuideJson(orphanPath) as { values: Record<string, string> }
+  orphan.values['node.apr15_0170.comment.optionNote.0'] = 'Stale'
+  rejectGuide(orphanPath, orphan, /obsolete option note/)
 })

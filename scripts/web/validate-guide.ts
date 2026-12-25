@@ -651,7 +651,6 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
           if (node.comment.selectId) referenced.add(node.comment.selectId)
           selectComments.push({ node, comment: node.comment })
           for (const group of node.comment.optionGroups) {
-            if (group.eventNoteId) referenced.add(group.eventNoteId)
             for (const choice of group.choices) optionChips.push({ node, ref: choice.choiceRef })
           }
         }
