@@ -252,146 +252,159 @@ test('node indexes follow the manifest and retain displayed owners across locali
   const ids = guide.manifest.routes.flatMap((route) =>
     route.sections.flatMap(({ sectionId }) => guide.sections.get(sectionId)!.nodes.map((n) => n.id)),
   )
-  const expectedEntries = {
-    en: {
-      apr14_0010: { sectionId: 'public/apr-14', text: 'April 14' },
-      apr16_0030: { sectionId: 'public/apr-16', text: 'Apologize' },
-      misae_0150: {
-        sectionId: 'misae',
-        text: 'Common Bad Ending',
-        endingMeta: {
-          safeTag: 'Apr 21 · After answer three',
-          guideNote: 'Any wrong answer leads to the Common Bad Ending after the third response on Misae’s route.',
-        },
-      },
-      apr23_0560: {
-        sectionId: 'public/apr-23',
-        text: 'Forbidden Route Ending',
-        endingMeta: {
-          safeTag: 'Apr 23 · Sunohara’s idea',
-          guideNote: 'Choose Yeah at Sunohara asks if he’s handsome to reach the Forbidden Route Ending.',
-          guideNoteSegments: [
-            { kind: 'text', text: 'Choose ' },
-            { kind: 'ref', text: 'Yeah', ref: { kind: 'node', sectionId: 'public/apr-23', nodeId: 'apr23_0540' } },
-            { kind: 'text', text: ' at ' },
-            {
-              kind: 'ref',
-              text: 'Sunohara asks if he’s handsome',
-              ref: { kind: 'node', sectionId: 'public/apr-23', nodeId: 'apr23_0530' },
-            },
-            { kind: 'text', text: ' to reach the Forbidden Route Ending.' },
-          ],
-        },
-      },
-      sunohara_0570: {
-        sectionId: 'sunohara',
-        text: 'Sunohara siblings’ Good Ending 2 (Repeat clear)',
-        endingMeta: {
-          safeTag: 'Repeat Sunohara clear',
-          guideNote:
-            'Each subsequent clear of the Sunohara siblings’ route gives Good Ending 2 without another Light Orb.',
-          guideNoteSegments: [
-            { kind: 'text', text: 'Each subsequent clear of ' },
-            { kind: 'ref', text: 'the Sunohara siblings’ route', ref: { kind: 'route', routeId: 'sunohara' } },
-            { kind: 'text', text: ' gives Good Ending 2 without another Light Orb.' },
-          ],
-        },
-      },
-    },
-    zh: {
-      apr14_0010: { sectionId: 'public/apr-14', text: '4月14日' },
-      apr16_0030: { sectionId: 'public/apr-16', text: '道个歉吧' },
-      misae_0150: {
-        sectionId: 'misae',
-        text: '公共 Bad Ending',
-        endingMeta: {
-          safeTag: '4/21 · 第三次回答后',
-          guideNote: '三次回答中只要有一次答错，第三次回答后就进入公共 Bad Ending。',
-        },
-      },
-      apr23_0560: {
-        sectionId: 'public/apr-23',
-        text: '禁断路线结局',
-        endingMeta: {
-          safeTag: '4/23 · 春原的新点子',
-          guideNote: '在春原问自己帅不帅选是啊，进入禁断路线结局。',
-          guideNoteSegments: [
-            { kind: 'text', text: '在' },
-            {
-              kind: 'ref',
-              text: '春原问自己帅不帅',
-              ref: { kind: 'node', sectionId: 'public/apr-23', nodeId: 'apr23_0530' },
-            },
-            { kind: 'text', text: '选' },
-            { kind: 'ref', text: '是啊', ref: { kind: 'node', sectionId: 'public/apr-23', nodeId: 'apr23_0540' } },
-            { kind: 'text', text: '，进入禁断路线结局。' },
-          ],
-        },
-      },
-      sunohara_0570: {
-        sectionId: 'sunohara',
-        text: '春原兄妹 Good Ending 2（重复通关）',
-        endingMeta: {
-          safeTag: '再次通关春原兄妹线',
-          guideNote: '再次通关春原兄妹线时进入 Good Ending 2，不再获得光玉。',
-          guideNoteSegments: [
-            { kind: 'text', text: '再次通关' },
-            { kind: 'ref', text: '春原兄妹线', ref: { kind: 'route', routeId: 'sunohara' } },
-            { kind: 'text', text: '时进入 Good Ending 2，不再获得光玉。' },
-          ],
-        },
-      },
-    },
-    ja: {
-      apr14_0010: { sectionId: 'public/apr-14', text: '4月14日' },
-      apr16_0030: { sectionId: 'public/apr-16', text: '謝っておく' },
-      misae_0150: {
-        sectionId: 'misae',
-        text: '共通バッドエンド',
-        endingMeta: {
-          safeTag: '4/21・三つ目の回答後',
-          guideNote: '美佐枝への答えを一つでも間違えると、三つ目の回答後に共通バッドエンドへ。',
-        },
-      },
-      apr23_0560: {
-        sectionId: 'public/apr-23',
-        text: '禁断ルートエンド',
-        endingMeta: {
-          safeTag: '4/23・春原の思いつき',
-          guideNote: '自分はかっこいいかと聞く春原でああを選ぶと禁断ルートエンドへ。',
-          guideNoteSegments: [
-            {
-              kind: 'ref',
-              text: '自分はかっこいいかと聞く春原',
-              ref: { kind: 'node', sectionId: 'public/apr-23', nodeId: 'apr23_0530' },
-            },
-            { kind: 'text', text: 'で' },
-            { kind: 'ref', text: 'ああ', ref: { kind: 'node', sectionId: 'public/apr-23', nodeId: 'apr23_0540' } },
-            { kind: 'text', text: 'を選ぶと禁断ルートエンドへ。' },
-          ],
-        },
-      },
-      sunohara_0570: {
-        sectionId: 'sunohara',
-        text: '春原兄妹グッドエンド 2（再クリア）',
-        endingMeta: {
-          safeTag: '春原兄妹ルートの2回目以降のクリア',
-          guideNote: '春原兄妹ルートの2回目以降はグッドエンド 2になり、光の玉は増えない。',
-          guideNoteSegments: [
-            { kind: 'ref', text: '春原兄妹ルート', ref: { kind: 'route', routeId: 'sunohara' } },
-            { kind: 'text', text: 'の2回目以降はグッドエンド 2になり、光の玉は増えない。' },
-          ],
-        },
-      },
-    },
-  } as const
+
+  const markedGuide = loadGuide((file) => {
+    const raw = readGuideJson(file)
+    const match = /^locales\/(en|zh|ja)\/(.+)\.json$/.exec(file)
+    if (!match) return raw
+    const [, lang, chunk] = match
+    const values = (raw as { values: Record<string, string> }).values
+    if (chunk === 'core') {
+      values['route.sunohara.name'] = `${lang}:sunohara-route`
+    } else if (chunk === 'sections/public/apr-14') {
+      values['node.apr14_0010.text'] = `${lang}:direct-text`
+    } else if (chunk === 'sections/public/apr-15') {
+      values['node.apr15_0030.text'] = `${lang}:choice-target-text`
+    } else if (chunk === 'sections/misae') {
+      values['node.misae_0150.text'] = `${lang}:plain-ending-text`
+      values['node.misae_0150.safeTag'] = `${lang}:plain-ending-tag`
+      values['node.misae_0150.guideNote'] = `${lang}:plain-ending-note`
+    } else if (chunk === 'sections/public/apr-23') {
+      values['node.apr23_0530.text'] = `${lang}:ref-parent`
+      values['node.apr23_0540.text'] = `${lang}:ref-choice`
+      values['node.apr23_0560.text'] = `${lang}:node-ref-ending-text`
+      values['node.apr23_0560.safeTag'] = `${lang}:node-ref-ending-tag`
+      values['node.apr23_0560.guideNote'] = `At {0} pick {1} (${lang}).`
+    } else if (chunk === 'sections/sunohara') {
+      values['node.sunohara_0570.text'] = `${lang}:route-ref-ending-text`
+      values['node.sunohara_0570.safeTag'] = `${lang}:route-ref-ending-tag`
+      values['node.sunohara_0570.guideNote'] = `Clear {0} again (${lang}).`
+    }
+    return raw
+  })
 
   for (const lang of searchLocales) {
+    const marked = markedGuide.buildNodeIndex(lang)
+    assert.deepEqual(Object.keys(marked), ids)
+    assert.deepEqual(marked.apr14_0010, {
+      sectionId: 'public/apr-14',
+      text: `${lang}:direct-text`,
+    })
+    assert.deepEqual(marked.apr16_0030, {
+      sectionId: 'public/apr-16',
+      text: `${lang}:choice-target-text`,
+    })
+    assert.deepEqual(marked.misae_0150, {
+      sectionId: 'misae',
+      text: `${lang}:plain-ending-text`,
+      endingMeta: {
+        safeTag: `${lang}:plain-ending-tag`,
+        guideNote: `${lang}:plain-ending-note`,
+      },
+    })
+    assert.deepEqual(marked.apr23_0560, {
+      sectionId: 'public/apr-23',
+      text: `${lang}:node-ref-ending-text`,
+      endingMeta: {
+        safeTag: `${lang}:node-ref-ending-tag`,
+        guideNote: `At ${lang}:ref-parent pick ${lang}:ref-choice (${lang}).`,
+        guideNoteSegments: [
+          { kind: 'text', text: 'At ' },
+          {
+            kind: 'ref',
+            text: `${lang}:ref-parent`,
+            ref: { kind: 'node', sectionId: 'public/apr-23', nodeId: 'apr23_0530' },
+          },
+          { kind: 'text', text: ' pick ' },
+          {
+            kind: 'ref',
+            text: `${lang}:ref-choice`,
+            ref: { kind: 'node', sectionId: 'public/apr-23', nodeId: 'apr23_0540' },
+          },
+          { kind: 'text', text: ` (${lang}).` },
+        ],
+      },
+    })
+    assert.deepEqual(marked.sunohara_0570, {
+      sectionId: 'sunohara',
+      text: `${lang}:route-ref-ending-text`,
+      endingMeta: {
+        safeTag: `${lang}:route-ref-ending-tag`,
+        guideNote: `Clear ${lang}:sunohara-route again (${lang}).`,
+        guideNoteSegments: [
+          { kind: 'text', text: 'Clear ' },
+          { kind: 'ref', text: `${lang}:sunohara-route`, ref: { kind: 'route', routeId: 'sunohara' } },
+          { kind: 'text', text: ` again (${lang}).` },
+        ],
+      },
+    })
+
     const index = buildNodeIndex(lang)
+    const core = guide.chunkValues(lang, 'core')
+    const apr14 = guide.chunkValues(lang, 'sections/public/apr-14')
+    const apr15 = guide.chunkValues(lang, 'sections/public/apr-15')
+    const misae = guide.chunkValues(lang, 'sections/misae')
+    const apr23 = guide.chunkValues(lang, 'sections/public/apr-23')
+    const sunohara = guide.chunkValues(lang, 'sections/sunohara')
+
     assert.deepEqual(Object.keys(index), ids)
-    for (const [nodeId, expected] of Object.entries(expectedEntries[lang])) {
-      assert.deepEqual(index[nodeId], expected, `${lang}/${nodeId}`)
-    }
+    assert.deepEqual(index.apr14_0010, {
+      sectionId: 'public/apr-14',
+      text: apr14['node.apr14_0010.text'],
+    })
+    assert.deepEqual(index.apr16_0030, {
+      sectionId: 'public/apr-16',
+      text: apr15['node.apr15_0030.text'],
+    })
+    assert.deepEqual(index.misae_0150, {
+      sectionId: 'misae',
+      text: misae['node.misae_0150.text'],
+      endingMeta: {
+        safeTag: misae['node.misae_0150.safeTag'],
+        guideNote: misae['node.misae_0150.guideNote'],
+      },
+    })
+
+    const nodeRefEnding = index.apr23_0560
+    assert.equal(nodeRefEnding.sectionId, 'public/apr-23')
+    assert.equal(nodeRefEnding.text, apr23['node.apr23_0560.text'])
+    assert.equal(nodeRefEnding.endingMeta?.safeTag, apr23['node.apr23_0560.safeTag'])
+    const nodeRefSegments = nodeRefEnding.endingMeta?.guideNoteSegments
+    assert.ok(nodeRefSegments?.length)
+    assert.equal(nodeRefEnding.endingMeta?.guideNote, selectSegmentText(nodeRefSegments))
+    assert.doesNotMatch(nodeRefEnding.endingMeta?.guideNote ?? '', /\{\d+\}/)
+    assert.deepEqual(
+      nodeRefSegments
+        .filter((segment) => segment.kind === 'ref')
+        .sort((a, b) =>
+          a.ref.kind === 'node' && b.ref.kind === 'node' ? a.ref.nodeId.localeCompare(b.ref.nodeId) : 0,
+        ),
+      [
+        {
+          kind: 'ref',
+          text: apr23['node.apr23_0530.text'],
+          ref: { kind: 'node', sectionId: 'public/apr-23', nodeId: 'apr23_0530' },
+        },
+        {
+          kind: 'ref',
+          text: apr23['node.apr23_0540.text'],
+          ref: { kind: 'node', sectionId: 'public/apr-23', nodeId: 'apr23_0540' },
+        },
+      ],
+    )
+
+    const routeRefEnding = index.sunohara_0570
+    assert.equal(routeRefEnding.sectionId, 'sunohara')
+    assert.equal(routeRefEnding.text, sunohara['node.sunohara_0570.text'])
+    assert.equal(routeRefEnding.endingMeta?.safeTag, sunohara['node.sunohara_0570.safeTag'])
+    const routeRefSegments = routeRefEnding.endingMeta?.guideNoteSegments
+    assert.ok(routeRefSegments?.length)
+    assert.equal(routeRefEnding.endingMeta?.guideNote, selectSegmentText(routeRefSegments))
+    assert.doesNotMatch(routeRefEnding.endingMeta?.guideNote ?? '', /\{\d+\}/)
+    assert.deepEqual(
+      routeRefSegments.filter((segment) => segment.kind === 'ref'),
+      [{ kind: 'ref', text: core['route.sunohara.name'], ref: { kind: 'route', routeId: 'sunohara' } }],
+    )
   }
 })
 

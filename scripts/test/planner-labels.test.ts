@@ -8,7 +8,7 @@ import { test } from 'vitest'
 import { generateGraph, generatePlanner } from '../planner/generate-planner.ts'
 import { createPathPlanner } from '@clannad/core/path-planner'
 import type { NeutralSection } from '@clannad/core/types'
-import { guide, readLocale } from './guide-fixture.ts'
+import { guide } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
 import { planner } from './planner-fixture.ts'
 
@@ -180,84 +180,43 @@ test('generateGraph derives clearTargets automatically for multi-ending clear bi
   assert.equal(graph.clearTargets?.[6], undefined)
 })
 
-test('schoolClearLabel selects localized node titles or route labels for school clears', () => {
+test('schoolClearLabel selects display titles for title flags, route labels for route flags, and falls back when unloaded', () => {
   assert.equal(data.clears[4], 'fujibayashi_0660')
   assert.ok(data.preferences.schoolOrder.includes(4))
 
-  const expectedByLocale: Record<'en' | 'zh' | 'ja', Record<number, { label: string; fallback: string }>> = {
-    en: {
-      1: { label: 'Nagisa’s Good Ending', fallback: 'Nagisa’s Good Ending' },
-      2: { label: 'Fuko Ibuki', fallback: 'Fuko’s True Ending' },
-      3: { label: 'Tomoyo Sakagami', fallback: 'Tomoyo’s Light Orb' },
-      4: { label: 'Kyou’s Light Orb', fallback: 'Kyou’s Light Orb' },
-      5: { label: 'Kotomi Ichinose', fallback: 'Kotomi’s Light Orb' },
-      6: { label: 'Yukine Miyazawa', fallback: 'Yukine’s Good Ending' },
-      9: { label: 'Youhei Sunohara / Mei Sunohara', fallback: 'Sunohara siblings’ Light Orb' },
-      12: { label: 'Kappei Hiiragi', fallback: 'Kappei’s Light Orb' },
-      13: { label: 'Misae Sagara', fallback: 'Misae’s Good Ending' },
-      15: { label: 'Koumura’s Light Orb', fallback: 'Koumura’s Light Orb' },
-      30: { label: 'Yukine’s Light Orb', fallback: 'Yukine’s Light Orb' },
-      31: { label: 'Misae’s Light Orb', fallback: 'Misae’s Light Orb' },
-    },
-    zh: {
-      1: { label: '渚 Good Ending', fallback: '渚 Good Ending' },
-      2: { label: '伊吹风子', fallback: '风子 True Ending' },
-      3: { label: '坂上智代', fallback: '智代的光玉' },
-      4: { label: '杏的光玉', fallback: '杏的光玉' },
-      5: { label: '一之濑琴美', fallback: '琴美的光玉' },
-      6: { label: '宫泽有纪宁', fallback: '有纪宁 Good Ending' },
-      9: { label: '春原阳平 / 春原芽衣', fallback: '春原兄妹的光玉' },
-      12: { label: '柊胜平', fallback: '胜平的光玉' },
-      13: { label: '相乐美佐枝', fallback: '美佐枝 Good Ending' },
-      15: { label: '幸村的光玉', fallback: '幸村的光玉' },
-      30: { label: '有纪宁的光玉', fallback: '有纪宁的光玉' },
-      31: { label: '美佐枝的光玉', fallback: '美佐枝的光玉' },
-    },
-    ja: {
-      1: { label: '渚グッドエンド', fallback: '渚グッドエンド' },
-      2: { label: '伊吹風子', fallback: '風子トゥルーエンド' },
-      3: { label: '坂上智代', fallback: '智代の光の玉' },
-      4: { label: '杏の光の玉', fallback: '杏の光の玉' },
-      5: { label: '一ノ瀬ことみ', fallback: 'ことみの光の玉' },
-      6: { label: '宮沢有紀寧', fallback: '有紀寧グッドエンド' },
-      9: { label: '春原陽平／春原芽衣', fallback: '春原兄妹の光の玉' },
-      12: { label: '柊勝平', fallback: '勝平の光の玉' },
-      13: { label: '相楽美佐枝', fallback: '美佐枝グッドエンド' },
-      15: { label: '幸村の光の玉', fallback: '幸村の光の玉' },
-      30: { label: '有紀寧の光の玉', fallback: '有紀寧の光の玉' },
-      31: { label: '美佐枝の光の玉', fallback: '美佐枝の光の玉' },
-    },
-  }
+  const titleFlags = new Set([1, 4, 15, 30, 31])
+  const routeFlags = new Set([2, 3, 5, 6, 9, 12, 13])
+  assert.deepEqual(
+    [...titleFlags, ...routeFlags].sort((a, b) => a - b),
+    [...data.preferences.schoolOrder].sort((a, b) => a - b),
+    'schoolOrder coverage',
+  )
 
-  for (const locale of ['en', 'zh', 'ja'] as const) {
-    const index = guide.buildNodeIndex(locale)
-    const core = readLocale(locale, 'core.json').values
-    const routeLabel = (section: string) => core['route.' + section + '.label']
-    const displayTitle = (id: string) => index[id].text
-    const expected = expectedByLocale[locale]
+  const routeLabel = (section: string) => `route:${section}`
+  const displayTitle = (id: string) => `title:${id}`
 
-    assert.deepEqual(
-      Object.keys(expected)
-        .map(Number)
-        .sort((a, b) => a - b),
-      [...data.preferences.schoolOrder].sort((a, b) => a - b),
-      `${locale} schoolOrder coverage`,
+  for (const flag of data.preferences.schoolOrder) {
+    const id = data.clears[flag]
+    const expected = titleFlags.has(flag) ? `title:${id}` : `route:${planner.sectionOf(id)}`
+    assert.equal(
+      schoolClearLabel(id, data.clears, planner.sectionOf, routeLabel, displayTitle),
+      expected,
+      `flag ${flag}`,
     )
-
-    for (const flag of data.preferences.schoolOrder) {
-      const id = data.clears[flag]
-      const actual = schoolClearLabel(id, data.clears, planner.sectionOf, routeLabel, displayTitle)
-      assert.equal(actual, expected[flag].label, `${locale} flag ${flag}`)
-      assert.equal(
-        schoolClearLabel(id, undefined, undefined, routeLabel, displayTitle),
-        expected[flag].fallback,
-        `${locale} flag ${flag} unloaded fallback`,
-      )
-      assert.equal(
-        schoolClearLabel(id, data.clears, undefined, routeLabel, displayTitle),
-        expected[flag].fallback,
-        `${locale} flag ${flag} missing sectionOf fallback`,
-      )
-    }
+    assert.equal(
+      schoolClearLabel(id, undefined, undefined, routeLabel, displayTitle),
+      `title:${id}`,
+      `flag ${flag} unloaded fallback`,
+    )
+    assert.equal(
+      schoolClearLabel(id, data.clears, undefined, routeLabel, displayTitle),
+      `title:${id}`,
+      `flag ${flag} missing sectionOf fallback`,
+    )
+    assert.equal(
+      schoolClearLabel(id, undefined, planner.sectionOf, routeLabel, displayTitle),
+      `title:${id}`,
+      `flag ${flag} missing clears fallback`,
+    )
   }
 })
