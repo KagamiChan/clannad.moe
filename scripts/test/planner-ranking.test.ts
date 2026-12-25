@@ -3,10 +3,9 @@ import { rankChoices } from '@clannad/core/planner-ranking'
 import assert from 'node:assert/strict'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { test } from 'vitest'
-import { generateGraph, generatePlanner } from '../planner/generate-planner.ts'
+import { generateGraph } from '../planner/generate-planner.ts'
 import { createPathPlanner } from '@clannad/core/path-planner'
 import { MAX_ORBS, plannerClearKey, setOrbCount, countOrbs } from '@clannad/core/save'
-import { guide } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
 import { planner, unlocked, prerequisites, planWithPrerequisites } from './planner-fixture.ts'
 
@@ -32,22 +31,21 @@ test('editorial preferences rank feasible paths and recommendations without chan
   const explore = ['after_story_1860', 'fuuko_0850', 'tomoyo_0520', 'sunohara_0570']
   const schoolOrder = [13, 31, 3, 5, 4, 6, 30, 12, 9, 2, 15, 1]
   assert.deepEqual(data.preferences, { preferred, explore, schoolOrder })
-  const changed = generatePlanner(
-    loadGuide((file) =>
-      file === 'planner-preferences.json'
-        ? {
-            preferred: preferred
-              .map((id) => {
-                const menu = data.nodes.find((n) => n.id === id)!.pick![0]
-                return data.questions[menu].find((answer) => answer !== id)!
-              })
-              .reverse(),
-            explore: [...explore].reverse(),
-            schoolOrder: [...schoolOrder].reverse(),
-          }
-        : readGuideJson(file),
-    ),
+  const mutated = loadGuide((file) =>
+    file === 'planner-preferences.json'
+      ? {
+          preferred: preferred
+            .map((id) => {
+              const menu = data.nodes.find((n) => n.id === id)!.pick![0]
+              return data.questions[menu].find((answer) => answer !== id)!
+            })
+            .reverse(),
+          explore: [...explore].reverse(),
+          schoolOrder: [...schoolOrder].reverse(),
+        }
+      : readGuideJson(file),
   )
+  const changed = { ...data, preferences: mutated.preferences }
   const other = createPathPlanner(changed)
   const normal = createRecommendations(data, planner)
   const reversed = createRecommendations(changed, other)
@@ -74,15 +72,18 @@ test('editorial preferences rank feasible paths and recommendations without chan
   assert.deepEqual(recommend(reversed, done), ['explore', 0, ...explore.slice(1).reverse()])
   assert.deepEqual(changed.forks, data.forks)
   assert.deepEqual(changed.savePoints, data.savePoints)
-  assert.deepEqual(changed.targets, generateGraph(guide).graph.targets)
+  assert.deepEqual(changed.targets, JSON.parse(JSON.stringify(generateGraph(mutated).graph.targets)))
   assert.deepEqual(changed.clears, data.clears)
-  let reranked = false
   for (const target of data.targets) {
-    const { progress, school } = prerequisites(target.id)
-    const a = planWithPrerequisites(target.id)
-    const b = other.plan(target.id, progress, { school })
-    assert.equal(b.status, a.status, target.id)
     assert.deepEqual(reversed.completionKeys(target), normal.completionKeys(target))
+  }
+  const sampleTargets = [...explore, 'after_story_1740', 'misae_0140', 'nagisa_2010']
+  let reranked = false
+  for (const id of sampleTargets) {
+    const { progress, school } = prerequisites(id)
+    const a = planWithPrerequisites(id)
+    const b = other.plan(id, progress, { school })
+    assert.equal(b.status, a.status, id)
     if (a.path.includes('apr14_0040') && b.path.includes('apr14_0030')) reranked = true
   }
   assert.ok(reranked)

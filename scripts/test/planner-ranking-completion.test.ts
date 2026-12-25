@@ -3,8 +3,9 @@ import { createRecommendations } from '../../packages/web/src/planner-recommenda
 import assert from 'node:assert/strict'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { test } from 'vitest'
-import { generatePlanner } from '../planner/generate-planner.ts'
+import { deriveCompletionKeys, generateGraph } from '../planner/generate-planner.ts'
 import { createPathPlanner } from '@clannad/core/path-planner'
+import type { PlannerData } from '@clannad/core/planner-types'
 import { plannerClearKey } from '@clannad/core/save'
 import type { guide } from './guide-fixture.ts'
 
@@ -23,7 +24,16 @@ test('completion follows checked replay guards and isolates shared endings', () 
       }
     return raw
   })
-  const snapshot = generatePlanner(changed)
+  const { graph } = generateGraph(changed)
+  const snapshot: PlannerData = {
+    ...graph,
+    completionKeys: deriveCompletionKeys(graph, changed),
+    preferences: changed.preferences,
+    saveDates: {},
+    savePoints: [],
+    saveRequirements: {},
+    saveChoices: {},
+  }
   const { isCompleted } = createRecommendations(snapshot, createPathPlanner(snapshot))
   const target = (id: string) => snapshot.targets.find((t) => t.id === id)!
   const replay = target('after_story_1740')

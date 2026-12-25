@@ -27,9 +27,10 @@ function clear(flag: number, matches = true): PersistentGate {
   return { kind: 'clear', flag, matches }
 }
 
-export function generatePlanner(guide = loadGuide()): PlannerData {
-  const { graph } = generateGraph(guide)
-  const compiled = { ...graph, transfers: historySets(graph).schoolTransfers() }
+export function deriveCompletionKeys(
+  graph: Pick<PlannerGraph, 'targets'>,
+  guide = loadGuide(),
+): PlannerData['completionKeys'] {
   const completionKeys: PlannerData['completionKeys'] = {}
   for (const target of graph.targets) {
     completionKeys[target.id] = [target.eventKey ?? target.id]
@@ -45,6 +46,13 @@ export function generatePlanner(guide = loadGuide()): PlannerData {
   for (const a of guide.achievements) {
     if (a.kind === 'target' && a.independent) completionKeys[a.targetId] = [achievementKey(a.id)]
   }
+  return completionKeys
+}
+
+export function generatePlanner(guide = loadGuide()): PlannerData {
+  const { graph } = generateGraph(guide)
+  const compiled = { ...graph, transfers: historySets(graph).schoolTransfers() }
+  const completionKeys = deriveCompletionKeys(graph, guide)
   return { ...compiled, ...deriveSavePoints(compiled), completionKeys, preferences: guide.preferences }
 }
 
