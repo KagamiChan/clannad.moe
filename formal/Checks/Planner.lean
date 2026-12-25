@@ -92,6 +92,13 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
         for f in failures do IO.println s!"{f.status} {f.id}: {f.message}"
         throw (IO.userError "planner baseline failed")
       -- The VM contradicts the missing first-clear effect in every case.
+      -- A bypass absent from the corpus must still invalidate a universal lockout.
+      let altered := g.nodes.map fun n =>
+        if n.id == "apr17_0220" then {n with edges := n.edges.push {to := "kotomi_0950", gates := none, unresolved := none}}
+        else n
+      let paths := deadlineFindings book (Std.HashMap.ofList (altered.toList.map fun n => (n.id, n))) db g.roots.school
+      unless paths["deadline/apr15_0050/0:apr15_0060:kotomi/lockout"]?.any (·.status == "ERROR") do
+        throw (IO.userError "a planner bypass of the later route lockout was accepted")
       -- A missing prior or fork prevents a repeat check, while a missing
       -- continuation contradicts the witnessed bypass.
       let card := "tomoyo_0930"

@@ -30,6 +30,9 @@ export const DECLARATION_FAMILIES = [
   'targetRule',
   'comment.rules',
   'endingMeta.guideNote',
+  'routeCommit',
+  'routeDeadlines',
+  'endingExclusions',
 ] as const
 
 export type DeclarationFamily = (typeof DECLARATION_FAMILIES)[number]

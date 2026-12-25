@@ -23,7 +23,7 @@ def workItems (p : Program) (book : Array Guide.Section) (c : Catalog)
   for ch in book do
     if !scope.sectionMatches ch.sectionId then continue
     if scope.includes .badges then
-      work := work ++ badgeTasks p c ch ++ optionGroupTasks p c ch
+      work := work ++ badgeTasks p c ch ++ endingExclusionTasks p c ch ++ optionGroupTasks p c ch
     let histories := chapterHistorySites c ch
     let localHistory := !ch.nodes.any (usesSchoolSave c)
     work := work ++ graphTasks p c ch histories localHistory scope

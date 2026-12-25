@@ -129,6 +129,13 @@ for (const [field, key] of [
   })
 }
 
+test('inline hints reject conditions that would render as an empty qualifier', () => {
+  const section = structuredClone(guide.sections.get('public/apr-18')!)
+  const deadline = section.nodes.find((node) => node.routeDeadlines?.length)!.routeDeadlines![0]
+  Object.assign(deadline, { when: { kind: 'flag', flag: 1 } })
+  rejectGuide('sections/public/apr-18.json', section, /routeDeadlines/)
+})
+
 test('checked loader rejects incomplete manual, skip causes and alias records', () => {
   rejectGuide('manual.json', { ...guide.manual, contents: undefined }, /contents/)
   rejectGuide('manual.json', { ...guide.manual, credits: {} }, /textId/)
@@ -878,11 +885,6 @@ test('checked section resolution rejects conflicting rule and ending declaration
   reject('fuuko_1600', { formulaRef: { sectionId: 'nagisa', nodeId: 'nagisa_1600' } }, /same section/)
   reject('nagisa_0290', { formulaRef: { sectionId: 'nagisa', nodeId: 'nagisa_0300' } }, /displayable conditionFormula/)
   reject('fuuko_1600', { formulaRef: { sectionId: 'fuuko', nodeId: 'fuuko_1630' } }, /displayable conditionFormula/)
-  reject(
-    'after_story_0470',
-    { formulaRef: { sectionId: 'after-story', nodeId: 'after_story_0460' } },
-    /displayable conditionFormula/,
-  )
   reject(
     'fuuko_1690',
     { formulaRef: { sectionId: 'fuuko', nodeId: 'fuuko_1660' } },

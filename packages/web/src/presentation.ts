@@ -410,7 +410,9 @@ export function projectNodeSemantics(
       !node.progressRequirement &&
       !orbRequirement,
     ),
-    showOrbInChapter: Boolean(model.semanticKind === 'condition' && orbRequirement),
+    showOrbInChapter: Boolean(
+      model.semanticKind === 'condition' && orbRequirement && !facts.rules?.length && !facts.hint,
+    ),
   }
 
   const tail: SemanticBlockKind[] = ['jumps', 'routes', 'commentNote', 'paths', 'events', 'referenced']

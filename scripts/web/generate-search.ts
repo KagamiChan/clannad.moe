@@ -261,7 +261,12 @@ export function generateSearchIndexes(
 
     const source = sources[lang]
     const { sections: values, nodeIndex: labels } = source
-    const nodeIndex = new Map([...labels].map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
+    const nodeIndex = new Map(
+      [...labels].map(([id, entry]) => [
+        id,
+        { ...entry, parentId: parents.get(id), choiceRef: guide.nodeIndex.get(id)?.node.choiceRef },
+      ]),
+    )
     const derivedAsides = deriveSkillAsideKeys(neutralSections, guide.menuTable)
     const docs = new Map<string, SearchDoc>()
     const sections = neutralSections.map((section) => {

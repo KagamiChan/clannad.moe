@@ -159,7 +159,9 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
   let lights := opts.lights book
   let badgesTask ← if opts.includes .badges then
     some <$> IO.asTask (IO.lazyPure fun _ =>
-      chapters.flatMap fun ch => badgeFindings ch d.proved ++ optionGroupFindings ch d.proved)
+      chapters.flatMap fun ch =>
+        badgeFindings ch d.proved ++ commitExclusivityFindings ch d.db ++
+          endingExclusionFindings ch d.db ++ optionGroupFindings ch d.proved)
   else pure none
   let formulaTask ← if opts.includes .history then
     some <$> IO.asTask (IO.lazyPure fun _ =>
@@ -348,7 +350,9 @@ def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
   let mut jobs : Array (_root_.Task (Except IO.Error (Array (String × String)))) := #[]
   if opts.includes .badges then
     jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
-      (chapters.flatMap fun ch => badgeFindings ch proved ++ optionGroupFindings ch proved).filterMap fun f =>
+      (chapters.flatMap fun ch =>
+        badgeFindings ch proved ++ commitExclusivityFindings ch db ++
+          endingExclusionFindings ch db ++ optionGroupFindings ch proved).filterMap fun f =>
         if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none))
   if opts.includes .graph then
     jobs := jobs.push (← IO.asTask do
@@ -472,11 +476,13 @@ def openGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
     (lookup : Cursor → Array Path) (downstreamGaps : Std.HashSet (String × String))
     (skipCausesGaps : Thunk (Std.HashSet (String × String)))
     (saveBindingsGaps : Thunk (Std.HashSet (String × String)))
-    (promptGaps menuOutcomeGaps menuLoopGaps : Thunk (Std.HashSet String))
+    (commitExclusivityGaps endingExclusionGaps promptGaps menuOutcomeGaps menuLoopGaps : Thunk (Std.HashSet String))
     (menuAvailabilityGaps : Thunk (Std.HashSet (String × String)))
     (kind id : String) : Bool :=
   match kind with
   | "badge" => !proved.contains ("badge", id)
+  | "commitExclusivity" => commitExclusivityGaps.get.contains id
+  | "endingExclusion" => endingExclusionGaps.get.contains id
   | "optionGroup" => !proved.contains ("optionGroup", id)
   | "cardMapping" => true
   | "edge" =>
@@ -568,6 +574,12 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
       Std.HashSet.ofList (rows.toList.filterMap fun f =>
         if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
     | none => {}
+  let commitExclusivityGaps := Thunk.mk fun _ =>
+    Std.HashSet.ofList ((chapters.flatMap fun ch => commitExclusivityFindings ch db).toList.filterMap fun f =>
+      if f.status == "EVIDENCE_GAP" then some f.id else none)
+  let endingExclusionGaps := Thunk.mk fun _ =>
+    Std.HashSet.ofList ((chapters.flatMap fun ch => endingExclusionFindings ch db).toList.filterMap fun f =>
+      if f.status == "EVIDENCE_GAP" then some f.id else none)
   let saveBindingsGaps : Thunk (Std.HashSet (String × String)) := Thunk.mk fun _ =>
     if opts.sectionId.isNone then
       match saveData with
@@ -592,7 +604,7 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
   let lookup := historyLookup db
   return previous.filter fun (kind, id) =>
     isGapStillOpen p c chapters menus claims db proved lookup downstreamGaps skipCausesGaps saveBindingsGaps
-      promptGaps menuOutcomeGaps menuLoopGaps menuAvailabilityGaps kind id
+      commitExclusivityGaps endingExclusionGaps promptGaps menuOutcomeGaps menuLoopGaps menuAvailabilityGaps kind id
 
 @[noinline] private def runFinalReportImpl (p : Program) (graph : Graph) (c : Catalog)
     (book chapters : Array Guide.Section) (table : Guide.Menus) (menus : Array GameMenu)

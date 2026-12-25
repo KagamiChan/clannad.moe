@@ -24,6 +24,23 @@ afterAll(async () => {
   await fixture.close()
 })
 
+test('route hints only bind the committing answer when a sibling can enter another route automatically', async () => {
+  const { chapters } = await fixture.getLocale('en', false)
+  const { cards } = chapters.find((chapter) => chapter.sectionId === 'public/apr-24')!
+  for (const [menu, option] of [
+    ['apr24_0380', 'apr24_0390'],
+    ['apr24_0450', 'apr24_0470'],
+    ['apr24_0820', 'apr24_0830'],
+  ]) {
+    const refs = cards
+      .get(menu)!
+      .comment!.selectSegments!.flatMap((segment) =>
+        segment.kind === 'ref' && segment.ref.kind === 'node' ? [segment.ref.nodeId] : [],
+      )
+    assert.deepEqual(refs, [option])
+  }
+})
+
 test('unified semantic projection preserves corpus parity across reading and Markdown', async () => {
   const { ui, nodeIndex, steamMenus, chapters } = await fixture.getLocale('en', false)
   const counterFlags = new Set(guide.saves.clears.filter((c) => c.kind === 'counter').map((c) => c.flag))
@@ -183,7 +200,7 @@ test('unified semantic projection preserves corpus parity across reading and Mar
   }
   assert.equal(endingCount, 49)
   assert.equal(savePointCount, 16)
-  assert.equal(basisOnlyCount, 31)
+  assert.equal(basisOnlyCount, 13)
   assert.ok(ruledConditionCount >= 44)
   assert.equal(conditionBranchParentCount, 473)
   assert.equal(choiceOptionParentCount, 652)
@@ -207,8 +224,7 @@ test('real-node semantic projection and commentNote ordering', async () => {
   assert.deepEqual(groupTags(nagisa2010), ['commentNote', 'caution'])
 
   const as0541 = await entryOf('after-story', 'after_story_0541')
-  assert.equal(as0541.groups[0].kind, 'basis')
-  assert.equal(as0541.groups[0].items[0].parts[0].text, ui.ui_detail_guard)
+  assert.equal(as0541.groups[0].kind, 'require')
   const as0550 = await entryOf('after-story', 'after_story_0550')
   assert.ok(
     as0550.groups.findIndex((g) => g.kind === 'caution') <
@@ -221,18 +237,23 @@ test('real-node semantic projection and commentNote ordering', async () => {
   )
   const afterStory = await fixture.mods.loadChapter('after-story', 'en')
   const afterStoryMd = renderChapterMarkdown(afterStory.content, [])
-  for (const [id, expected] of [
-    ['after_story_0460', ui.ui_light_orbs + ' ≥ 11'],
-    ['after_story_1620', ui.ui_light_orbs + ' = 13'],
+  // Orbs-threshold conditions now render directly from conditionFormula without falling back to basis.
+  for (const [id, expectedDigits] of [
+    ['after_story_0460', '11'],
+    ['after_story_1620', '13'],
   ] as const) {
-    const basis = afterStory.content.nodes.find((n) => n.id === id)!.groups.find((g) => g.kind === 'basis')!
-    assert.deepEqual(
-      basis.items.map((row) => row.parts.map((p) => p.text).join('')),
-      [expected],
-      id + ' must emit Light Orbs threshold instead of generic Counter',
+    const entry = afterStory.content.nodes.find((n) => n.id === id)!
+    assert.ok(
+      entry.groups.some((g) => g.kind === 'require'),
+      id + ' should render orbs conditionFormula as a require group',
+    )
+    assert.equal(
+      entry.groups.find((g) => g.kind === 'basis'),
+      undefined,
+      id + ' should not fall back to basis once orbs formula is displayable',
     )
     const nodeMd = sliceMd(afterStoryMd, id)
-    assert.ok(nodeMd.includes('**' + ui.ui_detail_basis + '**\n\n- ' + expected), id + ' markdown orb threshold')
+    assert.ok(nodeMd.includes(expectedDigits), id + ' markdown must include numeric orb threshold')
     assert.ok(!nodeMd.includes('- ' + ui.ui_detail_counter), id + ' markdown must not emit generic Counter')
   }
 

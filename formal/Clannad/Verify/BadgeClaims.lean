@@ -20,7 +20,62 @@ def routeTargets : String → Array String
   | "naoyuki" => #["after_story_1760"]
   | "ushio" => #["after_story_1860"]
   | "kouko" => #["after_story_1840"]
+  | "gunfight" => #["gunfight_0760", "gunfight_0770", "gunfight_0780"]
   | _ => #[]
+
+def schoolRouteKeys : Array String :=
+  #["misae", "tomoyo", "yukine", "kyou", "ryou", "kappei", "mei", "kotomi", "fuko", "nagisa", "koumura", "gunfight"]
+
+def sectionRouteKeys : String → Array String
+  | "misae" => #["misae"]
+  | "tomoyo" => #["tomoyo"]
+  | "yukine" => #["yukine"]
+  | "fujibayashi" => #["kyou", "ryou"]
+  | "kappei" => #["kappei"]
+  | "sunohara" => #["mei"]
+  | "kotomi" => #["kotomi"]
+  | "fuuko" => #["fuko"]
+  | "nagisa" => #["nagisa", "koumura"]
+  | "gunfight" => #["gunfight"]
+  | _ => #[]
+
+/-- Evaluate a card-history condition formula against cards already observed in the current run. -/
+def evalSeenFormula (seen : Std.HashSet String) : Guide.ConditionFormula → Bool
+  | .picked r | .observed r => seen.contains r.nodeId
+  | .not e => !evalSeenFormula seen e
+  | .all xs => xs.attach.all fun x =>
+    have := Array.sizeOf_lt_of_mem x.property
+    evalSeenFormula seen x.val
+  | .any xs => xs.attach.any fun x =>
+    have := Array.sizeOf_lt_of_mem x.property
+    evalSeenFormula seen x.val
+  | .atLeast min xs =>
+    let count := xs.attach.foldl (fun acc x =>
+      have := Array.sizeOf_lt_of_mem x.property
+      if evalSeenFormula seen x.val then acc + 1 else acc) 0
+    min ≤ count
+  | .flag _ | .orbs .. => false
+
+structure CommitClaim where
+  menuId : String
+  optionId : String
+  targetSection : String
+
+def commitClaims (ch : Guide.Section) : Array CommitClaim := Id.run do
+  unless ch.sectionId.startsWith "public/" do return #[]
+  let mut claims := #[]
+  for n in ch.nodes do
+    unless n.kind == "selection" do continue
+    let opts := ch.nodes.filter fun child => child.kind == "option" &&
+      ch.edges.any (fun e => e.fromId == n.id && e.to == child.id)
+    for opt in opts do
+      let nexts := ch.nodes.filter fun child =>
+        ch.edges.any (fun e => e.fromId == opt.id && e.to == child.id)
+      let allJumps := opt.jumps ++ nexts.flatMap (·.jumps)
+      if let some j := allJumps.find? (fun j =>
+          j.kind == .transition && !(sectionRouteKeys j.target.sectionId).isEmpty) then
+        claims := claims.push ⟨n.id, opt.id, j.target.sectionId⟩
+  return claims
 
 structure BadgeClaim where
   id : String

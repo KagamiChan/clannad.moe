@@ -1,3 +1,4 @@
+import { findRouteCommit } from '@clannad/core/menu-table'
 import { nodeLabels, routeTextResolver } from '@clannad/core/node-labels'
 export { routeTextResolver }
 import { skipBadgeKind } from '@clannad/core/skip-causes'
@@ -168,7 +169,10 @@ export function optionStyle(section: NeutralSection, id: string, choices: Readon
 }
 
 type CommentContext = {
-  nodeIndex?: ReadonlyMap<string, { text: string; parentId?: string; sourceKind?: GraphNode['sourceKind'] }>
+  nodeIndex?: ReadonlyMap<
+    string,
+    { text: string; parentId?: string; choiceRef?: GraphNode['choiceRef']; sourceKind?: GraphNode['sourceKind'] }
+  >
   routeText?: (routeId: string) => string
   core?: Readonly<Record<string, string>>
   lang?: LangKey
@@ -231,6 +235,270 @@ export function localizeComment(
           }),
     })),
   }
+}
+
+function renderTemplateSegments(
+  template: string,
+  slots: readonly (CommentSelectSegment | CommentSelectSegment[])[],
+): CommentSelectSegment[] {
+  const segments: CommentSelectSegment[] = []
+  let cursor = 0
+  for (const match of template.matchAll(/\{(\d+)\}/g)) {
+    const start = match.index ?? 0
+    if (start > cursor) segments.push({ kind: 'text', text: template.slice(cursor, start) })
+    const slot = slots[Number(match[1])]
+    if (Array.isArray(slot)) segments.push(...slot)
+    else if (slot) segments.push(slot)
+    cursor = start + match[0].length
+  }
+  if (cursor < template.length) segments.push({ kind: 'text', text: template.slice(cursor) })
+  return segments
+}
+
+function joinSegmentLists(lists: readonly CommentSelectSegment[][], separator: string): CommentSelectSegment[] {
+  const out: CommentSelectSegment[] = []
+  for (let i = 0; i < lists.length; i++) {
+    if (i > 0) out.push({ kind: 'text', text: separator })
+    out.push(...lists[i])
+  }
+  return out
+}
+
+function routeSegmentFor(
+  routeKey: string,
+  core: Readonly<Record<string, string>>,
+  routeText?: (routeId: string) => string,
+): CommentSelectSegment {
+  const routeId = routeKey === 'fuko' ? 'fuuko' : routeKey
+  return {
+    kind: 'ref',
+    ref: { kind: 'route', routeId },
+    text: (routeText ?? routeTextResolver(core))(routeId),
+  }
+}
+
+function nodeSegmentFor(ref: { sectionId: string; nodeId: string }, context: CommentContext): CommentSelectSegment {
+  return {
+    kind: 'ref',
+    ref: { kind: 'node', sectionId: ref.sectionId, nodeId: ref.nodeId },
+    text: resolveNodeLabel(context.nodeIndex, ref) ?? '',
+  }
+}
+
+function formatSimpleCondition(
+  formula: ConditionFormula,
+  context: CommentContext,
+  core: Readonly<Record<string, string>>,
+  negative = false,
+): CommentSelectSegment[] {
+  if (formula.kind === 'not') {
+    return formatSimpleCondition(formula.expr, context, core, !negative)
+  }
+  if (formula.kind === 'picked' || formula.kind === 'observed') {
+    const key = negative ? 'hint.cond.notPicked' : 'hint.cond.picked'
+    return renderTemplateSegments(core[key] ?? '{0}', [nodeSegmentFor(formula.ref, context)])
+  }
+  if (formula.kind === 'all' || formula.kind === 'any') {
+    const disjunctive = negative ? formula.kind === 'all' : formula.kind === 'any'
+    const sep = disjunctive ? (core['hint.orSep'] ?? core['hint.listSep'] ?? ', ') : (core['hint.andSep'] ?? ' & ')
+    return joinSegmentLists(
+      formula.items.map((item) => formatSimpleCondition(item, context, core, negative)),
+      sep,
+    )
+  }
+  return []
+}
+
+function deriveDeadlineHint(
+  section: NeutralSection,
+  node: NeutralSection['nodes'][number],
+  label: (item: NeutralSection['nodes'][number]) => string,
+  context: CommentContext,
+  core: Readonly<Record<string, string>>,
+): CommentSelectSegment[] | undefined {
+  const deadlines = node.routeDeadlines
+  if (!deadlines?.length) return undefined
+  const byId = new Map(section.nodes.map((item) => [item.id, item]))
+  const lines: CommentSelectSegment[][] = []
+  for (const dl of deadlines) {
+    const choiceNode = byId.get(dl.choiceId)
+    const choiceSeg: CommentSelectSegment = {
+      kind: 'ref',
+      ref: { kind: 'node', sectionId: section.sectionId, nodeId: dl.choiceId },
+      text: label(choiceNode!),
+    }
+    const followUpNode = dl.followUpId ? byId.get(dl.followUpId) : undefined
+    const choiceSegs: CommentSelectSegment[] = followUpNode
+      ? [
+          choiceSeg,
+          { kind: 'text', text: ' → ' },
+          {
+            kind: 'ref',
+            ref: { kind: 'node', sectionId: section.sectionId, nodeId: followUpNode.id },
+            text: label(followUpNode),
+          },
+        ]
+      : [choiceSeg]
+    const routeSeg = routeSegmentFor(dl.route, core, context.routeText)
+    if (dl.kind === 'hasLaterChance' && dl.laterMenu) {
+      const laterSeg = nodeSegmentFor(dl.laterMenu, context)
+      const date = (sectionId: string): CommentSelectSegment => ({
+        kind: 'text',
+        text: core[`section.${sectionId}.title`],
+      })
+      if (dl.when) {
+        const condSegs = formatSimpleCondition(dl.when, context, core)
+        const tmpl = core['hint.deadline.hasLaterChanceWhen']
+        if (tmpl)
+          lines.push(
+            renderTemplateSegments(tmpl, [choiceSegs, routeSeg, laterSeg, condSegs, date(dl.laterMenu.sectionId)]),
+          )
+      } else {
+        const tmpl = core['hint.deadline.hasLaterChance']
+        if (tmpl)
+          lines.push(
+            renderTemplateSegments(tmpl, [
+              choiceSegs,
+              routeSeg,
+              laterSeg,
+              date(dl.laterMenu.sectionId),
+              date(section.sectionId),
+            ]),
+          )
+      }
+      if (dl.lockoutBranch) {
+        const ref = context.nodeIndex?.get(dl.lockoutBranch.nodeId)?.choiceRef
+        const earlier = ref && byId.get(ref.nodeId)
+        const menu = section.edges.find((edge) => edge.to === ref?.nodeId)?.from
+        if (earlier && menu) {
+          const link = (item: NeutralSection['nodes'][number]): CommentSelectSegment => ({
+            kind: 'ref',
+            ref: { kind: 'node', sectionId: section.sectionId, nodeId: item.id },
+            text: label(item),
+          })
+          lines.push(
+            renderTemplateSegments(core['hint.deadline.lockout'], [
+              link(byId.get(menu)!),
+              link(earlier),
+              date(dl.lockoutBranch.sectionId),
+              routeSeg,
+            ]),
+          )
+        }
+      }
+    } else if (dl.kind === 'lastChance') {
+      if (dl.when) {
+        const condSegs = formatSimpleCondition(dl.when, context, core)
+        const tmpl = core['hint.deadline.lastChanceWhen']
+        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSegs, routeSeg, condSegs]))
+      } else {
+        const tmpl = core['hint.deadline.lastChance']
+        if (tmpl) lines.push(renderTemplateSegments(tmpl, [choiceSegs, routeSeg]))
+      }
+    }
+  }
+  if (!lines.length) return undefined
+  if (lines.length === 1) return lines[0]
+  return joinSegmentLists(lines, '\n')
+}
+
+function deriveEndingExclusionAsides(
+  section: NeutralSection,
+  node: NeutralSection['nodes'][number],
+  label: (item: NeutralSection['nodes'][number]) => string,
+  context: CommentContext,
+  core: Readonly<Record<string, string>>,
+): { text: string; segments: CommentSelectSegment[] }[] {
+  const exclusions = node.endingExclusions
+  if (!exclusions?.length) return []
+  const byId = new Map(section.nodes.map((item) => [item.id, item]))
+  const listSep = core['hint.listSep'] ?? ', '
+  const entries: { text: string; segments: CommentSelectSegment[] }[] = []
+  for (const ex of exclusions) {
+    if (ex.when) continue
+    const routeSeg = ex.route ? routeSegmentFor(ex.route, core, context.routeText) : undefined
+    const excludedSegs = joinSegmentLists(
+      ex.excludedTargets.map((ref) => [nodeSegmentFor(ref, context)]),
+      listSep,
+    )
+    const reachableSegs = ex.reachableTargets.length
+      ? joinSegmentLists(
+          ex.reachableTargets.map((ref) => [nodeSegmentFor(ref, context)]),
+          listSep,
+        )
+      : undefined
+    let segments: CommentSelectSegment[] | undefined
+    if (ex.choiceId) {
+      const choiceNode = byId.get(ex.choiceId)
+      const choiceSeg: CommentSelectSegment = {
+        kind: 'ref',
+        ref: { kind: 'node', sectionId: section.sectionId, nodeId: ex.choiceId },
+        text: label(choiceNode!),
+      }
+      const tmpl = reachableSegs ? core['hint.endingExclusion.choice'] : core['hint.endingExclusion.choiceOnly']
+      if (tmpl) {
+        segments = renderTemplateSegments(
+          tmpl,
+          reachableSegs
+            ? [choiceSeg, routeSeg ?? [], excludedSegs, reachableSegs]
+            : [choiceSeg, routeSeg ?? [], excludedSegs],
+        )
+      }
+    } else {
+      const tmpl =
+        reachableSegs && routeSeg ? core['hint.endingExclusion.option'] : core['hint.endingExclusion.optionOnly']
+      if (tmpl) {
+        segments = renderTemplateSegments(
+          tmpl,
+          reachableSegs && routeSeg ? [routeSeg, excludedSegs, reachableSegs] : [routeSeg ?? [], excludedSegs],
+        )
+      }
+    }
+    if (segments?.length) entries.push({ text: selectSegmentText(segments), segments })
+  }
+  return entries
+}
+
+function deriveEndingExclusionCaution(
+  node: NeutralSection['nodes'][number],
+  context: CommentContext,
+  core: Readonly<Record<string, string>>,
+): { text: string; segments: CommentSelectSegment[] } | undefined {
+  const ex = node.endingExclusions?.find((item) => item.when)
+  if (!ex?.when) return undefined
+  const tmpl = core['hint.endingExclusion.when']
+  if (!tmpl) return undefined
+  const listSep = core['hint.listSep'] ?? ', '
+  const condSegs = formatSimpleCondition(ex.when, context, core)
+  const routeSeg = ex.route ? routeSegmentFor(ex.route, core, context.routeText) : []
+  const excludedSegs = joinSegmentLists(
+    ex.excludedTargets.map((ref) => [nodeSegmentFor(ref, context)]),
+    listSep,
+  )
+  const segments = renderTemplateSegments(tmpl, [condSegs, routeSeg, excludedSegs])
+  return segments.length ? { text: selectSegmentText(segments), segments } : undefined
+}
+
+function deriveRouteCommitHint(
+  section: NeutralSection,
+  node: NeutralSection['nodes'][number],
+  label: (item: NeutralSection['nodes'][number]) => string,
+  core: Readonly<Record<string, string>>,
+  routeText?: (routeId: string) => string,
+): CommentSelectSegment[] | undefined {
+  const commit = findRouteCommit(section, node)
+  if (!commit) return undefined
+  const optionSegment: CommentSelectSegment = {
+    kind: 'ref',
+    ref: { kind: 'node', sectionId: section.sectionId, nodeId: commit.option.id },
+    text: label(commit.option),
+  }
+  const routeSegment = routeSegmentFor(commit.routeId, core, routeText)
+  const publicSegment = routeSegmentFor('public', core, routeText)
+  const key = commit.exitsOthers ? 'hint.routeCommitExclusive' : 'hint.routeCommit'
+  const template = core[key]
+  if (!template) return undefined
+  return renderTemplateSegments(template, [optionSegment, routeSegment, publicSegment])
 }
 
 export function localizeSection(
@@ -369,7 +637,7 @@ export function localizeSection(
       }
       const { endingMeta, asideRefs, jumps, shrinkingQuiz: _, ...base } = node
       const derivedIds = context.derivedAsides?.[node.id] ?? []
-      const asideEntries = [
+      const asideEntries: { text: string; segments?: CommentSelectSegment[] }[] = [
         ...[...node.asideNoteIds.map((id) => text(values, id)), ...derivedIds.map((id) => text(core, id))]
           .filter(Boolean)
           .map((raw) => {
@@ -379,13 +647,16 @@ export function localizeSection(
           }),
         ...(quizAsides.get(node.id) ?? []).map((raw) => ({ text: raw, segments: undefined })),
       ]
+      if (!asideEntries.length && !node.comment?.selectId && node.endingExclusions?.length) {
+        asideEntries.push(...deriveEndingExclusionAsides(section, node, label, context, core))
+      }
       const asideNotes = asideEntries.map((entry) => entry.text)
       const asideNoteSegments = asideEntries.some((entry) => entry.segments)
         ? asideEntries.map((entry) => entry.segments)
         : undefined
       const localizedComment = localizeComment(node.comment, values, context, nodeText)
       const derivedQuiz = quizOwners.get(node.id)
-      const comment =
+      let comment =
         derivedQuiz && localizedComment
           ? {
               ...localizedComment,
@@ -394,6 +665,41 @@ export function localizeSection(
               cautionSegments: derivedQuiz.cautionSegments ?? localizedComment.cautionSegments,
             }
           : localizedComment
+      if (!node.comment?.selectId) {
+        const derivedSegments =
+          deriveDeadlineHint(section, node, label, context, core) ??
+          deriveRouteCommitHint(section, node, label, core, context.routeText)
+        if (derivedSegments?.length) {
+          comment = comment
+            ? { ...comment, selectSegments: derivedSegments }
+            : {
+                title: nodeText,
+                summary: '',
+                caution: '',
+                selectSegments: derivedSegments,
+                events: [],
+                eventNote: '',
+                optionGroups: [],
+              }
+        }
+      }
+      if (!comment?.caution && node.endingExclusions?.some((item) => item.when)) {
+        const derivedCaution = deriveEndingExclusionCaution(node, context, core)
+        if (derivedCaution) {
+          comment = comment
+            ? { ...comment, caution: derivedCaution.text, cautionSegments: derivedCaution.segments }
+            : {
+                title: nodeText,
+                summary: '',
+                caution: derivedCaution.text,
+                cautionSegments: derivedCaution.segments,
+                selectSegments: [],
+                events: [],
+                eventNote: '',
+                optionGroups: [],
+              }
+        }
+      }
       return {
         ...base,
         jumps: jumps.map(({ retry, ...jump }) =>

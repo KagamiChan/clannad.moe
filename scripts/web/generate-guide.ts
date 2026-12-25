@@ -12,7 +12,12 @@ import { classifyDetailNode } from '@clannad/core/node-schema'
 import { isReplay, visualKind, type ReferenceCard } from '../../packages/web/src/node-schema.ts'
 import { liveChoiceNodes, optionStyle } from '../../packages/web/src/localize-guide.ts'
 import { sourceKind } from '../../packages/web/src/presentation.ts'
-import { buildScopeFormulaIndex, deriveSkillAsideKeys, formulaRefs } from '@clannad/core/condition-formula'
+import {
+  buildScopeFormulaIndex,
+  deriveSkillAsideKeys,
+  formulaFlags,
+  formulaRefs,
+} from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
 import { buildResumeIndex, compactNodeIndex } from '../../packages/web/src/data-codec.ts'
 import { compactSearchIndex } from '../../packages/web/src/search-types.ts'
@@ -97,6 +102,8 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
         asideRefs,
         comment,
         endingMeta,
+        routeDeadlines,
+        endingExclusions,
         shrinkingQuiz,
       } of section.nodes) {
         for (const ref of [conditionRef, choiceRef, ...jumps.map((jump) => jump.target)]) {
@@ -115,6 +122,24 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
             const parent = parents.get(nodeId)
             if (parent) refs.add(parent)
           }
+          for (const flag of formulaFlags(effectiveFormula)) {
+            const clear = guide.saves.clears.find((c) => c.flag === flag)
+            if (clear && 'endings' in clear && clear.endings) {
+              for (const endingId of clear.endings) refs.add(endingId)
+            }
+          }
+        }
+        for (const dl of routeDeadlines ?? []) {
+          if (dl.kind === 'hasLaterChance') {
+            refs.add(dl.laterMenu.nodeId)
+            if (dl.lockoutBranch) refs.add(dl.lockoutBranch.nodeId)
+          }
+          if (dl.when) for (const { nodeId } of formulaRefs(dl.when)) refs.add(nodeId)
+        }
+        for (const ex of endingExclusions ?? []) {
+          for (const target of ex.excludedTargets) refs.add(target.nodeId)
+          for (const target of ex.reachableTargets) refs.add(target.nodeId)
+          if (ex.when) for (const { nodeId } of formulaRefs(ex.when)) refs.add(nodeId)
         }
         if (shrinkingQuiz) {
           for (const refId of [
@@ -137,6 +162,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
           key,
           {
             ...index[key],
+            choiceRef: guide.nodeIndex.get(key)?.node.choiceRef,
             parentId: parents.get(key),
             sourceKind: sourceKind(guide.nodeIndex.get(key)!.node, sources.has(key)),
           },

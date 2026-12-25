@@ -304,19 +304,6 @@
         "summaryId": "node.apr24_0130.comment.summary",
         "cautionId": "node.apr24_0130.comment.caution",
         "eventNoteId": "node.apr24_0130.comment.eventNote",
-        "selectId": "node.apr24_0130.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0140"
-          },
-          {
-            "kind": "route",
-            "routeId": "tomoyo",
-            "effect": "enter"
-          }
-        ],
         "events": [
           false,
           false,
@@ -411,19 +398,6 @@
         "summaryId": "node.apr24_0820.comment.summary",
         "cautionId": "node.apr24_0820.comment.caution",
         "eventNoteId": "node.apr24_0820.comment.eventNote",
-        "selectId": "node.apr24_0820.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0830"
-          },
-          {
-            "kind": "route",
-            "routeId": "gunfight",
-            "effect": "enter"
-          }
-        ],
         "events": [
           false,
           false,
@@ -773,7 +747,25 @@
             "eventNoteId": "node.apr24_0780.comment.optionNote.0"
           }
         ]
-      }
+      },
+      "endingExclusions": [
+        {
+          "choiceId": "apr24_0800",
+          "route": "fuko",
+          "excludedTargets": [
+            {
+              "sectionId": "fuuko",
+              "nodeId": "fuuko_1700"
+            }
+          ],
+          "reachableTargets": [
+            {
+              "sectionId": "fuuko",
+              "nodeId": "fuuko_1870"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "apr24_0790",
@@ -1097,19 +1089,6 @@
         "summaryId": "node.apr24_0380.comment.summary",
         "cautionId": "node.apr24_0380.comment.caution",
         "eventNoteId": "node.apr24_0380.comment.eventNote",
-        "selectId": "node.apr24_0380.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0390"
-          },
-          {
-            "kind": "route",
-            "routeId": "fujibayashi",
-            "effect": "enter"
-          }
-        ],
         "events": [
           false,
           false,
@@ -1310,19 +1289,6 @@
         "summaryId": "node.apr24_0450.comment.summary",
         "cautionId": "node.apr24_0450.comment.caution",
         "eventNoteId": "node.apr24_0450.comment.eventNote",
-        "selectId": "node.apr24_0450.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0470"
-          },
-          {
-            "kind": "route",
-            "routeId": "sunohara",
-            "effect": "enter"
-          }
-        ],
         "events": [
           false,
           false,
@@ -1437,45 +1403,6 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "comment": {
-        "summaryId": "node.apr24_0490.comment.summary",
-        "cautionId": "node.apr24_0490.comment.caution",
-        "eventNoteId": "node.apr24_0490.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": [],
-        "selectId": "node.apr24_0490.comment.select",
-        "selectRefs": [
-          {
-            "kind": "route",
-            "routeId": "yukine",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0520"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0500"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0510"
-          }
-        ]
-      },
       "scriptPoints": [
         {
           "scene": "seen0424.ss",
@@ -1541,6 +1468,32 @@
             ]
           }
         ]
+      },
+      "comment": {
+        "summaryId": "node.apr24_0490.comment.summary",
+        "selectRefs": [
+          {
+            "kind": "route",
+            "routeId": "yukine",
+            "effect": "enter"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-24",
+            "nodeId": "apr24_0520"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-24",
+            "nodeId": "apr24_0500"
+          },
+          {
+            "kind": "node",
+            "sectionId": "public/apr-22",
+            "nodeId": "apr22_0510"
+          }
+        ],
+        "optionGroups": []
       }
     },
     {
