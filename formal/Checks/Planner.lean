@@ -51,387 +51,407 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     ("event-register", "event/tomoyo_0520", .target (some "tomoyo_0520"))
   ]
   IO.FS.withTempDir fun dir => do
+    let workerCap := 4
+    let prep ← Planner.prepare Generated.program c book table db
+    -- Verify Guide.Node decoded targetRule and progressRequirement without dropping fields.
+    let findGuideNode := fun id => book.findSome? fun ch => ch.nodes.find? (·.id == id)
+    match findGuideNode "fuuko_0850" with
+    | some n =>
+      unless n.progressRequirement == some (.event "Master") &&
+          n.targetRule == some (.skills "fuuko_0820" (some #["apr24_0800"])) do
+        throw (IO.userError "fuuko_0850 decoded targetRule/progressRequirement mismatch")
+    | none => throw (IO.userError "missing guide node fuuko_0850")
+    match findGuideNode "tomoyo_0520" with
+    | some n =>
+      let ok := match n.targetRule with
+        | some (.choices groups (some 15) none none) => groups.size == 6
+        | _ => false
+      unless n.progressRequirement == some (.event "64HIT") && ok do
+        throw (IO.userError "tomoyo_0520 decoded targetRule/progressRequirement mismatch")
+    | none => throw (IO.userError "missing guide node tomoyo_0520")
+    match findGuideNode "apr22_0870" with
+    | some n =>
+      let ok := match n.targetRule with
+        | some (.choices groups none (some _) (some excl)) =>
+          groups.size == 4 && excl.contains "apr22_0620" && excl.contains "apr21_0070"
+        | _ => false
+      unless ok do
+        throw (IO.userError "apr22_0870 decoded targetRule mismatch")
+    | none => throw (IO.userError "missing guide node apr22_0870")
+    let baselineFindings ← Planner.evaluate prep g
+    let failures := baselineFindings.filter (·.status != "PASS")
+    unless failures.isEmpty do
+      for f in failures do IO.println s!"{f.status} {f.id}: {f.message}"
+      throw (IO.userError "planner baseline failed")
+    let summaryPrereqs := Planner.endingSummaryPrereqs baselineFindings
+    -- The VM contradicts the missing first-clear effect in every case.
+    -- A bypass absent from the corpus must still invalidate a universal lockout.
+    let altered := g.nodes.map fun n =>
+      if n.id == "apr17_0220" then {n with edges := n.edges.push {to := "kotomi_0950", gates := none, unresolved := none}}
+      else n
+    let paths := deadlineFindings book (Std.HashMap.ofList (altered.toList.map fun n => (n.id, n))) db g.roots.school
+    unless paths["deadline/apr15_0050/0:apr15_0060:kotomi/lockout"]?.any (·.status == "ERROR") do
+      throw (IO.userError "a planner bypass of the later route lockout was accepted")
+    -- A missing prior or fork prevents a repeat check, while a missing
+    -- continuation contradicts the witnessed bypass.
+    let card := "tomoyo_0930"
+    let some ch := book.find? (fun ch => (ch.clearAwards.getD #[]).any (·.cardId == card))
+      | throw (IO.userError s!"missing award {card}")
+    let broken := {g with hints := #[], forks := {}, nodes := g.nodes.map fun n =>
+      if n.id == card then {n with award := none} else n}
+    let checkMissingEdge := fun target repeatStatus => do
+      let partialChapter := {ch with edges := ch.edges.filter (·.to != target)}
+      let sample := Planner.prepareWithSuggestions Generated.program c #[partialChapter] table
+        {db with observations := #[]} prep.baseSuggestions
+      let results := Planner.evaluatePure sample broken (.award card)
+      unless results.any (fun f => f.id == "award/" ++ card && f.status == "ERROR") &&
+          results.any (fun f => f.id == "repeat/" ++ card && f.status == repeatStatus) do
+        throw (IO.userError s!"incorrect award verdicts without edge to {target}")
+    let missingEdgeTargets : Array (String × String) := #[
+      (card, "EVIDENCE_GAP"),
+      ("tomoyo_0922", "EVIDENCE_GAP"),
+      ("tomoyo_0931", "ERROR")
+    ]
+    -- A matching After Story history cannot witness a probe that supplies
+    -- zero orbs or no clears. Neither default is a wildcard.
+    let some after := g.resumes.find? (·.start == "after_story_0430")
+      | throw (IO.userError "missing After Story progress probe")
+    let probes := #[{after with orbs := 0}, {after with clears := #[]}]
+    let checkProgress : IO Unit := do
+      let probePrep := Planner.prepareWithSuggestions Generated.program c #[] table
+        {observations := db.observations} prep.baseSuggestions
+      let progress := Planner.evaluatePure probePrep {g with resumes := probes, hints := #[]} .observation
+      for probe in probes do
+        unless progress.any (fun f => f.id == resumeId probe && f.status == "EVIDENCE_GAP") do
+          throw (IO.userError s!"unexpected progress witness for {resumeId probe}")
+    let rejectMsg := fun (candidate : Export) (id : String) (scope : EvalScope) => do
+      let findings := match scope with
+        | .endingSummary => Planner.evaluateEndingSummaries prep candidate summaryPrereqs
+        | _ => Planner.evaluatePure prep candidate scope
+      let some f := findings.find? (fun f => f.id == id && f.status == "ERROR")
+        | throw (IO.userError s!"missing planner contradiction: {id}")
+      return s!"Rejected {id}: {f.message}"
+    let mutate := fun (id : String) (change : Array Edge → Array Edge) =>
+      {g with nodes := g.nodes.map fun n => if n.id != id then n else {n with edges := change n.edges}}
+    let reversed := mutate "tomoyo_0900" fun edges => edges.map fun e =>
+      {e with gates := e.gates.map fun gates => gates.map fun gate =>
+        {gate with «matches» := gate.matches.map (!·)}}
+    let some r := g.resumes.find? (fun r =>
+      r.current == #[("apr16_0080",some "apr16_0090"),("apr22_0600",none)])
+      | throw (IO.userError "missing shared-menu join probe")
+    let mutations : Array (Export × String × EvalScope) := #[
+      ({g with nodes := g.nodes.map fun n =>
+        if n.id == "fuuko_0190" then {n with seen := none} else n}, "exit/fuuko_0190", .observation),
+      (reversed, "tomoyo_0900/tomoyo_0910", .observation),
+      (mutate "tomoyo_0921" (·.filter (·.to != "tomoyo_0923")), "repeat/tomoyo_0930", .award "tomoyo_0930"),
+      (mutate "apr22_0610" (·.filter (·.to != "apr22_0630")), "apr22_0610/apr22_0630", .observation),
+      (mutate "fuuko_0820" (·.map fun e => {e with gates := none}), "fuuko_0820/fuuko_0830", .observation),
+      (mutate "after_story_1540" (·.map fun e => {e with gates := none}), "after_story_1540/after_story_1550", .observation),
+      ({g with resumes := #[{r with accepted := true}]}, resumeId r, .observation),
+      ({g with events := g.events.map fun ev => if ev.target == "fuuko_0850" then {ev with flag := 23} else ev},
+        "event/fuuko_0850", .target (some "fuuko_0850")),
+      ({g with events := g.events.map fun ev => if ev.target == "tomoyo_0520" then {ev with key := "Master"} else ev},
+        "event/tomoyo_0520", .target (some "tomoyo_0520")),
+      ({g with endingSummaries := g.endingSummaries.filter (·.id != "after_story_0590")},
+        "endingSummary/after_story_0590", .endingSummary),
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "fujibayashi_0680" then {s with endingKind := "bad"} else s},
+        "endingSummary/fujibayashi_0680", .endingSummary),
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "after_story_0590" then {s with awards := s.awards.map fun a => {a with flag := a.flag + 1}} else s},
+        "endingSummary/after_story_0590", .endingSummary),
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "nagisa_2010" then {s with awards := #[]} else s},
+        "endingSummary/nagisa_2010", .endingSummary),
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "tomoyo_0950" then {s with awards := s.awards.filter (·.cardId != "tomoyo_0930")} else s},
+        "endingSummary/tomoyo_0950", .endingSummary),
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "after_story_1860" then
+          {s with awards := s.awards.push {cardId := "after_story_0630", flag := 8, orbs := 1, conditional := some true}}
+        else s},
+        "endingSummary/after_story_1860", .endingSummary),
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "sunohara_0570" then {s with repeatOnlyFlag := none} else s},
+        "endingSummary/sunohara_0570", .endingSummary),
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "misae_0140" then {s with awards := s.awards.map fun a => {a with spend := some true}} else s},
+        "endingSummary/misae_0140", .endingSummary),
+      -- Reject fake choice gate using existing nodes not on paths to target
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "kappei_0270" then
+          {s with gates := s.gates.push {kind := "choice", menuId := some "kappei_0180", choiceIds := some #[some "kappei_0190"]}}
+        else s},
+        "endingSummary/kappei_0270", .endingSummary),
+      -- Reject non-global boundary orbs gate on Ushio Ending (replay path has 13 orbs)
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "after_story_1860" then
+          {s with gates := s.gates.push {kind := "orbs", exact := some 13, «matches» := some false}}
+        else s},
+        "endingSummary/after_story_1860", .endingSummary),
+      -- Reject incomplete clearTargets on shared clear flag 2
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "nagisa_1330" then
+          {s with gates := s.gates.map fun gt =>
+            if gt.kind == "clear" && gt.flag == some 2 then {gt with targetIds := some #["fuuko_1700"]} else gt}
+        else s},
+        "endingSummary/nagisa_1330", .endingSummary),
+      -- Reject conditionCard that exists in the same section but is not on any path to target
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "kotomi_0890" then
+          {s with conditionCards := s.conditionCards.push {cardId := "kotomi_0650", branchId := "kotomi_0660"}}
+        else s},
+        "endingSummary/kotomi_0890", .endingSummary),
+      -- A path through kotomi_0640 reaches this ending without testing the condition.
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "kotomi_0920" then
+          {s with conditionCards := s.conditionCards.push {cardId := "kotomi_0650", branchId := "kotomi_0660"}}
+        else s},
+        "endingSummary/kotomi_0920", .endingSummary),
+      -- A mandatory condition still needs the correct arm.
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "nagisa_1710" then
+          {s with conditionCards := #[{cardId := "nagisa_1660", branchId := "nagisa_1680"}]}
+        else s},
+        "endingSummary/nagisa_1710", .endingSummary),
+      -- Reject ambiguous conditionCard polarity on Ushio Ending (both Yes 1630 and No 1640 reach after_story_1860)
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "after_story_1860" then
+          {s with conditionCards := s.conditionCards.push {cardId := "after_story_1620", branchId := "after_story_1640"}}
+        else s},
+        "endingSummary/after_story_1860", .endingSummary),
+      -- Reject replay-only choice gate presented as unconditional on Ushio Ending
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "after_story_1860" then
+          {s with gates := s.gates.push {kind := "choice", menuId := some "after_story_1680", choiceIds := some #[some "after_story_1700"]}}
+        else s},
+        "endingSummary/after_story_1860", .endingSummary),
+      -- Reject replay-only choice gate presented as unconditional on True Ending
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "after_story_1740" then
+          {s with gates := s.gates.push {kind := "choice", menuId := some "after_story_1680", choiceIds := some #[some "after_story_1690"]}}
+        else s},
+        "endingSummary/after_story_1740", .endingSummary),
+      -- All three menus can lead to this ending, but the first ends the route
+      -- before the later menus. Appending them as a joint path is unsound.
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "misae_0150" then
+          {s with alternatives := s.alternatives.map fun alts => alts.push (alts.flatMap id)}
+        else s},
+        "endingSummary/misae_0150", .endingSummary),
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "after_story_1740" then {s with replayBranchFlag := none} else s},
+        "endingSummary/after_story_1740", .endingSummary),
+      -- Reject incomplete alternatives that omit a reachable ending path on Ushio Ending
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "after_story_1860" then
+          {s with alternatives := some #[#[{kind := "choice", menuId := some "after_story_1680", choiceIds := some #[some "after_story_1700"]}],
+            #[{kind := "choice", menuId := some "after_story_1800", choiceIds := some #[some "after_story_1810"]}]]}
+        else s},
+        "endingSummary/after_story_1860", .endingSummary),
+      -- Reject conditional orb award (Fuko's orb) falsely marked unconditional on Ushio Ending
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "after_story_1860" then
+          {s with awards := s.awards.map fun a =>
+            if a.cardId == "after_story_1830" then {a with conditional := none, firstClearOnly := some true} else a}
+        else s},
+        "endingSummary/after_story_1860", .endingSummary),
+      -- Reject conditional orb award (Misae's orb) falsely marked unconditional on Tomoyo Good Ending
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "tomoyo_0950" then
+          {s with awards := s.awards.map fun a =>
+            if a.cardId == "tomoyo_0930" then {a with conditional := none, firstClearOnly := some true} else a}
+        else s},
+        "endingSummary/tomoyo_0950", .endingSummary)
+    ]
+    -- Declaration-level necessity negative controls (wrong shared targetRule where
+    -- guide declaration and compiled routes are in structural parity, plus unestablished
+    -- necessity -> EVIDENCE_GAP and silent-fallback replay choice verification).
+    let mutateBookRule (targetId : String) (f : Option Guide.TargetRule → Option Guide.TargetRule) :=
+      book.map fun ch => {ch with nodes := ch.nodes.map fun n =>
+        if n.id == targetId then {n with targetRule := f n.targetRule} else n}
+    let mutateTargetRoutes (targetId : String) (f : Array (Array Gate) → Array (Array Gate)) :=
+      {g with targets := g.targets.map fun t =>
+        if t.id == targetId then {t with routes := t.routes.map f} else t}
+    let histGate (k : String) (acc : Array (Option String)) : Gate :=
+      { kind := "history", key := some k, accepts := some acc,
+        school := none, flag := none, «matches» := none, requirement := none }
+    let clearGate (flag : Nat) : Gate :=
+      { kind := "clear", key := none, accepts := none,
+        school := none, flag := some flag, «matches» := some true, requirement := none }
+    let hasSubstr (haystack needle : String) : Bool :=
+      (haystack.splitOn needle).length > 1
+    let declChecks : Array (String × Array Guide.Section × Export × String × String × String) := #[
+      -- 1. Spurious clear gate on apr22_0870 (declaration + routes agree on clear: 15).
+      ("decl-spurious-clear",
+        mutateBookRule "apr22_0870" fun
+          | some (.choices groups _ eo excl) => some (.choices groups (some 15) eo excl)
+          | r => r,
+        mutateTargetRoutes "apr22_0870" (·.map (·.push (clearGate 15))),
+        "apr22_0870", "ERROR", "clear gate G[15] is not necessary"),
+      -- 2. Spurious exclusion on apr22_0870 (declaration + routes agree on excluding apr15_0040).
+      ("decl-spurious-exclude",
+        mutateBookRule "apr22_0870" fun
+          | some (.choices groups clr eo excl) =>
+            some (.choices groups clr eo (some ((excl.getD #[]).push "apr15_0040")))
+          | r => r,
+        mutateTargetRoutes "apr22_0870" (·.map (·.push (histGate "apr15_0020" #[some "apr15_0030", none]))),
+        "apr22_0870", "ERROR", "exclusion apr15_0040 is not necessary"),
+      -- 3. Spurious group on apr22_0870 (declaration + routes agree on requiring [apr15_0030]).
+      ("decl-spurious-group",
+        mutateBookRule "apr22_0870" fun
+          | some (.choices groups clr eo excl) =>
+            some (.choices (groups.push #["apr15_0030"]) clr eo excl)
+          | r => r,
+        mutateTargetRoutes "apr22_0870" (·.map (·.push (histGate "apr15_0020" #[some "apr15_0030"]))),
+        "apr22_0870", "ERROR", "group #[\"apr15_0030\"] is not necessary"),
+      -- 4. Spurious exactlyOne on tomoyo_0520 (declaration + routes agree on exactlyOne (apr15_0030, apr15_0060)).
+      ("decl-spurious-exactly-one",
+        mutateBookRule "tomoyo_0520" fun
+          | some (.choices groups clr _ excl) =>
+            some (.choices groups clr (some ("apr15_0030", "apr15_0060")) excl)
+          | r => r,
+        mutateTargetRoutes "tomoyo_0520" fun routes =>
+          routes.mapIdx fun idx route =>
+            if idx % 2 == 0 then
+              route.push (histGate "apr15_0020" #[some "apr15_0030"])
+                |>.push (histGate "apr15_0050" #[some "apr15_0070", none])
+            else
+              route.push (histGate "apr15_0020" #[some "apr15_0040", none])
+                |>.push (histGate "apr15_0050" #[some "apr15_0060"]),
+        "tomoyo_0520", "ERROR", "exactlyOne (apr15_0030, apr15_0060) is not necessary"),
+      -- 5. Unestablished exclusion necessity (unreachable After Story choice) -> EVIDENCE_GAP.
+      ("decl-unestablished-exclude",
+        mutateBookRule "apr22_0870" fun
+          | some (.choices groups clr eo excl) =>
+            some (.choices groups clr eo (some ((excl.getD #[]).push "after_story_1700")))
+          | r => r,
+        mutateTargetRoutes "apr22_0870" (·.map (·.push (histGate "after_story_1680" #[none]))),
+        "apr22_0870", "EVIDENCE_GAP", "unestablished exclusion after_story_1700"),
+      -- 6. Declaration-removal negative control: removing a required group from BOTH
+      -- tomoyo_0520's guide targetRule and compiled routes must still fail via independent probing.
+      ("decl-omit-tomoyo-group",
+        mutateBookRule "tomoyo_0520" fun
+          | some (.choices groups clr eo excl) =>
+            some (.choices (groups.filter fun grp => !grp.contains "apr15_0270") clr eo excl)
+          | r => r,
+        mutateTargetRoutes "tomoyo_0520" (·.map (·.filter fun gate => !(gate.kind == "history" && gate.key == some "apr15_0260"))),
+        "tomoyo_0520", "ERROR", "omits constraint at apr15_0260"),
+      -- 7. Declaration-removal negative control: removing a required group from BOTH
+      -- apr22_0870's guide targetRule and compiled routes must still fail via VM replay.
+      ("decl-omit-apr22-group",
+        mutateBookRule "apr22_0870" fun
+          | some (.choices groups clr eo excl) =>
+            some (.choices (groups.filter fun grp => !grp.contains "apr22_0520") clr eo excl)
+          | r => r,
+        mutateTargetRoutes "apr22_0870" (·.map (·.filter fun gate => !(gate.kind == "history" && gate.key == some "apr22_0500"))),
+        "apr22_0870", "ERROR", "failed VM unlock"),
+      -- 8. Declaration-removal negative control: removing exactlyOne from BOTH
+      -- apr22_0870's guide targetRule and compiled routes must still fail via independent probing.
+      ("decl-omit-apr22-exactly-one",
+        mutateBookRule "apr22_0870" fun
+          | some (.choices groups clr _ excl) =>
+            some (.choices groups clr none excl)
+          | r => r,
+        mutateTargetRoutes "apr22_0870" (·.map (·.filter fun gate =>
+          !(gate.kind == "history" && (gate.key == some "apr17_0050" || gate.key == some "apr17_0080")))),
+        "apr22_0870", "ERROR", "failed VM unlock")
+    ]
+    -- Verify step-limit truncation and interrupted replays (even with off-cone cards in taken)
+    -- are never accepted as witnessed lockout evidence.
+    let truncated := guidedTarget Generated.program c prep.idx {} #[]
+      (prepareCardSites (sitesFor c "fuuko_0850")) (some 22) 5
+    unless truncated.stop == .stepLimit && !isWitnessedLockout truncated do
+      throw (IO.userError s!"step-limit replay unexpectedly counted as witnessed lockout: {truncated.detail}")
+    let interruptedWithOffCone : TargetReplay := {
+      reachedCard := false
+      wroteFlag := false
+      stop := .stepLimit
+      fallbackChoices := 0
+      firstFallbackTaken := none
+      firstFallbackPos := none
+      leftTargetSceneNoFallback := false
+      taken := #["after_story_1700"]
+      detail := "interrupted replay with off-cone card"
+    }
+    unless !isWitnessedLockout interruptedWithOffCone &&
+        !isWitnessedLockout { interruptedWithOffCone with stop := .transitionFailed } &&
+        !isWitnessedLockout { interruptedWithOffCone with stop := .inputFailed } &&
+        !isWitnessedLockout { interruptedWithOffCone with stop := .enterFailed } do
+      throw (IO.userError "interrupted replay with off-cone card unexpectedly counted as witnessed lockout")
+    let checkDecl := fun (label : String) (modBook : Array Guide.Section) (modExport : Export)
+        (targetId expectedStatus expectedReason : String) => do
+      let modPrep := {prep with book := modBook}
+      let fid := "target/" ++ targetId
+      let some f := (Planner.evaluatePure modPrep modExport (.target (some targetId))).find? (·.id == fid)
+        | throw (IO.userError s!"{label}: missing finding {fid}")
+      unless f.status == expectedStatus && hasSubstr f.message expectedReason do
+        throw (IO.userError s!"{label}: expected {expectedStatus} containing '{expectedReason}' for {fid}, got {f.status} ({f.message})")
+      return s!"Declaration control {label}: {f.status} {fid}: {f.message}"
+    -- 6. Silent-fallback replay choice verification: if guidedTarget falls back at a route-required
+    -- menu (missing catalog hint for the non-fallback index-1 option apr15_0070), reaching the target must NOT PASS.
+    let checkFallback : IO String := do
+      let modCatalog := {c with goals := c.goals.insert "apr15_0070" #[]}
+      let modPrep := {prep with catalog := modCatalog}
+      let modExport := mutateTargetRoutes "tomoyo_0520" (·.map (·.push (histGate "apr15_0050" #[some "apr15_0070"])))
+      let fid := "target/tomoyo_0520"
+      let some f := (Planner.evaluatePure modPrep modExport (.target (some "tomoyo_0520"))).find? (·.id == fid)
+        | throw (IO.userError s!"replay-fallback: missing finding {fid}")
+      unless f.status == "ERROR" && hasSubstr f.message "VM replay choices did not satisfy compiled route" do
+        throw (IO.userError s!"replay-fallback: expected replay-choice ERROR for {fid}, got {f.status} ({f.message})")
+      return s!"Replay fallback control: {f.status} {fid}: {f.message}"
+    -- Run all Lean negative controls in a single bounded worker pool (capped at 4 workers),
+    -- scheduling target-heavy checks first, then observation/award checks, then lightweight endingSummary checks.
+    let mut leanJobs : Array (IO (Option String)) := #[]
+    let mut targetIndices : Array Nat := #[]
+    let mut mediumIndices : Array Nat := #[]
+    let mut lightIndices : Array Nat := #[]
+    for (target, repeatStatus) in missingEdgeTargets do
+      mediumIndices := mediumIndices.push leanJobs.size
+      leanJobs := leanJobs.push (do checkMissingEdge target repeatStatus; pure none)
+    mediumIndices := mediumIndices.push leanJobs.size
+    leanJobs := leanJobs.push (do lateContradiction c table db g prep.baseSuggestions; pure none)
+    mediumIndices := mediumIndices.push leanJobs.size
+    leanJobs := leanJobs.push (do checkProgress; pure none)
+    for (candidate, id, scope) in mutations do
+      let idx := leanJobs.size
+      match scope with
+      | .target _ => targetIndices := targetIndices.push idx
+      | .endingSummary => lightIndices := lightIndices.push idx
+      | _ => mediumIndices := mediumIndices.push idx
+      leanJobs := leanJobs.push (some <$> rejectMsg candidate id scope)
+    for (label, modBook, modExport, targetId, expectedStatus, expectedReason) in declChecks do
+      targetIndices := targetIndices.push leanJobs.size
+      leanJobs := leanJobs.push (some <$> checkDecl label modBook modExport targetId expectedStatus expectedReason)
+    targetIndices := targetIndices.push leanJobs.size
+    leanJobs := leanJobs.push (some <$> checkFallback)
+    let leanOutputs ← runIndexed leanJobs.size (targetIndices ++ mediumIndices ++ lightIndices) workerCap fun i => leanJobs[i]!
+    for msg? in leanOutputs do
+      if let some msg := msg? then IO.println msg
+
+    -- Run the 4-worker Node fault batch after the Lean pool finishes to avoid CPU oversubscription.
     let mut batchArgs := #["../scripts/planner/planner-negative.ts", "--batch", "planner-graph.json"]
     for i in [:faults.size] do
       let (fault,_,_) := faults[i]!
       let file := dir / s!"candidate-{i}.json"
       batchArgs := batchArgs.push fault |>.push file.toString
-    let batchTask ← IO.asTask (IO.Process.output {
+    let result ← IO.Process.output {
       cmd := "node"
       args := batchArgs
-    })
-    try
-      let prep ← Planner.prepare Generated.program c book table db
-      -- Verify Guide.Node decoded targetRule and progressRequirement without dropping fields.
-      let findGuideNode := fun id => book.findSome? fun ch => ch.nodes.find? (·.id == id)
-      match findGuideNode "fuuko_0850" with
-      | some n =>
-        unless n.progressRequirement == some (.event "Master") &&
-            n.targetRule == some (.skills "fuuko_0820" (some #["apr24_0800"])) do
-          throw (IO.userError "fuuko_0850 decoded targetRule/progressRequirement mismatch")
-      | none => throw (IO.userError "missing guide node fuuko_0850")
-      match findGuideNode "tomoyo_0520" with
-      | some n =>
-        let ok := match n.targetRule with
-          | some (.choices groups (some 15) none none) => groups.size == 6
-          | _ => false
-        unless n.progressRequirement == some (.event "64HIT") && ok do
-          throw (IO.userError "tomoyo_0520 decoded targetRule/progressRequirement mismatch")
-      | none => throw (IO.userError "missing guide node tomoyo_0520")
-      match findGuideNode "apr22_0870" with
-      | some n =>
-        let ok := match n.targetRule with
-          | some (.choices groups none (some _) (some excl)) =>
-            groups.size == 4 && excl.contains "apr22_0620" && excl.contains "apr21_0070"
-          | _ => false
-        unless ok do
-          throw (IO.userError "apr22_0870 decoded targetRule mismatch")
-      | none => throw (IO.userError "missing guide node apr22_0870")
-      let failures := (← Planner.evaluate prep g).filter (·.status != "PASS")
-      unless failures.isEmpty do
-        for f in failures do IO.println s!"{f.status} {f.id}: {f.message}"
-        throw (IO.userError "planner baseline failed")
-      -- The VM contradicts the missing first-clear effect in every case.
-      -- A bypass absent from the corpus must still invalidate a universal lockout.
-      let altered := g.nodes.map fun n =>
-        if n.id == "apr17_0220" then {n with edges := n.edges.push {to := "kotomi_0950", gates := none, unresolved := none}}
-        else n
-      let paths := deadlineFindings book (Std.HashMap.ofList (altered.toList.map fun n => (n.id, n))) db g.roots.school
-      unless paths["deadline/apr15_0050/0:apr15_0060:kotomi/lockout"]?.any (·.status == "ERROR") do
-        throw (IO.userError "a planner bypass of the later route lockout was accepted")
-      -- A missing prior or fork prevents a repeat check, while a missing
-      -- continuation contradicts the witnessed bypass.
-      let card := "tomoyo_0930"
-      let some ch := book.find? (fun ch => (ch.clearAwards.getD #[]).any (·.cardId == card))
-        | throw (IO.userError s!"missing award {card}")
-      let broken := {g with hints := #[], forks := {}, nodes := g.nodes.map fun n =>
-        if n.id == card then {n with award := none} else n}
-      let checkMissingEdge := fun target repeatStatus => do
-        let partialChapter := {ch with edges := ch.edges.filter (·.to != target)}
-        let sample := Planner.prepareWithSuggestions Generated.program c #[partialChapter] table
-          {db with observations := #[]} prep.baseSuggestions
-        let results := Planner.evaluatePure sample broken (.award card)
-        unless results.any (fun f => f.id == "award/" ++ card && f.status == "ERROR") &&
-            results.any (fun f => f.id == "repeat/" ++ card && f.status == repeatStatus) do
-          throw (IO.userError s!"incorrect award verdicts without edge to {target}")
-      let missingEdgeTargets : Array (String × String) := #[
-        (card, "EVIDENCE_GAP"),
-        ("tomoyo_0922", "EVIDENCE_GAP"),
-        ("tomoyo_0931", "ERROR")
-      ]
-      let missingEdgeTasks ← missingEdgeTargets.mapM fun (target, repeatStatus) =>
-        IO.asTask (checkMissingEdge target repeatStatus)
-      let lateTask ← IO.asTask (lateContradiction c table db g prep.baseSuggestions)
-      -- A matching After Story history cannot witness a probe that supplies
-      -- zero orbs or no clears. Neither default is a wildcard.
-      let some after := g.resumes.find? (·.start == "after_story_0430")
-        | throw (IO.userError "missing After Story progress probe")
-      let probes := #[{after with orbs := 0}, {after with clears := #[]}]
-      let progressTask ← IO.asTask do
-        let probePrep := Planner.prepareWithSuggestions Generated.program c #[] table
-          {observations := db.observations} prep.baseSuggestions
-        let progress := Planner.evaluatePure probePrep {g with resumes := probes, hints := #[]} .observation
-        for probe in probes do
-          unless progress.any (fun f => f.id == resumeId probe && f.status == "EVIDENCE_GAP") do
-            throw (IO.userError s!"unexpected progress witness for {resumeId probe}")
-      let rejectMsg := fun (candidate : Export) (id : String) (scope : EvalScope) => do
-        let some f := (Planner.evaluatePure prep candidate scope).find? (fun f => f.id == id && f.status == "ERROR")
-          | throw (IO.userError s!"missing planner contradiction: {id}")
-        return s!"Rejected {id}: {f.message}"
-      let mutate := fun (id : String) (change : Array Edge → Array Edge) =>
-        {g with nodes := g.nodes.map fun n => if n.id != id then n else {n with edges := change n.edges}}
-      let reversed := mutate "tomoyo_0900" fun edges => edges.map fun e =>
-        {e with gates := e.gates.map fun gates => gates.map fun gate =>
-          {gate with «matches» := gate.matches.map (!·)}}
-      let some r := g.resumes.find? (fun r =>
-        r.current == #[("apr16_0080",some "apr16_0090"),("apr22_0600",none)])
-        | throw (IO.userError "missing shared-menu join probe")
-      let mutations : Array (Export × String × EvalScope) := #[
-        ({g with nodes := g.nodes.map fun n =>
-          if n.id == "fuuko_0190" then {n with seen := none} else n}, "exit/fuuko_0190", .observation),
-        (reversed, "tomoyo_0900/tomoyo_0910", .observation),
-        (mutate "tomoyo_0921" (·.filter (·.to != "tomoyo_0923")), "repeat/tomoyo_0930", .award "tomoyo_0930"),
-        (mutate "apr22_0610" (·.filter (·.to != "apr22_0630")), "apr22_0610/apr22_0630", .observation),
-        (mutate "fuuko_0820" (·.map fun e => {e with gates := none}), "fuuko_0820/fuuko_0830", .observation),
-        (mutate "after_story_1540" (·.map fun e => {e with gates := none}), "after_story_1540/after_story_1550", .observation),
-        ({g with resumes := #[{r with accepted := true}]}, resumeId r, .observation),
-        ({g with events := g.events.map fun ev => if ev.target == "fuuko_0850" then {ev with flag := 23} else ev},
-          "event/fuuko_0850", .target (some "fuuko_0850")),
-        ({g with events := g.events.map fun ev => if ev.target == "tomoyo_0520" then {ev with key := "Master"} else ev},
-          "event/tomoyo_0520", .target (some "tomoyo_0520")),
-        ({g with endingSummaries := g.endingSummaries.filter (·.id != "after_story_0590")},
-          "endingSummary/after_story_0590", .endingSummary),
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "fujibayashi_0680" then {s with endingKind := "bad"} else s},
-          "endingSummary/fujibayashi_0680", .endingSummary),
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "after_story_0590" then {s with awards := s.awards.map fun a => {a with flag := a.flag + 1}} else s},
-          "endingSummary/after_story_0590", .endingSummary),
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "nagisa_2010" then {s with awards := #[]} else s},
-          "endingSummary/nagisa_2010", .endingSummary),
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "tomoyo_0950" then {s with awards := s.awards.filter (·.cardId != "tomoyo_0930")} else s},
-          "endingSummary/tomoyo_0950", .endingSummary),
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "after_story_1860" then
-            {s with awards := s.awards.push {cardId := "after_story_0630", flag := 8, orbs := 1, conditional := some true}}
-          else s},
-          "endingSummary/after_story_1860", .endingSummary),
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "sunohara_0570" then {s with repeatOnlyFlag := none} else s},
-          "endingSummary/sunohara_0570", .endingSummary),
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "misae_0140" then {s with awards := s.awards.map fun a => {a with spend := some true}} else s},
-          "endingSummary/misae_0140", .endingSummary),
-        -- Reject fake choice gate using existing nodes not on paths to target
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "kappei_0270" then
-            {s with gates := s.gates.push {kind := "choice", menuId := some "kappei_0180", choiceIds := some #[some "kappei_0190"]}}
-          else s},
-          "endingSummary/kappei_0270", .endingSummary),
-        -- Reject non-global boundary orbs gate on Ushio Ending (replay path has 13 orbs)
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "after_story_1860" then
-            {s with gates := s.gates.push {kind := "orbs", exact := some 13, «matches» := some false}}
-          else s},
-          "endingSummary/after_story_1860", .endingSummary),
-        -- Reject incomplete clearTargets on shared clear flag 2
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "nagisa_1330" then
-            {s with gates := s.gates.map fun gt =>
-              if gt.kind == "clear" && gt.flag == some 2 then {gt with targetIds := some #["fuuko_1700"]} else gt}
-          else s},
-          "endingSummary/nagisa_1330", .endingSummary),
-        -- Reject conditionCard that exists in the same section but is not on any path to target
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "kotomi_0890" then
-            {s with conditionCards := s.conditionCards.push {cardId := "kotomi_0650", branchId := "kotomi_0660"}}
-          else s},
-          "endingSummary/kotomi_0890", .endingSummary),
-        -- A path through kotomi_0640 reaches this ending without testing the condition.
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "kotomi_0920" then
-            {s with conditionCards := s.conditionCards.push {cardId := "kotomi_0650", branchId := "kotomi_0660"}}
-          else s},
-          "endingSummary/kotomi_0920", .endingSummary),
-        -- A mandatory condition still needs the correct arm.
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "nagisa_1710" then
-            {s with conditionCards := #[{cardId := "nagisa_1660", branchId := "nagisa_1680"}]}
-          else s},
-          "endingSummary/nagisa_1710", .endingSummary),
-        -- Reject ambiguous conditionCard polarity on Ushio Ending (both Yes 1630 and No 1640 reach after_story_1860)
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "after_story_1860" then
-            {s with conditionCards := s.conditionCards.push {cardId := "after_story_1620", branchId := "after_story_1640"}}
-          else s},
-          "endingSummary/after_story_1860", .endingSummary),
-        -- Reject replay-only choice gate presented as unconditional on Ushio Ending
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "after_story_1860" then
-            {s with gates := s.gates.push {kind := "choice", menuId := some "after_story_1680", choiceIds := some #[some "after_story_1700"]}}
-          else s},
-          "endingSummary/after_story_1860", .endingSummary),
-        -- Reject replay-only choice gate presented as unconditional on True Ending
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "after_story_1740" then
-            {s with gates := s.gates.push {kind := "choice", menuId := some "after_story_1680", choiceIds := some #[some "after_story_1690"]}}
-          else s},
-          "endingSummary/after_story_1740", .endingSummary),
-        -- All three menus can lead to this ending, but the first ends the route
-        -- before the later menus. Appending them as a joint path is unsound.
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "misae_0150" then
-            {s with alternatives := s.alternatives.map fun alts => alts.push (alts.flatMap id)}
-          else s},
-          "endingSummary/misae_0150", .endingSummary),
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "after_story_1740" then {s with replayBranchFlag := none} else s},
-          "endingSummary/after_story_1740", .endingSummary),
-        -- Reject incomplete alternatives that omit a reachable ending path on Ushio Ending
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "after_story_1860" then
-            {s with alternatives := some #[#[{kind := "choice", menuId := some "after_story_1680", choiceIds := some #[some "after_story_1700"]}],
-              #[{kind := "choice", menuId := some "after_story_1800", choiceIds := some #[some "after_story_1810"]}]]}
-          else s},
-          "endingSummary/after_story_1860", .endingSummary),
-        -- Reject conditional orb award (Fuko's orb) falsely marked unconditional on Ushio Ending
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "after_story_1860" then
-            {s with awards := s.awards.map fun a =>
-              if a.cardId == "after_story_1830" then {a with conditional := none, firstClearOnly := some true} else a}
-          else s},
-          "endingSummary/after_story_1860", .endingSummary),
-        -- Reject conditional orb award (Misae's orb) falsely marked unconditional on Tomoyo Good Ending
-        ({g with endingSummaries := g.endingSummaries.map fun s =>
-          if s.id == "tomoyo_0950" then
-            {s with awards := s.awards.map fun a =>
-              if a.cardId == "tomoyo_0930" then {a with conditional := none, firstClearOnly := some true} else a}
-          else s},
-          "endingSummary/tomoyo_0950", .endingSummary)
-      ]
-      let mutationTasks ← mutations.mapM fun (candidate,id,scope) =>
-        IO.asTask (rejectMsg candidate id scope)
-      -- Declaration-level necessity negative controls (wrong shared targetRule where
-      -- guide declaration and compiled routes are in structural parity, plus unestablished
-      -- necessity -> EVIDENCE_GAP and silent-fallback replay choice verification).
-      let mutateBookRule (targetId : String) (f : Option Guide.TargetRule → Option Guide.TargetRule) :=
-        book.map fun ch => {ch with nodes := ch.nodes.map fun n =>
-          if n.id == targetId then {n with targetRule := f n.targetRule} else n}
-      let mutateTargetRoutes (targetId : String) (f : Array (Array Gate) → Array (Array Gate)) :=
-        {g with targets := g.targets.map fun t =>
-          if t.id == targetId then {t with routes := t.routes.map f} else t}
-      let histGate (k : String) (acc : Array (Option String)) : Gate :=
-        { kind := "history", key := some k, accepts := some acc,
-          school := none, flag := none, «matches» := none, requirement := none }
-      let clearGate (flag : Nat) : Gate :=
-        { kind := "clear", key := none, accepts := none,
-          school := none, flag := some flag, «matches» := some true, requirement := none }
-      let hasSubstr (haystack needle : String) : Bool :=
-        (haystack.splitOn needle).length > 1
-      let declChecks : Array (String × Array Guide.Section × Export × String × String × String) := #[
-        -- 1. Spurious clear gate on apr22_0870 (declaration + routes agree on clear: 15).
-        ("decl-spurious-clear",
-          mutateBookRule "apr22_0870" fun
-            | some (.choices groups _ eo excl) => some (.choices groups (some 15) eo excl)
-            | r => r,
-          mutateTargetRoutes "apr22_0870" (·.map (·.push (clearGate 15))),
-          "apr22_0870", "ERROR", "clear gate G[15] is not necessary"),
-        -- 2. Spurious exclusion on apr22_0870 (declaration + routes agree on excluding apr15_0040).
-        ("decl-spurious-exclude",
-          mutateBookRule "apr22_0870" fun
-            | some (.choices groups clr eo excl) =>
-              some (.choices groups clr eo (some ((excl.getD #[]).push "apr15_0040")))
-            | r => r,
-          mutateTargetRoutes "apr22_0870" (·.map (·.push (histGate "apr15_0020" #[some "apr15_0030", none]))),
-          "apr22_0870", "ERROR", "exclusion apr15_0040 is not necessary"),
-        -- 3. Spurious group on apr22_0870 (declaration + routes agree on requiring [apr15_0030]).
-        ("decl-spurious-group",
-          mutateBookRule "apr22_0870" fun
-            | some (.choices groups clr eo excl) =>
-              some (.choices (groups.push #["apr15_0030"]) clr eo excl)
-            | r => r,
-          mutateTargetRoutes "apr22_0870" (·.map (·.push (histGate "apr15_0020" #[some "apr15_0030"]))),
-          "apr22_0870", "ERROR", "group #[\"apr15_0030\"] is not necessary"),
-        -- 4. Spurious exactlyOne on tomoyo_0520 (declaration + routes agree on exactlyOne (apr15_0030, apr15_0060)).
-        ("decl-spurious-exactly-one",
-          mutateBookRule "tomoyo_0520" fun
-            | some (.choices groups clr _ excl) =>
-              some (.choices groups clr (some ("apr15_0030", "apr15_0060")) excl)
-            | r => r,
-          mutateTargetRoutes "tomoyo_0520" fun routes =>
-            routes.mapIdx fun idx route =>
-              if idx % 2 == 0 then
-                route.push (histGate "apr15_0020" #[some "apr15_0030"])
-                  |>.push (histGate "apr15_0050" #[some "apr15_0070", none])
-              else
-                route.push (histGate "apr15_0020" #[some "apr15_0040", none])
-                  |>.push (histGate "apr15_0050" #[some "apr15_0060"]),
-          "tomoyo_0520", "ERROR", "exactlyOne (apr15_0030, apr15_0060) is not necessary"),
-        -- 5. Unestablished exclusion necessity (unreachable After Story choice) -> EVIDENCE_GAP.
-        ("decl-unestablished-exclude",
-          mutateBookRule "apr22_0870" fun
-            | some (.choices groups clr eo excl) =>
-              some (.choices groups clr eo (some ((excl.getD #[]).push "after_story_1700")))
-            | r => r,
-          mutateTargetRoutes "apr22_0870" (·.map (·.push (histGate "after_story_1680" #[none]))),
-          "apr22_0870", "EVIDENCE_GAP", "unestablished exclusion after_story_1700"),
-        -- 6. Declaration-removal negative control: removing a required group from BOTH
-        -- tomoyo_0520's guide targetRule and compiled routes must still fail via independent probing.
-        ("decl-omit-tomoyo-group",
-          mutateBookRule "tomoyo_0520" fun
-            | some (.choices groups clr eo excl) =>
-              some (.choices (groups.filter fun grp => !grp.contains "apr15_0270") clr eo excl)
-            | r => r,
-          mutateTargetRoutes "tomoyo_0520" (·.map (·.filter fun gate => !(gate.kind == "history" && gate.key == some "apr15_0260"))),
-          "tomoyo_0520", "ERROR", "omits constraint at apr15_0260"),
-        -- 7. Declaration-removal negative control: removing a required group from BOTH
-        -- apr22_0870's guide targetRule and compiled routes must still fail via VM replay.
-        ("decl-omit-apr22-group",
-          mutateBookRule "apr22_0870" fun
-            | some (.choices groups clr eo excl) =>
-              some (.choices (groups.filter fun grp => !grp.contains "apr22_0520") clr eo excl)
-            | r => r,
-          mutateTargetRoutes "apr22_0870" (·.map (·.filter fun gate => !(gate.kind == "history" && gate.key == some "apr22_0500"))),
-          "apr22_0870", "ERROR", "failed VM unlock"),
-        -- 8. Declaration-removal negative control: removing exactlyOne from BOTH
-        -- apr22_0870's guide targetRule and compiled routes must still fail via independent probing.
-        ("decl-omit-apr22-exactly-one",
-          mutateBookRule "apr22_0870" fun
-            | some (.choices groups clr _ excl) =>
-              some (.choices groups clr none excl)
-            | r => r,
-          mutateTargetRoutes "apr22_0870" (·.map (·.filter fun gate =>
-            !(gate.kind == "history" && (gate.key == some "apr17_0050" || gate.key == some "apr17_0080")))),
-          "apr22_0870", "ERROR", "failed VM unlock")
-      ]
-      -- Verify step-limit truncation and interrupted replays (even with off-cone cards in taken)
-      -- are never accepted as witnessed lockout evidence.
-      let truncated := guidedTarget Generated.program c prep.idx {} #[]
-        (prepareCardSites (sitesFor c "fuuko_0850")) (some 22) 5
-      unless truncated.stop == .stepLimit && !isWitnessedLockout truncated do
-        throw (IO.userError s!"step-limit replay unexpectedly counted as witnessed lockout: {truncated.detail}")
-      let interruptedWithOffCone : TargetReplay := {
-        reachedCard := false
-        wroteFlag := false
-        stop := .stepLimit
-        fallbackChoices := 0
-        firstFallbackTaken := none
-        firstFallbackPos := none
-        leftTargetSceneNoFallback := false
-        taken := #["after_story_1700"]
-        detail := "interrupted replay with off-cone card"
-      }
-      unless !isWitnessedLockout interruptedWithOffCone &&
-          !isWitnessedLockout { interruptedWithOffCone with stop := .transitionFailed } &&
-          !isWitnessedLockout { interruptedWithOffCone with stop := .inputFailed } &&
-          !isWitnessedLockout { interruptedWithOffCone with stop := .enterFailed } do
-        throw (IO.userError "interrupted replay with off-cone card unexpectedly counted as witnessed lockout")
-      let declTasks ← declChecks.mapM fun (label, modBook, modExport, targetId, expectedStatus, expectedReason) =>
-        IO.asTask do
-          let modPrep := {prep with book := modBook}
-          let fid := "target/" ++ targetId
-          let some f := (Planner.evaluatePure modPrep modExport (.target (some targetId))).find? (·.id == fid)
-            | throw (IO.userError s!"{label}: missing finding {fid}")
-          unless f.status == expectedStatus && hasSubstr f.message expectedReason do
-            throw (IO.userError s!"{label}: expected {expectedStatus} containing '{expectedReason}' for {fid}, got {f.status} ({f.message})")
-          return s!"Declaration control {label}: {f.status} {fid}: {f.message}"
-      -- 6. Silent-fallback replay choice verification: if guidedTarget falls back at a route-required
-      -- menu (missing catalog hint for the non-fallback index-1 option apr15_0070), reaching the target must NOT PASS.
-      let fallbackTask ← IO.asTask do
-        let modCatalog := {c with goals := c.goals.insert "apr15_0070" #[]}
-        let modPrep := {prep with catalog := modCatalog}
-        let modExport := mutateTargetRoutes "tomoyo_0520" (·.map (·.push (histGate "apr15_0050" #[some "apr15_0070"])))
-        let fid := "target/tomoyo_0520"
-        let some f := (Planner.evaluatePure modPrep modExport (.target (some "tomoyo_0520"))).find? (·.id == fid)
-          | throw (IO.userError s!"replay-fallback: missing finding {fid}")
-        unless f.status == "ERROR" && hasSubstr f.message "VM replay choices did not satisfy compiled route" do
-          throw (IO.userError s!"replay-fallback: expected replay-choice ERROR for {fid}, got {f.status} ({f.message})")
-        return s!"Replay fallback control: {f.status} {fid}: {f.message}"
-      for task in missingEdgeTasks do
-        IO.wait task >>= IO.ofExcept
-      IO.wait lateTask >>= IO.ofExcept
-      IO.wait progressTask >>= IO.ofExcept
-      for task in mutationTasks do
-        IO.println (← IO.wait task >>= IO.ofExcept)
-      for task in declTasks do
-        IO.println (← IO.wait task >>= IO.ofExcept)
-      IO.println (← IO.wait fallbackTask >>= IO.ofExcept)
-
-      let result ← IO.wait batchTask >>= IO.ofExcept
-      unless result.exitCode == 0 do throw (IO.userError s!"fault regeneration failed: {result.stderr}")
-      let outputs ← runIndexed faults.size (Array.range faults.size) 4 fun i => do
-        let (fault,id,scope) := faults[i]!
-        let file := dir / s!"candidate-{i}.json"
-        let candidate ← Planner.load file
-        if ← file.pathExists then IO.FS.removeFile file
-        let some f := (← Planner.evaluate prep candidate (scope := scope)).find? (fun f => f.id == id && f.status == "ERROR")
-          | throw (IO.userError s!"missing planner contradiction: {id}")
-        return s!"Regenerated {fault}: Rejected {id}: {f.message}"
-      for line in outputs do IO.println line
-    catch e =>
-      let _ ← IO.wait batchTask
-      throw e
+    }
+    unless result.exitCode == 0 do throw (IO.userError s!"fault regeneration failed: {result.stderr}")
+    let (targetFaults, otherFaults) := (Array.range faults.size).partition fun i =>
+      match faults[i]!.2.2 with
+      | .target _ => true
+      | _ => false
+    let outputs ← runIndexed faults.size (targetFaults ++ otherFaults) workerCap fun i => do
+      let (fault,id,scope) := faults[i]!
+      let file := dir / s!"candidate-{i}.json"
+      let candidate ← Planner.load file
+      if ← file.pathExists then IO.FS.removeFile file
+      let some f := (Planner.evaluatePure prep candidate scope).find? (fun f => f.id == id && f.status == "ERROR")
+        | throw (IO.userError s!"missing planner contradiction: {id}")
+      return s!"Regenerated {fault}: Rejected {id}: {f.message}"
+    for line in outputs do IO.println line
 
 end Clannad.Verify

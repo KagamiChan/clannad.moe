@@ -9,12 +9,14 @@ import type { PlannerData } from '@clannad/core/planner-types'
 import { loadGuide } from './guide-loader.ts'
 
 type FaultCase = {
-  readonly file: string
-  readonly original: string
-  readonly replacement: string
+  readonly file?: string
+  readonly original?: string
+  readonly replacement?: string
+  readonly mutateGraph?: (graph: PlannerData) => PlannerData
   // True when the fault can affect generatePlanner(guide) output (including derived graph fields);
-  // false only when strictly confined to post-compilation export.
+  // false when strictly confined to post-compilation export or a single-node graph patch.
   readonly recompilesGraph: boolean
+  readonly skipHintsAndResumes?: boolean
 }
 
 const cases: Record<string, FaultCase> = {
@@ -32,17 +34,27 @@ const cases: Record<string, FaultCase> = {
     recompilesGraph: true,
   },
   repeat: {
-    file: 'generate-planner.ts',
-    original: 'const graph = {',
-    replacement: "nodes.find((n) => n.id === 'tomoyo_0923')!.edges = []; const graph = {",
-    recompilesGraph: true,
+    mutateGraph(graph) {
+      return {
+        ...graph,
+        nodes: graph.nodes.map((n) => (n.id === 'tomoyo_0923' ? { ...n, edges: [] } : n)),
+      }
+    },
+    recompilesGraph: false,
+    skipHintsAndResumes: true,
   },
   // Use a flag still clear on the witnessed repeat, so the update really increments.
   'repeat-orb': {
-    file: 'generate-planner.ts',
-    original: 'const graph = {',
-    replacement: "nodes.find((n) => n.id === 'tomoyo_0923')!.award = { flag: replayClear, orbs: 1 }; const graph = {",
-    recompilesGraph: true,
+    mutateGraph(graph) {
+      return {
+        ...graph,
+        nodes: graph.nodes.map((n) =>
+          n.id === 'tomoyo_0923' ? { ...n, award: { flag: graph.replayClear, orbs: 1 } } : n,
+        ),
+      }
+    },
+    recompilesGraph: false,
+    skipHintsAndResumes: true,
   },
   scope: {
     file: 'generate-planner.ts',
@@ -55,7 +67,7 @@ const cases: Record<string, FaultCase> = {
     file: 'path-planner.ts',
     original: '.filter(([key]) => !after || sectionOf(key) === sectionOf(start))',
     replacement: '.filter(([key, value]) => value !== null && (!after || sectionOf(key) === sectionOf(start)))',
-    recompilesGraph: true,
+    recompilesGraph: false,
   },
   'fuuko-exclude': {
     file: 'generate-planner.ts',
@@ -63,12 +75,14 @@ const cases: Record<string, FaultCase> = {
     replacement:
       "const excluded = target.id === 'fuuko_0850' ? [] : (rule.exclude ?? []).flatMap((id) => not(picked(id))(true)[0])",
     recompilesGraph: true,
+    skipHintsAndResumes: true,
   },
   'tomoyo-clear': {
     file: 'generate-planner.ts',
     original: 'const flag = rule.clear',
     replacement: "const flag = target.id === 'tomoyo_0520' ? undefined : rule.clear",
     recompilesGraph: true,
+    skipHintsAndResumes: true,
   },
   'tomoyo-group': {
     file: 'generate-planner.ts',
@@ -76,30 +90,35 @@ const cases: Record<string, FaultCase> = {
     replacement:
       "const tests = (target.id === 'tomoyo_0520' ? rule.groups.slice(1) : rule.groups).map((group) => any(...group.map(picked)))",
     recompilesGraph: true,
+    skipHintsAndResumes: true,
   },
   'apr22-exactly-one': {
     file: 'generate-planner.ts',
     original: 'if (rule.exactlyOne) {',
     replacement: "if (rule.exactlyOne && target.id !== 'apr22_0870') {",
     recompilesGraph: true,
+    skipHintsAndResumes: true,
   },
   'apr22-exclude': {
     file: 'generate-planner.ts',
     original: 'for (const id of rule.exclude ?? []) tests.push(not(picked(id)))',
     replacement: "for (const id of target.id === 'apr22_0870' ? [] : (rule.exclude ?? [])) tests.push(not(picked(id)))",
     recompilesGraph: true,
+    skipHintsAndResumes: true,
   },
   'event-key': {
     file: 'export-planner-graph.ts',
     original: 'key: e.key,',
     replacement: "key: e.target === 'fuuko_0850' ? '64HIT' : e.key,",
     recompilesGraph: false,
+    skipHintsAndResumes: true,
   },
   'event-register': {
     file: 'export-planner-graph.ts',
     original: 'flag: (e.both ?? e.realLive)![0],',
     replacement: "flag: e.target === 'tomoyo_0520' ? 22 : (e.both ?? e.realLive)![0],",
     recompilesGraph: false,
+    skipHintsAndResumes: true,
   },
 }
 
@@ -115,7 +134,7 @@ function installHooks() {
       const url = new URL(resolved.url)
       if (
         url.protocol === 'file:' &&
-        (url.pathname.endsWith('/' + file) ||
+        ((file && url.pathname.endsWith('/' + file)) ||
           url.pathname.endsWith('/export-planner-graph.ts') ||
           url.pathname.endsWith('/generate-planner.ts'))
       ) {
@@ -131,7 +150,9 @@ function installHooks() {
       const entry = cases[fault]
       if (!entry) throw Error('Unknown planner fault: ' + fault)
       const { file, original, replacement } = entry
-      if (!parsed.pathname.endsWith('/' + file)) return next(url, context)
+      if (!file || original === undefined || replacement === undefined || !parsed.pathname.endsWith('/' + file)) {
+        return next(url, context)
+      }
       parsed.search = ''
       const source = readFileSync(parsed, 'utf8')
       if (source.split(original).length !== 2) throw Error('Expected one mutation site in ' + file)
@@ -140,9 +161,11 @@ function installHooks() {
   })
 }
 
-function compiled(data: Record<string, unknown>) {
+function compiled(data: Record<string, unknown>, skipHintsAndResumes = false) {
   const { nodes, targets, events, questions, forks, resumes, clears } = data
-  return { nodes, targets, events, questions, forks, resumes, clears }
+  return skipHintsAndResumes
+    ? { nodes, targets, events, questions, forks, clears }
+    : { nodes, targets, events, questions, forks, resumes, clears }
 }
 
 type Guide = ReturnType<typeof loadGuide>
@@ -172,17 +195,24 @@ async function runFault(
   fault: string,
   output: string,
   guide: Guide,
-  baseline: ReturnType<typeof compiled>,
+  baselineRaw: Record<string, unknown>,
   baseGraph: PlannerData,
 ) {
   const entry = cases[fault]
   if (!entry) throw Error('Unknown planner fault: ' + fault)
   const exporterUrl = new URL('./export-planner-graph.ts', import.meta.url)
-  exporterUrl.searchParams.set('fault', fault)
+  if (entry.file) exporterUrl.searchParams.set('fault', fault)
   const { buildPlannerExport } = (await import(exporterUrl.href)) as typeof import('./export-planner-graph.ts')
-  const exported = entry.recompilesGraph ? buildPlannerExport(guide) : buildPlannerExport(guide, baseGraph)
+  const skipHintsAndResumes = Boolean(entry.skipHintsAndResumes)
+  const options = skipHintsAndResumes ? { skipHintsAndResumes: true } : {}
+  const graph = entry.recompilesGraph ? undefined : entry.mutateGraph ? entry.mutateGraph(baseGraph) : baseGraph
+  const exported = buildPlannerExport(guide, graph, options)
   const json = JSON.stringify(exported) + '\n'
-  assert.notDeepEqual(compiled(JSON.parse(json)), baseline, `Compiler mutation (${fault}) had no effect`)
+  assert.notDeepEqual(
+    compiled(JSON.parse(json) as Record<string, unknown>, skipHintsAndResumes),
+    compiled(baselineRaw, skipHintsAndResumes),
+    `Compiler mutation (${fault}) had no effect`,
+  )
   writeFileSync(output, json)
 }
 
@@ -260,10 +290,9 @@ if (isMainThread) {
     installHooks()
     const guide = loadGuide()
     const baselineRaw = JSON.parse(readFileSync(baselineFile, 'utf8')) as Record<string, unknown>
-    const baseline = compiled(baselineRaw)
     const baseGraph = baselineRaw as unknown as PlannerData
     for (const [fault, output] of jobs) {
-      await runFault(fault, output, guide, baseline, baseGraph)
+      await runFault(fault, output, guide, baselineRaw, baseGraph)
     }
   } else {
     await runWithWorkers(baselineFile, jobs, workerCount)
@@ -274,7 +303,6 @@ if (isMainThread) {
   installHooks()
   const guide = loadGuide()
   const baselineRaw = JSON.parse(readFileSync(baselineFile, 'utf8')) as Record<string, unknown>
-  const baseline = compiled(baselineRaw)
   const baseGraph = baselineRaw as unknown as PlannerData
 
   port.on('message', async (job: Job | null) => {
@@ -283,7 +311,7 @@ if (isMainThread) {
       return
     }
     try {
-      await runFault(job[0], job[1], guide, baseline, baseGraph)
+      await runFault(job[0], job[1], guide, baselineRaw, baseGraph)
       port.postMessage({ ok: true } satisfies WorkerMessage)
     } catch (err) {
       const message = err instanceof Error ? (err.stack ?? err.message) : String(err)
