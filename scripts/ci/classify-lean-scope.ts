@@ -19,6 +19,7 @@ export const VERIFICATION_INPUT_PATTERNS: readonly string[] = [
   'packages/core/**',
   'scripts/planner/**',
   'scripts/verify/**',
+  'vitest.mutations.config.ts',
   'scripts/web/validate.ts',
   'scripts/web/validate-*.ts',
   'scripts/ci/classify-lean-scope.ts',
@@ -175,6 +176,7 @@ export function classifyVerificationFile(rawFile: string): VerificationDomain {
     file.startsWith('packages/core/') ||
     file.startsWith('scripts/planner/') ||
     file.startsWith('scripts/verify/') ||
+    file === 'vitest.mutations.config.ts' ||
     file === 'scripts/web/validate.ts' ||
     matchesGlob(file, 'scripts/web/validate-*.ts') ||
     CLANNAD_PACKAGE_FILES.has(file) ||

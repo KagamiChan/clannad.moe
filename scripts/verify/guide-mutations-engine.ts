@@ -1,12 +1,9 @@
-#!/usr/bin/env node
-// End-to-end guide JSON mutation runner.
-//
-//   node scripts/verify/run-guide-mutations.ts --corpus /path/to/corpus.json [--verify-bin PATH] [--json REPORT]
+// End-to-end guide JSON mutation engine.
 //
 // Stages data/ into an isolated temporary directory per mutation case via
 // symlinks for unmodified entries, applies the declarative JSON patch, runs
-// TypeScript validation, conditional planner export, and targeted Lean
-// verification, and emits a reproducible JSON summary report.
+// in-process TypeScript validation and conditional planner export in worker
+// threads, and executes targeted Lean verification in a single batched process.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -278,34 +275,6 @@ function formatProcessError(stage: FailureStage, result: CommandResult): string 
   return `${stage} failed unexpectedly (exit ${result.exitCode}): ${firstDiagnosticLine(result.stdout, result.stderr)}`
 }
 
-function isUncaughtJsCrash(stderr: string): boolean {
-  return /(?:^|\n)\s*(?:TypeError|ReferenceError|RangeError|SyntaxError|URIError|EvalError|AssertionError)(?:\s*\[[^\]]+\])?:|\bError \[ERR_|\bCannot find module\b|\bENOENT:|\bEACCES:/.test(
-    stderr,
-  )
-}
-
-export function classifyValidateResult(result: CommandResult): StageOutcome {
-  if (result.error || result.signal || result.exitCode === null) {
-    return { status: 'error', diagnostic: formatProcessError('validate', result) }
-  }
-  if (result.exitCode === 0) return { status: 'passed' }
-  if (result.exitCode === 1 && /^\s*\d+ validation failure\(s\):/m.test(result.stderr)) {
-    return { status: 'rejected', diagnostic: firstDiagnosticLine(result.stdout, result.stderr) }
-  }
-  return { status: 'error', diagnostic: formatProcessError('validate', result) }
-}
-
-export function classifyPlannerExportResult(result: CommandResult): StageOutcome {
-  if (result.error || result.signal || result.exitCode === null) {
-    return { status: 'error', diagnostic: formatProcessError('planner-export', result) }
-  }
-  if (result.exitCode === 0) return { status: 'passed' }
-  if (result.exitCode === 1 && !isUncaughtJsCrash(result.stderr) && !/\bUsage:\b/.test(result.stderr)) {
-    return { status: 'rejected', diagnostic: firstDiagnosticLine(result.stdout, result.stderr) }
-  }
-  return { status: 'error', diagnostic: formatProcessError('planner-export', result) }
-}
-
 interface LeanFinding {
   kind: string
   id: string
@@ -363,28 +332,6 @@ export const DEFAULT_MAX_CONCURRENCY = 4
 export function getMutationConcurrency(caseCount: number, parallelism = os.availableParallelism()): number {
   if (caseCount <= 0) return 0
   return Math.max(1, Math.min(DEFAULT_MAX_CONCURRENCY, parallelism, caseCount))
-}
-
-export async function runWithConcurrency<T, R>(
-  items: readonly T[],
-  concurrency: number,
-  worker: (item: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  if (items.length === 0) return []
-  const workerCount = Math.max(1, Math.min(concurrency, items.length))
-  const results = new Array<R>(items.length)
-  let nextIndex = 0
-
-  await Promise.all(
-    Array.from({ length: workerCount }, async () => {
-      while (nextIndex < items.length) {
-        const index = nextIndex++
-        results[index] = await worker(items[index], index)
-      }
-    }),
-  )
-
-  return results
 }
 
 export function needsPlannerGraph(entry: Pick<MutationCase, 'scope'>): boolean {
@@ -643,131 +590,6 @@ function makeStageResult(
   start: number,
 ): MutationCaseResult {
   return makeStageResultWithDuration(entry, stage, outcome, Date.now() - start)
-}
-
-export async function runMutationCase(
-  entry: MutationCase,
-  options: { corpusPath: string; verifyBin: string; dataDir?: string; commandRunner?: CommandRunner },
-): Promise<MutationCaseResult> {
-  if (entry.scope.only === 'planner' && entry.scope.sectionId !== undefined) {
-    throw new Error(`Invalid scope in ${entry.id}: --only planner cannot be combined with --section`)
-  }
-  if (entry.scope.only === 'deadlines' && entry.scope.sectionId !== undefined) {
-    throw new Error(`Invalid scope in ${entry.id}: --only deadlines cannot be combined with --section`)
-  }
-  if (entry.scope.targetId !== undefined && entry.scope.only !== 'planner') {
-    throw new Error(`Invalid scope in ${entry.id}: --target requires --only planner`)
-  }
-  const start = Date.now()
-  const useSubprocessStages = options.commandRunner !== undefined
-  const execCommand = options.commandRunner ?? runCommand
-  const sourceDataDir = options.dataDir ?? path.join(REPO_ROOT, 'data')
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `clannad-mutation-${entry.id}-`))
-  try {
-    const sourceTargetPath = path.join(sourceDataDir, entry.file)
-    const original: unknown = JSON.parse(fs.readFileSync(sourceTargetPath, 'utf8'))
-    const mutated = applyJsonPatches(original, entry.patches)
-    const mutatedContent = JSON.stringify(mutated, null, 2) + '\n'
-
-    const mutatedDataDir = path.join(tmpDir, 'data')
-    stageMutatedDataDir(sourceDataDir, mutatedDataDir, entry.file, mutatedContent)
-
-    // Stage 1: TypeScript validation
-    let validatedGuide: ReturnType<typeof loadGuide> | undefined
-    if (useSubprocessStages) {
-      const validate = classifyValidateResult(
-        await execCommand(
-          process.execPath,
-          [path.join(REPO_ROOT, 'scripts/web/validate.ts'), '--data', mutatedDataDir],
-          REPO_ROOT,
-        ),
-      )
-      if (validate.status !== 'passed') {
-        return makeStageResult(entry, 'validate', validate, start)
-      }
-    } else {
-      const { outcome: validate, guide } = runValidateInProcess(mutatedDataDir)
-      if (validate.status !== 'passed') {
-        return makeStageResult(entry, 'validate', validate, start)
-      }
-      validatedGuide = guide
-    }
-
-    // Stage 2: Conditional planner export (computes generatePlanner lazily)
-    const includePlannerGraph = needsPlannerGraph(entry)
-    const plannerGraphPath = path.join(tmpDir, 'planner-graph.json')
-    if (shouldRunPlannerExport(entry)) {
-      const plannerExport = useSubprocessStages
-        ? classifyPlannerExportResult(
-            await execCommand(
-              process.execPath,
-              [
-                path.join(REPO_ROOT, 'scripts/planner/export-planner-graph.ts'),
-                '--data',
-                mutatedDataDir,
-                plannerGraphPath,
-              ],
-              REPO_ROOT,
-            ),
-          )
-        : runPlannerExportInProcess(
-            validatedGuide!,
-            plannerGraphPath,
-            undefined,
-            entry.scope.targetId || entry.scope.only === 'deadlines' ? { skipHintsAndResumes: true } : undefined,
-          )
-      if (plannerExport.status !== 'passed') {
-        return makeStageResult(entry, 'planner-export', plannerExport, start)
-      }
-    }
-
-    // Stage 3: Targeted Lean verification reusing saved VM corpus
-    const verifyReportPath = path.join(tmpDir, 'lean-report.json')
-    const verifyArgs = [
-      '--corpus',
-      path.resolve(options.corpusPath),
-      '--data',
-      mutatedDataDir,
-      '--strict-gaps',
-      '--json',
-      verifyReportPath,
-    ]
-    if (entry.scope.sectionId) {
-      verifyArgs.push('--section', entry.scope.sectionId)
-    }
-    if (entry.scope.only) {
-      verifyArgs.push('--only', entry.scope.only)
-    }
-    if (entry.scope.targetId) {
-      verifyArgs.push('--target', entry.scope.targetId)
-    }
-    if (includePlannerGraph) {
-      verifyArgs.push('--planner-graph', plannerGraphPath)
-    }
-
-    const leanVerify = classifyLeanVerifyResult(
-      await execCommand(path.resolve(options.verifyBin), verifyArgs, path.join(REPO_ROOT, 'formal')),
-      verifyReportPath,
-    )
-    if (leanVerify.status !== 'passed') {
-      return makeStageResult(entry, 'lean-verify', leanVerify, start)
-    }
-
-    return {
-      id: entry.id,
-      family: entry.family,
-      file: entry.file,
-      expected: entry.expected,
-      ...(entry.expectedStage ? { expectedStage: entry.expectedStage } : {}),
-      actual: 'passed',
-      matchedExpectation: entry.expected === 'known-gap',
-      stage: null,
-      diagnostic: null,
-      durationMs: Date.now() - start,
-    }
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true })
-  }
 }
 
 interface StageWorkerTask {
@@ -1063,92 +885,6 @@ export async function runMutationSuite(
   }
 }
 
-interface CliArgs {
-  corpusPath: string
-  verifyBin: string
-  mutationsPath: string
-  jsonOutput?: string
-  caseFilter: Set<string>
-}
-
-function parseCliArgs(argv: string[]): CliArgs {
-  let corpusPath: string | undefined
-  let verifyBin = DEFAULT_VERIFY_BIN
-  let mutationsPath = DEFAULT_MUTATIONS_PATH
-  let jsonOutput: string | undefined
-  const caseFilter = new Set<string>()
-
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]
-    const next = () => {
-      const value = argv[++i]
-      if (!value) throw new Error(`Missing value for ${arg}`)
-      return value
-    }
-    if (arg === '--corpus') corpusPath = next()
-    else if (arg === '--verify-bin') verifyBin = next()
-    else if (arg === '--mutations') mutationsPath = next()
-    else if (arg === '--json') jsonOutput = next()
-    else if (arg === '--case') caseFilter.add(next())
-    else throw new Error(`Unknown argument: ${arg}`)
-  }
-
-  if (!corpusPath) {
-    throw new Error(
-      'Usage: node scripts/verify/run-guide-mutations.ts --corpus CORPUS_JSON [--verify-bin BIN] [--mutations JSON] [--json REPORT] [--case ID]',
-    )
-  }
-  return { corpusPath, verifyBin, mutationsPath, jsonOutput, caseFilter }
-}
-
-async function main(): Promise<void> {
-  const args = parseCliArgs(process.argv.slice(2))
-  if (!fs.existsSync(args.corpusPath)) {
-    throw new Error(`Missing corpus file: ${args.corpusPath}`)
-  }
-  if (!fs.existsSync(args.verifyBin)) {
-    throw new Error(`Missing clannad-verify binary: ${args.verifyBin}`)
-  }
-
-  const corpus = loadMutationCorpus(args.mutationsPath)
-  const selected =
-    args.caseFilter.size > 0 ? corpus.mutations.filter((m) => args.caseFilter.has(m.id)) : corpus.mutations
-  if (selected.length === 0) {
-    throw new Error(`No mutation cases matched filter: ${[...args.caseFilter].join(', ')}`)
-  }
-
-  const results = await runMutationSuite(selected, { corpusPath: args.corpusPath, verifyBin: args.verifyBin })
-
-  for (const result of results) {
-    const statusLabel = result.actual === 'error' ? 'ERROR' : result.matchedExpectation ? 'OK' : 'MISMATCH'
-    const detail = result.stage ? ` [${result.stage}] ${result.diagnostic}` : ''
-    console.log(
-      `${statusLabel} ${result.id} (${result.family}): expected=${result.expected} actual=${result.actual} (${result.durationMs} ms)${detail}`,
-    )
-  }
-
-  const summary = summarizeResults(results)
-  if (args.jsonOutput) {
-    fs.mkdirSync(path.dirname(path.resolve(args.jsonOutput)), { recursive: true })
-    fs.writeFileSync(args.jsonOutput, JSON.stringify(summary, null, 2) + '\n')
-  }
-
-  console.log(
-    `\nSummary: ${summary.rejected}/${summary.total} rejected (${summary.semanticMutationDetectionRate}% semantic-mutation-detection-rate), ` +
-      `${summary.knownGaps} known-gap, ${summary.harnessErrors} harness-error, ` +
-      `${summary.unexpectedPasses} unexpected-pass, ${summary.unexpectedRejections} unexpected-rejection.`,
-  )
-
-  if (
-    summary.harnessErrors > 0 ||
-    summary.unexpectedPasses > 0 ||
-    summary.unexpectedRejections > 0 ||
-    summary.cases.some((c) => !c.matchedExpectation)
-  ) {
-    process.exit(1)
-  }
-}
-
 const selfUrl = new URL(import.meta.url)
 selfUrl.search = ''
 if (!isMainThread && parentPort && workerData && typeof workerData === 'object' && 'stageWorker' in workerData) {
@@ -1157,6 +893,4 @@ if (!isMainThread && parentPort && workerData && typeof workerData === 'object' 
   parentPort.on('message', (task: StageWorkerTask) => {
     parentPort!.postMessage(executeStage1And2(task, runValidate))
   })
-} else if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(selfUrl)) {
-  await main()
 }

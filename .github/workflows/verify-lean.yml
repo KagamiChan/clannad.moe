@@ -11,6 +11,7 @@ on:
       - packages/core/**
       - scripts/planner/**
       - scripts/verify/**
+      - vitest.mutations.config.ts
       - scripts/web/validate.ts
       - scripts/web/validate-*.ts
       - scripts/ci/classify-lean-scope.ts
@@ -389,12 +390,13 @@ jobs:
           path: ${{ runner.temp }}/clannad-test-inputs
       - name: Run end-to-end guide JSON mutation suite
         id: mutations
+        env:
+          MUTATIONS_CORPUS_PATH: ${{ runner.temp }}/clannad-test-inputs/corpus.json
+          MUTATIONS_VERIFY_BIN: ${{ runner.temp }}/bin/clannad-verify
+          MUTATIONS_JSON_OUTPUT: ${{ runner.temp }}/guide-mutations-report.json
         run: |
-          chmod +x "${{ runner.temp }}/bin/clannad-verify"
-          node scripts/verify/run-guide-mutations.ts \
-            --corpus "${{ runner.temp }}/clannad-test-inputs/corpus.json" \
-            --verify-bin "${{ runner.temp }}/bin/clannad-verify" \
-            --json "${{ runner.temp }}/guide-mutations-report.json"
+          chmod +x "${MUTATIONS_VERIFY_BIN}"
+          pnpm vitest run --config vitest.mutations.config.ts
       - name: Upload guide mutation summary
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && (steps.mutations.outcome == 'success' || steps.mutations.outcome == 'failure') }}

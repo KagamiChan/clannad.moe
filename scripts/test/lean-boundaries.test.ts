@@ -79,12 +79,17 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
 
   // Discover entry points independently of the paths being checked.
   const scripts = /scripts\/[A-Za-z0-9._/-]+\.ts\b/g
-  const closure = new Set(workflow.replace(block[0], '').match(scripts) ?? [])
+  const workflowBody = workflow.replace(block[0], '')
+  const closure = new Set(workflowBody.match(scripts) ?? [])
+  for (const config of workflowBody.match(/\bvitest\.[A-Za-z0-9._-]+\.ts\b/g) ?? []) {
+    for (const script of fs.readFileSync(config, 'utf8').match(scripts) ?? []) closure.add(script)
+  }
   for (const file of fs.globSync('formal/**/*.lean')) {
     for (const script of fs.readFileSync(file, 'utf8').match(scripts) ?? []) closure.add(script)
   }
   assert.ok(closure.has('scripts/planner/export-planner-graph.ts'))
   assert.ok(closure.has('scripts/planner/planner-negative.ts'))
+  assert.ok(closure.has('scripts/verify/guide-mutations.spec.ts'))
   const copyOnly = new Set(['data/manual.json', 'data/search-aliases.json', 'data/skip-causes.json'])
   const copyOnlyData = (file: string) =>
     copyOnly.has(file) ||

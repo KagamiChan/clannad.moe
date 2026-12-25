@@ -20,7 +20,7 @@
     "typecheck": "tsc -p tsconfig.scripts.json --noEmit && tsc -p packages/core/tsconfig.json --noEmit && pnpm --filter web typecheck",
     "test": "node scripts/web/generate-guide.ts && vitest run",
     "test:e2e": "playwright test",
-    "verify:mutations": "node scripts/verify/run-guide-mutations.ts",
+    "verify:mutations": "vitest run --config vitest.mutations.config.ts",
     "check": "pnpm test && pnpm lint && pnpm build && node scripts/web/check-bundle.ts && pnpm typecheck",
     "format": "oxfmt"
   },
