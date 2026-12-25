@@ -48,7 +48,7 @@ def packedReplayTests : IO Unit := do
   let legal := cycle ++ List.replicate 3 .advance ++ [.answer true]
   for fuel in [0,1,3,4,5,6,8,10,20] do
     let actions := legal.take fuel
-    let got := continueFork forkProgram start fuel
+    let got := continueFork forkProgram start (some fuel)
     expect (some got.state == replay forkProgram start.state actions &&
       expand got.moves == [.enter 0] ++ actions) "fork fuel, default inputs or repeated-menu cutoff"
   IO.println "Passed packed checker fuel, observation, terminal, history and interrupt cases."
@@ -126,9 +126,10 @@ def historyReplayTests : IO Unit := do
   let longRoute := fun n => {p with sceneTable := [Scene.mk 6514 #[] (.branch n (.narration n 0 0)
     (.flat #[⟨1,.returnmenu⟩]))]}
   let root : Path := {state := {cursor := some (pc 0)}}
-  let title := continueFork (longRoute 99998) root 99999
+  expect (continueFork (longRoute 99998) root).state.cursor.isNone "default fork truncated a long narration"
+  let title := continueFork (longRoute 99998) root (some 99999)
   expect (title.state.cursor.isNone && title.moves == [(.advance,99999)] &&
-    (continueFork (longRoute 99999) root 99999).state.cursor.isSome) "title return at the route fuel boundary"
+    (continueFork (longRoute 99999) root (some 99999)).state.cursor.isSome) "title return at the route fuel boundary"
   IO.println "Passed single-pass choice, saved counterpart, hidden trace and route fuel cases."
 
 end Checks

@@ -19,7 +19,7 @@ def checkPackedForks : IO Unit := do
   unless checkCertificate p [goal] cert do throw (IO.userError "packed query failed replay")
   for fuel in [:8] do
     let slow := (List.range fuel).foldl (fun path _ => (path.step p .advance).getD path) root
-    let fast := Solver.continueFork p root fuel
+    let fast := Solver.continueFork p root (some fuel)
     unless fast.state == slow.state && fast.moves == slow.moves do
       throw (IO.userError "packed fork crossed its fuel boundary")
   let #[arm] ← IO.ofExcept (walkArms p root (.cursors [⟨1,4⟩]) (some ⟨1,2⟩))

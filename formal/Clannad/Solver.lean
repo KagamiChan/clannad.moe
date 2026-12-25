@@ -841,31 +841,54 @@ def predecessorSeeds {α : Type} (g : Graph) (ret : Array Nat) (sl : Slice) (goa
   let sorted := ranked.qsort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2.1 < b.2.1)
   return exact ++ sorted.map (·.2.2) ++ later ++ titles
 
-/-- Follow a fork with ordinary default inputs to expose subsequent decisions.
-A cycle or a budget cut yields only the legal prefix already executed. -/
-def continueFork (p : Program) (start : Path) (fuel := 30000) : Path := Id.run do
+/-- Beyond the certified automatic segment (fixtures and edited scripts),
+detect a control cycle or an unmatched recursive call. Different pending
+continuations can legitimately invoke the same helper. -/
+abbrev PendingCalls := Std.HashMap Cursor (List (List Cursor))
+
+def rememberControl (seen : PendingCalls) (pos : Cursor) (stack : List Cursor) :
+    Option PendingCalls :=
+  let prior := seen[pos]?.getD []
+  if prior.any (·.isSuffixOf stack) then none else some (seen.insert pos (stack :: prior))
+
+/-- Follow default inputs, optionally taking the first legal interrupt.
+The automatic rank prepays calls and their continuations. After that rank,
+only foreign programs can still be advancing, so detect repeated control
+there without building a visited set on every Steam instruction. An explicit
+limit requests a prefix of the run, including external inputs. -/
+def continueFork (p : Program) (start : Path) (limit : Option Nat := none)
+    (interrupt := false) (autoRank : State → Nat := fun _ => 0) : Path := Id.run do
   let mut path := start
   let mut menus : Std.HashMap Cursor (List State) := {}
-  let mut remaining := fuel
-  while remaining > 0 do
+  let mut extra : PendingCalls := {}
+  let mut left := limit.getD (autoRank start.state)
+  repeat
+    if limit.isSome && left == 0 then break
     let some pos := path.state.cursor | break
-    let n := min remaining (p.narrationRoom pos)
+    if interrupt then
+      if let some title := path.step p .interrupt then return title
+    let n := p.narrationRoom pos
     if n > 0 then
-      path := path.afterNarrations pos n
-      remaining := remaining-n
+      let count := if limit.isSome then min left n else n
+      path := path.afterNarrations pos count
+      left := left-count
       continue
     let some ins := p.fetch pos | break
     let action := match ins.op with
       | .menu .. => Action.choose 0
       | .dialog _ => .answer true
       | _ => .advance
-    if action matches .choose _ then
+    if action != .advance then
       let seen := menus[pos]?.getD []
-      if seen.contains path.state then break
+      if (limit.isNone || action matches .choose _) && (seen.contains path.state || seen.length >= 128) then break
       menus := menus.insert pos (path.state :: seen)
+      extra := {}
+    else if left == 0 then
+      let some fresh := rememberControl extra pos path.state.stack | break
+      extra := fresh
     let some next := execute p path.state pos ins.op action | break
     path := ⟨next,push path.moves action⟩
-    remaining := remaining-1
+    left := if limit.isSome || action == .advance then left-1 else autoRank next
   return path
 
 end Clannad.Solver

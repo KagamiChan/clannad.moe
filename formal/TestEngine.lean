@@ -444,6 +444,37 @@ private def verifyBatchMutationsTest : IO Unit := do
     unless deadlinesFindingIds == #["deadline/a_node/0:a_node:unknown_route"] do
       throw (IO.userError s!"expected only deadline finding, got {repr deadlinesFindingIds}")
 
+open Clannad.Solver Clannad.Verify in
+private def forkMutants : Test Unit := do
+  let driver := Scene.mk 1 #[] (.flat #[⟨1,.call 2 0⟩,⟨2,.call 2 0⟩,⟨3,.returnmenu⟩])
+  for op in [Op.ret,.call 2 0] do
+    let p := Program.mk [driver,Scene.mk 2 #[] (.flat #[⟨1,op⟩])] #[] (g 0) #[] #[]
+    let start : Solver.Path := {state := {cursor := some ⟨1,0⟩}}
+    let run : InputRun := {start := {path := start}, tape := {}}
+    let (stop,_,_) := scanInputs p (buildGraph p #[]) {} run {} false
+    let fork := continueFork p start
+    expect (fork.state.cursor.isNone == (op == .ret) && fork.state == stop.path.state)
+      "confused two calls with unbounded recursion"
+  -- Only the skipped narration between setting and clearing G1 permits a promotion.
+  for enabled in [true,false] do
+    let scene := Scene.mk 1 #[] (.flat #[⟨1,.syscom enabled⟩,⟨2,.set (g 1) (.lit 1)⟩,
+      ⟨3,.nar none⟩,⟨4,.set (g 1) (.lit 0)⟩,⟨5,.returnmenu⟩])
+    let p := Program.mk [scene] #[⟨1,1,.lit 1⟩,⟨2,1,.read (g 0)⟩] (g 0) #[⟨1,.read (g 1),1⟩] #[]
+    let some start := ({} : Solver.Path).step p (.enter 0) | throw "missing donor"
+    let donor : InputRun := {start := {path := start}, tape := {}}
+    let title := guardedEntry p (buildGraph p #[]) {} 1 (.lit 1,true) (Thunk.mk fun _ => #[donor])
+    expect (title.isSome == enabled) "missed a legal interrupt or invented a disabled one"
+  -- A foreign counter-incrementing menu loop must still terminate.
+  let counterMenu := Scene.mk 1 #[] (.flat #[
+    ⟨1,.menu (f 0) #[⟨2,none⟩]⟩,
+    ⟨2,.set (f 1) (.bin .add (.read (f 1)) (.lit 1))⟩,
+    ⟨3,.go 0⟩])
+  let cp := Program.mk [counterMenu] #[] (g 0) #[] #[]
+  let cStart : Solver.Path := {state := {cursor := some ⟨1,0⟩}}
+  let cFork := continueFork cp cStart
+  let (cScan,_,_) := scanInputs cp (buildGraph cp #[]) {} {start := {path := cStart}, tape := {}} {} false
+  expect (cFork.state.regs.read (f 1) == 128 && cScan.path.state.regs.read (f 1) == 128)
+    "counter-incrementing menu loop did not hit the bounded visit cap"
 private def automaticMutants : Test Unit := do
   let some scene := program.findScene? 1003 | throw "missing loop scene"
   let mutate := fun (pc : Nat) (op : Op) =>
@@ -511,6 +542,7 @@ private def counterLoop : Test Unit := do
   expect (!(accepts 5)) "accepted a guard distinguishing overflow values"
 
 def main (_args : List String) : IO Unit := do
+  IO.ofExcept forkMutants
   IO.ofExcept automaticMutants
   IO.ofExcept retrySummaries
   IO.ofExcept counterLoop
