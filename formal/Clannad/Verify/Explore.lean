@@ -92,28 +92,55 @@ private def buildForkTape (used sequence : Array Action) (usedLen : Nat) (alt : 
     choices := choices.push { start := ⟨⟨state.get, moves⟩, played, memory, previous⟩, tape := runTape.insert pos changed }
   return choices
 
-def scanInputs (p : Program) (graph : Graph) (idx : Tags) (run : InputRun)
-    (coverage : InputCoverage) (forks : Bool) (firstUnrecorded := false)
-    (stopBefore : Option Observation := none) (trackCoverage : Bool := true) :
-    InputPrefix × InputCoverage × Array InputRun :=
+/-- A donor starts just after a legal entry, so only persistent registers
+and the name profile can vary. Accumulate reads across all failed plans,
+resetting the set of overwritten registers for each plan. -/
+private structure TransferReads where
+  needed : Std.HashSet Slot := {}
+  written : Std.HashSet Slot := {}
+
+private def TransferReads.observeExpr (r : TransferReads) (e : Expr) : TransferReads :=
+  (readSlots e).foldl (fun acc slot =>
+    if slot.bank == .g && !acc.written.contains slot then
+      {acc with needed := acc.needed.insert slot}
+    else acc) r
+
+private def TransferReads.observe (r : TransferReads) (op : Op) : TransferReads :=
+  let r := match op with
+    | .test e _ | .set _ e => r.observeExpr e
+    -- Names are compared separately. Returning to the title ends the
+    -- scan, so promotion guards cannot affect a later observation.
+    | .nameCheck .. | .ret | .returnmenu | .call .. | .jump .. | .go _
+    | .nar _ | .menu .. | .dialog _ | .syscom _ | .event _ => r
+  match op.destination with
+  | some slot => if slot.bank == .g then {r with written := r.written.insert slot} else r
+  | none => r
+
+private def scanInputsCore (p : Program) (graph : Graph) (idx : Tags) (run : InputRun)
+    (coverage : InputCoverage) (forks firstUnrecorded : Bool) (stopBefore : Option Observation)
+    (trackCoverage : Bool) (reads : Option TransferReads) :
+    (InputPrefix × InputCoverage × Array InputRun) × Option TransferReads :=
   let hasOrdered := !idx.ordered.isEmpty
   let hasHistory := !idx.historySites.isEmpty
   let rec loop (remaining : Nat) (current : FastPath) (played : InputTape) (memory : Choices)
       (previous : Std.HashMap String String) (seen : InputCoverage) (choices : Array InputRun)
-      (loops : Std.HashMap Cursor (List (Thunk State × Action))) :
-      InputPrefix × InputCoverage × Array InputRun :=
+      (loops : Std.HashMap Cursor (List (Thunk State × Action))) (reads : Option TransferReads) :
+      (InputPrefix × InputCoverage × Array InputRun) × Option TransferReads :=
     match remaining with
-    | 0 => (⟨current.toPath,played,memory,previous⟩,seen,choices)
+    | 0 => ((⟨current.toPath,played,memory,previous⟩,seen,choices), none)
     | remaining + 1 =>
       match current.skipCues graph with
-      | none => (⟨current.toPath,played,memory,previous⟩,seen,choices)
+      | none => ((⟨current.toPath,played,memory,previous⟩,seen,choices),
+          if current.state.cursor.isNone then reads else none)
       | some (path,id) =>
         let n := graph.nodes[id]!
+        -- A matched instruction is executed by the transfer plan itself.
+        let reads := reads.map (·.observe n.ins.op)
         let stopHit := match stopBefore with
           | none => false
           | some o => path.state.matches o (o.action.getD .advance)
         if stopHit then
-          (⟨path.toPath,played,memory,previous⟩,seen,choices)
+          ((⟨path.toPath,played,memory,previous⟩,seen,choices), reads)
         else
           let input := match n.ins.op with
             | .menu _ options => (List.range options.size).map Action.choose
@@ -141,7 +168,7 @@ def scanInputs (p : Program) (graph : Graph) (idx : Tags) (run : InputRun)
                     else (mapped, previous, seen)) (false, previous, seen)
               else (false, previous, seen)
             match path.state.execute p n.pos n.ins.op .advance with
-            | none => (⟨path.toPath,played,memory,previous⟩,seen,choices)
+            | none => ((⟨path.toPath,played,memory,previous⟩,seen,choices), reads)
             | some next =>
               let seen :=
                 if trackCoverage && !mapped then
@@ -156,7 +183,7 @@ def scanInputs (p : Program) (graph : Graph) (idx : Tags) (run : InputRun)
                 if isSchoolTransferInstr n.pos n.ins true then {memory with saved := some memory.current}
                 else if isSchoolTransferInstr n.pos n.ins false then {memory with loaded := memory.saved}
                 else memory
-              loop remaining ⟨next,push path.moves .advance⟩ played memory previous seen choices loops
+              loop remaining ⟨next,push path.moves .advance⟩ played memory previous seen choices loops reads
           else
             let state := Thunk.mk fun _ => path.state.toState
             let usedLen := match played[n.pos]? with
@@ -165,10 +192,12 @@ def scanInputs (p : Program) (graph : Graph) (idx : Tags) (run : InputRun)
             let sequence := run.tape[n.pos]?.getD #[]
             let recorded := sequence[usedLen]?
             let visited := loops[n.pos]?.getD []
+            -- Unrecorded repeats compare entire VM states, including store order.
+            let reads := if recorded.isNone && !visited.isEmpty then none else reads
             let a? := recorded.orElse (fun _ =>
               input.find? (fun a => !(visited.any fun (prev,a') => a' == a && prev.get == state.get)))
             match a? with
-            | none => (⟨path.toPath,played,memory,previous⟩,seen,choices)
+            | none => ((⟨path.toPath,played,memory,previous⟩,seen,choices), reads)
             | some action =>
               let choices :=
                 if forks || (firstUnrecorded && recorded.isNone && choices.isEmpty) then
@@ -198,7 +227,7 @@ def scanInputs (p : Program) (graph : Graph) (idx : Tags) (run : InputRun)
                       else (previous, seen)) (previous, seen)
                 else (previous, seen)
               match path.state.execute p n.pos n.ins.op action with
-              | none => (⟨path.toPath,played,memory,previous⟩,seen,choices)
+              | none => ((⟨path.toPath,played,memory,previous⟩,seen,choices), reads)
               | some next =>
                 let memory := match action with
                   | .choose i =>
@@ -206,8 +235,14 @@ def scanInputs (p : Program) (graph : Graph) (idx : Tags) (run : InputRun)
                       {memory with current := (state.get, i) :: memory.current}
                     else memory
                   | _ => memory
-                loop remaining ⟨next,push path.moves action⟩ played memory previous seen choices loops
-  loop 30000 (FastPath.ofPath run.start.path) run.start.played run.start.memory run.start.previous coverage #[] {}
+                loop remaining ⟨next,push path.moves action⟩ played memory previous seen choices loops reads
+  loop 30000 (FastPath.ofPath run.start.path) run.start.played run.start.memory run.start.previous coverage #[] {} reads
+
+def scanInputs (p : Program) (graph : Graph) (idx : Tags) (run : InputRun)
+    (coverage : InputCoverage) (forks : Bool) (firstUnrecorded := false)
+    (stopBefore : Option Observation := none) (trackCoverage : Bool := true) :
+    InputPrefix × InputCoverage × Array InputRun :=
+  (scanInputsCore p graph idx run coverage forks firstUnrecorded stopBefore trackCoverage none).1
 
 /-- The source save ends with a consecutive block of school-to-title copies. -/
 private def saveSlots (p : Program) (endPos : Cursor) : List (Slot × Slot) := Id.run do
@@ -591,20 +626,25 @@ def neighboringInputs (p : Program) (idx : Tags) (g : Graph) (db : Corpus)
   return result
 
 @[noinline] private def tryTransferPlan (p : Program) (g : Graph) (initial : InputRun)
-    (plan : List Observation) (accept : Path → Nat → Bool) : Option Path := Id.run do
+    (plan : List Observation) (reads : Option TransferReads) :
+    Option (Path × Nat) × Option TransferReads := Id.run do
   let mut run := initial
   let mut cut := none
+  let mut reads := reads.map fun r => {r with written := {}}
   for goal in plan do
-    let (stop, _, _) := scanInputs p g {} run {} false false (some goal) (trackCoverage := false)
+    let deps := reads.map fun r =>
+      (goal.branch.toList ++ goal.scope.toList).foldl (fun acc pred => acc.observeExpr pred.1) r
+    let ((stop, _, _), observed) := scanInputsCore p g {} run {} false false (some goal) false deps
+    reads := observed
     let a := goal.action.getD .advance
-    unless goal.matches stop.path.state a do return none
-    let some path := stop.path.step p a | return none
+    unless goal.matches stop.path.state a do return (none, reads)
+    let some path := stop.path.step p a | return (none, reads)
     if cut.isNone then cut := some (stop.path.moves.foldl (fun k x => k + x.2) 0)
     let played := if a matches .choose _ | .answer _ then
       stop.played.alter goal.cursor fun arr? => some ((arr?.getD #[]).push a)
       else stop.played
     run := { run with start := { stop with path, played } }
-  if cut.any (accept run.start.path) then some run.start.path else none
+  return (cut.map (run.start.path, ·), reads)
 
 /-- Reuse external inputs from a run visiting a mapped site. A different
 reachable title can change the guards along the run or enable a repeat award. -/
@@ -615,8 +655,8 @@ def transferPlans (p : Program) (g : Graph) (db : Corpus)
     for title in db.titles do
       let some initial := fromTitle p title {} donor | continue
       for plan in plans do
-        if let some found := tryTransferPlan p g initial plan accept then
-          return some found
+        if let some (path, cut) := (tryTransferPlan p g initial plan none).1 then
+          if accept path cut then return some path
   return none
 
 private structure TitleGroup where
@@ -645,91 +685,61 @@ private def groupTitles (p : Program) (titles : Array Path) (titleStateOnly : Bo
       groups := groups.push ⟨idx, title, #[(idx, title, moveCount)]⟩
   return groups
 
-private def evalTransferGroup (p : Program) (g : Graph)
+/-- Scan one donor in title order. A structural miss applies to later
+entries with the same inputs. Reaching the checker, even on a rejection,
+invalidates that shortcut because it can inspect the entire prefix. -/
+private def transferDonor (p : Program) (g : Graph) (groups : Array TitleGroup)
     (plans : List (List Observation)) (accept : Path → Nat → Bool)
-    (group : TitleGroup) (initial : InputRun)
-    (cancel : Option (Array (IO.Ref Bool) × IO.Ref Bool) := none) :
-    IO (Option (Nat × Path)) := do
+    (donor : InputRun) (priority : PlanPriority) : IO (Option Path) := do
+  let mut failed : Array (NameMode × Store) := #[]
   let mut best : Option (Nat × Path) := none
-  for plan in plans do
-    if let some (earlierWon, _) := cancel then
-      if ← earlierWon.anyM (·.get) then return none
-    let mut run := initial
-    let mut cut := none
-    let mut complete := true
-    for goal in plan do
-      let (stop,_,_) := scanInputs p g {} run {} false false (some goal) (trackCoverage := false)
-      let a := goal.action.getD .advance
-      unless goal.matches stop.path.state a do
-        complete := false
-        break
-      let some path := stop.path.step p a | complete := false; break
-      if cut.isNone then cut := some (stop.path.moves.foldl (fun k x => k+x.2) 0)
-      let played := if a matches .choose _ | .answer _ then
-        stop.played.alter goal.cursor fun arr? => some ((arr?.getD #[]).push a)
-        else stop.played
-      run := {run with start := {stop with path,played}}
-    if complete then
-      if let some suffixCut := cut then
-        let suffixPath := run.start.path
-        for (titleIdx, title, titleMoveCount) in group.members do
-          if best.any (fun (bestIdx, _) => bestIdx ≤ titleIdx) then break
-          let grafted : Path := {state := suffixPath.state, moves := graftMoves title.moves suffixPath.moves}
-          if accept grafted (titleMoveCount + suffixCut) then
-            best := some (titleIdx, grafted)
-            if titleIdx == group.minIdx then
-              if let some (_, ownWon) := cancel then
-                ownWon.set true
-              return best
-            break
-  return best
+  for group in groups do
+    if best.any (fun (idx, _) => idx ≤ group.minIdx) then break
+    let some initial := fromTitle p {state := group.rep.state} {} donor | continue
+    let state := initial.start.path.state
+    if failed.any (fun (names, inputs) => names == state.names &&
+        inputs.all fun (slot, value) => state.regs.read slot == value) then continue
+    let mut reads : Option TransferReads := some {}
+    for plan in plans do
+      if ← priority.cancelled then return none
+      let (candidate, observed) := tryTransferPlan p g initial plan reads
+      reads := observed
+      let some (suffixPath, suffixCut) := candidate | continue
+      reads := none
+      for (titleIdx, title, titleMoveCount) in group.members do
+        if best.any (fun (idx, _) => idx ≤ titleIdx) then break
+        let grafted : Path := {state := suffixPath.state, moves := graftMoves title.moves suffixPath.moves}
+        if accept grafted (titleMoveCount + suffixCut) then
+          priority.ownWon.set true
+          if titleIdx == group.minIdx then return some grafted
+          best := some (titleIdx, grafted)
+          break
+    if let some deps := reads then
+      let inputs := deps.needed.toList.map fun slot => (slot, state.regs.read slot)
+      failed := failed.push (state.names, inputs)
+  return best.map (·.2)
 
 private def transferWaveSize : Nat := 16
 
-/-- Deduplicate `db.titles` by `titleKeyState`, pre-filter by `fromTitle`, and
-evaluate `(donor, titleGroup)` pairs in bounded parallel waves with cooperative
-early cancellation while committing the exact first `(donor, title, plan)` winner. -/
+/-- Each worker owns one donor's failure patterns. Join in donor order to
+preserve the first sequential (donor, title, plan) witness. -/
 def transferPlansIO (p : Program) (g : Graph) (db : Corpus)
     (plans : List (List Observation)) (accept : Path → Nat → Bool)
     (titleStateOnly : Bool := false) : IO (Option Path) := do
   let donors := planInputs p {} db (plans.flatten.map (·.cursor)) fun entry run => (entry,run.tape.toList)
   if donors.isEmpty || db.titles.isEmpty || plans.isEmpty then return none
-  let titleGroups := groupTitles p db.titles titleStateOnly
-  let mut workItems : Array (Nat × TitleGroup × InputRun) := #[]
-  for donorIdx in [:donors.size] do
-    let donor := donors[donorIdx]!
-    for group in titleGroups do
-      let repBase : Path := {state := group.rep.state, moves := []}
-      let some initial := fromTitle p repBase {} donor | continue
-      workItems := workItems.push (donorIdx, group, initial)
-  if workItems.isEmpty then return none
-  if workItems.size == 1 then
-    let (_, group, initial) := workItems[0]!
-    return (← evalTransferGroup p g plans accept group initial none).map (·.2)
-  let mut best : Option (Nat × Nat × Path) := none
-  for base in [:workItems.size:transferWaveSize] do
-    let (nextDonor, nextGroup, _) := workItems[base]!
-    if let some (bestDonor, bestTitle, _) := best then
-      if bestDonor < nextDonor || (bestDonor == nextDonor && bestTitle < nextGroup.minIdx) then
-        break
-    let stopIdx := min workItems.size (base + transferWaveSize)
-    let batch := workItems.extract base stopIdx
+  let groups := groupTitles p db.titles titleStateOnly
+  for base in [:donors.size:transferWaveSize] do
+    let batch := donors.extract base (base + transferWaveSize)
     let flags ← batch.mapM fun _ => IO.mkRef false
-    let mut jobs : Array (_root_.Task (Except IO.Error (Option (Nat × Path)))) := Array.mkEmpty batch.size
-    for k in [:batch.size] do
-      let (_, group, initial) := batch[k]!
-      let cancel := flags[k]?.map fun ownWon => (flags.extract 0 k, ownWon)
-      jobs := jobs.push (← IO.asTask (evalTransferGroup p g plans accept group initial cancel))
-    for ((donorIdx, _, _), job) in batch.zip jobs do
-      let res ← IO.wait job >>= IO.ofExcept
-      if let some (winTitleIdx, path) := res then
-        let better := match best with
-          | none => true
-          | some (bestDonor, bestTitle, _) =>
-            donorIdx < bestDonor || (donorIdx == bestDonor && winTitleIdx < bestTitle)
-        if better then
-          best := some (donorIdx, winTitleIdx, path)
-  return best.map (·.2.2)
+    let jobs ← (batch.zip flags).zipWithIndex.mapM fun ((donor, flag), i) =>
+      IO.asTask (transferDonor p g groups plans accept donor ⟨flags.extract 0 i, flag⟩)
+    let mut winner := none
+    for job in jobs do
+      let result ← IO.wait job >>= IO.ofExcept
+      if winner.isNone then winner := result
+    if winner.isSome then return winner
+  return none
 
 private def titleBefore (p : Program) (run : InputRun) : Option Path := do
   let (.enter _,1) :: moves := run.start.path.moves | none
@@ -868,9 +878,11 @@ def savedEntry (p : Program) (graph : Graph) (cg : CallGraph) (db : Corpus)
     let accept := fun (path : Path) (_ : Nat) =>
       (firstTitle p path).any fun t => ready t && (t.step p (.enter entry)).isSome
     candidates := candidates.push (save, accept)
+  let searches ← candidates.mapM fun (save, accept) =>
+    newEntrySearch p graph cg [save] titles #[] {} false accept phaseCache
   for tierBudget in [100000, 500000, 5000000] do
-    for (save, accept) in candidates do
-      let some path ← searchEntry p graph cg [save] titles #[] {} false accept tierBudget phaseCache | continue
+    for search in searches do
+      let some path ← search tierBudget | continue
       return firstTitle p path
   return none
 

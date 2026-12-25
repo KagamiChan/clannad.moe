@@ -889,11 +889,15 @@ private def transferPlansIOTest : IO Unit := do
   let targetCode := Code.flat #[
     ⟨1, .menu ⟨.f, 1⟩ choices2⟩,
     ⟨2, .set ⟨.g, 2⟩ (.read ⟨.f, 1⟩)⟩,
-    ⟨3, .returnmenu⟩]
+    ⟨3, .set ⟨.f, 2⟩ (.read ⟨.g, 3⟩)⟩,
+    ⟨4, .nameCheck ⟨.f, 3⟩ 0 false⟩,
+    ⟨5, .test (.bin .or (.read ⟨.f, 2⟩) (.read ⟨.f, 3⟩)) 6⟩,
+    ⟨6, .menu ⟨.f, 4⟩ choices2⟩,
+    ⟨7, .returnmenu⟩]
   let p : Program := ⟨
     [Scene.mk 1 #[] setupCode, Scene.mk 2 #[] targetCode],
     #[⟨1, 1, .lit 1⟩, ⟨2, 2, .bin .eq (.read ⟨.g, 1⟩) (.lit 1)⟩],
-    ⟨.g, 0⟩, #[], #[]⟩
+    ⟨.g, 0⟩, #[], #[1]⟩
   let graph := buildGraph p #[]
   let replayMoves (actions : List Action) : IO Path := do
     let some path := actions.foldlM (fun acc a => acc.step p a) ({} : Path)
@@ -911,14 +915,17 @@ private def transferPlansIOTest : IO Unit := do
     throw (IO.userError "transferPlansIOTest: expected t0 and t1 to have distinct titleKeyState")
   -- Donor trace enters scene 2 from t0 and picks option 1.
   let donorPath ← replayMoves [.enter 0, .choose 0, .advance, .advance, .advance,
-                                .enter 1, .choose 1, .advance, .advance]
+                                .enter 1, .choose 1, .advance, .advance, .advance, .advance, .advance]
   let db0 ← indexOne p (Trace.ofPath donorPath)
   let db : Corpus := { db0 with titles := #[tIneligible, t0, t1, t2] }
-  let goal : Observation := ⟨⟨2, 1⟩, some .advance, none, none, 0⟩
-  let plans : List (List Observation) := [[goal]]
-  let assertEq (label : String) (accept : Path → Nat → Bool) (titleStateOnly : Bool) : IO Unit := do
-    let expected := transferPlans p graph db plans accept
-    let actual ← transferPlansIO p graph db plans accept titleStateOnly
+  -- Only the menu is indexed as a checkpoint with empty tags.
+  let goal : Observation := ⟨⟨2, 0⟩, some (.choose 1), none, none, 0⟩
+  let assertEq (label : String) (accept : Path → Nat → Bool) (titleStateOnly : Bool)
+      (plans : List (List Observation) := [[goal]]) (input := db) (reachable := true) : IO Unit := do
+    let expected := transferPlans p graph input plans accept
+    let actual ← transferPlansIO p graph input plans accept titleStateOnly
+    unless expected.isSome == reachable do
+      throw (IO.userError s!"transferPlans ({label}) did not exercise the intended outcome")
     match expected, actual with
     | none, none => pure ()
     | some e, some a =>
@@ -932,12 +939,33 @@ private def transferPlansIOTest : IO Unit := do
   assertEq "history-t0" (fun _ _ => true) false
   -- 3. history-sensitive rejects t0, accepts both t1 and t2 -> must pick t1 (not t2).
   let t0Len := t0.moves.foldl (fun k x => k + x.2) 0
-  assertEq "history-t1-beats-t2" (fun _ cut => cut > t0Len + 2) false
+  assertEq "history-t1-beats-t2" (fun _ cut => cut > t0Len + 1) false
   -- 4. history-sensitive rejects t0 and t1, accepts only t2.
   let t1Len := t1.moves.foldl (fun k x => k + x.2) 0
-  assertEq "history-t2-only" (fun _ cut => cut > t1Len + 2) false
+  assertEq "history-t2-only" (fun _ cut => cut > t1Len + 1) false
+  assertEq "reject-entire-group" (fun _ cut => cut == t1Len + 1) false
   -- 5. no match.
-  assertEq "no-match" (fun _ _ => false) false
+  assertEq "no-match" (fun _ _ => false) false (reachable := false)
+  -- The first group's structural failure must not hide a later group with
+  -- different predicates, a persistent read in a write, or a custom name.
+  let enabled := some (Expr.read ⟨.g, 3⟩, true)
+  let accept := fun (_ : Path) (_ : Nat) => true
+  assertEq "branch" accept true [[{goal with branch := enabled}]]
+  assertEq "scope" accept true [[{goal with scope := enabled}]]
+  let later := {goal with cursor := ⟨2, 5⟩}
+  assertEq "persistent-copy" accept true [[goal, later]]
+  let named := {t0 with state := {t0.state with names := .custom 0}}
+  assertEq "name-check" accept true [[goal, later]] {db with titles := #[t0, named]}
+  -- Both donors visit the later menu. Their recorded earlier choices
+  -- produce different writes, so the first donor's miss cannot be shared.
+  let donor := fun i => replayMoves [.enter 0, .choose 1, .advance, .advance, .advance, .advance,
+    .enter 1, .choose i, .advance, .advance, .advance, .advance, .choose 1, .advance]
+  let pair ← IO.ofExcept (({} : Corpus).add p {} (← donor 1))
+  let pair ← IO.ofExcept (pair.add p {} (← donor 0))
+  let second := {later with branch := some (.read ⟨.g, 2⟩, false)}
+  let input := {pair with titles := #[t0, t1]}
+  assertEq "second-donor" accept true [[second]] input
+  assertEq "donor-before-plan" accept true [[second], [later]] input
 
 def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   localAgreementTest
