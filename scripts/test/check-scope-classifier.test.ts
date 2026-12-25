@@ -277,11 +277,20 @@ test('check.yml wires scope gate, non-web-checks, build-once dist artifact, brow
   const e2eRunStep = e2eSteps.find((step) => step.run?.includes('pnpm test:e2e'))
   assert.ok(e2eRunStep?.run, 'e2e job must run sharded Playwright E2E tests')
   const e2eRun = e2eRunStep.run
-  assert.ok(e2eRun.includes('--project='), 'e2e run step must pass --project= to Playwright')
+  const loopMatch = e2eRun.match(/\bfor\s+(\w+)\s+in\s+([^;\n]+?)\s*(?:;|\n)\s*do\b/)
+  assert.ok(loopMatch, 'e2e run step must iterate over E2E projects in a shell loop')
+  const [, loopVar, loopList] = loopMatch
+  assert.deepEqual(
+    new Set(loopList.trim().split(/\s+/)),
+    new Set(['http', 'browser', 'chart', 'save']),
+    'e2e run step loop must cover all four E2E projects (http, browser, chart, save)',
+  )
+  assert.match(
+    e2eRun,
+    new RegExp(`--project(?:=|\\s+)["']?\\$(?:\\{${loopVar}\\}|${loopVar}\\b)["']?`),
+    `e2e run step must pass --project using loop variable $${loopVar}`,
+  )
   assert.match(e2eRun, /--shard=["']?\$\{\{\s*matrix\.shard\s*\}\}["']?/, 'e2e run step must shard by matrix.shard')
-  for (const project of ['http', 'browser', 'chart', 'save']) {
-    assert.match(e2eRun, new RegExp(`\\b${project}\\b`), `e2e run step must include E2E project "${project}"`)
-  }
   assert.ok(
     e2eRun.includes('PLAYWRIGHT_BLOB_OUTPUT_DIR'),
     'e2e run step must set PLAYWRIGHT_BLOB_OUTPUT_DIR for per-project blob collection',
