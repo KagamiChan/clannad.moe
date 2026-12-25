@@ -31,24 +31,48 @@ export function chaptersFor(lang: string, viewportName: string): string[] {
   return process.env.FULL_CHART === '1' || (lang === 'zh' && viewportName !== 'tablet') ? sections : stress
 }
 
+function sectionVisibleNodeIds(section: string): Set<string> {
+  const graph = graphs.get(section)
+  if (!graph) throw new Error(`Unknown section: ${section}`)
+  return new Set(graph.nodes.filter((node) => node.visibility !== 'hidden').map((node) => node.id))
+}
+
 export async function inspectChapters(
   guide: GuidePage,
   lang: string,
   chapters: string[],
   hints: boolean,
   desktop: boolean,
+  options?: { reusePage?: boolean },
 ) {
+  if (chapters.length === 0) return
   const { page } = guide
-  if (hints) await page.addInitScript(() => localStorage.setItem('clannad:saveHints', 'true'))
-  for (const section of chapters) {
+  const reusePage = options?.reusePage ?? false
+  if (hints && !reusePage) await page.addInitScript(() => localStorage.setItem('clannad:saveHints', 'true'))
+  for (const [index, section] of chapters.entries()) {
     await test.step(section + (hints ? ' + save hints' : ''), async () => {
-      await guide.gotoChapter(lang, section)
-      await expect(page.locator('.chart-shell[data-engine="custom"] .node').first()).toBeAttached()
+      const href = `/${lang}/guide/${section}`
+      const expectedNodes = sectionVisibleNodeIds(section)
+      const firstNodeId = expectedNodes.values().next().value
+      if (!firstNodeId) throw new Error(`Section ${section} has no visible nodes`)
+      if (index === 0 && !reusePage) {
+        await guide.gotoChapter(lang, section)
+      } else {
+        if (!desktop && !(await page.locator('.nav.open').isVisible())) {
+          await page.locator('.site-header .menu').click()
+        }
+        await page.locator(`.nav a[href="${href}"]`).click()
+        await expect(page).toHaveURL(href)
+      }
+      await expect(page.locator('[role="status"][aria-busy="true"]')).toHaveCount(0)
+      await expect(page.locator(`.chart-shell[data-engine="custom"] .node[data-node="${firstNodeId}"]`)).toBeAttached()
       if (hints) {
-        if (!desktop) await page.locator('.site-header .menu').click()
+        if (!desktop && !(await page.locator('.nav.open').isVisible())) {
+          await page.locator('.site-header .menu').click()
+        }
         await expect(page.locator('.nav [data-save-count]').first()).toBeAttached()
         const count = await page
-          .locator('.nav [aria-current=page] [data-save-count]')
+          .locator(`.nav a[href="${href}"][aria-current="page"] [data-save-count]`)
           .first()
           .evaluateAll((markers) => Number(markers[0]?.getAttribute('data-save-count') ?? 0))
         if (!desktop) await page.keyboard.press('Escape')
@@ -259,6 +283,28 @@ async function inspectChart(page: Page, desktop: boolean, section: string) {
 
     return { issues, cards, edges }
   }, desktop)
+  const expectedNodes = sectionVisibleNodeIds(section)
+  const sectionIssues: Array<{ kind: string; detail: string }> = []
+  const renderedIds = new Set<string>()
+  for (const card of cards) {
+    renderedIds.add(card.id)
+    if (!expectedNodes.has(card.id)) {
+      sectionIssues.push({ kind: 'wrong-section-card', detail: `${section}: unexpected card ${card.id}` })
+    }
+  }
+  for (const id of expectedNodes) {
+    if (!renderedIds.has(id)) {
+      sectionIssues.push({ kind: 'missing-section-card', detail: `${section}: missing card ${id}` })
+    }
+  }
+  for (const edge of edges) {
+    if (!expectedNodes.has(edge.from) || !expectedNodes.has(edge.to)) {
+      sectionIssues.push({
+        kind: 'wrong-section-edge',
+        detail: `${section}: unexpected edge ${edge.id} (${edge.from} -> ${edge.to})`,
+      })
+    }
+  }
   // The chart routes from offsetHeight, rounded to the nearest CSS pixel.
-  return [...issues, ...auditGeometry(section, cards, edges, 0.51).issues]
+  return [...issues, ...sectionIssues, ...auditGeometry(section, cards, edges, 0.51).issues]
 }

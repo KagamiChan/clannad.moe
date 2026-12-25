@@ -361,6 +361,73 @@ theorem flagSum_titleUpdate {p : Program} {fs : List Nat} {regs : Store}
     have hne : (⟨.g, f⟩ : Slot) ≠ p.mode := Ne.symm (hmode f (List.mem_cons_self _ _))
     simp only [flagSum, titleUpdate_read_ne hne]
     rw [ih (fun g hg => hmode g (List.mem_cons_of_mem _ hg))]
+/-- A sparse P-invariant with counter weight +1, award weights -1 and an
+optional expenditure of weight +1. The offset is the signed pending update. -/
+structure LinearRow where
+  counter : Nat
+  awards : List Nat
+  spend : Option Nat
+  unique : awards.Nodup
+  separate : counter ∉ awards
+  disjoint : ∀ k ∈ spend, k ≠ counter ∧ k ∉ awards
+
+namespace LinearRow
+variable (w : LinearRow)
+
+def total (r : Store) : Int :=
+  match w.spend with
+  | none => flagSum w.awards r
+  | some k => flagSum w.awards r - r.read ⟨.g,k⟩
+
+def Holds (r : Store) (δ : Int) : Prop := r.read ⟨.g,w.counter⟩ + δ = w.total r
+
+/-- The guard is consumed at the actual flag write. A boundary (including
+an interrupt or return) can only be crossed with zero outstanding debt. -/
+inductive Transfer : Store → Int → Store → Int → Prop
+  | award {r : Store} {f : Nat} (mem : f ∈ w.awards) (fresh : r.read ⟨.g,f⟩ = 0) :
+      Transfer r 0 (r.write ⟨.g,f⟩ 1) 1
+  | debit {r : Store} {f : Nat} (mem : f ∈ w.spend) (fresh : r.read ⟨.g,f⟩ = 0) :
+      Transfer r 0 (r.write ⟨.g,f⟩ 1) (-1)
+  | settle {r : Store} {δ : Int} :
+      Transfer r δ (r.write ⟨.g,w.counter⟩ (r.read ⟨.g,w.counter⟩ + δ)) 0
+  | boundary {r t : Store} (counter : t.read ⟨.g,w.counter⟩ = r.read ⟨.g,w.counter⟩)
+      (total : w.total t = w.total r) : Transfer r 0 t 0
+
+/-- Each allowed update has zero signed incidence after adding the change
+in offset. In particular the same settlement law handles both signs. -/
+theorem conserve {r t : Store} {δ ε : Int} (h : w.Holds r δ)
+    (step : w.Transfer r δ t ε) : w.Holds t ε := by
+  unfold Holds at *
+  cases step with
+  | @award f mem fresh =>
+    have ne : w.counter ≠ f := fun e => w.separate (e ▸ mem)
+    unfold total at *
+    cases hs : w.spend with
+    | none => simp [hs, Store.read_write, ne, flagSum_write_mem w.unique mem, fresh] at h ⊢; omega
+    | some k =>
+      have nk : k ≠ f := fun e => (w.disjoint k hs).2 (e ▸ mem)
+      simp [hs, Store.read_write, ne, nk, flagSum_write_mem w.unique mem, fresh] at h ⊢
+      omega
+  | @debit f mem fresh =>
+    obtain ⟨ne,out⟩ := w.disjoint f mem
+    have eq : w.spend = some f := mem
+    have sum : flagSum w.awards (r.write ⟨.g,f⟩ 1) = flagSum w.awards r :=
+      flagSum_write_of_not_mem fun g hg e => by cases e; exact out hg
+    simp [total, eq, sum, Store.read_write, Ne.symm ne, fresh] at h ⊢
+    omega
+  | settle =>
+    have sum : flagSum w.awards (r.write ⟨.g,w.counter⟩ (r.read ⟨.g,w.counter⟩ + δ)) =
+        flagSum w.awards r :=
+      flagSum_write_of_not_mem fun g hg e => by cases e; exact w.separate hg
+    simp only [Store.read_write, ↓reduceIte, Int.add_zero]
+    apply h.trans
+    unfold total
+    cases hs : w.spend with
+    | none => exact sum.symm
+    | some k => simp [sum, Store.read_write, (w.disjoint k hs).1]
+  | boundary c v => rwa [c, v]
+
+end LinearRow
 
 /-! ## Layer 2: Universal Steam Achievement Counter & Platinum Conservation -/
 
@@ -403,62 +470,12 @@ def isAchSlot (r : Slot) : Bool :=
   | ⟨.g, i⟩ => 101 ≤ i && i ≤ 123
   | _ => false
 
-def isAchScene (sc : Nat) : Bool :=
-  match sc with
-  | 422 | 555 | 666 | 1430 | 1518 | 2514 | 3505 | 3514 | 4800 | 5430
-  | 6514 | 6803 | 6900 | 7300 | 7400 | 7500 | 7600 | 9071 | 9079 | 9999 => true
-  | _ => false
+def isAchScene (sc : Nat) : Bool := achBlocks.any (·.scene == sc)
 
 def achBlockAtFast (sc pc : Nat) : Option AchBlock :=
-  match sc with
-  | 422  => if 360 ≤ pc && pc ≤ 364 then some ⟨422, 360, 121⟩ else none
-  | 555  => if 135 ≤ pc && pc ≤ 139 then some ⟨555, 135, 120⟩ else none
-  | 666  => if 208 ≤ pc && pc ≤ 212 then some ⟨666, 208, 122⟩ else none
-  | 1430 => if 545 ≤ pc && pc ≤ 549 then some ⟨1430, 545, 117⟩ else none
-  | 1518 => if 462 ≤ pc && pc ≤ 466 then some ⟨1518, 462, 104⟩ else none
-  | 2514 => if 1184 ≤ pc && pc ≤ 1188 then some ⟨2514, 1184, 107⟩ else none
-  | 3505 => if 600 ≤ pc && pc ≤ 604 then some ⟨3505, 600, 113⟩ else none
-  | 3514 => if 1793 ≤ pc && pc ≤ 1797 then some ⟨3514, 1793, 106⟩ else none
-  | 4800 => if 93 ≤ pc && pc ≤ 97 then some ⟨4800, 93, 105⟩ else none
-  | 5430 => if 2671 ≤ pc && pc ≤ 2675 then some ⟨5430, 2671, 108⟩ else none
-  | 6514 => if 341 ≤ pc && pc ≤ 345 then some ⟨6514, 341, 103⟩ else none
-  | 6803 => if 207 ≤ pc && pc ≤ 211 then some ⟨6803, 207, 116⟩ else none
-  | 6900 => if 27 ≤ pc && pc ≤ 31 then some ⟨6900, 27, 101⟩ else none
-  | 7300 => if 281 ≤ pc && pc ≤ 285 then some ⟨7300, 281, 112⟩ else none
-  | 7400 => if 5701 ≤ pc && pc ≤ 5705 then some ⟨7400, 5701, 110⟩ else none
-  | 7500 => if 2870 ≤ pc && pc ≤ 2874 then some ⟨7500, 2870, 109⟩ else none
-  | 7600 => if 3359 ≤ pc && pc ≤ 3363 then some ⟨7600, 3359, 111⟩ else none
-  | 9071 => if 86 ≤ pc && pc ≤ 90 then some ⟨9071, 86, 118⟩ else none
-  | 9079 =>
-    if 1 ≤ pc && pc ≤ 5 then some ⟨9079, 1, 114⟩
-    else if 7 ≤ pc && pc ≤ 11 then some ⟨9079, 7, 115⟩
-    else none
-  | 9999 => if 56 ≤ pc && pc ≤ 60 then some ⟨9999, 56, 119⟩ else none
-  | _ => none
+  achBlocks.find? fun b => b.scene == sc && b.testPc ≤ pc && pc ≤ b.testPc + 4
 
-def isAchInteriorFast (sc pc : Nat) : Bool :=
-  match sc with
-  | 422  => 361 ≤ pc && pc ≤ 364
-  | 555  => 136 ≤ pc && pc ≤ 139
-  | 666  => 209 ≤ pc && pc ≤ 212
-  | 1430 => 546 ≤ pc && pc ≤ 549
-  | 1518 => 463 ≤ pc && pc ≤ 466
-  | 2514 => 1185 ≤ pc && pc ≤ 1188
-  | 3505 => 601 ≤ pc && pc ≤ 604
-  | 3514 => 1794 ≤ pc && pc ≤ 1797
-  | 4800 => 94 ≤ pc && pc ≤ 97
-  | 5430 => 2672 ≤ pc && pc ≤ 2675
-  | 6514 => 342 ≤ pc && pc ≤ 345
-  | 6803 => 208 ≤ pc && pc ≤ 211
-  | 6900 => 28 ≤ pc && pc ≤ 31
-  | 7300 => 282 ≤ pc && pc ≤ 285
-  | 7400 => 5702 ≤ pc && pc ≤ 5705
-  | 7500 => 2871 ≤ pc && pc ≤ 2874
-  | 7600 => 3360 ≤ pc && pc ≤ 3363
-  | 9071 => 87 ≤ pc && pc ≤ 90
-  | 9079 => (2 ≤ pc && pc ≤ 5) || (8 ≤ pc && pc ≤ 11)
-  | 9999 => 57 ≤ pc && pc ≤ 60
-  | _ => false
+abbrev isAchInteriorFast := isAchInterior
 
 def achOpNonAch (op : Op) : Bool :=
   match op with
@@ -513,7 +530,8 @@ def checkAchievements (p : Program) : Bool :=
   p.entries.all (fun e => !isAchInteriorFast e.scene 0) &&
   p.sceneList.all checkSceneAch
 
-private theorem ach21Flags_nodup : ach21Flags.Nodup := by decide
+private def achRow : LinearRow :=
+  ⟨123, ach21Flags, none, by decide, by decide, by decide⟩
 
 private theorem ach21Flags_subset_monotone :
     ∀ f ∈ ach21Flags, isMonotoneSlot ⟨.g, f⟩ = true := by decide
@@ -574,95 +592,20 @@ private theorem not_interior_implies_not_pending {sc pc : Nat} (h : isAchInterio
     exact h b hb ⟨rfl, by omega⟩ (by omega)
 
 private theorem isAchInteriorFast_eq (sc pc : Nat) :
-    isAchInteriorFast sc pc = isAchInterior sc pc := by
-  unfold isAchInteriorFast isAchInterior achBlocks
-  split <;> simp_all <;> try omega
+    isAchInteriorFast sc pc = isAchInterior sc pc := rfl
 
 private theorem achBlockAtFast_some {sc pc : Nat} {b : AchBlock}
     (h : achBlockAtFast sc pc = some b) :
     b ∈ achBlocks ∧ b.scene = sc ∧ b.testPc ≤ pc ∧ pc ≤ b.testPc + 4 := by
-  unfold achBlockAtFast at h
-  split at h
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · split at h
-      · cases h; simp_all [achBlocks]
-      · contradiction
-  · split at h
-    · cases h; simp_all [achBlocks]
-    · contradiction
-  · contradiction
+  have range := List.find?_some h
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at range
+  exact ⟨List.mem_of_find?_eq_some h, range.1.1, range.1.2, range.2⟩
 
 private theorem achBlockAtFast_none_not_interior {sc pc : Nat} (h : achBlockAtFast sc pc = none) :
     isAchInterior sc pc = false := by
-  rw [← isAchInteriorFast_eq]
-  unfold achBlockAtFast at h
-  unfold isAchInteriorFast
-  split at h
-  all_goals
-    first
-    | rfl
-    | (split at h
-       · contradiction
-       · first
-         | (simp_all; omega)
-         | (split at h
-            · contradiction
-            · simp_all; omega))
+  simp only [achBlockAtFast, List.find?_eq_none, isAchInterior, List.any_eq_false,
+    Bool.and_eq_true, decide_eq_true_eq] at *
+  exact fun b hb ⟨⟨he,lo⟩,hi⟩ => h b hb ⟨⟨he,by omega⟩,hi⟩
 
 private theorem achBlockAtFast_none_of_disj {sc pc : Nat}
     (h : ∀ b ∈ achBlocks, b.scene = sc → ¬(b.testPc ≤ pc ∧ pc ≤ b.testPc + 4)) :
@@ -676,11 +619,9 @@ private theorem achBlockAtFast_none_of_disj {sc pc : Nat}
 private theorem not_isAchScene_bounds {sc : Nat} (h : isAchScene sc = false) :
     ∀ pc, achBlockAtFast sc pc = none ∧ isAchInteriorFast sc pc = false := by
   intro pc
-  unfold isAchScene at h
-  split at h <;> try contradiction
-  unfold achBlockAtFast isAchInteriorFast
-  split <;> try contradiction
-  exact ⟨rfl, rfl⟩
+  have hn : achBlockAtFast sc pc = none := achBlockAtFast_none_of_disj fun b hb he =>
+    False.elim ((List.any_eq_false.mp h b hb) (beq_iff_eq.mpr he))
+  exact ⟨hn, achBlockAtFast_none_not_interior hn⟩
 
 private theorem achOpNonAch_implies_achOpOk {sc pc : Nat} {op : Op}
     (hns : isAchScene sc = false) (hok : achOpNonAch op = true) :
@@ -767,9 +708,8 @@ private theorem achInv_title {p : Program} {s : State}
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [h123]; exact h.nonneg
   · have heq := h.eq
-    simp only [hpend, Bool.false_eq_true, ↓reduceIte, Int.add_zero] at heq
-    rw [h123, hsum, ← heq]
-    simp [title, isAchPending]
+    simp only [hpend, Bool.false_eq_true, ↓reduceIte] at heq
+    exact achRow.conserve (r := s.regs) (δ := 0) heq (.boundary h123 hsum)
   · intro _ _ hcur; cases hcur
   · intro _ _ hcur; cases hcur
   · intro h1; rw [h123]; exact h.platImp (by rwa [← h102])
@@ -790,8 +730,8 @@ private theorem achInv_unchanged_cursor {s : State} {cur : Cursor} {stk : List C
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hstk⟩
   · rw [h123]; exact h.nonneg
   · have heq := h.eq
-    simp only [hprevOut.1, Bool.false_eq_true, ↓reduceIte, Int.add_zero] at heq
-    simp only [hp1, Bool.false_eq_true, ↓reduceIte, Int.add_zero, h123, hsum, heq]
+    simp only [hprevOut.1, hp1, Bool.false_eq_true, ↓reduceIte] at heq ⊢
+    exact achRow.conserve (r := s.regs) (δ := 0) heq (.boundary h123 hsum)
   · intro b hb hc; cases hc; exact False.elim (hne1 b hb rfl)
   · intro b hb hc; cases hc; exact False.elim (hne4 b hb rfl)
   · intro h1; rw [h123]; exact h.platImp (by rwa [← h102])
@@ -1010,12 +950,12 @@ private theorem ach_step {p : Program} {names : NameMode} {s t : State}
               exact absurd hflMem (by decide)
             have heq := h.eq
             rw [hcur1, hp1.1] at heq
-            simp only [Bool.false_eq_true, ↓reduceIte, Int.add_zero] at heq
-            have hsum' : flagSum ach21Flags (s.regs.write ⟨.g, b.flag⟩ 1) = flagSum ach21Flags s.regs + 1 := by
-              rw [flagSum_write_mem ach21Flags_nodup hflMem, hfl0]; omega
+            simp only [Bool.false_eq_true, ↓reduceIte] at heq
             refine ⟨?_, ?_, ?_, ?_, ?_, ?_, h.stackOut⟩
             · simp only [Expr.eval, Store.read_write, hne123, ↓reduceIte]; exact h.nonneg
-            · simp only [hnext, hp2.1, ↓reduceIte, Expr.eval, Store.read_write, hne123, hsum', heq]
+            · simp only [hnext, hp2.1, ↓reduceIte, Expr.eval]
+              exact achRow.conserve (r := s.regs) (δ := 0) heq
+                (.award hflMem hfl0)
             · intro b' hb' hc'
               simp only [hnext, Option.some.injEq] at hc'
               have hbe := achBlock_unique hbMem hb' (by omega) (Or.inl hc')
@@ -1047,15 +987,11 @@ private theorem ach_step {p : Program} {names : NameMode} {s t : State}
               have heq := h.eq
               rw [hcur2, hp2.1] at heq
               simp only [↓reduceIte] at heq
-              have hsum' : flagSum ach21Flags (s.regs.write ⟨.g, 123⟩ (s.regs.read ⟨.g, 123⟩ + 1)) =
-                  flagSum ach21Flags s.regs :=
-                flagSum_write_of_not_mem fun f hf' e => by cases e; exact absurd hf' (by decide)
               have hne102 : (⟨.g, 102⟩ : Slot) ≠ ⟨.g, 123⟩ := by decide
               refine ⟨?_, ?_, ?_, ?_, ?_, ?_, h.stackOut⟩
               · simp only [Expr.eval, Store.read_write, ↓reduceIte]; have := h.nonneg; omega
-              · simp only [hnext, hp3.1, Bool.false_eq_true, ↓reduceIte, Int.add_zero, Expr.eval,
-                  Store.read_write]
-                rw [hsum', heq]
+              · simp only [hnext, hp3.1, Bool.false_eq_true, ↓reduceIte, Expr.eval]
+                exact achRow.conserve (r := s.regs) (δ := 1) heq .settle
               · intro b' hb' hc'
                 simp only [hnext, Option.some.injEq] at hc'
                 have hbe := achBlock_unique hbMem hb' (by omega) (Or.inl hc')
@@ -1294,69 +1230,22 @@ def isOrbScene (sc : Nat) : Bool :=
   | _ => false
 
 def orbGainAt (sc pc : Nat) : Option OrbGainBlock :=
-  match sc with
-  | 2511 => if 739 ≤ pc && pc ≤ 741 then some ⟨2511, 739, 741, 31, 744⟩ else none
-  | 2514 => if 1182 ≤ pc && pc ≤ 1189 then some ⟨2514, 1182, 1189, 3, 1192⟩ else none
-  | 3514 => if 1791 ≤ pc && pc ≤ 1798 then some ⟨3514, 1791, 1798, 4, 1801⟩ else none
-  | 4800 => if 91 ≤ pc && pc ≤ 98 then some ⟨4800, 91, 98, 5, 101⟩ else none
-  | 5430 => if 2494 ≤ pc && pc ≤ 2496 then some ⟨5430, 2494, 2496, 30, 2500⟩ else none
-  | 6802 =>
-    if 1987 ≤ pc && pc ≤ 1989 then some ⟨6802, 1987, 1989, 14, 1992⟩
-    else if 2588 ≤ pc && pc ≤ 2590 then some ⟨6802, 2588, 2590, 33, 2593⟩
-    else if 2642 ≤ pc && pc ≤ 2644 then some ⟨6802, 2642, 2644, 10, 2647⟩
-    else none
-  | 7000 => if 867 ≤ pc && pc ≤ 869 then some ⟨7000, 867, 869, 8, 872⟩ else none
-  | 7100 => if 1851 ≤ pc && pc ≤ 1853 then some ⟨7100, 1851, 1853, 11, 1856⟩ else none
-  | 7200 => if 1074 ≤ pc && pc ≤ 1076 then some ⟨7200, 1074, 1076, 7, 1079⟩ else none
-  | 7300 => if 279 ≤ pc && pc ≤ 286 then some ⟨7300, 279, 286, 15, 289⟩ else none
-  | 7400 => if 5699 ≤ pc && pc ≤ 5706 then some ⟨7400, 5699, 5706, 9, 5709⟩ else none
-  | 7600 => if 3357 ≤ pc && pc ≤ 3364 then some ⟨7600, 3357, 3364, 12, 3367⟩ else none
-  | _ => none
+  orbGainBlocks.find? fun b => b.scene == sc && b.testPc ≤ pc && pc ≤ b.addPc
 
 def orbSpendAt (sc pc : Nat) : Option OrbSpendBlock :=
-  match sc with
-  | 6429 => if 149 ≤ pc && pc ≤ 151 then some ⟨6429, 149, 151, 153⟩ else none
-  | 6729 => if 112 ≤ pc && pc ≤ 114 then some ⟨6729, 112, 114, 116⟩ else none
-  | _ => none
+  orbSpendBlocks.find? fun b => b.scene == sc && b.testPc ≤ pc && pc ≤ b.subPc
 
 def isOrbInterior (sc pc : Nat) : Bool :=
-  match sc with
-  | 2511 => 740 ≤ pc && pc ≤ 741
-  | 2514 => 1183 ≤ pc && pc ≤ 1189
-  | 3514 => 1792 ≤ pc && pc ≤ 1798
-  | 4800 => 92 ≤ pc && pc ≤ 98
-  | 5430 => 2495 ≤ pc && pc ≤ 2496
-  | 6429 => 150 ≤ pc && pc ≤ 151
-  | 6729 => 113 ≤ pc && pc ≤ 114
-  | 6802 => (1988 ≤ pc && pc ≤ 1989) || (2589 ≤ pc && pc ≤ 2590) || (2643 ≤ pc && pc ≤ 2644)
-  | 7000 => 868 ≤ pc && pc ≤ 869
-  | 7100 => 1852 ≤ pc && pc ≤ 1853
-  | 7200 => 1075 ≤ pc && pc ≤ 1076
-  | 7300 => 280 ≤ pc && pc ≤ 286
-  | 7400 => 5700 ≤ pc && pc ≤ 5706
-  | 7600 => 3358 ≤ pc && pc ≤ 3364
-  | _ => false
+  (orbGainAt sc pc).any (fun b => b.testPc < pc) ||
+  (orbSpendAt sc pc).any (fun b => b.testPc < pc)
 
 def orbPending (c : Option Cursor) : Int :=
   match c with
   | none => 0
-  | some ⟨sc, pc⟩ =>
-    match sc with
-    | 2511 => if pc == 741 then 1 else 0
-    | 2514 => if 1184 ≤ pc && pc ≤ 1189 then 1 else 0
-    | 3514 => if 1793 ≤ pc && pc ≤ 1798 then 1 else 0
-    | 4800 => if 93 ≤ pc && pc ≤ 98 then 1 else 0
-    | 5430 => if pc == 2496 then 1 else 0
-    | 6429 => if pc == 151 then -1 else 0
-    | 6729 => if pc == 114 then -1 else 0
-    | 6802 => if pc == 1989 || pc == 2590 || pc == 2644 then 1 else 0
-    | 7000 => if pc == 869 then 1 else 0
-    | 7100 => if pc == 1853 then 1 else 0
-    | 7200 => if pc == 1076 then 1 else 0
-    | 7300 => if 281 ≤ pc && pc ≤ 286 then 1 else 0
-    | 7400 => if 5701 ≤ pc && pc ≤ 5706 then 1 else 0
-    | 7600 => if 3359 ≤ pc && pc ≤ 3364 then 1 else 0
-    | _ => 0
+  | some ⟨sc,pc⟩ =>
+    if !isOrbInterior sc pc then 0
+    else if (orbGainAt sc pc).any (fun b => b.testPc + 2 ≤ pc) then 1
+    else if (orbSpendAt sc pc).any (fun b => b.subPc == pc) then -1 else 0
 
 def inSpendFuko (sc pc : Nat) : Bool :=
   (sc == 6429 && 118 ≤ pc && pc ≤ 151) || (sc == 6729 && 81 ≤ pc && pc ≤ 114)
@@ -1496,7 +1385,8 @@ def checkLightOrbs (p : Program) : Bool :=
   p.entries.all (fun e => !isOrbAnyGuarded e.scene 0) &&
   p.sceneList.all checkSceneOrb
 
-private theorem orbFlags_nodup : orbFlags.Nodup := by decide
+private def orbRow : LinearRow :=
+  ⟨0, orbFlags, some 32, by decide, by decide, by decide⟩
 
 private theorem orbFlags_subset_monotone :
     ∀ f ∈ orbFlags, isMonotoneSlot ⟨.g, f⟩ = true := by decide
@@ -1557,7 +1447,7 @@ private theorem flagSum_eq_length_imp_all_one {fs : List Nat} {r : Store}
   · have := flagSum_le_sub_one hf hbin hz; omega
   · exact ho
 
-private theorem flagSum_of_all_one {fs : List Nat} {r : Store}
+theorem flagSum_of_all_one {fs : List Nat} {r : Store}
     (hall : ∀ f ∈ fs, r.read ⟨.g, f⟩ = 1) :
     flagSum fs r = Int.ofNat fs.length := by
   induction fs with
@@ -1610,120 +1500,65 @@ private theorem orbGainAt_spec {sc pc : Nat} {b : OrbGainBlock} (h : orbGainAt s
       inWish33 b.scene x = inWish33 b.scene b.testPc ∧
       inWishGuard b.scene x = inWishGuard b.scene b.testPc ∧
       inWish10 b.scene x = inWish10 b.scene b.testPc) := by
-  have closeBlock : ∀ (blk : OrbGainBlock), blk ∈ orbGainBlocks →
-      blk.scene = sc → blk.testPc ≤ pc → pc ≤ blk.addPc →
-      (blk ∈ orbGainBlocks ∧ blk.scene = sc ∧ blk.testPc ≤ pc ∧ pc ≤ blk.addPc ∧ blk.flag ∈ orbFlags ∧
-       blk.testPc + 2 ≤ blk.addPc ∧
-       (∀ x, blk.testPc + 2 ≤ x → x ≤ blk.addPc → orbPending (some ⟨blk.scene, x⟩) = 1) ∧
-       orbPending (some ⟨blk.scene, blk.testPc⟩) = 0 ∧
-       orbPending (some ⟨blk.scene, blk.testPc + 1⟩) = 0 ∧
-       orbPending (some ⟨blk.scene, blk.addPc + 1⟩) = 0 ∧
-       orbPending (some ⟨blk.scene, blk.skipTo⟩) = 0 ∧
-       (inSpendPos blk.scene blk.addPc = false) ∧
-       (blk.flag = 33 → inWish33 blk.scene (blk.testPc + 1) = true) ∧
-       (blk.flag = 10 → inWish10 blk.scene (blk.testPc + 1) = true ∧ inWishGuard blk.scene (blk.testPc + 1) = true) ∧
-       (inSpendFuko blk.scene (blk.addPc + 1) = false ∧ inSpendPos blk.scene (blk.addPc + 1) = false ∧
-        (inWish33 blk.scene (blk.addPc + 1) = true → inWish33 blk.scene blk.addPc = true) ∧
-        (inWishGuard blk.scene (blk.addPc + 1) = true → inWishGuard blk.scene blk.addPc = true) ∧
-        (inWish10 blk.scene (blk.addPc + 1) = true → inWish10 blk.scene blk.addPc = true)) ∧
-       (inSpendFuko blk.scene blk.skipTo = false ∧ inSpendPos blk.scene blk.skipTo = false ∧
-        inWish33 blk.scene blk.skipTo = false ∧
-        (inWishGuard blk.scene blk.skipTo = true → inWishGuard blk.scene blk.testPc = true) ∧
-        inWish10 blk.scene blk.skipTo = false) ∧
-       (∀ b' ∈ orbGainBlocks, (⟨blk.scene, blk.addPc + 1⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-       (∀ b' ∈ orbGainBlocks, (⟨blk.scene, blk.skipTo⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-       (∀ b' ∈ orbSpendBlocks, (⟨blk.scene, blk.addPc + 1⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-       (∀ b' ∈ orbSpendBlocks, (⟨blk.scene, blk.skipTo⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-       (∀ b' ∈ orbGainBlocks, ∀ x, blk.testPc + 2 ≤ x → x ≤ blk.addPc →
-         (⟨blk.scene, x⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-       (∀ b' ∈ orbSpendBlocks, ∀ x, blk.testPc ≤ x → x ≤ blk.addPc →
-         (⟨blk.scene, x⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-       (∀ b' ∈ orbGainBlocks, (⟨blk.scene, blk.testPc + 1⟩ : Cursor) = ⟨b'.scene, b'.testPc + 1⟩ → blk = b') ∧
-       (blk.scene ≠ 6429 ∧ blk.scene ≠ 6729) ∧
-       (∀ x, blk.testPc ≤ x → x ≤ blk.addPc →
-         inWish33 blk.scene x = inWish33 blk.scene blk.testPc ∧
-         inWishGuard blk.scene x = inWishGuard blk.scene blk.testPc ∧
-         inWish10 blk.scene x = inWish10 blk.scene blk.testPc)) := by
-    intro blk hmem hsc hlo hhi
-    have hall : ∀ g ∈ orbGainBlocks,
-        g.flag ∈ orbFlags ∧ g.testPc + 2 ≤ g.addPc ∧
-        ((List.range (g.addPc + 1 - (g.testPc + 2))).all fun k =>
-          orbPending (some ⟨g.scene, g.testPc + 2 + k⟩) == 1) = true ∧
-        orbPending (some ⟨g.scene, g.testPc⟩) = 0 ∧
-        orbPending (some ⟨g.scene, g.testPc + 1⟩) = 0 ∧
-        orbPending (some ⟨g.scene, g.addPc + 1⟩) = 0 ∧
-        orbPending (some ⟨g.scene, g.skipTo⟩) = 0 ∧
-        inSpendPos g.scene g.addPc = false ∧
-        (g.flag = 33 → inWish33 g.scene (g.testPc + 1) = true) ∧
-        (g.flag = 10 → inWish10 g.scene (g.testPc + 1) = true ∧ inWishGuard g.scene (g.testPc + 1) = true) ∧
-        (inSpendFuko g.scene (g.addPc + 1) = false ∧ inSpendPos g.scene (g.addPc + 1) = false ∧
-         (inWish33 g.scene (g.addPc + 1) = true → inWish33 g.scene g.addPc = true) ∧
-         (inWishGuard g.scene (g.addPc + 1) = true → inWishGuard g.scene g.addPc = true) ∧
-         (inWish10 g.scene (g.addPc + 1) = true → inWish10 g.scene g.addPc = true)) ∧
-        (inSpendFuko g.scene g.skipTo = false ∧ inSpendPos g.scene g.skipTo = false ∧
-         inWish33 g.scene g.skipTo = false ∧
-         (inWishGuard g.scene g.skipTo = true → inWishGuard g.scene g.testPc = true) ∧
-         inWish10 g.scene g.skipTo = false) ∧
-        (∀ b' ∈ orbGainBlocks, (⟨g.scene, g.addPc + 1⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-        (∀ b' ∈ orbGainBlocks, (⟨g.scene, g.skipTo⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-        (∀ b' ∈ orbSpendBlocks, (⟨g.scene, g.addPc + 1⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-        (∀ b' ∈ orbSpendBlocks, (⟨g.scene, g.skipTo⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-        (∀ b' ∈ orbGainBlocks, g.scene ≠ b'.scene ∨ b'.testPc + 1 < g.testPc + 2 ∨ g.addPc < b'.testPc + 1) ∧
-        (∀ b' ∈ orbSpendBlocks, g.scene ≠ b'.scene) ∧
-        (∀ b' ∈ orbGainBlocks, (⟨g.scene, g.testPc + 1⟩ : Cursor) = ⟨b'.scene, b'.testPc + 1⟩ → g = b') ∧
-        (g.scene ≠ 6429 ∧ g.scene ≠ 6729) ∧
-        ((List.range (g.addPc + 1 - g.testPc)).all fun k =>
-          inWish33 g.scene (g.testPc + k) == inWish33 g.scene g.testPc &&
-          inWishGuard g.scene (g.testPc + k) == inWishGuard g.scene g.testPc &&
-          inWish10 g.scene (g.testPc + k) == inWish10 g.scene g.testPc) = true := by decide
-    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21⟩ :=
-      hall blk hmem
-    refine ⟨hmem, hsc, hlo, hhi, h1, h2, ?_, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16,
-      ?_, ?_, h19, h20, ?_⟩
-    · intro x hx1 hx2
-      have hk : x - (blk.testPc + 2) ∈ List.range (blk.addPc + 1 - (blk.testPc + 2)) :=
-        List.mem_range.mpr (by omega)
-      have heq := eq_of_beq (List.all_eq_true.mp h3 _ hk)
-      have hsub : blk.testPc + 2 + (x - (blk.testPc + 2)) = x := by omega
-      rwa [hsub] at heq
-    · intro b' hb' x hx1 hx2 heq
-      simp only [Cursor.mk.injEq] at heq
-      rcases h17 b' hb' with hne | hlt | hgt <;> omega
-    · intro b' hb' x _ _ heq
-      simp only [Cursor.mk.injEq] at heq
-      exact h18 b' hb' heq.1
-    · intro x hx1 hx2
-      have hk : x - blk.testPc ∈ List.range (blk.addPc + 1 - blk.testPc) :=
-        List.mem_range.mpr (by omega)
-      have hallx := List.all_eq_true.mp h21 _ hk
-      simp only [Bool.and_eq_true, beq_iff_eq] at hallx
-      have hsub : blk.testPc + (x - blk.testPc) = x := by omega
-      rw [hsub] at hallx
-      exact ⟨hallx.1.1, hallx.1.2, hallx.2⟩
-  unfold orbGainAt at h
-  split at h
-  all_goals
-    first
-    | contradiction
-    | (split at h
-       · rename_i hcond
-         cases h
-         simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-         exact closeBlock _ (by decide) rfl hcond.1 hcond.2
-       · first
-         | contradiction
-         | (split at h
-            · rename_i hcond
-              cases h
-              simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-              exact closeBlock _ (by decide) rfl hcond.1 hcond.2
-            · split at h
-              · rename_i hcond
-                cases h
-                simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-                exact closeBlock _ (by decide) rfl hcond.1 hcond.2
-              · contradiction))
-
+  have hmem := List.mem_of_find?_eq_some h
+  have hr := List.find?_some h
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hr
+  obtain ⟨⟨hsc,hlo⟩,hhi⟩ := hr
+  have hall : ∀ g ∈ orbGainBlocks,
+      g.flag ∈ orbFlags ∧ g.testPc + 2 ≤ g.addPc ∧
+      ((List.range (g.addPc + 1 - (g.testPc + 2))).all fun k =>
+        orbPending (some ⟨g.scene, g.testPc + 2 + k⟩) == 1) = true ∧
+      orbPending (some ⟨g.scene, g.testPc⟩) = 0 ∧
+      orbPending (some ⟨g.scene, g.testPc + 1⟩) = 0 ∧
+      orbPending (some ⟨g.scene, g.addPc + 1⟩) = 0 ∧
+      orbPending (some ⟨g.scene, g.skipTo⟩) = 0 ∧
+      inSpendPos g.scene g.addPc = false ∧
+      (g.flag = 33 → inWish33 g.scene (g.testPc + 1) = true) ∧
+      (g.flag = 10 → inWish10 g.scene (g.testPc + 1) = true ∧ inWishGuard g.scene (g.testPc + 1) = true) ∧
+      (inSpendFuko g.scene (g.addPc + 1) = false ∧ inSpendPos g.scene (g.addPc + 1) = false ∧
+       (inWish33 g.scene (g.addPc + 1) = true → inWish33 g.scene g.addPc = true) ∧
+       (inWishGuard g.scene (g.addPc + 1) = true → inWishGuard g.scene g.addPc = true) ∧
+       (inWish10 g.scene (g.addPc + 1) = true → inWish10 g.scene g.addPc = true)) ∧
+      (inSpendFuko g.scene g.skipTo = false ∧ inSpendPos g.scene g.skipTo = false ∧
+       inWish33 g.scene g.skipTo = false ∧
+       (inWishGuard g.scene g.skipTo = true → inWishGuard g.scene g.testPc = true) ∧
+       inWish10 g.scene g.skipTo = false) ∧
+      (∀ b' ∈ orbGainBlocks, (⟨g.scene, g.addPc + 1⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
+      (∀ b' ∈ orbGainBlocks, (⟨g.scene, g.skipTo⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
+      (∀ b' ∈ orbSpendBlocks, (⟨g.scene, g.addPc + 1⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
+      (∀ b' ∈ orbSpendBlocks, (⟨g.scene, g.skipTo⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
+      (∀ b' ∈ orbGainBlocks, g.scene ≠ b'.scene ∨ b'.testPc + 1 < g.testPc + 2 ∨ g.addPc < b'.testPc + 1) ∧
+      (∀ b' ∈ orbSpendBlocks, g.scene ≠ b'.scene) ∧
+      (∀ b' ∈ orbGainBlocks, (⟨g.scene, g.testPc + 1⟩ : Cursor) = ⟨b'.scene, b'.testPc + 1⟩ → g = b') ∧
+      (g.scene ≠ 6429 ∧ g.scene ≠ 6729) ∧
+      ((List.range (g.addPc + 1 - g.testPc)).all fun k =>
+        inWish33 g.scene (g.testPc + k) == inWish33 g.scene g.testPc &&
+        inWishGuard g.scene (g.testPc + k) == inWishGuard g.scene g.testPc &&
+        inWish10 g.scene (g.testPc + k) == inWish10 g.scene g.testPc) = true := by decide
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21⟩ :=
+    hall b hmem
+  refine ⟨hmem, hsc, hlo, hhi, h1, h2, ?_, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16,
+    ?_, ?_, h19, h20, ?_⟩
+  · intro x hx1 hx2
+    have hk : x - (b.testPc + 2) ∈ List.range (b.addPc + 1 - (b.testPc + 2)) :=
+      List.mem_range.mpr (by omega)
+    have heq := eq_of_beq (List.all_eq_true.mp h3 _ hk)
+    have hsub : b.testPc + 2 + (x - (b.testPc + 2)) = x := by omega
+    rwa [hsub] at heq
+  · intro b' hb' x hx1 hx2 heq
+    simp only [Cursor.mk.injEq] at heq
+    rcases h17 b' hb' with hne | hlt | hgt <;> omega
+  · intro b' hb' x _ _ heq
+    simp only [Cursor.mk.injEq] at heq
+    exact h18 b' hb' heq.1
+  · intro x hx1 hx2
+    have hk : x - b.testPc ∈ List.range (b.addPc + 1 - b.testPc) :=
+      List.mem_range.mpr (by omega)
+    have hallx := List.all_eq_true.mp h21 _ hk
+    simp only [Bool.and_eq_true, beq_iff_eq] at hallx
+    have hsub : b.testPc + (x - b.testPc) = x := by omega
+    rw [hsub] at hallx
+    exact ⟨hallx.1.1, hallx.1.2, hallx.2⟩
 private theorem orbSpendAt_spec {sc pc : Nat} {b : OrbSpendBlock} (h : orbSpendAt sc pc = some b) :
     b ∈ orbSpendBlocks ∧ b.scene = sc ∧ b.testPc ≤ pc ∧ pc ≤ b.subPc ∧
     b.subPc = b.testPc + 2 ∧
@@ -1742,21 +1577,27 @@ private theorem orbSpendAt_spec {sc pc : Nat} {b : OrbSpendBlock} (h : orbSpendA
     inSpendPos b.scene b.skipTo = false ∧
     inWish33 b.scene b.testPc = false ∧ inWishGuard b.scene b.testPc = false ∧ inWish10 b.scene b.testPc = false ∧
     (b.scene = 6429 ∧ b.subPc = 151 ∧ b.skipTo = 153 ∨ b.scene = 6729 ∧ b.subPc = 114 ∧ b.skipTo = 116) := by
-  unfold orbSpendAt at h
-  split at h
-  · split at h
-    · rename_i hcond; cases h; simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-      exact ⟨by decide, rfl, hcond.1, hcond.2, rfl, by decide, by decide, by decide, by decide,
-        by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-        by decide, by decide, by decide, Or.inl ⟨rfl, rfl, rfl⟩⟩
-    · contradiction
-  · split at h
-    · rename_i hcond; cases h; simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-      exact ⟨by decide, rfl, hcond.1, hcond.2, rfl, by decide, by decide, by decide, by decide,
-        by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-        by decide, by decide, by decide, Or.inr ⟨rfl, rfl, rfl⟩⟩
-    · contradiction
-  · contradiction
+  have hm := List.mem_of_find?_eq_some h
+  have hr := List.find?_some h
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hr
+  have facts : ∀ b ∈ orbSpendBlocks,
+    b.subPc = b.testPc + 2 ∧
+    orbPending (some ⟨b.scene, b.testPc⟩) = 0 ∧
+    orbPending (some ⟨b.scene, b.testPc + 1⟩) = 0 ∧
+    orbPending (some ⟨b.scene, b.subPc⟩) = -1 ∧
+    orbPending (some ⟨b.scene, b.subPc + 1⟩) = 0 ∧
+    orbPending (some ⟨b.scene, b.skipTo⟩) = 0 ∧
+    inSpendFuko b.scene (b.testPc + 1) = true ∧
+    inSpendPos b.scene (b.testPc + 1) = true ∧
+    inSpendFuko b.scene b.subPc = true ∧
+    inSpendPos b.scene b.subPc = true ∧
+    inSpendFuko b.scene (b.subPc + 1) = false ∧
+    inSpendPos b.scene (b.subPc + 1) = false ∧
+    inSpendFuko b.scene b.skipTo = false ∧
+    inSpendPos b.scene b.skipTo = false ∧
+    inWish33 b.scene b.testPc = false ∧ inWishGuard b.scene b.testPc = false ∧ inWish10 b.scene b.testPc = false ∧
+    (b.scene = 6429 ∧ b.subPc = 151 ∧ b.skipTo = 153 ∨ b.scene = 6729 ∧ b.subPc = 114 ∧ b.skipTo = 116) := by decide
+  exact ⟨hm,hr.1.1,hr.1.2,hr.2,facts b hm⟩
 
 private theorem not_orbInterior_implies {sc pc : Nat} (h : isOrbInterior sc pc = false) :
     orbPending (some ⟨sc, pc⟩) = 0 ∧
@@ -1764,10 +1605,7 @@ private theorem not_orbInterior_implies {sc pc : Nat} (h : isOrbInterior sc pc =
     (∀ b ∈ orbSpendBlocks, (⟨sc, pc⟩ : Cursor) ≠ ⟨b.scene, b.testPc + 1⟩) ∧
     (⟨sc, pc⟩ : Cursor) ≠ ⟨6429, 151⟩ ∧ (⟨sc, pc⟩ : Cursor) ≠ ⟨6729, 114⟩ := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · unfold isOrbInterior at h; unfold orbPending
-    split at h
-    all_goals first | rfl | (simp only [Bool.eq_false_iff, ne_eq, Bool.or_eq_true, Bool.and_eq_true,
-      decide_eq_true_eq, beq_iff_eq, ite_eq_right_iff] at h ⊢; try omega)
+  · simp [orbPending, h]
   · intro b hb heq
     have hall : ∀ g ∈ orbGainBlocks, isOrbInterior g.scene (g.testPc + 1) = true := by decide
     have ht := hall b hb
@@ -1786,47 +1624,7 @@ private theorem not_orbInterior_implies {sc pc : Nat} (h : isOrbInterior sc pc =
 private theorem orbNone_implies_not_interior {sc pc : Nat}
     (hg : orbGainAt sc pc = none) (hs : orbSpendAt sc pc = none) :
     isOrbInterior sc pc = false := by
-  by_cases h : isOrbInterior sc pc = true
-  · exfalso
-    unfold isOrbInterior at h
-    split at h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      dsimp only [orbGainAt] at hg; rw [if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hg; cases hg
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      dsimp only [orbGainAt] at hg; rw [if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hg; cases hg
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      dsimp only [orbGainAt] at hg; rw [if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hg; cases hg
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      dsimp only [orbGainAt] at hg; rw [if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hg; cases hg
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      dsimp only [orbGainAt] at hg; rw [if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hg; cases hg
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      dsimp only [orbSpendAt] at hs; rw [if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hs; cases hs
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      dsimp only [orbSpendAt] at hs; rw [if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hs; cases hs
-    · simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
-      dsimp only [orbGainAt] at hg
-      rcases h with (⟨h1, h2⟩ | ⟨h1, h2⟩) | ⟨h1, h2⟩
-      · rw [if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hg; cases hg
-      · rw [if_neg (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega),
-            if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hg; cases hg
-      · rw [if_neg (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega),
-            if_neg (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega),
-            if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hg; cases hg
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      dsimp only [orbGainAt] at hg; rw [if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hg; cases hg
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      dsimp only [orbGainAt] at hg; rw [if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hg; cases hg
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      dsimp only [orbGainAt] at hg; rw [if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hg; cases hg
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      dsimp only [orbGainAt] at hg; rw [if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hg; cases hg
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      dsimp only [orbGainAt] at hg; rw [if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hg; cases hg
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      dsimp only [orbGainAt] at hg; rw [if_pos (by simp only [Bool.and_eq_true, decide_eq_true_eq]; omega)] at hg; cases hg
-    · cases h
-  · exact Bool.eq_false_iff.mpr h
+  simp [isOrbInterior, hg, hs]
 
 private theorem not_isOrbScene_bounds {sc : Nat} (h : isOrbScene sc = false) :
     ∀ pc, orbGainAt sc pc = none ∧ orbSpendAt sc pc = none ∧ isOrbAnyGuarded sc pc = false := by
@@ -1834,12 +1632,20 @@ private theorem not_isOrbScene_bounds {sc : Nat} (h : isOrbScene sc = false) :
   have hne6429 : sc ≠ 6429 := fun e => by subst e; exact absurd h (by decide)
   have hne6729 : sc ≠ 6729 := fun e => by subst e; exact absurd h (by decide)
   have hne6802 : sc ≠ 6802 := fun e => by subst e; exact absurd h (by decide)
-  unfold isOrbScene at h
-  split at h <;> try contradiction
-  refine ⟨?_, ?_, ?_⟩
-  · unfold orbGainAt; split <;> first | rfl | contradiction
-  · unfold orbSpendAt; split <;> first | rfl | contradiction
-  · have hni : isOrbInterior sc pc = false := by unfold isOrbInterior; split <;> first | rfl | contradiction
+  have hg : orbGainAt sc pc = none := by
+    apply List.find?_eq_none.mpr
+    intro b hb he
+    have all : ∀ x ∈ orbGainBlocks, isOrbScene x.scene = true := by decide
+    simp only [Bool.and_eq_true, beq_iff_eq] at he
+    exact Bool.noConfusion ((all b hb).symm.trans (he.1.1 ▸ h : isOrbScene b.scene = false))
+  have hs : orbSpendAt sc pc = none := by
+    apply List.find?_eq_none.mpr
+    intro b hb he
+    have all : ∀ x ∈ orbSpendBlocks, isOrbScene x.scene = true := by decide
+    simp only [Bool.and_eq_true, beq_iff_eq] at he
+    exact Bool.noConfusion ((all b hb).symm.trans (he.1.1 ▸ h : isOrbScene b.scene = false))
+  refine ⟨hg,hs,?_⟩
+  · have hni := orbNone_implies_not_interior hg hs
     have hsf : inSpendFuko sc pc = false := by unfold inSpendFuko; simp [beq_false_of_ne hne6429, beq_false_of_ne hne6729]
     have hsp : inSpendPos sc pc = false := by unfold inSpendPos; simp [beq_false_of_ne hne6429, beq_false_of_ne hne6729]
     have hw33 : inWish33 sc pc = false := by unfold inWish33; simp [beq_false_of_ne hne6802]
@@ -1930,42 +1736,9 @@ private theorem orbNarOk_implies_opOk (sc b n q : Nat) (hnar : orbNarOk sc b n =
         !(sc == 6729 && q == 80) ∧ !(sc == 6729 && q == 107) ∧
         !(sc == 6802 && q == 2157) ∧ !(sc == 6802 && q == 2158) ∧
         !(sc == 6802 && q == 2620) := by
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · simp only [Bool.not_eq_true', Bool.and_eq_false_iff, beq_eq_false_iff_ne]
-        rcases hng1 with h | ⟨h1 | h1, _⟩
-        · exact Or.inl h
-        · exact Or.inr (by omega)
-        · exact Or.inr (by omega)
-      · simp only [Bool.not_eq_true', Bool.and_eq_false_iff, beq_eq_false_iff_ne]
-        rcases hng1 with h | ⟨_, h2 | h2⟩
-        · exact Or.inl h
-        · exact Or.inr (by omega)
-        · exact Or.inr (by omega)
-      · simp only [Bool.not_eq_true', Bool.and_eq_false_iff, beq_eq_false_iff_ne]
-        rcases hng2 with h | ⟨h1 | h1, _⟩
-        · exact Or.inl h
-        · exact Or.inr (by omega)
-        · exact Or.inr (by omega)
-      · simp only [Bool.not_eq_true', Bool.and_eq_false_iff, beq_eq_false_iff_ne]
-        rcases hng2 with h | ⟨_, h2 | h2⟩
-        · exact Or.inl h
-        · exact Or.inr (by omega)
-        · exact Or.inr (by omega)
-      · simp only [Bool.not_eq_true', Bool.and_eq_false_iff, beq_eq_false_iff_ne]
-        rcases hng3 with h | ⟨h1 | h1, _⟩
-        · exact Or.inl h
-        · exact Or.inr (by omega)
-        · exact Or.inr (by omega)
-      · simp only [Bool.not_eq_true', Bool.and_eq_false_iff, beq_eq_false_iff_ne]
-        rcases hng3 with h | ⟨h1 | h1, _⟩
-        · exact Or.inl h
-        · exact Or.inr (by omega)
-        · exact Or.inr (by omega)
-      · simp only [Bool.not_eq_true', Bool.and_eq_false_iff, beq_eq_false_iff_ne]
-        rcases hng3 with h | ⟨_, h2 | h2⟩
-        · exact Or.inl h
-        · exact Or.inr (by omega)
-        · exact Or.inr (by omega)
+      simp only [Bool.not_eq_true', Bool.and_eq_false_iff, beq_eq_false_iff_ne]
+      clear h6429a h6429b h6729a h6729b h6802a h6802b h6802c
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
     have hnotIntNext : isOrbInterior sc (q + 1) = false := by
       by_cases hlast : q + 1 = b + n
       · rwa [hlast]
@@ -1982,93 +1755,21 @@ private theorem orbNarOk_implies_opOk (sc b n q : Nat) (hnar : orbNarOk sc b n =
     have hedge : orbEdgeAllowed sc q sc (q + 1) = true := by
       simp only [orbEdgeAllowed, hnotIntNext, Bool.not_false, Bool.true_and, Bool.and_eq_true,
         decide_eq_true_eq]
+      -- At the last edge use the endpoint contract. In the interior, a
+      -- window can only be entered at its left endpoint, excluded by noEnter.
+      by_cases last : q + 1 = b + n
+      · rw [← last, Nat.add_sub_cancel] at hsfEnd hspEnd hw33End hwgEnd hw10End
+        exact ⟨⟨⟨⟨hsfEnd, hspEnd⟩, hw33End⟩, hwgEnd⟩, hw10End⟩
+      clear hng1 hng2 hng3 hnotGate
+      simp only [inSpendFuko, inSpendPos, inWish33, inWishGuard, inWish10,
+        Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
       refine ⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩
-      · intro h; simp only [inSpendFuko, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h ⊢
-        rcases h with ⟨⟨rfl, hq1⟩, hq2⟩ | ⟨⟨rfl, hq1⟩, hq2⟩
-        · by_cases hlast : q + 1 = b + n
-          · have := hsfEnd (by simp only [inSpendFuko, beq_self_eq_true, Bool.true_and, Bool.or_eq_true,
-              Bool.and_eq_true, decide_eq_true_eq]; left; omega)
-            simp only [inSpendFuko, beq_iff_eq, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at this
-            left
-            rcases this with ⟨⟨_, _⟩, _⟩ | ⟨⟨hc, _⟩, _⟩
-            · omega
-            · cases hc
-          · left
-            rcases h6429a with (hc | hc) | hc
-            · exact False.elim (hc rfl)
-            · omega
-            · omega
-        · by_cases hlast : q + 1 = b + n
-          · have := hsfEnd (by simp only [inSpendFuko, beq_self_eq_true, Bool.true_and, Bool.or_eq_true,
-              Bool.and_eq_true, decide_eq_true_eq]; right; omega)
-            simp only [inSpendFuko, beq_iff_eq, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at this
-            right
-            rcases this with ⟨⟨hc, _⟩, _⟩ | ⟨⟨_, _⟩, _⟩
-            · cases hc
-            · omega
-          · right
-            rcases h6729a with (hc | hc) | hc
-            · exact False.elim (hc rfl)
-            · omega
-            · omega
-      · intro h; simp only [inSpendPos, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h ⊢
-        rcases h with ⟨⟨rfl, hq1⟩, hq2⟩ | ⟨⟨rfl, hq1⟩, hq2⟩
-        · by_cases hlast : q + 1 = b + n
-          · have := hspEnd (by simp only [inSpendPos, beq_self_eq_true, Bool.true_and, Bool.or_eq_true,
-              Bool.and_eq_true, decide_eq_true_eq]; left; omega)
-            simp only [inSpendPos, beq_iff_eq, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at this
-            left
-            rcases this with ⟨⟨_, _⟩, _⟩ | ⟨⟨hc, _⟩, _⟩
-            · omega
-            · cases hc
-          · left
-            rcases h6429b with (hc | hc) | hc
-            · exact False.elim (hc rfl)
-            · omega
-            · omega
-        · by_cases hlast : q + 1 = b + n
-          · have := hspEnd (by simp only [inSpendPos, beq_self_eq_true, Bool.true_and, Bool.or_eq_true,
-              Bool.and_eq_true, decide_eq_true_eq]; right; omega)
-            simp only [inSpendPos, beq_iff_eq, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at this
-            right
-            rcases this with ⟨⟨hc, _⟩, _⟩ | ⟨⟨_, _⟩, _⟩
-            · cases hc
-            · omega
-          · right
-            rcases h6729b with (hc | hc) | hc
-            · exact False.elim (hc rfl)
-            · omega
-            · omega
-      · intro h; simp only [inWish33, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h ⊢
-        rcases h with ⟨⟨rfl, hq1⟩, hq2⟩
-        by_cases hlast : q + 1 = b + n
-        · have := hw33End (by simp only [inWish33, beq_self_eq_true, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq]; omega)
-          simp only [inWish33, beq_self_eq_true, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq] at this
-          exact ⟨⟨rfl, by omega⟩, by omega⟩
-        · rcases h6802b with (hc | hc) | hc
-          · exact False.elim (hc rfl)
-          · exact ⟨⟨rfl, by omega⟩, by omega⟩
-          · exact ⟨⟨rfl, by omega⟩, by omega⟩
-      · intro h; simp only [inWishGuard, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h ⊢
-        rcases h with ⟨⟨rfl, hq1⟩, hq2⟩
-        by_cases hlast : q + 1 = b + n
-        · have := hwgEnd (by simp only [inWishGuard, beq_self_eq_true, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq]; omega)
-          simp only [inWishGuard, beq_self_eq_true, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq] at this
-          exact ⟨⟨rfl, by omega⟩, by omega⟩
-        · rcases h6802a with (hc | hc) | hc
-          · exact False.elim (hc rfl)
-          · exact ⟨⟨rfl, by omega⟩, by omega⟩
-          · exact ⟨⟨rfl, by omega⟩, by omega⟩
-      · intro h; simp only [inWish10, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h ⊢
-        rcases h with ⟨⟨rfl, hq1⟩, hq2⟩
-        by_cases hlast : q + 1 = b + n
-        · have := hw10End (by simp only [inWish10, beq_self_eq_true, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq]; omega)
-          simp only [inWish10, beq_self_eq_true, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq] at this
-          exact ⟨⟨rfl, by omega⟩, by omega⟩
-        · rcases h6802c with (hc | hc) | hc
-          · exact False.elim (hc rfl)
-          · exact ⟨⟨rfl, by omega⟩, by omega⟩
-          · exact ⟨⟨rfl, by omega⟩, by omega⟩
+      · clear h6429b h6729b h6802a h6802b h6802c
+        intro h; omega
+      · clear h6429a h6729a h6802a h6802b h6802c
+        intro h; omega
+      all_goals clear h6429a h6429b h6729a h6729b
+      all_goals intro h; omega
     simp only [orbOpOk, hgainNone, hspendNone, orbOpOutsideBlock]
     simp only [Bool.not_eq_true'] at hnotGate
     simp only [hnotGate.1, hnotGate.2.1, hnotGate.2.2.1, hnotGate.2.2.2.1, hnotGate.2.2.2.2.1,
@@ -2146,11 +1847,9 @@ private theorem orbInv_title {p : Program} {s : State}
     unfold title; dsimp only; rw [flagSum_titleUpdate hneOrbs, flagSum_persistent]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [h0]; exact h.nonneg
-  · have heq := h.eq; rw [hpend, Int.add_zero] at heq
-    rw [h0, hsum, h32, ← heq]
-    have htc : (title p s).cursor = none := rfl
-    rw [htc]
-    exact Int.add_zero _
+  · have heq := h.eq; rw [hpend] at heq
+    exact orbRow.conserve (r := s.regs) (δ := 0) heq
+      (.boundary h0 (by simp only [LinearRow.total, orbRow]; rw [hsum, h32]))
   · intro _ _ hc; cases hc
   · intro _ _ hc; cases hc
   · intro h1; rw [h2]; exact h.spendReqFuko (by rwa [← h32])
@@ -2186,8 +1885,10 @@ private theorem orbInv_outside_step {s : State} {cur : Cursor} {stk : List Curso
   obtain ⟨hpend0, hneG, hneS, hne6429, hne6729⟩ := not_orbInterior_implies hcurOut
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hstk⟩
   · rw [h0]; exact h.nonneg
-  · have heq := h.eq; rw [hprevPend, Int.add_zero] at heq
-    simp only [hpend0, Int.add_zero, h0, hsum, h32, heq]
+  · have heq := h.eq; rw [hprevPend] at heq
+    simp only [hpend0]
+    exact orbRow.conserve (r := s.regs) (δ := 0) heq
+      (.boundary h0 (by simp only [LinearRow.total, orbRow]; rw [hsum, h32]))
   · intro b hb hc; simp only [Option.some.injEq] at hc; exact False.elim (hneG b hb hc)
   · intro b hb hc; simp only [Option.some.injEq] at hc; exact False.elim (hneS b hb hc)
   · intro h1; rw [h2]; exact h.spendReqFuko (by rwa [← h32])
@@ -2337,15 +2038,13 @@ private theorem orb_step {p : Program} {names : NameMode} {s t : State}
             have hnext : ({ c with pc := c.pc + 1 } : Cursor) = ⟨b.scene, b.testPc + 2⟩ :=
               cursor_eq hbSc.symm (by dsimp; omega)
             have hpend2 : orbPending (some ⟨b.scene, b.testPc + 2⟩) = 1 := hpendMid (b.testPc + 2) (by omega) (by omega)
-            have heq := h.eq; rw [hcur1, hpend1, Int.add_zero] at heq
-            have hsum' : flagSum orbFlags (s.regs.write ⟨.g, b.flag⟩ 1) = flagSum orbFlags s.regs + 1 := by
-              rw [flagSum_write_mem orbFlags_nodup hflMem, hfl0]; omega
+            have heq := h.eq; rw [hcur1, hpend1] at heq
             have hw1 := hWinConst (b.testPc + 1) (by omega) (by omega)
             have hw2 := hWinConst (b.testPc + 2) (by omega) (by omega)
             refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
             · simp only [Expr.eval, Store.read_write, hne0, ↓reduceIte]; exact h.nonneg
-            · simp only [hnext, hpend2, Expr.eval, Store.read_write, hne0, hne32, ↓reduceIte, hsum']
-              omega
+            · simp only [hnext, hpend2, Expr.eval]
+              exact orbRow.conserve (r := s.regs) (δ := 0) heq (.award hflMem hfl0)
             · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'
               exact False.elim (hMidNotG b' hb' (b.testPc + 2) (by omega) (by omega) hc')
             · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'
@@ -2536,10 +2235,6 @@ private theorem orb_step {p : Program} {names : NameMode} {s t : State}
               have heq := h.eq; rw [hpendA] at heq
               have hnext : ({ c with pc := c.pc + 1 } : Cursor) = ⟨b.scene, b.addPc + 1⟩ :=
                 cursor_eq hbSc.symm (by dsimp; omega)
-              have hsum' : flagSum orbFlags (s.regs.write ⟨.g, 0⟩ (s.regs.read ⟨.g, 0⟩ + 1)) = flagSum orbFlags s.regs :=
-                flagSum_write_of_not_mem fun f hf' e => by
-                  have hidx : 0 = f := by injection e
-                  rw [← hidx] at hf'; exact absurd hf' (by decide)
               have hne32' : (⟨.g, 32⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
               have hne33' : (⟨.g, 33⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
               have hne10' : (⟨.g, 10⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
@@ -2547,8 +2242,8 @@ private theorem orb_step {p : Program} {names : NameMode} {s t : State}
               have hneF45' : (⟨.f, 45⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
               refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
               · simp only [Expr.eval, Store.read_write, ↓reduceIte]; have := h.nonneg; omega
-              · simp only [hnext, hpendEnd, Int.add_zero, Expr.eval, Store.read_write, hne32', ↓reduceIte]
-                rw [hsum']; omega
+              · simp only [hnext, hpendEnd, Expr.eval]
+                exact orbRow.conserve (r := s.regs) (δ := 1) heq .settle
               · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'
                 exact False.elim (hEndNotG b' hb' hc')
               · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'
@@ -2677,17 +2372,15 @@ private theorem orb_step {p : Program} {names : NameMode} {s t : State}
                 · have := h.wish10ReqSpend ho; omega
               have hnext : ({ c with pc := c.pc + 1 } : Cursor) = ⟨b.scene, b.subPc⟩ :=
                 cursor_eq hbSc.symm (by dsimp; omega)
-              have heq := h.eq; rw [hcur1, hpend1, Int.add_zero] at heq
-              have hsum' : flagSum orbFlags (s.regs.write ⟨.g, 32⟩ 1) = flagSum orbFlags s.regs :=
-                flagSum_write_of_not_mem fun f hf' e => by cases e; exact absurd hf' (by decide)
+              have heq := h.eq; rw [hcur1, hpend1] at heq
               have hne0s : (⟨.g, 0⟩ : Slot) ≠ ⟨.g, 32⟩ := by decide
               have hne2s : (⟨.g, 2⟩ : Slot) ≠ ⟨.g, 32⟩ := by decide
               have hne33s : (⟨.g, 33⟩ : Slot) ≠ ⟨.g, 32⟩ := by decide
               have hne10s : (⟨.g, 10⟩ : Slot) ≠ ⟨.g, 32⟩ := by decide
               refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
               · simp only [Expr.eval, Store.read_write, hne0s, ↓reduceIte]; exact h.nonneg
-              · simp only [hnext, hpendSub, Expr.eval, Store.read_write, hne0s, ↓reduceIte, hsum']
-                omega
+              · simp only [hnext, hpendSub, Expr.eval]
+                exact orbRow.conserve (r := s.regs) (δ := 0) heq (.debit (f := 32) rfl h32z)
               · intro b' hb' hc'; simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc'
                 exact False.elim (hnotGainSc b' hb' hc'.1.symm)
               · intro b' hb' hc'; simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc'
@@ -2721,8 +2414,6 @@ private theorem orb_step {p : Program} {names : NameMode} {s t : State}
               have heq := h.eq; rw [hcurS, hpendSub] at heq
               have hnext : ({ c with pc := c.pc + 1 } : Cursor) = ⟨b.scene, b.subPc + 1⟩ :=
                 cursor_eq hbSc.symm (by dsimp; omega)
-              have hsum' : flagSum orbFlags (s.regs.write ⟨.g, 0⟩ (s.regs.read ⟨.g, 0⟩ - 1)) = flagSum orbFlags s.regs :=
-                flagSum_write_of_not_mem fun f hf' e => by cases e; exact absurd hf' (by decide)
               have hne32' : (⟨.g, 32⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
               have hne33' : (⟨.g, 33⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
               have hne10' : (⟨.g, 10⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
@@ -2730,8 +2421,8 @@ private theorem orb_step {p : Program} {names : NameMode} {s t : State}
               have hneF45' : (⟨.f, 45⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
               refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
               · simp only [Expr.eval, Store.read_write, ↓reduceIte]; omega
-              · simp only [hnext, hpendEnd, Int.add_zero, Expr.eval, Store.read_write, hne32', ↓reduceIte]
-                rw [hsum']; omega
+              · simp only [hnext, hpendEnd, Expr.eval, Int.sub_eq_add_neg]
+                exact orbRow.conserve (r := s.regs) (δ := -1) heq .settle
               · intro b' hb' hc'; simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc'
                 exact False.elim (hnotGainSc b' hb' hc'.1.symm)
               · intro b' hb' hc'; simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc'
@@ -2999,8 +2690,10 @@ private theorem orb_step {p : Program} {names : NameMode} {s t : State}
                           obtain ⟨hpend0', hneG', hneS', hne6429', hne6729'⟩ := not_orbInterior_implies hni
                           refine ⟨?_, ?_, ?_, ?_, h2', ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hstk'⟩
                           · rw [h0']; exact h.nonneg
-                          · have heq := h.eq; rw [hprevPend, Int.add_zero] at heq
-                            simp only [hpend0', Int.add_zero, h0', hsum', h32', heq]
+                          · have heq := h.eq; rw [hprevPend] at heq
+                            simp only [hpend0']
+                            exact orbRow.conserve (r := s.regs) (δ := 0) heq
+                              (.boundary h0' (by simp only [LinearRow.total, orbRow]; rw [hsum', h32']))
                           · intro b hb hc; simp only [Option.some.injEq] at hc; exact False.elim (hneG' b hb hc)
                           · intro b hb hc; simp only [Option.some.injEq] at hc; exact False.elim (hneS' b hb hc)
                           · intro h33o; rw [h32']; exact h.wish33ReqSpend (by rwa [← h33'])
@@ -3162,27 +2855,25 @@ private theorem orbPending_cases (c : Option Cursor) :
     (orbPending c = -1 ∧ (c = some ⟨6429, 151⟩ ∨ c = some ⟨6729, 114⟩)) := by
   rcases c with _ | ⟨sc, pc⟩
   · exact Or.inl rfl
-  · unfold orbPending; dsimp only
+  · simp only [orbPending]
     split
-    · split; exact Or.inr (Or.inl rfl); exact Or.inl rfl
-    · split; exact Or.inr (Or.inl rfl); exact Or.inl rfl
-    · split; exact Or.inr (Or.inl rfl); exact Or.inl rfl
-    · split; exact Or.inr (Or.inl rfl); exact Or.inl rfl
-    · split; exact Or.inr (Or.inl rfl); exact Or.inl rfl
-    · by_cases h : (pc == 151) = true
-      · rw [if_pos h]; exact Or.inr (Or.inr ⟨rfl, Or.inl (by simp [eq_of_beq h])⟩)
-      · rw [if_neg h]; exact Or.inl rfl
-    · by_cases h : (pc == 114) = true
-      · rw [if_pos h]; exact Or.inr (Or.inr ⟨rfl, Or.inr (by simp [eq_of_beq h])⟩)
-      · rw [if_neg h]; exact Or.inl rfl
-    · split; exact Or.inr (Or.inl rfl); exact Or.inl rfl
-    · split; exact Or.inr (Or.inl rfl); exact Or.inl rfl
-    · split; exact Or.inr (Or.inl rfl); exact Or.inl rfl
-    · split; exact Or.inr (Or.inl rfl); exact Or.inl rfl
-    · split; exact Or.inr (Or.inl rfl); exact Or.inl rfl
-    · split; exact Or.inr (Or.inl rfl); exact Or.inl rfl
-    · split; exact Or.inr (Or.inl rfl); exact Or.inl rfl
-    · exact Or.inl rfl
+    · exact .inl rfl
+    split
+    · exact .inr (.inl rfl)
+    split
+    · rename_i hs
+      generalize hb : orbSpendAt sc pc = opt at hs
+      cases opt with
+      | none => contradiction
+      | some b =>
+        have he : (b.subPc == pc) = true := hs
+        have mem := List.mem_of_find?_eq_some hb
+        have hr := List.find?_some hb
+        simp only [Bool.and_eq_true, beq_iff_eq] at hr he
+        have sites : ∀ b ∈ orbSpendBlocks,
+          (b.scene = 6429 ∧ b.subPc = 151) ∨ (b.scene = 6729 ∧ b.subPc = 114) := by decide
+        exact .inr (.inr ⟨rfl, by rw [← hr.1.1, ← he]; simpa using sites b mem⟩)
+    · exact .inl rfl
 
 private theorem orbChunk0 :
     (Generated.program.sceneList.take 53).all checkSceneOrb = true := by
@@ -3449,7 +3140,7 @@ private theorem orbPending_step_zero_of_all_one {p : Program} {a b : State}
             simp only [hcb, beq_iff_eq] at hcurB
             exact (not_orbInterior_implies hcurB).1
 
-private theorem lightOrbs_at_13_gen {p : Program} {names : NameMode} {s : State}
+theorem lightOrbs_at_13_gen {p : Program} {names : NameMode} {s : State}
     (hok : checkLightOrbs p = true)
     (reach : Reachable p {names} s)
     (h13 : s.regs.read ⟨.g, 0⟩ = 13) :

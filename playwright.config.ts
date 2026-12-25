@@ -23,10 +23,12 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 60_000,
   },
+  // Order projects so the slow chart suite shares shard 1/3 with fast http tests,
+  // keeping single-invocation 3-way sharding balanced across runners.
   projects: [
-    { name: 'http', testMatch: '**/http-*.spec.ts' },
-    { name: 'browser', testIgnore: ['**/http-*.spec.ts', '**/chart-layout-*.spec.ts', '**/save-import-*.spec.ts'] },
     { name: 'chart', testMatch: '**/chart-layout-*.spec.ts' },
+    { name: 'http', testMatch: '**/http-*.spec.ts' },
     { name: 'save', testMatch: '**/save-import-*.spec.ts' },
+    { name: 'browser', testIgnore: ['**/http-*.spec.ts', '**/chart-layout-*.spec.ts', '**/save-import-*.spec.ts'] },
   ],
 })

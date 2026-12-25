@@ -1,4 +1,5 @@
 import Clannad.GlobalInvariants
+import Clannad.EntryBound
 
 namespace Checks.GlobalInvariants
 
@@ -26,6 +27,10 @@ def run : IO Unit := do
   expect (checkLightOrbs base) "checkLightOrbs should accept Generated.program"
   expect (checkEndings base) "checkEndings should accept Generated.program"
 
+  -- A call must not mint a second credit while the caller retains its own.
+  let doubleCredit := replaceScene base 9999 (syntheticScene 9999 #[.call 6514 0])
+  expect (!EntryBound.valid EntryBound.routes doubleCredit) "call into a paid region must fail"
+
   -- 2. Layer 1 (Monotonicity) negative regressions
   let resetClear := withExtraScene base (syntheticScene 99001 #[.set ⟨.g, 1⟩ (.lit 0), .returnmenu])
   expect (!checkMonotone resetClear) "checkMonotone must reject resetting clear flag G[1] := 0"
@@ -38,6 +43,20 @@ def run : IO Unit := do
 
   let badMode := { base with mode := ⟨.g, 1⟩ }
   expect (!checkMonotone badMode) "checkMonotone must reject title mode targeting monotone G[1]"
+
+  -- Scene 4800 nests an achievement award inside an outstanding orb gain.
+  -- Keep the original guards and mutate one instruction at a time.
+  let some source := base.sceneList.find? (·.id == 4800)
+    | throw (IO.userError "Missing nested award scene")
+  let rows := source.code
+  let flat := { source with stream := Code.flat rows }
+  expect (checkSceneAch flat && checkSceneOrb flat) "unmodified nested awards must pass"
+  let mutate := fun (pc : Nat) (op : Op) =>
+    { source with stream := Code.flat (rows.set! pc ⟨rows[pc]!.line, op⟩) }
+  expect (!checkSceneAch (mutate 95 (.set ⟨.g,123⟩ (.bin .add (.read ⟨.g,123⟩) (.lit 2)))))
+    "double achievement increment must fail"
+  expect (!checkSceneOrb (mutate 90 (.go 98))) "jump past the orb guard and award must fail"
+  expect (!checkSceneOrb (mutate 98 (.nar none))) "interrupt while an orb is pending must fail"
 
   -- 3. Layer 2 (Steam Achievements) negative regressions
   let jumpAchInterior := withExtraScene base (syntheticScene 99004 #[.jump 4800 94])
