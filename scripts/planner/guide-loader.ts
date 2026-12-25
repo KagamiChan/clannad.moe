@@ -1,10 +1,17 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { z } from 'zod'
-import { uncardedExit, boundMenus, choiceParents, menuSchema, type MenuTable } from '@clannad/core/menu-table'
+import {
+  uncardedExit,
+  boundMenus,
+  choiceParents,
+  menuHints,
+  menuSchema,
+  type MenuTable,
+} from '@clannad/core/menu-table'
 import type { StoredSection } from '@clannad/core/node-schema'
 import type { PlannerTarget } from '@clannad/core/planner-types'
-import { nodeLabels, routeTextResolver } from '@clannad/core/node-labels'
-import type { CommentSelectRef, Manifest, NodeIndexEntry } from '@clannad/core/types'
+import { nodeLabels } from '@clannad/core/node-labels'
+import type { Manifest, NodeIndexEntry } from '@clannad/core/types'
 import { formulaRefs } from '@clannad/core/condition-formula'
 import { catalogSchema, type Catalog } from './catalog-schema.ts'
 import {
@@ -347,6 +354,10 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   const menuTable = tableSchema.parse(read('menus.json'))
   const prompts = checkMenus(menuTable, owners, sections)
   const optionParents = choiceParents(menuTable)
+  for (const section of sections.values()) {
+    for (const id of menuHints(section).keys())
+      check(!nodeIndex.get(id)?.node.comment?.selectId, 'Loop hint must be derived at ' + id)
+  }
   const optionLink = z.strictObject({ sectionId: id, nodeId: id })
   const optionLinks = z
     .record(z.enum(['64HIT', 'Spell', 'Storage', 'FakeGF', 'Master', 'Graduation']), optionLink)
@@ -356,6 +367,10 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     check(node.textId === 'node.' + node.id + '.text', 'invalid textId at ' + node.id)
     for (const { target } of node.jumps) if (target.sectionId !== 'manual') resolve(target, 'jump')
     if (node.requiresClause) check(clauses.has(node.requiresClause), 'Unknown clause at ' + node.id)
+    if (node.returnsToReducedMenu) {
+      const reduced = menuTable.menus[node.returnsToReducedMenu]
+      check(reduced?.visibility === 'hidden' && reduced.sectionId === sectionId, 'Invalid reduced menu at ' + node.id)
+    }
     for (const id of [
       node.repeatObservation,
       node.requiresVisit,
@@ -441,17 +456,6 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     for (const ref of node.comment?.selectRefs ?? []) {
       if (ref.kind === 'node') resolve(ref, 'comment reference')
       else check(routes.has(ref.routeId), 'unknown route in ' + sectionId + '/' + node.id)
-    }
-    for (const ref of node.endingMeta?.guideNoteRefs ?? []) {
-      if (ref.kind === 'node') {
-        const target = resolve(ref, 'ending guideNote reference')
-        check(
-          validCommentTarget(target.kind),
-          'invalid guideNote reference to ' + target.kind + ' ' + ref.nodeId + ' at ' + node.id,
-        )
-      } else {
-        check(routes.has(ref.routeId), 'unknown route in guideNote at ' + sectionId + '/' + node.id)
-      }
     }
     for (const ref of node.asideRefs ?? []) {
       if (ref.kind === 'node') resolve(ref, 'aside reference')
@@ -738,31 +742,6 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
             'invalid ' + lang + ' safeTagId at ' + node.id,
           )
           owned.add(meta.safeTagId)
-          const note = values[meta.guideNoteId]
-          const refs = meta.guideNoteRefs
-          if (refs?.length) {
-            check(
-              meta.guideNoteId === prefix + 'guideNote' &&
-                typeof note === 'string' &&
-                !!note.trim() &&
-                !/[<>{}]/.test(note.replace(/\{\d+\}/g, '')),
-              'invalid ' + lang + ' guideNoteId at ' + node.id,
-            )
-            const used = new Set<number>()
-            for (const match of note.matchAll(/\{(\d+)\}/g)) {
-              const idx = Number(match[1])
-              used.add(idx)
-              check(idx < refs.length, 'out-of-range guideNote placeholder {' + idx + '} at ' + lang + '/' + node.id)
-            }
-            for (let i = 0; i < refs.length; i++)
-              check(used.has(i), 'unused guideNoteRefs[' + i + '] at ' + lang + '/' + node.id)
-          } else {
-            check(
-              meta.guideNoteId === prefix + 'guideNote' && isLabel(note),
-              'invalid ' + lang + ' guideNoteId at ' + node.id,
-            )
-          }
-          owned.add(meta.guideNoteId)
         }
         if (node.choiceRef) {
           check(!Object.hasOwn(values, node.textId), 'duplicate choiceRef text at ' + node.id)
@@ -779,19 +758,13 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       parity(name, values)
     }
     // Emit in manifest order, retaining the display owner for references.
-    const routeText = routeTextResolver(chunkValues(lang, 'core'))
-    const resolveRef = (ref: CommentSelectRef) => {
-      if (ref.kind === 'route') return routeText(ref.routeId)
-      const target = nodeIndex.get(ref.nodeId)?.node
-      return direct.get(target?.choiceRef?.nodeId ?? ref.nodeId) ?? ''
-    }
     const index = Object.fromEntries(
       [...nodeIndex].map(([id, { sectionId, node }]) => {
         const text = direct.get(node.choiceRef?.nodeId ?? id)!
         const entry: NodeIndexEntry = {
           sectionId,
           text,
-          ...nodeLabels(node, chunkValues(lang, 'sections/' + sectionId), resolveRef),
+          ...nodeLabels(node, chunkValues(lang, 'sections/' + sectionId)),
         }
         return [id, entry]
       }),

@@ -1914,29 +1914,6 @@
         "summaryId": "node.apr18_0420.comment.summary",
         "cautionId": "node.apr18_0420.comment.caution",
         "eventNoteId": "node.apr18_0420.comment.eventNote",
-        "selectId": "node.apr18_0420.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0440"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0430"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0450"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0440"
-          }
-        ],
         "events": [
           false,
           false,
@@ -1952,7 +1929,7 @@
     },
     {
       "id": "apr18_0430",
-      "returnsToReducedMenu": true,
+      "returnsToReducedMenu": "4418:532",
       "kind": "option",
       "textId": "node.apr18_0430.text",
       "boardId": "group_apr18_0360",
@@ -1979,7 +1956,7 @@
     },
     {
       "id": "apr18_0450",
-      "returnsToReducedMenu": true,
+      "returnsToReducedMenu": "4418:576",
       "kind": "option",
       "textId": "node.apr18_0450.text",
       "boardId": "group_apr18_0360",

@@ -3,7 +3,6 @@ import { test } from 'vitest'
 import { resolveNodeLabel } from '@clannad/core/choice-ref'
 import { deriveConditionBasis, resolveConditionBasis } from '@clannad/core/condition-formula'
 import { boundMenus, type MenuTable } from '@clannad/core/menu-table'
-import { routeTextResolver } from '@clannad/core/node-labels'
 import { createPathPlanner } from '@clannad/core/path-planner'
 import { countSchoolClears, visitedCount } from '@clannad/core/progress'
 import { parseSelectTemplate, selectSegmentText } from '../../packages/web/src/comment-template.ts'
@@ -136,26 +135,11 @@ test('node indexes follow the manifest and retain displayed owners across locali
         const source = node.choiceRef ?? { sectionId: section.sectionId, nodeId: node.id }
         const text = guide.chunkValues(lang, 'sections/' + source.sectionId)['node.' + source.nodeId + '.text']
         const values = guide.chunkValues(lang, 'sections/' + section.sectionId)
-        const prefix = 'node.' + node.id + '.'
-        const safeTag = values[prefix + 'safeTag']
-        const guideNote = values[prefix + 'guideNote']
-        const refs = node.endingMeta?.guideNoteRefs
-        const routeText = routeTextResolver(guide.chunkValues(lang, 'core'))
-        const segments = refs?.length
-          ? parseSelectTemplate(guideNote, refs, (ref) =>
-              ref.kind === 'route' ? routeText(ref.routeId) : index[ref.nodeId].text,
-            )
-          : undefined
+        const safeTag = values['node.' + node.id + '.safeTag']
         assert.deepEqual(index[node.id], {
           sectionId: section.sectionId,
           text,
-          ...(safeTag && {
-            endingMeta: {
-              safeTag,
-              guideNote: segments ? selectSegmentText(segments) : guideNote,
-              ...(segments && { guideNoteSegments: segments }),
-            },
-          }),
+          ...(safeTag && { endingMeta: { safeTag, guideNote: '' } }),
         })
       }
     }

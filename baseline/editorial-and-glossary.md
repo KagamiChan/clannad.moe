@@ -4,13 +4,15 @@ Use the [suite report](README.md). Read the [glossary](../docs/glossary.md), esp
 
 ## 1. Establish coverage
 
-- Enumerate `data/locales/{zh,en,ja}/` recursively. Use the checked guide loader via `scripts/test/guide-fixture.ts`. Pair values by file and key. Include section titles, ending tags and notes. Skip verbatim Steam menus (`menus.json`) and achievement titles and descriptions. In each catalog inspect `editorial`, `introCard`, `markdown` and `eventAliases`.
+- Enumerate `data/locales/{zh,en,ja}/` recursively. Use the checked guide loader via `scripts/test/guide-fixture.ts`. Pair values by file and key. Include section titles, short ending tags and the `endingSummary.*` templates in `core.json`. Skip verbatim Steam menus (`menus.json`) and achievement titles and descriptions. In each catalog inspect `editorial`, `introCard`, `markdown` and `eventAliases`.
 - Pair `packages/web/messages/{zh-CN,en,ja}.json` by key and `packages/web/src/content/*.mdx` by page and heading. For every `about.*.mdx`, read only the portion above the `{/* BEGIN verbatim 2008 original guidebook credits ... */}` MDX comment immediately before the original 2008 credits. Never audit or edit those credits. Inspect localized labels in `packages/web/src/content/editions.ts`.
 - Report files and keys reviewed per locale. Compare prerequisites, outcomes, badge explanations and repeated names across all surfaces. Preserve verbatim Steam build `6751983` text. If a quotation cannot be verified, record the evidence gap.
 
 ## 2. Compare endings
 
 Enumerate all `quit` nodes in `sections`. Join each ID to `buildNodeIndex(lang)[id].text` for all three locales. Compare the class, character, numbering and spacing with the source and glossary, including references in prose. Account separately for special names such as the Forbidden Route Ending. Report unexplained additions or omissions.
+
+For the generated notes, use `localizedNodeIndexes(guide, generateGraph(guide).graph.endingSummaries)` from `scripts/planner/guide-index.ts` and `scripts/planner/generate-planner.ts`. Compare `[lang][id].endingMeta.guideNote` and its links across locales for every node with `endingMeta`, including nonterminal wishes.
 
 - Chinese and English use `Good Ending`, `Bad Ending`, `True Ending` or the special `汐 Ending` / `Ushio Ending`. Flag `GOOD ENDING`, `BAD ENDING`, `TRUE ENDING`, abbreviated classes and standalone `GOOD` or `TRUE`. Accept `Nagisa’s Good Ending` and `Common Bad Ending` as canonical English forms. Reject `Nagisa Good Ending` and `Common Route Bad Ending`.
 - Japanese uses `グッドエンド`, `バッドエンド`, `トゥルーエンド` or `汐エンド`. Flag English `Ending` and `共通ルート` in ending labels. Separate numeric suffixes with one space in all locales.

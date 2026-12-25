@@ -12,6 +12,8 @@
 import { boundMenus } from '@clannad/core/menu-table'
 import { loadGuide } from '../planner/guide-loader.ts'
 import { generateSearchIndexes } from './generate-search.ts'
+import { generateGraph } from '../planner/generate-planner.ts'
+import { localizedNodeIndexes } from '../planner/guide-index.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -49,9 +51,6 @@ interface SectionNode {
   id: string
   textId: string
   choiceRef?: { sectionId: string; nodeId: string }
-  endingMeta?: {
-    guideNoteRefs?: CommentSelectRef[]
-  }
   comment?: {
     selectRefs?: CommentSelectRef[]
     optionGroups?: { choices: CommentChoice[] }[]
@@ -61,11 +60,6 @@ interface SectionNode {
 interface Section {
   sectionId: string
   nodes: SectionNode[]
-}
-
-interface NodeIndexEntry {
-  sectionId: string
-  text: string
 }
 
 const [depot] = process.argv.slice(2)
@@ -156,10 +150,7 @@ const choicesByNode: Record<Language, Map<string, Set<string>>> = {
   en: new Map(),
 }
 const guide = loadGuide()
-const nodeIndexes = Object.fromEntries(languages.map((lang) => [lang, guide.buildNodeIndex(lang)])) as Record<
-  Language,
-  Record<string, NodeIndexEntry>
->
+const nodeIndexes = localizedNodeIndexes(guide, generateGraph(guide).graph.endingSummaries)
 const menus = boundMenus(guide.menuTable)
 const catalog = Object.fromEntries(languages.map((lang) => [lang, guide.chunkValues(lang, 'menus')])) as Record<
   Language,
@@ -225,17 +216,39 @@ for (const item of [
   }
 }
 
+function choiceLabels(scene: string, menuLine: number, choice: MenuChoice) {
+  const message = messages.get(choice.serial)
+  return { ja: message?.ja, zh: message?.zh, en: englishChoice(scene, menuLine, choice) }
+}
+
 for (const menu of menus) {
   const scene = menu.scene.match(/^seen(\d+)\.ss$/i)?.[1]
   if (!scene) continue
+  // A second physical menu uses fresh message serials. Compare the actual
+  // answers in both scripts without giving the hidden menu any guide cards.
+  for (const picked of menu.choices) {
+    if (!picked.nodeId || menu.role !== 'live-choice') continue
+    const key = guide.nodeIndex.get(picked.nodeId)?.node.returnsToReducedMenu
+    if (!key) continue
+    const reduced = physical[key]
+    const remaining = menu.choices.filter((c) => c.index !== picked.index)
+    if (reduced.scene !== menu.scene || reduced.choices.length !== remaining.length) {
+      differences.push(`reduced menu ${key} after ${picked.nodeId}`)
+      continue
+    }
+    for (const choice of reduced.choices) {
+      const original = choiceLabels(scene, menu.menuLine, remaining[choice.index])
+      const actual = choiceLabels(scene, reduced.menuLine, choice)
+      for (const lang of languages) {
+        const id = `${lang} reduced menu ${key}/${choice.index} after ${picked.nodeId}`
+        if (!normalize(actual[lang]) || !normalize(original[lang])) gaps.push(id)
+        else if (normalize(actual[lang]) !== normalize(original[lang])) differences.push(id)
+      }
+    }
+  }
   const choices: MenuChoice[] = [...menu.choices, ...(menu.variants ?? []).flatMap((variant) => variant.choices)]
   for (const choice of choices) {
-    const message = messages.get(choice.serial)
-    const expected: Record<Language, string | undefined> = {
-      ja: message?.ja,
-      zh: message?.zh,
-      en: englishChoice(scene, menu.menuLine, choice),
-    }
+    const expected = choiceLabels(scene, menu.menuLine, choice)
     for (const lang of languages) {
       const id = `${lang} ${choice.textId ?? choice.nodeId ?? choice.serial}`
       if (!normalize(expected[lang])) {
@@ -306,10 +319,10 @@ for (const section of sections) {
     if (node.choiceRef) choiceRefNodes.push({ sectionId: section.sectionId, node })
   }
 }
-const searchIndexes = generateSearchIndexes(guide)
+const searchIndexes = generateSearchIndexes(guide, undefined, nodeIndexes)
 
 for (const lang of languages) {
-  const nodeIndex = guide.buildNodeIndex(lang)
+  const nodeIndex = nodeIndexes[lang]
   const searchLabels = new Map(searchIndexes[lang].docs.map((doc) => [doc.nodeId, doc.text]))
   const catalogs = new Map(
     sections.map(({ sectionId }) => [sectionId, guide.chunkValues(lang, 'sections/' + sectionId)]),
@@ -383,20 +396,22 @@ for (const lang of languages) {
     for (const node of section.nodes) {
       // A linkable comment reference resolves live from node-index, so the
       // target label itself must match the official Steam choice text.
-      for (const [label, refs] of [
-        ['comment selectRef', node.comment?.selectRefs ?? []],
-        ['ending guideNoteRef', node.endingMeta?.guideNoteRefs ?? []],
-      ] as const) {
-        for (const [index, ref] of refs.entries()) {
-          if (ref.kind !== 'node' || !ref.nodeId) continue
-          const expected = choicesByNode[lang].get(ref.nodeId)
-          if (!expected) continue
-          const id = `${lang} ${label} ${section.sectionId}/${node.id}[${index}] -> ${ref.nodeId}`
-          selectRefsChecked[lang]++
-          const canonical = normalize(nodeIndex[ref.nodeId]?.text)
-          if (!canonical) gaps.push(id)
-          else if (!expected.has(canonical)) differences.push(id)
-        }
+      function checkRef(label: string, index: number, nodeId: string, text?: string) {
+        const expected = choicesByNode[lang].get(nodeId)
+        if (!expected) return
+        const id = `${lang} ${label} ${section.sectionId}/${node.id}[${index}] -> ${nodeId}`
+        selectRefsChecked[lang]++
+        const actual = normalize(text)
+        if (!actual) gaps.push(id)
+        else if (!expected.has(actual)) differences.push(id)
+      }
+      for (const [index, ref] of (node.comment?.selectRefs ?? []).entries()) {
+        if (ref.kind === 'node' && ref.nodeId)
+          checkRef('comment selectRef', index, ref.nodeId, nodeIndex[ref.nodeId]?.text)
+      }
+      for (const [index, segment] of (nodeIndex[node.id]?.endingMeta?.guideNoteSegments ?? []).entries()) {
+        if (segment.kind === 'ref' && segment.ref.kind === 'node')
+          checkRef('ending summary link', index, segment.ref.nodeId, segment.text)
       }
       // Choice-path chips read the target option's canonical label too.
       for (const group of node.comment?.optionGroups ?? []) {
@@ -423,7 +438,7 @@ console.log(`Menu labels compared: ${JSON.stringify(checked)}`)
 console.log(`Shared P52 practice labels compared: ${JSON.stringify(sharedPracticeChecked)}`)
 console.log(`Choice cards compared across the chart, node index and search: ${JSON.stringify(chartChecked)}`)
 console.log(`ChoiceRef cards resolved via canonical target: ${JSON.stringify(choiceRefChecked)}`)
-console.log(`Comment select refs resolved from their node: ${JSON.stringify(selectRefsChecked)}`)
+console.log(`Comment and ending summary choice references: ${JSON.stringify(selectRefsChecked)}`)
 console.log(`Choice path chips resolved from their node: ${JSON.stringify(optionChipsChecked)}`)
 for (const id of gaps) console.log(`EVIDENCE_GAP ${id}`)
 for (const id of differences) console.log(`ERROR ${id}`)

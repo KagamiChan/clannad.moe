@@ -156,3 +156,41 @@ export function makeRealLiveSystemSave() {
   bytes.set(Buffer.from('AVG_SYSTEM_SAVE\0'), 24)
   return bytes
 }
+
+export const fullOrbs = Array.from({ length: 13 }, (_, index) => 'orb:' + (index + 1))
+export const ids = ['after_story_1860', 'gunfight_0760', 'fujibayashi_0490', 'apr23_0560']
+export const off = ids.map((id) => ({ id, cleared: false }))
+export const negative = {
+  nagisa_1780: 'nagisa_1800',
+  apr20_0210: null,
+  apr22_0180: 'apr22_0200',
+  nagisa_0520: null,
+  apr22_0310: 'apr22_0330',
+  apr23_1100: 'apr23_1120',
+  nagisa_0110: null,
+  nagisa_0930: null,
+  nagisa_1250: null,
+  nagisa_1280: null,
+}
+export const positive = {
+  nagisa_1780: 'nagisa_1790',
+  apr20_0210: 'apr20_0220',
+  apr22_0180: 'apr22_0190',
+  nagisa_0520: 'nagisa_0520',
+  apr22_0310: 'apr22_0320',
+  apr23_1100: 'apr23_1110',
+  nagisa_0110: 'nagisa_0120',
+  nagisa_0930: 'nagisa_0930',
+  nagisa_1250: null,
+  nagisa_1280: 'nagisa_1280',
+}
+export const steamFlags = [101, 102, 114, 115, 120, 121]
+export const steamKeys = [
+  'ach:ACH_PROLOGUE',
+  'ach:ACH_SCENARIO_CLEAR',
+  'ach:ACH_FIRST_LIGHT',
+  'ach:ACH_ALL_LIGHTS',
+  'ach:ACH_GAMEBOOK',
+  'ach:ACH_JET_SAITOU',
+]
+export const locked = steamKeys.map((key) => ({ key, unlocked: false }))

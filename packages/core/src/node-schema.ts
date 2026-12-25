@@ -151,9 +151,7 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
   const common = {
     id,
     textId: id,
-    endingMeta: z
-      .strictObject({ safeTagId: id, guideNoteId: id, guideNoteRefs: z.array(selectRef).min(1).optional() })
-      .optional(),
+    endingMeta: z.strictObject({ safeTagId: id }).optional(),
     boardId: id.optional(),
     visibility: z.enum(['visible', 'hidden']).optional(),
     clicks: z.strictObject({ box: int, line: int }),
@@ -276,7 +274,7 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
   const option = {
     requiresClause: id.optional(),
     retryAfter: ids.optional(),
-    returnsToReducedMenu: z.literal(true).optional(),
+    returnsToReducedMenu: id.optional(),
   }
   const endingKind = z.enum(['good', 'true', 'bad', 'ending'])
   const ending = { endingKind, presentation: id.optional(), terminal: z.boolean().optional() }

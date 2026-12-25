@@ -849,7 +849,7 @@ function ActivePlanView({ model, planner, chosen, activePlan, onTabChange }: Act
         {note && (
           <p
             data-ending-guide-note
-            className="mt-1.5 mb-0 rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-1.5 text-[0.76rem] leading-relaxed text-[var(--ink-secondary)]"
+            className="mt-1.5 mb-0 whitespace-pre-line rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-1.5 text-[0.76rem] leading-relaxed text-[var(--ink-secondary)]"
           >
             {noteSegments ? (
               <CommentSegments

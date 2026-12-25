@@ -74,8 +74,8 @@ export type NodeIndexEntry = Pick<GraphNode, 'text' | 'endingMeta'> & {
 
 export type GraphNode = {
   endingMeta?: { safeTag: string; guideNote: string; guideNoteSegments?: CommentSelectSegment[] }
-  /** The next Steam menu omits this choice but shares the original guide card. */
-  returnsToReducedMenu?: boolean
+  /** Physical Steam menu that omits this option and shares the original guide card. */
+  returnsToReducedMenu?: string
   formulaRules?: NonNullable<GraphNode['comment']>['rules']
   conditionBasis?: 'counter' | 'aggregate' | 'routeState' | 'sourceGuard' | 'retired'
   sourceKind?: 'ui_source_ending' | 'ui_condition_source' | 'ui_source_event'
@@ -185,8 +185,10 @@ export type NeutralNode = Omit<
   'endingMeta' | 'text' | 'asideNotes' | 'asideNoteSegments' | 'routeBadges' | 'comment' | 'skipBadge' | 'jumps'
 > & {
   textId: string
+  searchRooms?: string[]
+  retryAfter?: string[]
   jumps: (GuideJump & { target: { sectionId: string; nodeId: string }; retry?: NeutralRetryRule })[]
-  endingMeta?: { safeTagId: string; guideNoteId: string; guideNoteRefs?: CommentSelectRef[] }
+  endingMeta?: { safeTagId: string }
   conditionMatch?: { kind: 'stage'; matched: string } | { kind: 'inverted' }
   scriptPoints?: {
     scene: string

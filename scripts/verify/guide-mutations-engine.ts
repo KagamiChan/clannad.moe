@@ -30,6 +30,7 @@ export const DECLARATION_FAMILIES = [
   'routeCommit',
   'routeDeadlines',
   'endingExclusions',
+  'menuLoop',
 ] as const
 
 export type DeclarationFamily = (typeof DECLARATION_FAMILIES)[number]

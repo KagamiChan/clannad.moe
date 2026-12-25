@@ -115,7 +115,6 @@
     "node.apr18_0150.comment.select": "After {0} or {1}, {8} on April 20 requires being off both {9} and {10}. Choose {3} at {2}, skip that menu, or choose {4} on April 18. Avoid {5} on April 18 (it leads to {11} on April 20). On April 20, avoid both {6} and {7}.",
     "node.apr18_0330.comment.select": "Choose {2} to get to know Fuko. If you chose {1} at {0} on April 17, {2} keeps you on {4}. Choosing {3} takes you off it.",
     "node.apr18_0860.comment.select": "• {0} continues {2}. After reaching {5}, you also need this choice on {3} for {4}.\n• Choosing {1} takes you off {2}.",
-    "node.apr18_0420.comment.select": "• {0} continues immediately.\n• {1} or {2} plays a scene, then returns without that option.\n• When only {3} remains, the game takes it automatically.",
     "node.apr18_0290.comment.rule.0": "Only {0} keeps {4} open. It closes {5} and prevents meeting her.",
     "node.apr18_0290.comment.rule.1": "{1} → {2} lets you meet Fuko. {3} leaves both routes. {1} keeps {5} open only if you chose {6} for Nagisa on April 16 and {7} in the next classroom on April 17. Otherwise meeting Fuko only affects special events.",
     "node.apr18_0140.comment.summary": "",

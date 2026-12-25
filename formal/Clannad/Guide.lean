@@ -292,6 +292,9 @@ structure Node where
   choiceRef : Option Ref := none
   terminal : Option Bool := none
   targetRule : Option TargetRule := none
+  returnsToReducedMenu : Option String := none
+  searchRooms : Option (Array String) := none
+  retryAfter : Option (Array String) := none
   progressRequirement : Option ProgressRequirement := none
   jumps : Array Jump
   routeBadges : Array Badge

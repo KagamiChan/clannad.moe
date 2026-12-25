@@ -6,6 +6,7 @@ import { onTestFinished, test } from 'vitest'
 import { validateLocalesAndUi } from '../web/validate-guide.ts'
 import { checkUiMessages, scanUiSources, validateUi } from '../web/validate-ui.ts'
 import { collect, guide } from './guide-fixture.ts'
+import { data as planner } from './planner-snapshot.ts'
 
 test('recursive UI validation rejects nested locale literals, including in i18n.ts', () => {
   const root = fs.mkdtempSync(join(tmpdir(), 'guide-ui-'))
@@ -92,8 +93,8 @@ test('scanUiSources + checkUiMessages matches validateUi and validateLocalesAndU
   for (const locale of ['zh-CN', 'en', 'ja']) {
     fs.writeFileSync(join(web, 'messages', locale + '.json'), JSON.stringify(catalog))
   }
-  const direct = collect((check) => validateLocalesAndUi(guide, root, check))
-  const prescanned = collect((check) => validateLocalesAndUi(guide, root, check, scan))
+  const direct = collect((check) => validateLocalesAndUi(guide, planner, root, check))
+  const prescanned = collect((check) => validateLocalesAndUi(guide, planner, root, check, scan))
   assert.deepEqual(prescanned, direct)
   assert.ok(direct.some((message) => message.includes('unused UI message ui_unused')))
 })

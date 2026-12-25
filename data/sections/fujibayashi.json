@@ -115,15 +115,7 @@
       "presentation": "bg010y-kyou",
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.fujibayashi_0060.safeTag",
-        "guideNoteId": "node.fujibayashi_0060.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0030"
-          }
-        ]
+        "safeTagId": "node.fujibayashi_0060.safeTag"
       }
     },
     {
@@ -253,20 +245,7 @@
       "presentation": "bg010-kyou",
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.fujibayashi_0140.safeTag",
-        "guideNoteId": "node.fujibayashi_0140.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0110"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0130"
-          }
-        ]
+        "safeTagId": "node.fujibayashi_0140.safeTag"
       }
     },
     {
@@ -904,25 +883,7 @@
       ],
       "endingKind": "good",
       "endingMeta": {
-        "safeTagId": "node.fujibayashi_0490.safeTag",
-        "guideNoteId": "node.fujibayashi_0490.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0220"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0330"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0410"
-          }
-        ]
+        "safeTagId": "node.fujibayashi_0490.safeTag"
       }
     },
     {
@@ -1472,40 +1433,7 @@
       "presentation": "bg010",
       "endingKind": "bad",
       "endingMeta": {
-        "safeTagId": "node.fujibayashi_0670.safeTag",
-        "guideNoteId": "node.fujibayashi_0670.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0530"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0520"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0200"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0280"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0320"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0400"
-          }
-        ]
+        "safeTagId": "node.fujibayashi_0670.safeTag"
       }
     },
     {
@@ -1527,20 +1455,7 @@
       ],
       "endingKind": "good",
       "endingMeta": {
-        "safeTagId": "node.fujibayashi_0680.safeTag",
-        "guideNoteId": "node.fujibayashi_0680.guideNote",
-        "guideNoteRefs": [
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0520"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fujibayashi",
-            "nodeId": "fujibayashi_0660"
-          }
-        ]
+        "safeTagId": "node.fujibayashi_0680.safeTag"
       }
     }
   ],

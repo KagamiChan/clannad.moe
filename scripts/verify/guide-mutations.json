@@ -2,6 +2,64 @@
   "schemaVersion": 1,
   "mutations": [
     {
+      "id": "menu-loop-move-reduced-menu",
+      "family": "menuLoop",
+      "description": "Move a detour to the direct exit without changing the number of reduced menus.",
+      "file": "sections/gunfight.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/18/id", "value": "gunfight_0190" },
+        { "op": "test", "path": "/nodes/19/id", "value": "gunfight_0200" },
+        { "op": "test", "path": "/nodes/19/returnsToReducedMenu", "value": "0425:1663" },
+        { "op": "remove", "path": "/nodes/19/returnsToReducedMenu" },
+        { "op": "add", "path": "/nodes/18/returnsToReducedMenu", "value": "0425:1663" }
+      ],
+      "scope": { "sectionId": "gunfight", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "menu-loop-missing-room",
+      "family": "menuLoop",
+      "description": "Omit one first visit from the search exhaustion condition.",
+      "file": "sections/nagisa.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/124/id", "value": "nagisa_0300" },
+        { "op": "test", "path": "/nodes/124/searchRooms/3", "value": "nagisa_0810" },
+        { "op": "remove", "path": "/nodes/124/searchRooms/3" }
+      ],
+      "scope": { "sectionId": "nagisa", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "menu-loop-wrong-retry-room",
+      "family": "menuLoop",
+      "description": "Substitute another valid room in the old building retry condition.",
+      "file": "sections/nagisa.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/126/id", "value": "nagisa_0320" },
+        { "op": "test", "path": "/nodes/126/retryAfter/1", "value": "nagisa_0810" },
+        { "op": "replace", "path": "/nodes/126/retryAfter/1", "value": "nagisa_0400" }
+      ],
+      "scope": { "sectionId": "nagisa", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "menu-loop-wrong-return",
+      "family": "menuLoop",
+      "description": "Redirect a return to a different real menu in the same section.",
+      "file": "sections/sunohara.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/28/id", "value": "sunohara_0160" },
+        { "op": "test", "path": "/nodes/28/jumps/0/target/nodeId", "value": "sunohara_0030" },
+        { "op": "replace", "path": "/nodes/28/jumps/0/target/nodeId", "value": "sunohara_0060" }
+      ],
+      "scope": { "sectionId": "sunohara", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
       "id": "condition-formula-after-story-0621-wrong-flag",
       "family": "conditionFormula",
       "description": "Change after_story_0621 conditionFormula from !G[8] to !G[7], claiming the wrong Light Orb flag guards the branch.",
@@ -143,7 +201,8 @@
         { "op": "replace", "path": "/nodes/51/targetRule/clear", "value": 14 }
       ],
       "scope": { "only": "planner", "targetId": "tomoyo_0520" },
-      "expected": "known-gap"
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
     },
     {
       "id": "comment-rules-apr15-0110-wrong-kind",
@@ -161,15 +220,19 @@
     {
       "id": "ending-meta-guide-note-after-story-0590-wrong-ref",
       "family": "endingMeta.guideNote",
-      "description": "Point after_story_0590 endingMeta.guideNoteRefs[0] to after_story_0390 instead of after_story_0460.",
+      "description": "Try to override the projected condition on after_story_0590 with the old handwritten reference.",
       "file": "sections/after-story.json",
       "patches": [
         { "op": "test", "path": "/nodes/61/id", "value": "after_story_0590" },
-        { "op": "test", "path": "/nodes/61/endingMeta/guideNoteRefs/0/nodeId", "value": "after_story_0460" },
-        { "op": "replace", "path": "/nodes/61/endingMeta/guideNoteRefs/0/nodeId", "value": "after_story_0390" }
+        {
+          "op": "add",
+          "path": "/nodes/61/endingMeta/guideNoteRefs",
+          "value": [{ "kind": "node", "sectionId": "after-story", "nodeId": "after_story_0390" }]
+        }
       ],
       "scope": { "sectionId": "after-story", "only": "history" },
-      "expected": "known-gap"
+      "expected": "rejected",
+      "expectedStage": "validate"
     },
     {
       "id": "route-commit-apr24-0130-wrong-badge",

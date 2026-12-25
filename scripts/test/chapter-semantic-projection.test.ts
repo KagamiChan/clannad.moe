@@ -357,10 +357,8 @@ test('live savePoints layering does not mutate cached chapter content', async ()
   assert.equal(fixture.mods.getCachedChapter('nagisa', 'en'), cachedBefore)
 })
 
-test('Fuko prank menus derive retry outcomes without duplicating them in choice hints across locales', () => {
+test('loop hints distinguish skill retries and link the correct continuations across locales', () => {
   const fuukoNeutral = guide.sections.get('fuuko')!
-  const apr18Neutral = guide.sections.get('public/apr-18')!
-  const gunfightNeutral = guide.sections.get('gunfight')!
 
   for (const key of searchLocales) {
     const lang = languageFromPrefix(key)!
@@ -432,17 +430,29 @@ test('Fuko prank menus derive retry outcomes without duplicating them in choice 
       `${key} fuuko_0660 hint should link bullets 2 and 3 without referencing fuuko_0700`,
     )
 
-    for (const [neutral, sectionId, nodeId] of [
-      [apr18Neutral, 'public/apr-18', 'apr18_0420'],
-      [gunfightNeutral, 'gunfight', 'gunfight_0180'],
+    for (const [sectionId, nodeId, links] of [
+      ['public/apr-18', 'apr18_0420', ['apr18_0440', 'apr18_0430', 'apr18_0450', 'apr18_0440']],
+      ['gunfight', 'gunfight_0180', ['gunfight_0190', 'gunfight_0200', 'gunfight_0210', 'gunfight_0190']],
+      ['nagisa', 'nagisa_0530', ['nagisa_0300', 'nagisa_0950', 'nagisa_0120', 'nagisa_0980', 'nagisa_1100']],
+      ['sunohara', 'sunohara_0160', ['sunohara_0010', 'sunohara_0020', 'sunohara_0030']],
+      ['public/apr-23', 'apr23_1030', []],
+      ['kappei', 'kappei_0120', []],
     ] as const) {
-      const localized = localizeSection(neutral, readLocale(key, `sections/${sectionId}.json`).values, {
+      const neutral = guide.sections.get(sectionId)!
+      const values = { ...readLocale(key, `sections/${sectionId}.json`).values }
+      for (const id of links) values[`node.${id}.text`] = '≡'
+      const localized = localizeSection(neutral, values, {
         ...context,
         choices: liveChoiceNodes(menuTable),
         liveMenuIds: [...liveChoices],
       })
       const facts = factsFor(localized, buildOptionAttribution(localized, eventMarks), nodeId)
       assert.ok(facts.hint && selectSegmentText(facts.hint.segments).trim(), `${key} ${nodeId} must retain hint`)
+      assert.deepEqual(
+        facts.hint.segments.flatMap((s) => (s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : [])),
+        links,
+      )
+      if (!links.length) assert.equal(selectSegmentText(facts.hint.segments), context.core['loop.master'])
     }
   }
 })

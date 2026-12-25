@@ -31,8 +31,8 @@ export function visualKind(
   return cardKinds[model.semanticKind]
 }
 
-export function isReplay(node: { returnsToReducedMenu?: boolean; jumps: readonly { kind: string }[] }) {
-  return node.returnsToReducedMenu || node.jumps.some((link) => link.kind === 'menuReturn')
+export function isReplay(node: { returnsToReducedMenu?: string; jumps: readonly { kind: string }[] }) {
+  return !!node.returnsToReducedMenu || node.jumps.some((link) => link.kind === 'menuReturn')
 }
 
 export function plannerState(kind: CardKind, id: string, overlay?: PathOverlay) {
