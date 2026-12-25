@@ -208,25 +208,12 @@ def optionGroupClaims (ch : Guide.Section) : Array OptionGroupClaim := Id.run do
       claims := claims.push ⟨n.id, gi, g⟩
   return claims
 
-/-- Distinguish opening the school route from changing a guest in seen6800. The two ways
-to invite Misae and Kouko use distinct school and story flags. -/
-inductive GraduationEffect where
-  | schoolTransfer | tomoyo | twins | meiAndMisae | misae | koukoSchool | koukoStory
-  deriving BEq
+end Clannad.Verify
 
-def attendanceFor (claim : OptionGroupClaim) : Option GraduationEffect :=
-  match claim.nodeId, claim.groupIndex with
-  | "apr15_0260", 0 => some .schoolTransfer
-  | "apr15_0170", 0 | "apr16_0200", 0 | "apr17_0110", 0
-  | "apr22_0180", 0 | "nagisa_0300", 0 | "nagisa_0450", 0 => some .tomoyo
-  | "apr22_0310", 0 => some .twins
-  | "apr23_1100", 0 | "nagisa_0110", 0 => some .meiAndMisae
-  | "apr15_0290", 0 | "nagisa_0300", 1 | "nagisa_0830", 0 => some .misae
-  | "nagisa_0180", 0 | "nagisa_1130", 0 => some .koukoSchool
-  | "apr20_0120", 0 | "after_story_0670", 0 | "after_story_0760", 0 => some .koukoStory
-  | _, _ => none
+namespace Clannad.Guide.GraduationEffect
+open Clannad.Verify
 
-def GraduationEffect.card : GraduationEffect → String
+def card : GraduationEffect → String
   | .schoolTransfer => graduationEnd
   | .tomoyo => "after_story_1320"
   | .twins => "after_story_1360"
@@ -235,7 +222,7 @@ def GraduationEffect.card : GraduationEffect → String
 
 /-- Positive arms of seen6800:18024, 18030, 18039 and 18288.
 For alternative invitations, isolate the claimed source from the bypass. -/
-def GraduationEffect.flags : GraduationEffect → List (Nat × Int)
+def flags : GraduationEffect → List (Nat × Int)
   | .schoolTransfer => []
   | .tomoyo => [(31,1),(826,1)]
   | .twins => [(14,1)]
@@ -244,4 +231,4 @@ def GraduationEffect.flags : GraduationEffect → List (Nat × Int)
   | .koukoSchool => [(29,1),(615,0)]
   | .koukoStory => [(29,0),(615,1)]
 
-end Clannad.Verify
+end Clannad.Guide.GraduationEffect

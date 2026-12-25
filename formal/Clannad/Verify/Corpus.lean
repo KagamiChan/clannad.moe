@@ -178,14 +178,17 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) (table : Guide
           if active then
             if let some ev := Guide.eventMarkNames[ei]? then
               if ev == "Graduation" then
-                if let some guest := attendanceFor claim then
+                if let some guest := claim.group.graduationGuest then
                   let ids := routes[graduationStart]?.getD #[]
                   unless ids.contains guest.card do
                     routes := routes.insert graduationStart (ids.push guest.card)
                 continue
-              for dst in eventTargets ev do
-                let ids := routes[src]?.getD #[]
-                unless ids.contains dst do routes := routes.insert src (ids.push dst)
+              let bypasses := (claim.group.eventRoles.getD #[]).filterMap fun role =>
+                if role.event == ev then role.bypass.map (·.nodeId) else none
+              for source in #[src] ++ bypasses do
+                for dst in eventTargets ev do
+                  let ids := routes[source]?.getD #[]
+                  unless ids.contains dst do routes := routes.insert source (ids.push dst)
   for ch in book do
     for n in ch.nodes do
       let dests := routes[n.id]?.getD #[] ++ (n.jumps.filter (·.kind == .transition)).map (·.target.nodeId)

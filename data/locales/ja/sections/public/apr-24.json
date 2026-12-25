@@ -70,7 +70,6 @@
     "subgraph.group_apr24_0170.label": "A",
     "subgraph.group_apr24_0350.label": "B",
     "node.apr24_0780.comment.select": "{0}で{2}を続けて渚と付き合うと、{3}に到達できず、4月25日の{4}も発生しない。{3}や{5}には{1}またはこの選択肢が未発生であることが必要。",
-    "node.apr24_0780.comment.optionNote.0": "この分岐が出た場合、{5}達成に必要（未発生でも可）",
     "node.apr24_0240.text": "21日、昼休みに智代と春原を起こしに行く",
     "node.apr24_0270.text": "23日、春原の昼休みのあいさつ（2）",
     "node.apr24_0310.text": "あいさつに加える罰ゲーム",

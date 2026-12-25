@@ -784,6 +784,7 @@ test('checked section resolution rejects conflicting rule and ending declaration
     /Formula and manual rules conflict/,
   )
   for (const id of [
+    'apr15_0170',
     'apr15_0080',
     'apr16_0290',
     'apr19_0420',
@@ -795,9 +796,13 @@ test('checked section resolution rejects conflicting rule and ending declaration
   ]) {
     const section = structuredClone(guide.sections.get(guide.owners.get(id)!)!)
     const node = section.nodes.find((n) => n.id === id)!
-    node.comment!.optionGroups[0].eventNoteId = `node.${id}.comment.optionNote.0`
-    rejectGuide('sections/' + section.sectionId + '.json', section, /manual eventNoteId conflicts with derived atLeast/)
+    Object.assign(node.comment!.optionGroups[0], { eventNoteId: `node.${id}.comment.optionNote.0` })
+    rejectGuide('sections/' + section.sectionId + '.json', section, /eventNoteId/)
   }
+  const path = 'locales/en/sections/public/apr-15.json'
+  const orphan = readGuideJson(path) as { values: Record<string, string> }
+  orphan.values['node.apr15_0170.comment.optionNote.0'] = 'Stale'
+  rejectGuide(path, orphan, /obsolete option note/)
   reject(
     'misae_0020',
     {

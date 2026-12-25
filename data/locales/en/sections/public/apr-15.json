@@ -23,7 +23,7 @@
     "node.apr15_0100.text": "Refuse",
     "node.apr15_0110.text": "A girl in the courtyard at noon",
     "node.apr15_0110.comment.title": "A girl alone in the courtyard",
-    "node.apr15_0110.comment.summary": "At lunchtime Tomoya looks out from the hallway and sees a girl sitting alone in the courtyard. It’s the same girl he’s met on the hill two days running. She looks as if she has no friends to sit with…\n\n{2} and {3} share more scenes on the {10} with each other than with other routes. Two other closely linked pairs are {4} and {5}, and {6} and {7}.",
+    "node.apr15_0110.comment.summary": "At lunchtime Tomoya looks out from the hallway and sees a girl sitting alone in the courtyard. It’s the same girl he’s met on the hill two days running. She looks as if she has no friends to sit with…\n\n{2} and {3} share more scenes on the {10} with each other than with other routes. Two other closely linked pairs are {4} and {5}, and {6} and {7}.\n\nChoosing {12} later adds 8 hits to {11}. Akio may also appear in {13}.",
     "node.apr15_0110.comment.caution": "",
     "node.apr15_0120.text": "Go down to the courtyard",
     "node.apr15_0130.text": "Do nothing",
@@ -45,7 +45,7 @@
     "node.apr15_0230.comment.caution": "",
     "node.apr15_0230.comment.eventNote": "",
     "node.apr15_0260.text": "Remembering the girl in the courtyard at lunch",
-    "node.apr15_0260.comment.summary": "",
+    "node.apr15_0260.comment.summary": "Meeting Nagisa keeps {0} and {1} open. It adds 8 hits to {5}. Tomoyo takes priority in {2}, so Nagisa can appear only when Tomoyo is ineligible. Nagisa may also appear in {3} and {4}, and Akio in {3}. Later choices determine the basketball lineup.",
     "node.apr15_0260.comment.caution": "",
     "node.apr15_0270.text": "I feel concerned",
     "node.apr15_0280.text": "I don't feel concerned",
@@ -61,14 +61,9 @@
     "node.apr15_0320.comment.eventNote": "",
     "node.apr15_0330.text": "April 16",
     "node.apr15_0020.comment.select": "Choosing {0} keeps {2} open, but you won’t meet Kotomi after skipping class on April 17. Choose {1} to continue on {3}.",
-    "node.apr15_0020.comment.optionNote.0": "Ryou becomes a candidate for 3-on-3 basketball",
-    "node.apr15_0110.comment.optionNote.0": "Choosing {13} later adds 8 hits to {12}. Nagisa may join {11}, the {14} and {15}. Akio may also appear in the {14}.",
     "node.apr15_0170.comment.select": "Choosing {0} → {1} keeps {2} open. For {7}, you also need the earlier sequence {3} → {4}. Either {5} or {6} rules it out.",
-    "node.apr15_0170.comment.optionNote.0": "Tomoyo may take part in {8}, the {9}, 3-on-3 basketball, {10} and {11}. Required for Amateur Baseball.",
-    "node.apr15_0260.comment.optionNote.0": "• Meeting Nagisa keeps {0} and {1} open and affects {3}. Later choices determine the basketball team and {4} guests.\n• This adds 8 hits to {7}. Nagisa can appear in {2} only if Tomoyo is ineligible. Nagisa may also appear in the {5} and {6}. Akio may also join the {5}.",
     "node.apr15_0290.comment.select": "Choose {0} for the first of three hallway talks required for {3}. Talk to her again at {1} on April 17 and {2} on April 18.",
-    "node.apr15_0290.comment.optionNote.0": "Misae can take part in {4}, 3-on-3 basketball and {5}.",
     "node.apr15_0110.comment.rule.0": "{0} → {1}",
-    "node.apr15_0110.comment.rule.1": "Both {8} and {9} require these two choices. Neither requires {13}. To keep {2} and {3} open, also choose {13}."
+    "node.apr15_0110.comment.rule.1": "Both {8} and {9} require these two choices. Neither requires {12}. To keep {2} and {3} open, also choose {12}."
   }
 }

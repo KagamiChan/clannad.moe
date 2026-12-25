@@ -304,7 +304,7 @@ test('permuting event marks and their bit vectors preserves attribution and all 
 })
 
 test('event requirements must be unique and refer to a marked event', () => {
-  for (const event of ['Baseball', '64HIT']) {
+  for (const event of ['Baseball', '64HIT'] as const) {
     assert.throws(
       () =>
         loadGuide((file) => {

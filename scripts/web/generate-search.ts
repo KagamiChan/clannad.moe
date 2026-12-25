@@ -48,7 +48,6 @@ function loadSource(guide: ReturnType<typeof loadGuide>, lang: SearchLocale, sec
           comment.summaryId,
           comment.cautionId,
           comment.eventNoteId,
-          ...comment.optionGroups.map((group) => group.eventNoteId),
           ...(comment.rules?.map((rule) => rule.textId) ?? []),
         ]
         for (const key of [comment.titleId, ...templates]) {
@@ -280,6 +279,7 @@ export function generateSearchIndexes(
           nodeIndex,
           routeText: routeTextResolver(source.core),
           eventMarks: manifest.assets?.eventMarks,
+          optionLinks: manifest.assets?.optionLinks,
         })
       } catch (error) {
         throw new Error(`Search index: unable to localize ${lang}/${section.sectionId}`, { cause: error })

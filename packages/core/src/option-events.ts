@@ -1,4 +1,4 @@
-import type { GraphNode, Section } from './types.ts'
+import type { GraphNode, NeutralComment, Section } from './types.ts'
 
 export const EVENT_MARK_KEYS = [
   '64HIT',
@@ -11,17 +11,16 @@ export const EVENT_MARK_KEYS = [
   'Graduation',
 ] as const
 
-export function deriveOptionEventNote(
-  events: readonly boolean[],
-  core: Readonly<Record<string, string>> | undefined,
-  eventMarks: readonly string[] = EVENT_MARK_KEYS,
-): string {
-  const template = core?.['formula.atLeastPoint']
-  if (!template) return ''
-  const active = eventMarks.filter((_, i) => Boolean(events[i]))
-  if (active.length !== 1) return ''
-  const label = core?.['event.' + active[0] + '.label']
-  return label ? template.replace('{event}', label) : ''
+type Group = NeutralComment['optionGroups'][number]
+
+/** Keep presentation order stable even if the asset vector is permuted. */
+export function optionTopics(group: Group, marks: readonly string[] = EVENT_MARK_KEYS) {
+  return EVENT_MARK_KEYS.flatMap<(typeof EVENT_MARK_KEYS)[number] | 'Storage'>((key) => {
+    if (!group.events[marks.indexOf(key)]) return []
+    if (key !== 'Spell') return [key]
+    if (group.spellScene === 'both') return ['Spell', 'Storage'] as const
+    return [group.spellScene === 'storage' ? ('Storage' as const) : key]
+  })
 }
 
 type CommentOptionGroup = NonNullable<GraphNode['comment']>['optionGroups'][number]
