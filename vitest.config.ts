@@ -15,7 +15,6 @@ const presentationSsr = [
   'scripts/test/presentation-projection-outcomes.test.ts',
   'scripts/test/presentation-drawer-slicing.test.ts',
   'scripts/test/presentation-script-notes-and-rules.test.ts',
-  'scripts/test/seo-markdown-http-ssr.test.ts',
   'scripts/test/card-slots-badges-ssr.test.ts',
 ]
 const count = 5

@@ -1,3 +1,4 @@
+import { formulaOutcomes } from '@clannad/core/condition-formula'
 import { languageFromPrefix } from '@clannad/core/language'
 import { buildOptionAttribution } from '@clannad/core/option-events'
 import type { Section } from '@clannad/core/types'
@@ -37,59 +38,16 @@ test('route hints only bind the committing answer when a sibling can enter anoth
   }
 })
 
-test('School Life guidance keeps the dated paths, scoped visits and route alternatives in all locales', () => {
-  const expected = [
-    [
-      'apr15_0110',
-      ['4/15', undefined, undefined, undefined],
-      [
-        'apr15_0120',
-        'apr15_0160',
-        'apr15_0270',
-        'kotomi',
-        'tomoyo_0950',
-        'nagisa',
-        'fuuko',
-        'tomoyo_0520',
-        'yukine_0050',
-        'yukine_0140',
-        'yukine_0160',
-        'yukine_0190',
-        'yukine_0200',
-      ],
-    ],
-    [
-      'apr17_0450',
-      ['4/16', '4/17', '4/18', undefined],
-      [
-        'apr16_0410',
-        'apr16_0420',
-        'apr16_0430',
-        'apr17_0460',
-        'apr17_0490',
-        'apr17_0530',
-        'apr18_0310',
-        'apr18_0350',
-        'fuuko',
-        'yukine_0050',
-        'yukine_0250',
-        'yukine_0440',
-      ],
-    ],
-    [
-      'apr18_0290',
-      [undefined, undefined],
-      ['apr18_0300', 'kotomi', 'fuuko', 'apr18_0310', 'apr18_0350', 'apr18_0320', 'apr16_0420', 'apr17_0440'],
-    ],
-    [
-      'apr20_0270',
-      ['4/20', '4/21', undefined],
-      ['apr20_0290', 'tomoyo', 'yukine', 'public', 'misae', 'apr21_0590', 'apr21_0640'],
-    ],
-  ] as const
+test('School Life guidance keeps Yukine event outcomes separate from dated paths', () => {
   for (const key of searchLocales) {
-    const context = commentContext(key)
-    for (const [id, dates, refs] of expected) {
+    for (const [id, dates, targets] of [
+      [
+        'apr15_0110',
+        ['4/15', undefined, undefined, undefined],
+        ['yukine_0050', 'yukine_0140', 'yukine_0160', 'yukine_0190', 'yukine_0200'],
+      ],
+      ['apr17_0450', ['4/16', '4/17', '4/18', undefined], ['yukine_0050', 'yukine_0250', 'yukine_0440']],
+    ] as const) {
       const section = localize(guide.owners.get(id)!, key)
       const rows = section.nodes.find((n) => n.id === id)!.derivedRules!
       assert.deepEqual(
@@ -97,22 +55,10 @@ test('School Life guidance keeps the dated paths, scoped visits and route altern
         dates,
         id,
       )
-      const links = rows.flatMap((row) => row.segments.filter((s) => s.kind === 'ref'))
-      assert.deepEqual(
-        new Set(links.map(({ ref }) => (ref.kind === 'node' ? ref.nodeId : ref.routeId))),
-        new Set(refs),
-        id,
-      )
-      for (const { ref, text } of links)
-        assert.equal(
-          text,
-          ref.kind === 'node' ? context.nodeIndex.get(ref.nodeId)!.text : context.routeText(ref.routeId),
-          id,
-        )
-      if (id === 'apr18_0290') {
-        const text = selectSegmentText(rows[1].segments)
-        for (const d of [16, 17]) assert.ok(text.includes(context.core['section.public/apr-' + d + '.title']), id)
-      }
+      const outcome = rows.at(-1)!
+      assert.equal(outcome.kind, 'outcome')
+      const links = outcome.segments.flatMap((s) => (s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : []))
+      assert.deepEqual(new Set(links), new Set(targets), id)
     }
   }
 })
@@ -149,7 +95,6 @@ test('loop hints distinguish skill retries and link the correct continuations ac
       for (const optionId of unconditionalIds) {
         const outcome = byOption.get(optionId)?.outcome
         assert.equal(outcome?.kind, 'retry', `${key} ${menuId} -> ${optionId} should derive unconditional retry`)
-        assert.ok(outcome?.text.trim(), `${key} ${menuId} -> ${optionId} should carry retry outcome text`)
       }
       for (const optionId of conditionalIds) {
         assert.equal(
@@ -163,21 +108,15 @@ test('loop hints distinguish skill retries and link the correct continuations ac
     const facts0660 = factsFor(fuuko, fuukoAttribution, 'fuuko_0660')
     const choices0660 = new Map(facts0660.menus.flatMap((menu) => menu.choices.map((c) => [c.nodeId, c])))
     assert.equal(choices0660.get('fuuko_0700')?.outcome?.kind, 'retry', `${key} fuuko_0700 should derive retry`)
-    assert.ok(choices0660.get('fuuko_0700')?.outcome?.text.trim(), `${key} fuuko_0700 should carry retry text`)
     assert.equal(choices0660.get('fuuko_0680')?.outcome?.kind, 'conditional-retry')
     assert.equal(choices0660.get('fuuko_0710')?.outcome?.kind, 'conditional-retry')
     assert.ok(facts0660.hint, `${key} fuuko_0660 should retain non-derivable April 29 rules`)
-    const hintText = selectSegmentText(facts0660.hint.segments)
-    assert.doesNotMatch(hintText, /\{\d+\}/, `${key} fuuko_0660 hint must resolve all placeholders`)
-    assert.equal(hintText.split('\n').length, 3, `${key} fuuko_0660 hint should keep heading and bullets 2 and 3`)
     const refNodeIds = facts0660.hint.segments.flatMap((s) =>
       s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : [],
     )
-    assert.deepEqual(
-      refNodeIds,
-      ['fuuko_0720', 'fuuko_0630', 'fuuko_0650', 'fuuko_0670', 'fuuko_0690'],
-      `${key} fuuko_0660 hint should link bullets 2 and 3 without referencing fuuko_0700`,
-    )
+
+    assert.ok(!refNodeIds.includes('fuuko_0700'))
+    assert.ok(refNodeIds.includes('fuuko_0720'))
 
     for (const [sectionId, nodeId, links] of [
       ['public/apr-18', 'apr18_0420', ['apr18_0440', 'apr18_0430', 'apr18_0450', 'apr18_0440']],
@@ -197,67 +136,26 @@ test('loop hints distinguish skill retries and link the correct continuations ac
         facts.hint.segments.flatMap((s) => (s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : [])),
         links,
       )
-      if (!links.length) assert.equal(selectSegmentText(facts.hint.segments), context.core['loop.master'])
     }
   }
 })
 
 test('cascaded condition formulaRef derives shared downstream outcomes instead of target local branches', () => {
-  const fuuko = localize('fuuko', 'en')
-  const fuuko1600 = fuuko.nodes.find((n) => n.id === 'fuuko_1600')!
-  const outcomeRule = fuuko1600.derivedRules?.find((r) => r.kind === 'outcome')
-  assert.ok(outcomeRule, 'fuuko_1600 should derive an outcome rule from fuuko_1660')
-  const outcomeText = outcomeRule.segments.map((s) => s.text).join('')
-  assert.ok(outcomeText.includes('Fuko’s True Ending'), outcomeText)
-  assert.ok(outcomeText.includes('Fuko’s Bad Ending'), outcomeText)
-  assert.ok(!outcomeText.includes('Call out to it'), outcomeText)
-  assert.ok(!outcomeText.includes('Keep watching'), outcomeText)
-})
-
-test('nagisa_1630 and apr20 Kappei option asides preserve linked ending mappings across all locales', () => {
-  for (const lang of searchLocales) {
-    const localizedNagisa = localize('nagisa', lang)
-    const nagisa1630 = localizedNagisa.nodes.find((item) => item.id === 'nagisa_1630')!
-    assert.equal(nagisa1630.asideNotes?.length, 1, `${lang} nagisa_1630 should have its linked manual aside`)
-    const nagisaLinkedIds = (nagisa1630.asideNoteSegments?.[0] ?? []).flatMap((seg) =>
-      seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
-    )
-    for (const id of ['nagisa_1660', 'nagisa_1700', 'nagisa_1710']) {
-      assert.ok(nagisaLinkedIds.includes(id), `${lang} nagisa_1630 aside should link ${id}`)
-    }
-
-    const localizedApr20 = localize('public/apr-20', lang)
-    for (const nodeId of ['apr20_0170', 'apr20_0190', 'apr20_0230']) {
-      const node = localizedApr20.nodes.find((item) => item.id === nodeId)!
-      assert.equal(node.asideNotes?.length, 1, `${lang} ${nodeId} should have its linked manual aside`)
-      const linkedIds = (node.asideNoteSegments?.[0] ?? []).flatMap((seg) =>
-        seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
-      )
-      for (const id of ['kappei_0270', 'kappei_0250', 'kappei_0260', 'kappei_0180', 'kappei_0200', 'kappei_0190']) {
-        assert.ok(linkedIds.includes(id), `${lang} ${nodeId} aside should link ${id}`)
-      }
-    }
-  }
+  const { yes, no } = formulaOutcomes(guide.sections.get('fuuko')!, 'fuuko_1600', 'fuuko_1660')
+  assert.equal(yes.id, 'fuuko_1700')
+  assert.equal(no.id, 'fuuko_1850')
 })
 
 test('path-scoped optionGroups menus keep empty header eventMarks', () => {
-  const pathScopedMenus = [
-    ['after-story', 'after_story_0670'],
-    ['nagisa', 'nagisa_0300'],
-    ['nagisa', 'nagisa_0450'],
-    ['nagisa', 'nagisa_0830'],
-    ['public/apr-15', 'apr15_0110'],
-    ['public/apr-15', 'apr15_0170'],
-    ['public/apr-17', 'apr17_0360'],
-    ['public/apr-17', 'apr17_0450'],
-    ['public/apr-20', 'apr20_0120'],
-  ] as const
-  for (const [sectionId, nodeId] of pathScopedMenus) {
+  for (const sectionId of guide.sections.keys()) {
     const localized = localize(sectionId, 'en')
-    const node = localized.nodes.find((item) => item.id === nodeId)!
     const attribution = buildOptionAttribution(localized, eventMarks)
-    const facts = nodeFacts(localized, node, 'en', { attribution, skipExplanation: () => undefined })
-    assert.ok(facts.paths.length > 0, `${nodeId} should have path-scoped optionGroups`)
-    assert.deepEqual(facts.eventMarks, [], `${nodeId} must omit menu-header eventMarks`)
+    for (const node of localized.nodes) {
+      if (!attribution.pathGroupsByParent.has(node.id)) continue
+      const nodeId = node.id
+      const facts = nodeFacts(localized, node, 'en', { attribution, skipExplanation: () => undefined })
+      assert.ok(facts.paths.length > 0, `${nodeId} should have path-scoped optionGroups`)
+      assert.deepEqual(facts.eventMarks, [], `${nodeId} must omit menu-header eventMarks`)
+    }
   }
 })

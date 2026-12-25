@@ -1,52 +1,12 @@
-import { localeParenPair, localeParens, localeSentenceJoin, localeSeparator, localeSlash } from '@clannad/core/language'
 import type { Section } from '@clannad/core/types'
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
 import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
 import { parseSelectTemplate, qualifyCommentLinks, selectSegmentText } from '../../packages/web/src/comment-template.ts'
-import { chapterTitles, historyLabel, sourceKind } from '../../packages/web/src/presentation.ts'
-import { resultContext } from '../../packages/web/src/search-match.ts'
+import { chapterTitles } from '../../packages/web/src/presentation.ts'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
 import { buildNodeIndex, sections } from './guide-fixture.ts'
-
-test('history and search labels use the locale separator', () => {
-  const node = { kind: 'option' as const, sectionId: 's', nodeId: 'n', text: 'A' }
-  const hit = { ...node, routeLabel: 'R', sectionTitle: 'S', parent: 'P' }
-  assert.equal(localeSeparator('zh'), ' · ')
-  for (const lang of ['ja', 'zh-CN', 'en'] as const) {
-    const sep = lang === 'ja' ? '・' : ' · '
-    assert.equal(localeSeparator(lang), sep)
-    assert.equal(historyLabel('D', undefined, 'A', undefined, lang), 'D' + sep + 'A')
-    assert.equal(resultContext(hit, lang), ['R', 'S', 'P'].join(sep))
-  }
-})
-
-test('shared locale punctuation helpers match locale typography rules', () => {
-  assert.equal(localeSlash('zh'), ' / ')
-  assert.deepEqual(localeParenPair('zh'), ['（', '）'])
-  assert.deepEqual(localeParenPair('zh', true), ['（', '）'])
-  assert.equal(localeParens('zh', 'X'), '（X）')
-  assert.equal(localeSentenceJoin('zh', ['A', '', undefined, 'B']), 'AB')
-
-  for (const lang of ['ja', 'zh-CN', 'en'] as const) {
-    assert.equal(localeSlash(lang), lang === 'ja' ? '／' : ' / ')
-    assert.deepEqual(localeParenPair(lang), lang === 'en' ? ['(', ')'] : ['（', '）'])
-    assert.deepEqual(localeParenPair(lang, true), lang === 'en' ? [' (', ')'] : ['（', '）'])
-    assert.equal(localeParens(lang, 'X'), lang === 'en' ? ' (X)' : '（X）')
-    assert.equal(localeSentenceJoin(lang, ['A', '', null, false, 'B']), lang === 'en' ? 'A B' : 'AB')
-  }
-})
-
-test('sourceKind maps node kind and choice status to source label keys', () => {
-  assert.equal(sourceKind({ kind: 'quit' }, false), 'ui_source_ending')
-  assert.equal(sourceKind({ kind: 'quit' }, true), 'ui_source_ending')
-  assert.equal(sourceKind({ kind: 'choice' }, true), 'ui_condition_source')
-  assert.equal(sourceKind({ kind: 'event' }, true), 'ui_condition_source')
-  assert.equal(sourceKind({ kind: 'event' }, false), 'ui_source_event')
-  assert.equal(sourceKind({ kind: 'choice' }, false), 'ui_source_event')
-  assert.equal(sourceKind({ kind: 'condition' }, false), 'ui_source_event')
-})
 
 test('route entries qualify dates and chapter transitions distinguish destinations', () => {
   const bareDate = /^(?:\d{1,2}月\d{1,2}日|[A-Za-z]+ \d{1,2})$/

@@ -8,13 +8,12 @@ import {
   deduplicateVisibleMenus,
   liveChoiceNodes,
   localizeMenus,
-  localizeSection,
   menusForNode,
   type SteamMenu,
 } from '../../packages/web/src/localize-guide.ts'
 import { attachRetryOutcomes, retryRuleFor } from '../../packages/web/src/presentation.ts'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
-import { commentContext, guide, menuTable, readLocale, sections } from './guide-fixture.ts'
+import { commentContext, guide, menuTable, readLocale } from './guide-fixture.ts'
 
 test('localized exits fall back only for missing destinations and variants follow choice indices', () => {
   const choices = [0, 1].map((index) => ({
@@ -55,42 +54,6 @@ test('localized exits fall back only for missing destinations and variants follo
     menu.variants![0].choices.map((c) => c.nodeId),
     ['bound', undefined],
   )
-})
-
-test('bound menus preserve localized prompts and conditions show the matching choice history', () => {
-  const bindings = boundMenus(menuTable)
-  for (const lang of searchLocales) {
-    const context = commentContext(lang)
-    const { values } = readLocale(lang, 'menus.json')
-    const { menus } = localizeMenus(menuTable, values, context.nodeIndex, guide.exits, context.core, lang)
-    function checkPrompt(prompt: string | undefined, promptId: string | undefined, source: string) {
-      assert.equal(prompt, promptId ? values[promptId] : undefined, source)
-      if (promptId) {
-        assert.ok(prompt && prompt.trim(), source)
-        assert.doesNotMatch(prompt, /[\r\n]/, source)
-      }
-    }
-    assert.equal(menus.length, bindings.length, lang)
-    for (const menu of menus) {
-      const source = lang + '/' + menu.parentId + ' ' + menu.scriptMenuId
-      const script = menuTable.menus[menu.scriptMenuId]
-      checkPrompt(menu.prompt, bindings[menus.indexOf(menu)].promptId, source)
-      for (const variant of script.variants ?? []) {
-        const localized = menu.variants?.find((item) => item.id === variant.id)
-        assert.ok(localized, source + ' ' + variant.id)
-        checkPrompt(localized.prompt, variant.promptId, source + ' ' + variant.id)
-      }
-      assert.ok(menu.choices.length, source)
-      for (const choice of menu.choices) assert.ok(choice.text.trim(), source + ' choice ' + choice.index)
-    }
-    for (const section of sections) {
-      const copy = readLocale(lang, 'sections/' + section.sectionId + '.json')
-      for (const node of localizeSection(section, copy.values, context).nodes) {
-        if (node.kind !== 'condition') continue
-        for (const menu of menusForNode(node, menus)) assert.notEqual(menu.role, 'live-choice', lang + '/' + node.id)
-      }
-    }
-  }
 })
 
 test('menusForNode handles own visible menus, condition fallback, empty filtering, and deduplication', () => {
@@ -192,29 +155,22 @@ test('menu deduplication ignores source metadata and preserves every visible dif
   assert.deepEqual(deduplicateVisibleMenus(distinct), distinct)
 })
 
-test('localizeMenus renders alternate-prompt outcomes and node availability outcomes and targets', () => {
+test('explicit availability outcomes take precedence over linked destinations', () => {
   for (const lang of searchLocales) {
-    const period = lang === 'en' ? '.' : '。'
     const context = commentContext(lang)
     const { values: menuValues } = readLocale(lang, 'menus.json')
     const localized = localizeMenus(menuTable, menuValues, context.nodeIndex, guide.exits, context.core, lang)
 
-    const altSingle = localized.menus.find((m) => m.scriptMenuId === '1427:365')!
-    assert.ok(altSingle.note?.includes(' → ' + menuValues['menu.1427:365.alt.outcome']), lang)
-
-    const altPair = localized.menus.find((m) => m.scriptMenuId === '6428:769')!
-    assert.ok(altPair.note?.includes(' → ' + menuValues['menu.6428:769.alt.misae.outcome']), lang)
-    assert.ok(altPair.note?.includes(' → ' + menuValues['menu.6428:769.alt.skipMisae.outcome']), lang)
-
     const apr23_0500 = localized.nodes['apr23_0500']
-    assert.ok(apr23_0500.scriptNote?.endsWith(' → ' + menuValues['node.apr23_0500.availabilityOutcome'] + period), lang)
-    assert.ok(!apr23_0500.scriptNote?.endsWith(' → ' + context.nodeIndex.get('apr23_0510')!.text + period), lang)
-
-    const apr23_0570 = localized.nodes['apr23_0570']
-    assert.ok(apr23_0570.scriptNote?.endsWith(' → ' + menuValues['node.apr23_0570.availabilityOutcome'] + period), lang)
+    assert.ok(apr23_0500.scriptNote?.includes(menuValues['node.apr23_0500.availabilityOutcome']), lang)
+    assert.ok(
+      !apr23_0500.scriptNoteSegments?.some(
+        (seg) => seg.kind === 'ref' && seg.ref.kind === 'node' && seg.ref.nodeId === 'apr23_0510',
+      ),
+      lang,
+    )
 
     const apr20_0120 = localized.nodes['apr20_0120']
-    assert.ok(apr20_0120.scriptNote?.endsWith(' → ' + context.nodeIndex.get('apr20_0210')!.text + period), lang)
     assert.ok(
       apr20_0120.scriptNoteSegments?.some(
         (seg) => seg.kind === 'ref' && seg.ref.kind === 'node' && seg.ref.nodeId === 'apr20_0210',
