@@ -648,6 +648,13 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
           if (node.comment.selectId) referenced.add(node.comment.selectId)
           selectComments.push({ node, comment: node.comment })
           for (const group of node.comment.optionGroups) {
+            const isKotomiImpression = group.events[5] === true && group.events.filter(Boolean).length === 1
+            if (!isKotomiImpression) {
+              check(
+                group.eventNoteId === undefined,
+                `non-Kotomi optionGroup at ${node.id} must not carry manual eventNoteId`,
+              )
+            }
             if (group.eventNoteId) referenced.add(group.eventNoteId)
             for (const choice of group.choices) optionChips.push({ node, ref: choice.choiceRef })
           }
@@ -698,6 +705,10 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
           check(
             !/^node\..+\.comment\.eventNote$/.test(key) || commentEventNoteKeys.has(key),
             `locale ${lang}/${id} keeps a dead or orphan comment.eventNote: ${key}`,
+          )
+          check(
+            !/^node\..+\.comment\.optionNote\.\d+$/.test(key),
+            `locale ${lang}/${id} keeps a forbidden handwritten comment.optionNote: ${key}`,
           )
           check(
             !/^node\..+\.comment\.rule\.\d+$/.test(key) || commentRuleKeys.has(key),

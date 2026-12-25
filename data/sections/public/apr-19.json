@@ -302,24 +302,38 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr19_0120.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0550"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0560"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "64HIT",
+                "character": "yukine",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "tomoyo",
+                    "nodeId": "tomoyo_0520"
+                  }
+                ]
+              },
+              {
+                "kind": "bypass",
+                "event": "64HIT",
+                "role": "redundant",
+                "bypassRef": {
+                  "sectionId": "public/apr-18",
+                  "nodeId": "apr18_0560"
+                },
+                "bypassMenuRef": {
+                  "sectionId": "public/apr-18",
+                  "nodeId": "apr18_0550"
+                },
+                "bypassDate": "4/18",
+                "eventRef": {
+                  "sectionId": "tomoyo",
+                  "nodeId": "tomoyo_0520"
+                }
+              }
+            ]
           }
         ]
       }
@@ -1004,11 +1018,6 @@
           },
           {
             "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
-          },
-          {
-            "kind": "node",
             "sectionId": "public/apr-19",
             "nodeId": "apr19_0240"
           },
@@ -1054,7 +1063,38 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr19_0230.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "64HIT",
+                "character": "yukine",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "tomoyo",
+                    "nodeId": "tomoyo_0520"
+                  }
+                ]
+              },
+              {
+                "kind": "bypass",
+                "event": "64HIT",
+                "role": "redundant",
+                "bypassRef": {
+                  "sectionId": "public/apr-18",
+                  "nodeId": "apr18_0560"
+                },
+                "bypassMenuRef": {
+                  "sectionId": "public/apr-18",
+                  "nodeId": "apr18_0550"
+                },
+                "bypassDate": "4/18",
+                "eventRef": {
+                  "sectionId": "tomoyo",
+                  "nodeId": "tomoyo_0520"
+                }
+              }
+            ]
           }
         ]
       }

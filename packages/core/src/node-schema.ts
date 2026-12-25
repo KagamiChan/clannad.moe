@@ -67,6 +67,109 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
     z.strictObject({ kind: z.literal('route'), routeId: id, effect: z.literal('enter') }),
   ])
   const flags = z.array(z.boolean()).length(8)
+  const eventMarkKey = z.enum([
+    '64HIT',
+    'Spell',
+    'Basketball',
+    'FakeGF',
+    'Master',
+    'Impression',
+    'Baseball',
+    'Graduation',
+  ])
+  const characterKey = z.enum([
+    'tomoyo',
+    'nagisa',
+    'akio',
+    'misae',
+    'fuko',
+    'yukine',
+    'yoshino',
+    'ryou',
+    'kyou',
+    'koumura',
+    'kouko',
+    'mei',
+  ])
+  const attendanceKey = z.enum(['tomoyo', 'twins', 'meiAndMisae', 'misae', 'koukoSchool', 'koukoStory'])
+  const claimDate = z.string().regex(/^\d{1,2}\/\d{1,2}$/)
+  const eventClaim = z.discriminatedUnion('kind', [
+    z
+      .strictObject({
+        kind: z.literal('participates'),
+        event: eventMarkKey,
+        character: characterKey.optional(),
+        attendance: attendanceKey.optional(),
+        mode: z.enum(['guaranteed', 'conditional']),
+        role: z
+          .enum(['candidate', 'adds8Hits', 'startsEvent', 'changesEvent', 'unlocksChoice', 'sceneA', 'sceneB'])
+          .optional(),
+        eventRefs: z.array(ref).min(1).optional(),
+        conditionRef: ref.optional(),
+        conditionMenuRef: ref.optional(),
+        conditionDate: claimDate.optional(),
+        unlockMenuRef: ref.optional(),
+        unlockChoiceRef: ref.optional(),
+        followUpRef: ref.optional(),
+        routeExitIds: z.array(id).min(1).optional(),
+        blockedByRef: ref.optional(),
+      })
+      .refine(
+        (claim) =>
+          claim.event === 'Graduation'
+            ? claim.attendance !== undefined && claim.character === undefined
+            : claim.attendance === undefined && claim.character !== undefined,
+        'Graduation participates claims must specify attendance; non-Graduation participates claims must specify character',
+      ),
+    z.strictObject({
+      kind: z.literal('necessity'),
+      event: eventMarkKey,
+      scope: z.enum(['always', 'ifMenuVisited']),
+      prereqRef: ref.optional(),
+      prereqDate: claimDate.optional(),
+      prereqRouteExitIds: z.array(id).min(1).optional(),
+      choiceRef: ref.optional(),
+      choiceDate: claimDate.optional(),
+      outcomeRef: ref.optional(),
+      blockedByRef: ref.optional(),
+      eventRef: ref.optional(),
+      role: z.enum(['enter', 'continue', 'trigger', 'startsEvent', 'rejoin']).optional(),
+    }),
+    z.strictObject({
+      kind: z.literal('bypass'),
+      event: eventMarkKey,
+      role: z.enum(['redundant', 'alternative']),
+      bypassRef: ref,
+      bypassMenuRef: ref.optional(),
+      bypassDate: claimDate.optional(),
+      preferred: z.boolean().optional(),
+      attendance: attendanceKey.optional(),
+      keepChoiceRef: ref.optional(),
+      keepOutcomeRef: ref.optional(),
+      eventRef: ref.optional(),
+    }),
+    z.strictObject({
+      kind: z.literal('priority'),
+      event: eventMarkKey,
+      higher: characterKey,
+      lower: characterKey,
+      lowerAlt: characterKey.optional(),
+      conditionRef: ref,
+      conditionDate: claimDate.optional(),
+      secondConditionRef: ref.optional(),
+      secondConditionDate: claimDate.optional(),
+      detailRef: ref.optional(),
+      defaultRef: ref.optional(),
+      skippedRef: ref.optional(),
+      eventRef: ref.optional(),
+    }),
+    z.strictObject({
+      kind: z.literal('excludes'),
+      event: eventMarkKey,
+      character: characterKey,
+      eventRef: ref.optional(),
+    }),
+  ])
   const comment = z.strictObject({
     titleId: id.optional(),
     summaryId: id,
@@ -93,6 +196,7 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
         choices: z.array(z.strictObject({ style: z.enum(['+', '-']), choiceRef: ref })).min(1),
         events: flags,
         eventNoteId: id.optional(),
+        eventClaims: z.array(eventClaim).min(1).optional(),
       }),
     ),
   })

@@ -754,6 +754,12 @@ test('checked section resolution rejects conflicting rule and ending declaration
     node.comment!.optionGroups[0].eventNoteId = `node.${id}.comment.optionNote.0`
     rejectGuide('sections/' + section.sectionId + '.json', section, /manual eventNoteId conflicts with derived atLeast/)
   }
+  {
+    const section = structuredClone(guide.sections.get('public/apr-15')!)
+    const node = section.nodes.find((n) => n.id === 'apr15_0170')!
+    node.comment!.optionGroups[0].eventNoteId = 'node.apr15_0170.comment.optionNote.0'
+    rejectGuide('sections/public/apr-15.json', section, /manual eventNoteId is forbidden on non-Kotomi optionGroup/)
+  }
   reject(
     'misae_0020',
     {

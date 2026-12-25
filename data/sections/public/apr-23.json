@@ -719,7 +719,30 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr23_0240.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "kyou",
+                "mode": "guaranteed",
+                "role": "sceneB",
+                "eventRefs": [
+                  {
+                    "sectionId": "yukine",
+                    "nodeId": "yukine_0050"
+                  }
+                ]
+              },
+              {
+                "kind": "excludes",
+                "event": "FakeGF",
+                "character": "ryou",
+                "eventRef": {
+                  "sectionId": "sunohara",
+                  "nodeId": "sunohara_0020"
+                }
+              }
+            ]
           },
           {
             "choices": [
@@ -741,7 +764,33 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr23_0240.comment.optionNote.1"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "kyou",
+                "mode": "guaranteed",
+                "role": "sceneA",
+                "eventRefs": [
+                  {
+                    "sectionId": "yukine",
+                    "nodeId": "yukine_0050"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "FakeGF",
+                "character": "ryou",
+                "mode": "guaranteed",
+                "eventRefs": [
+                  {
+                    "sectionId": "sunohara",
+                    "nodeId": "sunohara_0020"
+                  }
+                ]
+              }
+            ]
           }
         ],
         "selectRefs": [
@@ -764,11 +813,6 @@
             "kind": "node",
             "sectionId": "yukine",
             "nodeId": "yukine_0050"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
           }
         ]
       }
@@ -1395,44 +1439,51 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr23_0630.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0060"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0640"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0820"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0770"
-          },
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "nagisa",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-23",
+                    "nodeId": "apr23_0660"
+                  }
+                ]
+              },
+              {
+                "kind": "necessity",
+                "event": "FakeGF",
+                "scope": "ifMenuVisited",
+                "role": "rejoin",
+                "prereqRef": {
+                  "sectionId": "public/apr-21",
+                  "nodeId": "apr21_0060"
+                },
+                "prereqDate": "4/21",
+                "prereqRouteExitIds": [
+                  "nagisa"
+                ],
+                "choiceRef": {
+                  "sectionId": "public/apr-23",
+                  "nodeId": "apr23_0640"
+                },
+                "choiceDate": "4/23",
+                "outcomeRef": {
+                  "sectionId": "public/apr-23",
+                  "nodeId": "apr23_0820"
+                },
+                "blockedByRef": {
+                  "sectionId": "public/apr-23",
+                  "nodeId": "apr23_0770"
+                },
+                "eventRef": {
+                  "sectionId": "sunohara",
+                  "nodeId": "sunohara_0020"
+                }
+              }
+            ]
           }
         ]
       }
@@ -1632,14 +1683,18 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr23_0900.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0300"
+            "eventClaims": [
+              {
+                "kind": "necessity",
+                "event": "Master",
+                "scope": "always",
+                "role": "continue",
+                "eventRef": {
+                  "sectionId": "public/apr-21",
+                  "nodeId": "apr21_0300"
+                }
+              }
+            ]
           }
         ]
       }
@@ -1836,7 +1891,41 @@
               false,
               true
             ],
-            "eventNoteId": "node.apr23_1100.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Basketball",
+                "character": "akio",
+                "mode": "conditional"
+              },
+              {
+                "kind": "participates",
+                "event": "Graduation",
+                "attendance": "meiAndMisae",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "after-story",
+                    "nodeId": "after_story_1250"
+                  }
+                ]
+              },
+              {
+                "kind": "bypass",
+                "event": "Graduation",
+                "role": "alternative",
+                "bypassRef": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_0320"
+                },
+                "preferred": true,
+                "attendance": "misae",
+                "eventRef": {
+                  "sectionId": "after-story",
+                  "nodeId": "after_story_1250"
+                }
+              }
+            ]
           },
           {
             "choices": [
@@ -1858,14 +1947,14 @@
               true,
               false
             ],
-            "eventNoteId": "node.apr23_1100.comment.optionNote.1"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "eventClaims": [
+              {
+                "kind": "necessity",
+                "event": "Baseball",
+                "scope": "always",
+                "role": "enter"
+              }
+            ]
           }
         ]
       }

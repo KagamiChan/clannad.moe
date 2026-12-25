@@ -172,20 +172,42 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) (table : Guide
           let ids := routes[src]?.getD #[]
           unless ids.contains dst do routes := routes.insert src (ids.push dst)
     for claim in optionGroupClaims ch do
+      let addRoute (routes : Std.HashMap String (Array String)) (a b : String) :=
+        let ids := routes[a]?.getD #[]
+        if ids.contains b then routes else routes.insert a (ids.push b)
       if let some first := claim.group.choices[0]? then
         let src := first.choiceRef.nodeId
         for (ei, active) in claim.group.events.toList.enum do
           if active then
             if let some ev := Guide.eventMarkNames[ei]? then
               if ev == "Graduation" then
-                if let some guest := attendanceFor claim then
-                  let ids := routes[graduationStart]?.getD #[]
-                  unless ids.contains guest.card do
-                    routes := routes.insert graduationStart (ids.push guest.card)
+                if let some guest := graduationAttendance claim.group then
+                  routes := addRoute routes graduationStart guest.card
                 continue
               for dst in eventTargets ev do
-                let ids := routes[src]?.getD #[]
-                unless ids.contains dst do routes := routes.insert src (ids.push dst)
+                routes := addRoute routes src dst
+        for ec in claim.group.eventClaims.getD #[] do
+          match ec with
+          | .priority ev higher lower _ _ =>
+            if let some spec := prioritySpec ev higher lower then
+              for dst in spec.higherTargets do
+                routes := addRoute routes spec.startCard dst
+          | .excludes ev char =>
+            let sibs := (ch.edges.filter fun e => e.fromId == claim.nodeId && e.to != src).map (·.to)
+            for dst in excludedTargets ev char do
+              routes := addRoute routes src dst
+              for sib in sibs do
+                routes := addRoute routes sib dst
+          | .bypass ev .redundant _ _ =>
+            if ev != "Graduation" then
+              let sibs := (ch.edges.filter fun e => e.fromId == claim.nodeId && e.to != src).map (·.to)
+              for dst in eventTargets ev do
+                for sib in sibs do
+                  routes := addRoute routes sib dst
+          | .necessity ev _ prereqRef =>
+            for dst in necessityTargets ev prereqRef claim.nodeId claim.group do
+              routes := addRoute routes src dst
+          | _ => pure ()
   for ch in book do
     for n in ch.nodes do
       let dests := routes[n.id]?.getD #[] ++ (n.jumps.filter (·.kind == .transition)).map (·.target.nodeId)

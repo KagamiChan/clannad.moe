@@ -441,18 +441,72 @@ theorem checkOptionGroup_sound {p : Program} {c : Catalog} {choices : Array Guid
     exact ⟨hstyle, hprof, hepoch, sm.1, sm.2,
       replay_sound (withHistory_replay hist), hist, checkOptionGroupRun_sound hrun⟩
 
-def OptionGroupClaim.eventKey (claim : OptionGroupClaim) (evName : String) : String :=
-  s!"{claim.nodeId}/{claim.groupIndex}:{evName}"
+/-- Change only the current answer, verifying that the flipped event effect
+belongs to the claimed character. -/
+private def contributesForCharacter (p : Program) (evName char : String)
+    (s : State) (a : Action) : Bool := Id.run do
+  let .choose i := a | return false
+  let some pos := s.cursor | return false
+  let some ⟨line, .menu _ opts⟩ := p.fetch pos | return false
+  let some (effect, want) := characterEventEffect evName char pos.scene line i | return false
+  unless observeEffect p effect s i == some want do return false
+  return (List.range opts.size).any fun j =>
+    j != i && observeEffect p effect s j == some (!want)
 
-/-- The first answer belongs to the claimed menu. Ordered replay checks
-the remaining answers, which may belong to later menus in the section. -/
-private def ownsChoices (c : Catalog) (claim : OptionGroupClaim) : Bool := Id.run do
-  let some sectionId := c.sectionsByNode[claim.nodeId]? | return false
-  let some first := claim.group.choices[0]? | return false
-  return c.menuPairs.contains (claim.nodeId, first.choiceRef.nodeId) &&
-    claim.group.choices.all fun choice =>
-      choice.choiceRef.sectionId == sectionId &&
-      c.sectionsByNode[choice.choiceRef.nodeId]? == some sectionId
+/-- Every claimed answer changes a character-specific event prerequisite relative
+to a sibling in the same VM state, and the run reaches an event milestone. -/
+def OptionGroupParticipates (p : Program) (c : Catalog) (choices : Array Guide.GroupChoice)
+    (evName char : String) (cert : Certificate) : Prop :=
+  validGroupStyles choices = true ∧
+  validProfile p cert.names = true ∧
+  Epoch.sameRun.permits cert.actions = true ∧
+  ∃ s m,
+    Reachable p {names := cert.names} s ∧
+    withHistory p {names := cert.names} {} cert.history = some (s, m) ∧
+    OptionGroupRun p c (eventTargets evName) (contributesForCharacter p evName char)
+      (choices.toList.map (·.choiceRef.nodeId)) s m cert.actions cert.target
+
+def checkParticipates (p : Program) (c : Catalog) (choices : Array Guide.GroupChoice)
+    (evName char : String) (cert : Certificate) : Bool :=
+  validGroupStyles choices &&
+  validProfile p cert.names &&
+  Epoch.sameRun.permits cert.actions &&
+  match withHistory p {names := cert.names} {} cert.history with
+  | none => false
+  | some (s, m) =>
+    checkOptionGroupRun p c (eventTargets evName) (contributesForCharacter p evName char)
+      (choices.toList.map (·.choiceRef.nodeId)) s m cert.actions cert.target
+
+def checkParticipatesFrom (p : Program) (c : Catalog) (choices : Array Guide.GroupChoice)
+    (evName char : String) (names : NameMode) (start : EdgeStart)
+    (actions : List Action) (target : State) : Bool :=
+  validGroupStyles choices &&
+  validProfile p names &&
+  Epoch.sameRun.permits actions &&
+  checkOptionGroupRun p c (eventTargets evName) (contributesForCharacter p evName char)
+    (choices.toList.map (·.choiceRef.nodeId)) start.state start.choices actions target
+
+theorem checkParticipates_sound {p : Program} {c : Catalog} {choices : Array Guide.GroupChoice}
+    {evName char : String} {cert : Certificate}
+    (h : checkParticipates p c choices evName char cert = true) :
+    OptionGroupParticipates p c choices evName char cert := by
+  simp only [checkParticipates, Bool.and_eq_true] at h
+  obtain ⟨⟨⟨hstyle, hprof⟩, hepoch⟩, hrun⟩ := h
+  cases hist : withHistory p {names := cert.names} {} cert.history with
+  | none => simp [hist] at hrun
+  | some sm =>
+    simp only [hist] at hrun
+    exact ⟨hstyle, hprof, hepoch, sm.1, sm.2,
+      replay_sound (withHistory_replay hist), hist, checkOptionGroupRun_sound hrun⟩
+
+/-- Check whether a single card `cardId` was chosen in `visits` (newest first). -/
+private def cardInVisits (c : Catalog) (cardId : String) (visits : MenuVisits) : Bool := Id.run do
+  let mut history := visits
+  for (s, i) in visits do
+    history := history.tail
+    if matchesCard c cardId s (.choose i) {current := history} then
+      return true
+  return false
 
 /-- Menu visits are newest first. Consume the sequence backwards, using
 the actual state of each visit, including earlier answers on repeated menus. -/
@@ -467,8 +521,316 @@ private def graduationChoices (c : Catalog) (choices : Array Guide.GroupChoice)
       pending := rest
   return pending.isEmpty
 
+/-- Evaluate a VM `.test` instruction's condition at `(scene, line)` in `s`. -/
+private def evalTestAt (p : Program) (scene line : Nat) (s : State) : Bool :=
+  match atLine p scene line with
+  | .error _ => false
+  | .ok pos =>
+    match p.fetch pos with
+    | some ⟨_, .test expr _⟩ => Expr.eval s.regs expr != 0
+    | _ => false
+
+private def prereqVisited (c : Catalog) (prereqRef : Option Guide.Ref) (visits : MenuVisits) : Bool :=
+  prereqRef.all fun pr => cardInVisits c pr.nodeId visits
+
+/-- Necessity witness: at a reachable menu visit (satisfying `prereqRef` if given),
+taking the claimed choice reaches `targets` while taking a sibling choice on the
+completed suffix tape reaches title without ever hitting `targets`. -/
+def OptionGroupNecessity (p : Program) (c : Catalog) (firstChoice : String)
+    (prereqRef : Option Guide.Ref) (targets : Array String) (cert : Certificate) : Prop :=
+  validProfile p cert.names = true ∧ Epoch.sameRun.permits cert.actions = true ∧
+  ∃ s m good bad rest left right tape,
+    withHistory p {names := cert.names} {} cert.history = some (s, m) ∧
+    Reachable p {names := cert.names} s ∧ cert.actions = .choose good :: rest ∧
+    good ≠ bad ∧
+    matchesCard c firstChoice s (.choose good) m = true ∧
+    prereqVisited c prereqRef m.current = true ∧
+    transition p s (.choose good) = some left ∧
+    transition p s (.choose bad) = some right ∧
+    (suffixTape p left rest).map (completeTape p right) = some tape ∧
+    BadgeRun p (targetSites c targets) tape true none {} left (recordChoice p m s (.choose good)) ∧
+    BadgeRun p (targetSites c targets) tape false none {} right (recordChoice p m s (.choose bad))
+
+private def necessityProof (p : Program) (c : Catalog) (firstChoice : String)
+    (prereqRef : Option Guide.Ref) (targets : Array String) (cert : Certificate) :
+    Option (PLift (OptionGroupNecessity p c firstChoice prereqRef targets cert)) := do
+  if hp : validProfile p cert.names then
+    if he : Epoch.sameRun.permits cert.actions then
+      match hist : withHistory p {names := cert.names} {} cert.history, acts : cert.actions with
+      | some (s, m), .choose good :: rest =>
+        if hmatch : matchesCard c firstChoice s (.choose good) m then
+          if hpre : prereqVisited c prereqRef m.current then
+            let some pos := s.cursor | none
+            let some ⟨_, .menu _ opts⟩ := p.fetch pos | none
+            for bad in List.range opts.size do
+              if diff : good ≠ bad then
+                match l : transition p s (.choose good), r : transition p s (.choose bad) with
+                | some left, some right =>
+                  match ht : (suffixTape p left rest).map (completeTape p right) with
+                  | some tape =>
+                    let sites := targetSites c targets
+                    let some yes := runArm p sites tape true 100000 none {} left
+                      (recordChoice p m s (.choose good)) id | continue
+                    let some no := runArm p sites tape false 100000 none {} right
+                      (recordChoice p m s (.choose bad)) id | continue
+                    return ⟨hp, he, s, m, good, bad, rest, left, right, tape, hist,
+                      replay_sound (withHistory_replay hist), acts, diff, hmatch, hpre, l, r, ht,
+                      yes.down, no.down⟩
+                  | none => continue
+                | _, _ => continue
+            none
+          else none
+        else none
+      | _, _ => none
+    else none
+  else none
+
+def checkNecessity (p : Program) (c : Catalog) (firstChoice : String)
+    (prereqRef : Option Guide.Ref) (targets : Array String) (cert : Certificate) : Bool :=
+  (necessityProof p c firstChoice prereqRef targets cert).isSome
+
+def checkNecessityFrom (p : Program) (c : Catalog) (firstChoice : String)
+    (prereqRef : Option Guide.Ref) (targets : Array String) (names : NameMode) (start : EdgeStart)
+    (actions : List Action) (_target : State) : Bool := Id.run do
+  unless validProfile p names && Epoch.sameRun.permits actions do return false
+  let .choose good :: rest := actions | return false
+  let s := start.state
+  let m := start.choices
+  unless matchesCard c firstChoice s (.choose good) m do return false
+  unless prereqRef.all fun pr => cardInVisits c pr.nodeId m.current do return false
+  let some pos := s.cursor | return false
+  let some ⟨_, .menu _ opts⟩ := p.fetch pos | return false
+  let sites := targetSites c targets
+  for bad in List.range opts.size do
+    unless good != bad do continue
+    let some left := transition p s (.choose good) | continue
+    let some right := transition p s (.choose bad) | continue
+    let some tape := (suffixTape p left rest).map (completeTape p right) | continue
+    if (runArm p sites tape true 100000 none {} left
+        (recordChoice p m s (.choose good)) id).isNone then continue
+    if (runArm p sites tape false 100000 none {} right
+        (recordChoice p m s (.choose bad)) id).isNone then continue
+    return true
+  return false
+
+theorem checkNecessity_sound {p : Program} {c : Catalog} {firstChoice : String}
+    {prereqRef : Option Guide.Ref} {targets : Array String} {cert : Certificate}
+    (h : checkNecessity p c firstChoice prereqRef targets cert = true) :
+    OptionGroupNecessity p c firstChoice prereqRef targets cert :=
+  ((necessityProof p c firstChoice prereqRef targets cert).get h).down
+
+/-- Excludes witness: at the menu of `firstChoice`, taking a sibling `alt` reaches
+the excluded candidate's scene (`exclTargets`), while taking `firstChoice` on the
+completed suffix tape reaches title without ever hitting `exclTargets`. -/
+def OptionGroupExcludes (p : Program) (c : Catalog) (firstChoice : String)
+    (exclTargets : Array String) (cert : Certificate) : Prop :=
+  validProfile p cert.names = true ∧ Epoch.sameRun.permits cert.actions = true ∧
+  ∃ s m alt good rest left right tape,
+    withHistory p {names := cert.names} {} cert.history = some (s, m) ∧
+    Reachable p {names := cert.names} s ∧ cert.actions = .choose alt :: rest ∧
+    alt ≠ good ∧
+    matchesCard c firstChoice s (.choose good) m = true ∧
+    transition p s (.choose alt) = some left ∧
+    transition p s (.choose good) = some right ∧
+    (suffixTape p left rest).map (completeTape p right) = some tape ∧
+    BadgeRun p (targetSites c exclTargets) tape true none {} left (recordChoice p m s (.choose alt)) ∧
+    BadgeRun p (targetSites c exclTargets) tape false none {} right (recordChoice p m s (.choose good))
+
+private def excludesProof (p : Program) (c : Catalog) (firstChoice : String)
+    (exclTargets : Array String) (cert : Certificate) :
+    Option (PLift (OptionGroupExcludes p c firstChoice exclTargets cert)) := do
+  if hp : validProfile p cert.names then
+    if he : Epoch.sameRun.permits cert.actions then
+      match hist : withHistory p {names := cert.names} {} cert.history, acts : cert.actions with
+      | some (s, m), .choose alt :: rest =>
+        for site in sitesFor c firstChoice do
+          let some (.choose good) := site.site.action | continue
+          if diff : alt ≠ good then
+            if hmatch : matchesCard c firstChoice s (.choose good) m then
+              match l : transition p s (.choose alt), r : transition p s (.choose good) with
+              | some left, some right =>
+                match ht : (suffixTape p left rest).map (completeTape p right) with
+                | some tape =>
+                  let sites := targetSites c exclTargets
+                  let some yes := runArm p sites tape true 100000 none {} left
+                    (recordChoice p m s (.choose alt)) id | continue
+                  let some no := runArm p sites tape false 100000 none {} right
+                    (recordChoice p m s (.choose good)) id | continue
+                  return ⟨hp, he, s, m, alt, good, rest, left, right, tape, hist,
+                    replay_sound (withHistory_replay hist), acts, diff, hmatch, l, r, ht,
+                    yes.down, no.down⟩
+                | none => continue
+              | _, _ => continue
+        none
+      | _, _ => none
+    else none
+  else none
+
+def checkExcludes (p : Program) (c : Catalog) (firstChoice : String)
+    (exclTargets : Array String) (cert : Certificate) : Bool :=
+  (excludesProof p c firstChoice exclTargets cert).isSome
+
+def checkExcludesFrom (p : Program) (c : Catalog) (firstChoice : String)
+    (exclTargets : Array String) (names : NameMode) (start : EdgeStart)
+    (actions : List Action) (_target : State) : Bool := Id.run do
+  unless validProfile p names && Epoch.sameRun.permits actions do return false
+  let .choose alt :: rest := actions | return false
+  let s := start.state
+  let m := start.choices
+  let sites := targetSites c exclTargets
+  for site in sitesFor c firstChoice do
+    let some (.choose good) := site.site.action | continue
+    unless alt != good do continue
+    unless matchesCard c firstChoice s (.choose good) m do continue
+    let some left := transition p s (.choose alt) | continue
+    let some right := transition p s (.choose good) | continue
+    let some tape := (suffixTape p left rest).map (completeTape p right) | continue
+    if (runArm p sites tape true 100000 none {} left
+        (recordChoice p m s (.choose alt)) id).isNone then continue
+    if (runArm p sites tape false 100000 none {} right
+        (recordChoice p m s (.choose good)) id).isNone then continue
+    return true
+  return false
+
+theorem checkExcludes_sound {p : Program} {c : Catalog} {firstChoice : String}
+    {exclTargets : Array String} {cert : Certificate}
+    (h : checkExcludes p c firstChoice exclTargets cert = true) :
+    OptionGroupExcludes p c firstChoice exclTargets cert :=
+  ((excludesProof p c firstChoice exclTargets cert).get h).down
+
+/-- Priority witness: at `spec.startCard`, all candidate branch conditions in
+`spec.conds` hold simultaneously in the VM state, and execution enters
+`spec.higherTargets` without hitting `spec.lowerTargets`. -/
+def OptionGroupPriority (p : Program) (c : Catalog) (spec : PrioritySpec)
+    (cert : Certificate) : Prop :=
+  validProfile p cert.names = true ∧ Epoch.sameRun.permits cert.actions = true ∧
+  ∃ s m,
+    Reachable p {names := cert.names} s ∧
+    withHistory p {names := cert.names} {} cert.history = some (s, m) ∧
+    matchesCard c spec.startCard s .advance m = true ∧
+    spec.conds.all (fun (sc, ln) => evalTestAt p sc ln s) = true ∧
+    OptionGroupRun p c spec.higherTargets (fun _ _ => true) [] s m cert.actions cert.target
+
+def checkPriority (p : Program) (c : Catalog) (spec : PrioritySpec)
+    (cert : Certificate) : Bool :=
+  validProfile p cert.names &&
+  Epoch.sameRun.permits cert.actions &&
+  match withHistory p {names := cert.names} {} cert.history with
+  | none => false
+  | some (s, m) =>
+    matchesCard c spec.startCard s .advance m &&
+    spec.conds.all (fun (sc, ln) => evalTestAt p sc ln s) &&
+    checkOptionGroupRun p c spec.higherTargets (fun _ _ => true) [] s m cert.actions cert.target
+
+def checkPriorityFrom (p : Program) (c : Catalog) (spec : PrioritySpec)
+    (names : NameMode) (start : EdgeStart) (actions : List Action) (target : State) : Bool :=
+  validProfile p names &&
+  Epoch.sameRun.permits actions &&
+  matchesCard c spec.startCard start.state .advance start.choices &&
+  spec.conds.all (fun (sc, ln) => evalTestAt p sc ln start.state) &&
+  checkOptionGroupRun p c spec.higherTargets (fun _ _ => true) [] start.state start.choices actions target
+
+theorem checkPriority_sound {p : Program} {c : Catalog} {spec : PrioritySpec}
+    {cert : Certificate} (h : checkPriority p c spec cert = true) :
+    OptionGroupPriority p c spec cert := by
+  simp only [checkPriority, Bool.and_eq_true] at h
+  obtain ⟨⟨hprof, hepoch⟩, hrest⟩ := h
+  cases hist : withHistory p {names := cert.names} {} cert.history with
+  | none => simp [hist] at hrest
+  | some sm =>
+    simp only [hist, Bool.and_eq_true] at hrest
+    obtain ⟨⟨hstart, hconds⟩, hrun⟩ := hrest
+    exact ⟨hprof, hepoch, sm.1, sm.2, replay_sound (withHistory_replay hist), hist,
+      hstart, hconds, checkOptionGroupRun_sound hrun⟩
+
+/-- Check that a suffix action sequence never matches `avoid`. -/
+private def runAvoidsCard (p : Program) (c : Catalog) (avoid : String)
+    (s : State) (m : Choices) : List Action → Bool
+  | [] => true
+  | a :: rest =>
+    if matchesCard c avoid s a m then false
+    else match transition p s a with
+      | none => false
+      | some next => runAvoidsCard p c avoid next (recordChoice p m s a) rest
+
+/-- Bypass witness: a reachable run satisfying `bypassRef` (or the alternative
+Graduation flags) reaches the target milestone without taking the group's choices. -/
+def OptionGroupBypass (p : Program) (c : Catalog) (choices : Array Guide.GroupChoice)
+    (evName : String) (bypassRef : Guide.Ref) (story : Bool) (guest? : Option Attendance)
+    (useGuestFlags : Bool) (cert : Certificate) : Prop :=
+  validProfile p cert.names = true ∧ Epoch.sameRun.permits cert.actions = true ∧
+  ∃ s m,
+    Reachable p {names := cert.names} s ∧
+    withHistory p {names := cert.names} {} cert.history = some (s, m) ∧
+    match guest? with
+    | some guest =>
+      let visits := if story then some m.current else m.loaded
+      matchesCard c graduationStart s .advance m = true ∧
+      (if useGuestFlags then
+        guest.flags.all (fun (n,v) => s.regs.read ⟨.f,n⟩ == v)
+       else
+        visits.all (fun v => !graduationChoices c choices v)) = true ∧
+      (if bypassRef.nodeId == "nagisa_1660" then
+        s.regs.read ⟨.f, 29⟩ == 1
+       else
+        m.current.any (fun _ => false) ||
+          (m.loaded.any (cardInVisits c bypassRef.nodeId)) ||
+          cardInVisits c bypassRef.nodeId m.current) = true ∧
+      OptionGroupRun p c #[guest.card] (fun _ _ => true) [] s m cert.actions cert.target
+    | none =>
+      choices.all (fun ch => runAvoidsCard p c ch.choiceRef.nodeId s m cert.actions) = true ∧
+      OptionGroupRun p c (eventTargets evName) (fun _ _ => true) [bypassRef.nodeId] s m cert.actions cert.target
+
+def checkBypassFrom (p : Program) (c : Catalog) (choices : Array Guide.GroupChoice)
+    (evName : String) (bypassRef : Guide.Ref) (story : Bool) (guest? : Option Attendance)
+    (useGuestFlags : Bool) (names : NameMode) (start : EdgeStart) (actions : List Action)
+    (target : State) : Bool :=
+  validProfile p names &&
+  Epoch.sameRun.permits actions &&
+  match guest? with
+  | some guest =>
+    let visits := if story then some start.choices.current else start.choices.loaded
+    let bypassOk :=
+      if bypassRef.nodeId == "nagisa_1660" then
+        start.state.regs.read ⟨.f, 29⟩ == 1
+      else
+        start.choices.loaded.any (cardInVisits c bypassRef.nodeId) ||
+        cardInVisits c bypassRef.nodeId start.choices.current
+    matchesCard c graduationStart start.state .advance start.choices &&
+    (if useGuestFlags then
+      guest.flags.all (fun (n,v) => start.state.regs.read ⟨.f,n⟩ == v)
+     else
+      visits.all (fun v => !graduationChoices c choices v)) &&
+    bypassOk &&
+    checkOptionGroupRun p c #[guest.card] (fun _ _ => true) [] start.state start.choices actions target
+  | none =>
+    choices.all (fun ch => runAvoidsCard p c ch.choiceRef.nodeId start.state start.choices actions) &&
+    checkOptionGroupRun p c (eventTargets evName) (fun _ _ => true) [bypassRef.nodeId] start.state start.choices actions target
+
+def checkBypass (p : Program) (c : Catalog) (choices : Array Guide.GroupChoice)
+    (evName : String) (bypassRef : Guide.Ref) (story : Bool) (guest? : Option Attendance)
+    (useGuestFlags : Bool) (cert : Certificate) : Bool :=
+  (replayStart p cert.names cert.history false).any fun start =>
+    checkBypassFrom p c choices evName bypassRef story guest? useGuestFlags cert.names start cert.actions cert.target
+
+def OptionGroupClaim.eventKey (claim : OptionGroupClaim) (evName : String) : String :=
+  s!"{claim.nodeId}/{claim.groupIndex}:{evName}"
+
+def OptionGroupClaim.claimKey (claim : OptionGroupClaim) (ci : Nat) (tag : String) : String :=
+  s!"{claim.nodeId}/{claim.groupIndex}:claim/{ci}:{tag}"
+
+/-- The first answer belongs to the claimed menu. Ordered replay checks
+the remaining answers, which may belong to later menus in the section. -/
+private def ownsChoices (c : Catalog) (claim : OptionGroupClaim) : Bool := Id.run do
+  let some sectionId := c.sectionsByNode[claim.nodeId]? | return false
+  let some first := claim.group.choices[0]? | return false
+  return c.menuPairs.contains (claim.nodeId, first.choiceRef.nodeId) &&
+    claim.group.choices.all fun choice =>
+      choice.choiceRef.sectionId == sectionId &&
+      c.sectionsByNode[choice.choiceRef.nodeId]? == some sectionId
+
 def graduationTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
-    (guest : Attendance) : Task :=
+    (guest : Attendance) (taskKey : Option String := none) : Task :=
   let choices := claim.group.choices
   let owned := ownsChoices c claim
   let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
@@ -486,9 +848,23 @@ def graduationTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
   let accepts := fun (cert : Certificate) =>
     (replayStart p cert.names cert.history false).any fun start =>
       check cert.names start cert.actions cert.target
-  { key := ("optionGroup", claim.eventKey "Graduation")
+  { key := ("optionGroup", taskKey.getD (claim.eventKey "Graduation"))
     plans, accepts, acceptsFrom := some check, indexed := some hits
     covered := fun db => (hits db).any fun hit => (extract db p hit).toOption.any accepts }
+
+private def claimTag : Guide.EventClaim → String
+  | .participates ev char att _ =>
+    s!"participates:{ev}:{att.getD (char.getD "unknown")}"
+  | .necessity ev scope _ =>
+    let sc := match scope with | .always => "always" | .ifMenuVisited => "ifMenuVisited"
+    s!"necessity:{ev}:{sc}"
+  | .bypass ev role _ _ =>
+    let rl := match role with | .redundant => "redundant" | .alternative => "alternative"
+    s!"bypass:{ev}:{rl}"
+  | .priority ev higher lower _ _ =>
+    s!"priority:{ev}:{higher}>{lower}"
+  | .excludes ev char =>
+    s!"excludes:{ev}:{char}"
 
 def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Task := Id.run do
   let mut work := #[]
@@ -496,11 +872,15 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
     unless validGroupStyles claim.group.choices && validGroupEvents claim.group.events do continue
     let choiceIds := claim.group.choices.toList.map (·.choiceRef.nodeId)
     let some firstChoice := choiceIds.head? | continue
+    let owned := ownsChoices c claim
+    let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
+    let sibs := (ch.edges.filter fun e => e.fromId == claim.nodeId && e.to != firstChoice).map (·.to)
+    -- Base event-contribution checks (for all active events, reading Graduation from eventClaims).
     for (ei, active) in claim.group.events.toList.enum do
       unless active do continue
       let some evName := Guide.eventMarkNames[ei]? | continue
       if evName == "Graduation" then
-        if let some guest := attendanceFor claim then
+        if let some guest := graduationAttendance claim.group then
           work := work.push (graduationTask p c claim guest)
         continue
       let targets := eventTargets evName
@@ -508,7 +888,6 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
       let plans := targets.toList.flatMap fun dst => (objectives c (choiceIds ++ [dst])).toOption.getD []
       if plans.isEmpty then continue
       let hits := fun (db : Corpus) => targets.flatMap fun dst => db.jumps[(firstChoice, dst)]?.getD #[]
-      let owned := ownsChoices c claim
       let accepts := fun cert => owned && checkOptionGroup p c claim.group.choices targets cert
       let acceptsFrom := fun names start actions target =>
         owned && checkOptionGroupFrom p c claim.group.choices targets names start actions target
@@ -520,9 +899,147 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
         covered := fun db => (hits db).any fun hit => ((extract db p hit).toOption.any accepts)
         titleStateOnly := !(choiceIds.toArray ++ targets).any (fun id =>
           (sitesFor c id).any (·.fromSave)) }
+    -- Structured eventClaims verifiers (one sound task per declared claim).
+    for (ci, ec) in (claim.group.eventClaims.getD #[]).toList.enum do
+      let k := claim.claimKey ci (claimTag ec)
+      match ec with
+      | .participates ev char? att? _ =>
+        if ev == "Graduation" then
+          if let some guest := att?.bind Attendance.ofString? then
+            work := work.push (graduationTask p c claim guest (some k))
+        else if let some char := char? then
+          let targets := eventTargets ev
+          let plans := targets.toList.flatMap fun dst => (objectives c (choiceIds ++ [dst])).toOption.getD []
+          let hits := fun (db : Corpus) => targets.flatMap fun dst => db.jumps[(firstChoice, dst)]?.getD #[]
+          let accepts := fun cert => owned && checkParticipates p c claim.group.choices ev char cert
+          let acceptsFrom := fun names start actions target =>
+            owned && checkParticipatesFrom p c claim.group.choices ev char names start actions target
+          work := work.push {
+            key := ("optionGroup", k)
+            plans, accepts
+            acceptsFrom := some acceptsFrom
+            indexed := some hits
+            covered := fun db => (hits db).any fun hit => ((extract db p hit).toOption.any accepts)
+            titleStateOnly := !(choiceIds.toArray ++ targets).any (fun id =>
+              (sitesFor c id).any (·.fromSave)) }
+      | .necessity ev _ prereqRef =>
+        let targets := necessityTargets ev prereqRef claim.nodeId claim.group
+        if !targets.isEmpty then
+          let plans := targets.toList.flatMap fun dst => (objectives c (choiceIds ++ [dst])).toOption.getD []
+          let hits := fun (db : Corpus) => targets.flatMap fun dst => db.jumps[(firstChoice, dst)]?.getD #[]
+          let accepts := fun cert => owned && checkNecessity p c firstChoice prereqRef targets cert
+          let acceptsFrom := fun names start actions target =>
+            owned && checkNecessityFrom p c firstChoice prereqRef targets names start actions target
+          work := work.push {
+            key := ("optionGroup", k)
+            plans, accepts
+            acceptsFrom := some acceptsFrom
+            indexed := some hits
+            covered := fun db => (hits db).any fun hit => ((extract db p hit).toOption.any accepts)
+            titleStateOnly := !(choiceIds.toArray ++ targets).any (fun id =>
+              (sitesFor c id).any (·.fromSave)) }
+      | .bypass ev _ bypassRef att? =>
+        if ev == "Graduation" then
+          let useGuestFlags := att?.isSome
+          if let some guest := att?.bind Attendance.ofString? <|> graduationAttendance claim.group then
+            let plans := (objectives c [graduationStart, guest.card]).toOption.getD []
+            let hits := fun (db : Corpus) => db.jumps[(graduationStart, guest.card)]?.getD #[]
+            let accepts := fun cert => owned && checkBypass p c claim.group.choices ev bypassRef story (some guest) useGuestFlags cert
+            let acceptsFrom := fun names start actions target =>
+              owned && checkBypassFrom p c claim.group.choices ev bypassRef story (some guest) useGuestFlags names start actions target
+            work := work.push {
+              key := ("optionGroup", k)
+              plans, accepts
+              acceptsFrom := some acceptsFrom
+              indexed := some hits
+              covered := fun db => (hits db).any fun hit => ((extract db p hit).toOption.any accepts) }
+        else
+          let targets := eventTargets ev
+          let plans := sibs.toList.flatMap fun sib =>
+            targets.toList.flatMap fun dst => (objectives c [bypassRef.nodeId, sib, dst]).toOption.getD []
+          let hits := fun (db : Corpus) => targets.flatMap fun dst => db.jumps[(bypassRef.nodeId, dst)]?.getD #[]
+          let accepts := fun cert => owned && checkBypass p c claim.group.choices ev bypassRef story none false cert
+          let acceptsFrom := fun names start actions target =>
+            owned && checkBypassFrom p c claim.group.choices ev bypassRef story none false names start actions target
+          work := work.push {
+            key := ("optionGroup", k)
+            plans, accepts
+            acceptsFrom := some acceptsFrom
+            indexed := some hits
+            covered := fun db => (hits db).any fun hit => ((extract db p hit).toOption.any accepts)
+            titleStateOnly := !(choiceIds.toArray ++ #[bypassRef.nodeId] ++ targets).any (fun id =>
+              (sitesFor c id).any (·.fromSave)) }
+      | .priority ev higher lower _ _ =>
+        if let some spec := prioritySpec ev higher lower then
+          let plans := spec.higherTargets.toList.flatMap fun dst =>
+            (objectives c [spec.startCard, dst]).toOption.getD []
+          let hits := fun (db : Corpus) => spec.higherTargets.flatMap fun dst =>
+            db.jumps[(spec.startCard, dst)]?.getD #[]
+          let accepts := fun cert => owned && checkPriority p c spec cert
+          let acceptsFrom := fun names start actions target =>
+            owned && checkPriorityFrom p c spec names start actions target
+          work := work.push {
+            key := ("optionGroup", k)
+            plans, accepts
+            acceptsFrom := some acceptsFrom
+            indexed := some hits
+            covered := fun db => (hits db).any fun hit => ((extract db p hit).toOption.any accepts)
+            titleStateOnly := !(#[spec.startCard] ++ spec.higherTargets).any (fun id =>
+              (sitesFor c id).any (·.fromSave)) }
+      | .excludes ev char =>
+        let exclTargets := excludedTargets ev char
+        if !exclTargets.isEmpty then
+          let plans := sibs.toList.flatMap fun sib =>
+            exclTargets.toList.flatMap fun dst => (objectives c [sib, dst]).toOption.getD []
+          let hits := fun (db : Corpus) => sibs.flatMap fun sib =>
+            exclTargets.flatMap fun dst => db.jumps[(sib, dst)]?.getD #[]
+          let accepts := fun cert => owned && checkExcludes p c firstChoice exclTargets cert
+          let acceptsFrom := fun names start actions target =>
+            owned && checkExcludesFrom p c firstChoice exclTargets names start actions target
+          work := work.push {
+            key := ("optionGroup", k)
+            plans, accepts
+            acceptsFrom := some acceptsFrom
+            indexed := some hits
+            covered := fun db => (hits db).any fun hit => ((extract db p hit).toOption.any accepts)
+            titleStateOnly := !(sibs ++ exclTargets).any (fun id =>
+              (sitesFor c id).any (·.fromSave)) }
   return work
 
-def optionGroupFindings (ch : Guide.Section) (proved : Proved) : Array Finding := Id.run do
+/-- Universal corpus consistency check for `necessity (always)`:
+returns true if any trace in `db` reaches `targets` without taking `claim.group.choices`. -/
+private def hasAlwaysNecessityCounterexample (p : Program) (c : Catalog) (claim : OptionGroupClaim)
+    (evName : String) (targets : Array String) (db : Corpus) : Bool := Id.run do
+  let choices := claim.group.choices
+  if evName == "Graduation" then
+    let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
+    for dst in targets do
+      for hit in db.jumps[(graduationStart, dst)]?.getD #[] do
+        let some run := db.traces[hit.trace]? | continue
+        let some start := replayStart p run.names (run.slice 0 hit.start) false | continue
+        let visits := if story then some start.choices.current else start.choices.loaded
+        if visits.any (fun v => !graduationChoices c choices v) then
+          return true
+    return false
+  else
+    for ((_, dst), hits) in db.jumps do
+      unless targets.contains dst do continue
+      for hit in hits do
+        let some run := db.traces[hit.trace]? | continue
+        let some stopState := replayStart p run.names (run.slice 0 hit.stop) true | continue
+        if stopState.choices.loaded.isSome then continue
+        if !graduationChoices c choices stopState.choices.current then
+          return true
+    return false
+
+/-- Universal corpus consistency check for `excludes`:
+returns true if any trace in `db` takes `firstChoice` and still reaches `exclTargets`. -/
+private def hasExcludesCounterexample (firstChoice : String) (exclTargets : Array String)
+    (db : Corpus) : Bool :=
+  exclTargets.any fun dst => !(db.jumps[(firstChoice, dst)]?.getD #[]).isEmpty
+
+def optionGroupFindings (p : Program) (c : Catalog) (ch : Guide.Section)
+    (db : Corpus) (proved : Proved) : Array Finding := Id.run do
   let mut rows := #[]
   for claim in optionGroupClaims ch do
     let groupKey := s!"{claim.nodeId}/{claim.groupIndex}"
@@ -544,6 +1061,35 @@ def optionGroupFindings (ch : Guide.Section) (proved : Proved) : Array Finding :
           rows := rows.push (result "optionGroup" k
             (steps.elim (.error "no checked event-contribution witness") .ok)
             s!"checked event contribution for {evName}")
+      let firstChoice := (claim.group.choices[0]?).map (·.choiceRef.nodeId) |>.getD ""
+      for (ci, ec) in (claim.group.eventClaims.getD #[]).toList.enum do
+        let k := claim.claimKey ci (claimTag ec)
+        match ec with
+        | .necessity ev .always prereqRef =>
+          let targets := necessityTargets ev prereqRef claim.nodeId claim.group
+          if hasAlwaysNecessityCounterexample p c claim ev targets db then
+            rows := rows.push (finding "optionGroup" k "ERROR"
+              s!"always-necessity claim for {ev} contradicted by bypassing run in corpus" none)
+          else
+            let steps := (proved[("optionGroup", k)]?).map (·.stop)
+            rows := rows.push (result "optionGroup" k
+              (steps.elim (.error s!"no checked necessity witness for {ev}") .ok)
+              s!"checked eventClaim {claimTag ec}")
+        | .excludes ev char =>
+          let exclTargets := excludedTargets ev char
+          if hasExcludesCounterexample firstChoice exclTargets db then
+            rows := rows.push (finding "optionGroup" k "ERROR"
+              s!"excludes claim for {char} in {ev} contradicted by corpus run" none)
+          else
+            let steps := (proved[("optionGroup", k)]?).map (·.stop)
+            rows := rows.push (result "optionGroup" k
+              (steps.elim (.error s!"no checked excludes witness for {char} in {ev}") .ok)
+              s!"checked eventClaim {claimTag ec}")
+        | _ =>
+          let steps := (proved[("optionGroup", k)]?).map (·.stop)
+          rows := rows.push (result "optionGroup" k
+            (steps.elim (.error s!"no checked eventClaim witness for {claimTag ec}") .ok)
+            s!"checked eventClaim {claimTag ec}")
   return rows
 
 end Clannad.Verify

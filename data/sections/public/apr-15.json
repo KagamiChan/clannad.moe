@@ -81,7 +81,15 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr15_0020.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Basketball",
+                "character": "ryou",
+                "mode": "conditional",
+                "role": "candidate"
+              }
+            ]
           }
         ]
       }
@@ -372,28 +380,8 @@
           },
           {
             "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
-          },
-          {
-            "kind": "node",
             "sectionId": "public/apr-15",
             "nodeId": "apr15_0270"
-          },
-          {
-            "kind": "node",
-            "sectionId": "yukine",
-            "nodeId": "yukine_0050"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
           }
         ],
         "optionGroups": [
@@ -431,7 +419,65 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr15_0110.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "64HIT",
+                "character": "nagisa",
+                "mode": "conditional",
+                "role": "adds8Hits",
+                "eventRefs": [
+                  {
+                    "sectionId": "tomoyo",
+                    "nodeId": "tomoyo_0520"
+                  }
+                ],
+                "followUpRef": {
+                  "sectionId": "public/apr-15",
+                  "nodeId": "apr15_0270"
+                }
+              },
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "nagisa",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-23",
+                    "nodeId": "apr23_0660"
+                  },
+                  {
+                    "sectionId": "yukine",
+                    "nodeId": "yukine_0050"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "FakeGF",
+                "character": "nagisa",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "sunohara",
+                    "nodeId": "sunohara_0020"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "akio",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "yukine",
+                    "nodeId": "yukine_0050"
+                  }
+                ]
+              }
+            ]
           }
         ],
         "rules": [
@@ -647,26 +693,6 @@
             "kind": "node",
             "sectionId": "tomoyo",
             "nodeId": "tomoyo_0950"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "yukine",
-            "nodeId": "yukine_0050"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
           }
         ],
         "optionGroups": [
@@ -697,7 +723,60 @@
               true,
               true
             ],
-            "eventNoteId": "node.apr15_0170.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "tomoyo",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-23",
+                    "nodeId": "apr23_0660"
+                  },
+                  {
+                    "sectionId": "yukine",
+                    "nodeId": "yukine_0050"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Basketball",
+                "character": "tomoyo",
+                "mode": "conditional"
+              },
+              {
+                "kind": "participates",
+                "event": "FakeGF",
+                "character": "tomoyo",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "sunohara",
+                    "nodeId": "sunohara_0020"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Graduation",
+                "attendance": "tomoyo",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "after-story",
+                    "nodeId": "after_story_1250"
+                  }
+                ]
+              },
+              {
+                "kind": "necessity",
+                "event": "Baseball",
+                "scope": "always",
+                "role": "enter"
+              }
+            ]
           }
         ]
       }
@@ -914,49 +993,101 @@
               false,
               true
             ],
-            "eventNoteId": "node.apr15_0260.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0300"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
-          },
-          {
-            "kind": "node",
-            "sectionId": "yukine",
-            "nodeId": "yukine_0050"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "64HIT",
+                "character": "nagisa",
+                "mode": "guaranteed",
+                "role": "adds8Hits",
+                "eventRefs": [
+                  {
+                    "sectionId": "tomoyo",
+                    "nodeId": "tomoyo_0520"
+                  }
+                ]
+              },
+              {
+                "kind": "priority",
+                "event": "Spell",
+                "higher": "tomoyo",
+                "lower": "nagisa",
+                "conditionRef": {
+                  "sectionId": "public/apr-23",
+                  "nodeId": "apr23_0660"
+                },
+                "eventRef": {
+                  "sectionId": "public/apr-23",
+                  "nodeId": "apr23_0660"
+                }
+              },
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "nagisa",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "yukine",
+                    "nodeId": "yukine_0050"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "FakeGF",
+                "character": "nagisa",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "sunohara",
+                    "nodeId": "sunohara_0020"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Basketball",
+                "character": "nagisa",
+                "mode": "conditional"
+              },
+              {
+                "kind": "participates",
+                "event": "Master",
+                "character": "nagisa",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-21",
+                    "nodeId": "apr21_0300"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "akio",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "yukine",
+                    "nodeId": "yukine_0050"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Graduation",
+                "attendance": "tomoyo",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "after-story",
+                    "nodeId": "after_story_1250"
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
@@ -1042,16 +1173,6 @@
             "kind": "route",
             "routeId": "misae",
             "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
           }
         ],
         "optionGroups": [
@@ -1075,7 +1196,38 @@
               false,
               true
             ],
-            "eventNoteId": "node.apr15_0290.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "misae",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-23",
+                    "nodeId": "apr23_0660"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Basketball",
+                "character": "misae",
+                "mode": "conditional"
+              },
+              {
+                "kind": "participates",
+                "event": "Graduation",
+                "attendance": "misae",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "after-story",
+                    "nodeId": "after_story_1250"
+                  }
+                ]
+              }
+            ]
           }
         ]
       }

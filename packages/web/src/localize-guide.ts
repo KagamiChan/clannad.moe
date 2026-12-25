@@ -10,7 +10,7 @@ import {
   scopeFormulaKey,
   type ScopeFormulaIndex,
 } from '@clannad/core/condition-formula'
-import { deriveOptionEventNote } from '@clannad/core/option-events'
+import { deriveOptionEventNote, renderEventClaims } from '@clannad/core/option-events'
 import { boundMenus, choiceParents, type BoundMenu, type MenuTable } from '@clannad/core/menu-table'
 import type {
   CommentSelectRef,
@@ -223,12 +223,18 @@ export function localizeComment(
         ref: choice.choiceRef,
       })),
       events: group.events,
-      ...(group.eventNoteId
-        ? eventNote(group.eventNoteId)
-        : {
-            eventNote: deriveOptionEventNote(group.events, context.core, context.eventMarks),
-            eventNoteSegments: undefined,
-          }),
+      ...(group.eventClaims?.length
+        ? renderEventClaims(group.eventClaims, {
+            core: context.core,
+            resolveNode: (ref) => resolveNodeLabel(context.nodeIndex, ref) ?? '',
+            routeText: context.routeText,
+          })
+        : group.eventNoteId
+          ? eventNote(group.eventNoteId)
+          : {
+              eventNote: deriveOptionEventNote(group.events, context.core, context.eventMarks),
+              eventNoteSegments: undefined,
+            }),
     })),
   }
 }

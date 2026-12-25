@@ -458,13 +458,67 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   }
   const liveMenus = new Set(menuTable.bindings.filter((m) => m.role === 'live-choice').map((m) => m.parentId))
   for (const section of sections.values()) checkNodeSchema(section, liveMenus, check)
+  const eventMarkKeys = manifest.assets?.eventMarks ?? []
   for (const { node } of nodeIndex.values()) {
     for (const group of node.comment?.optionGroups ?? []) {
       const derivedAtLeast = group.choices.length === 1 && atLeastChoices.has(group.choices[0].choiceRef.nodeId)
       if (derivedAtLeast) {
         check(group.eventNoteId === undefined, 'manual eventNoteId conflicts with derived atLeast note at ' + node.id)
+        check(group.eventClaims === undefined, 'eventClaims conflicts with derived atLeast note at ' + node.id)
       } else {
-        check(group.eventNoteId !== undefined, 'missing eventNoteId on optionGroup at ' + node.id)
+        check(
+          group.eventNoteId === undefined,
+          'manual eventNoteId is forbidden on non-Kotomi optionGroup at ' + node.id,
+        )
+        check(
+          Array.isArray(group.eventClaims) && group.eventClaims.length > 0,
+          'missing eventClaims on non-Kotomi optionGroup at ' + node.id,
+        )
+        const activeEvents = new Set<string>(eventMarkKeys.filter((_, i) => Boolean(group.events[i])))
+        const claimedEvents = new Set<string>()
+        for (const claim of group.eventClaims ?? []) {
+          check(
+            activeEvents.has(claim.event),
+            `eventClaim for inactive event ${claim.event} on optionGroup at ${node.id}`,
+          )
+          claimedEvents.add(claim.event)
+          const refsToCheck = [
+            ...(claim.kind === 'participates'
+              ? [
+                  ...(claim.eventRefs ?? []),
+                  claim.conditionRef,
+                  claim.conditionMenuRef,
+                  claim.unlockMenuRef,
+                  claim.unlockChoiceRef,
+                  claim.followUpRef,
+                  claim.blockedByRef,
+                ]
+              : []),
+            ...(claim.kind === 'necessity'
+              ? [claim.prereqRef, claim.choiceRef, claim.outcomeRef, claim.blockedByRef, claim.eventRef]
+              : []),
+            ...(claim.kind === 'bypass'
+              ? [claim.bypassRef, claim.bypassMenuRef, claim.keepChoiceRef, claim.keepOutcomeRef, claim.eventRef]
+              : []),
+            ...(claim.kind === 'priority'
+              ? [
+                  claim.conditionRef,
+                  claim.secondConditionRef,
+                  claim.detailRef,
+                  claim.defaultRef,
+                  claim.skippedRef,
+                  claim.eventRef,
+                ]
+              : []),
+            ...(claim.kind === 'excludes' ? [claim.eventRef] : []),
+          ]
+          for (const r of refsToCheck) {
+            if (r) resolve(r, 'eventClaim ref at ' + node.id)
+          }
+        }
+        for (const ev of activeEvents) {
+          check(claimedEvents.has(ev), `active event ${ev} missing from eventClaims on optionGroup at ${node.id}`)
+        }
       }
     }
   }

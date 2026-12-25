@@ -133,19 +133,24 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr18_0050.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "yukine",
-            "nodeId": "yukine_0050"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "tomoyo",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-23",
+                    "nodeId": "apr23_0660"
+                  },
+                  {
+                    "sectionId": "yukine",
+                    "nodeId": "yukine_0050"
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
@@ -770,16 +775,6 @@
           },
           {
             "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
-          },
-          {
-            "kind": "node",
             "sectionId": "public/apr-16",
             "nodeId": "apr16_0420"
           },
@@ -787,16 +782,6 @@
             "kind": "node",
             "sectionId": "public/apr-17",
             "nodeId": "apr17_0440"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0300"
           }
         ],
         "optionGroups": [
@@ -820,7 +805,65 @@
               true,
               false
             ],
-            "eventNoteId": "node.apr18_0290.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "64HIT",
+                "character": "fuko",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "tomoyo",
+                    "nodeId": "tomoyo_0520"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "fuko",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-23",
+                    "nodeId": "apr23_0660"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Basketball",
+                "character": "fuko",
+                "mode": "conditional"
+              },
+              {
+                "kind": "participates",
+                "event": "FakeGF",
+                "character": "fuko",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "sunohara",
+                    "nodeId": "sunohara_0020"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Baseball",
+                "character": "fuko",
+                "mode": "conditional"
+              },
+              {
+                "kind": "necessity",
+                "event": "Master",
+                "scope": "always",
+                "eventRef": {
+                  "sectionId": "public/apr-21",
+                  "nodeId": "apr21_0300"
+                }
+              }
+            ]
           }
         ],
         "rules": [
@@ -946,26 +989,6 @@
             "kind": "route",
             "routeId": "fuuko",
             "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0300"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
           }
         ],
         "optionGroups": [
@@ -989,7 +1012,71 @@
               true,
               false
             ],
-            "eventNoteId": "node.apr18_0330.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Master",
+                "character": "fuko",
+                "mode": "guaranteed",
+                "role": "startsEvent",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-21",
+                    "nodeId": "apr21_0300"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Basketball",
+                "character": "fuko",
+                "mode": "conditional",
+                "role": "candidate"
+              },
+              {
+                "kind": "participates",
+                "event": "Baseball",
+                "character": "fuko",
+                "mode": "conditional",
+                "role": "candidate"
+              },
+              {
+                "kind": "participates",
+                "event": "64HIT",
+                "character": "fuko",
+                "mode": "guaranteed",
+                "eventRefs": [
+                  {
+                    "sectionId": "tomoyo",
+                    "nodeId": "tomoyo_0520"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "fuko",
+                "mode": "guaranteed",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-23",
+                    "nodeId": "apr23_0660"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "FakeGF",
+                "character": "fuko",
+                "mode": "guaranteed",
+                "eventRefs": [
+                  {
+                    "sectionId": "sunohara",
+                    "nodeId": "sunohara_0020"
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
@@ -1155,19 +1242,24 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr18_0670.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "yukine",
-            "nodeId": "yukine_0050"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "tomoyo",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-23",
+                    "nodeId": "apr23_0660"
+                  },
+                  {
+                    "sectionId": "yukine",
+                    "nodeId": "yukine_0050"
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
@@ -1762,11 +1854,6 @@
             "kind": "node",
             "sectionId": "misae",
             "nodeId": "misae_0140"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
           }
         ],
         "optionGroups": [
@@ -1790,7 +1877,20 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr18_0860.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "misae",
+                "mode": "guaranteed",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-23",
+                    "nodeId": "apr23_0660"
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
@@ -2300,11 +2400,6 @@
             "kind": "route",
             "routeId": "yukine",
             "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
           }
         ],
         "optionGroups": [
@@ -2328,7 +2423,20 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr18_0550.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "64HIT",
+                "character": "yukine",
+                "mode": "guaranteed",
+                "eventRefs": [
+                  {
+                    "sectionId": "tomoyo",
+                    "nodeId": "tomoyo_0520"
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
@@ -2462,14 +2570,21 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr18_0610.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0300"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Master",
+                "character": "fuko",
+                "mode": "conditional",
+                "role": "changesEvent",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-21",
+                    "nodeId": "apr21_0300"
+                  }
+                ]
+              }
+            ]
           }
         ]
       }

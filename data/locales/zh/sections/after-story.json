@@ -161,8 +161,6 @@
     "node.after_story_1860.guideNote": "诞生篇未满足{2}时进入汐 Ending。达成{1}后再次游玩，即使持有 13 颗光玉，选{0}也会进入汐 Ending。",
     "subgraph.group_after_story_0300.label": "A",
     "subgraph.group_after_story_0340.label": "B",
-    "node.after_story_0670.comment.optionNote.0": "公子有条件参与{3}。\n若在学园篇已满足{1}，仅保证她一定会出席{3}；想要继续芳野的剧情并获得{2}，这里仍须选{0}。",
-    "node.after_story_0760.comment.optionNote.0": "公子参与{1}。\n若在学园篇已满足{0}，她就一定会出席，这里的选择不影响结果。",
     "node.after_story_1260.text": "学园篇 4月22日，坂道上遇到智代",
     "node.after_story_1290.text": "学园篇 4月28日，智代加入篮球队",
     "node.after_story_1300.text": "是",

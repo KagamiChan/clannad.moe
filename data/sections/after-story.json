@@ -1295,28 +1295,6 @@
       "comment": {
         "summaryId": "node.after_story_0670.comment.summary",
         "cautionId": "node.after_story_0670.comment.caution",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_0680"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_0970"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
-          }
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -1352,7 +1330,41 @@
               false,
               true
             ],
-            "eventNoteId": "node.after_story_0670.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Graduation",
+                "attendance": "koukoStory",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "after-story",
+                    "nodeId": "after_story_1250"
+                  }
+                ]
+              },
+              {
+                "kind": "bypass",
+                "event": "Graduation",
+                "role": "redundant",
+                "bypassRef": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_1660"
+                },
+                "keepChoiceRef": {
+                  "sectionId": "after-story",
+                  "nodeId": "after_story_0680"
+                },
+                "keepOutcomeRef": {
+                  "sectionId": "after-story",
+                  "nodeId": "after_story_0970"
+                },
+                "eventRef": {
+                  "sectionId": "after-story",
+                  "nodeId": "after_story_1250"
+                }
+              }
+            ]
           }
         ]
       }
@@ -1524,19 +1536,33 @@
               false,
               true
             ],
-            "eventNoteId": "node.after_story_0760.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Graduation",
+                "attendance": "koukoStory",
+                "mode": "guaranteed",
+                "eventRefs": [
+                  {
+                    "sectionId": "after-story",
+                    "nodeId": "after_story_1250"
+                  }
+                ]
+              },
+              {
+                "kind": "bypass",
+                "event": "Graduation",
+                "role": "redundant",
+                "bypassRef": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_1660"
+                },
+                "eventRef": {
+                  "sectionId": "after-story",
+                  "nodeId": "after_story_1250"
+                }
+              }
+            ]
           }
         ]
       }

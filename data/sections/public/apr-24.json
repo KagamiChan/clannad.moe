@@ -770,7 +770,17 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr24_0780.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "necessity",
+                "event": "Master",
+                "scope": "ifMenuVisited",
+                "eventRef": {
+                  "sectionId": "public/apr-21",
+                  "nodeId": "apr21_0300"
+                }
+              }
+            ]
           }
         ]
       }

@@ -196,26 +196,6 @@
             "kind": "route",
             "routeId": "tomoyo",
             "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
-          },
-          {
-            "kind": "node",
-            "sectionId": "yukine",
-            "nodeId": "yukine_0050"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
           }
         ],
         "optionGroups": [
@@ -239,7 +219,61 @@
               true,
               true
             ],
-            "eventNoteId": "node.apr17_0110.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Basketball",
+                "character": "tomoyo",
+                "mode": "conditional",
+                "role": "candidate"
+              },
+              {
+                "kind": "participates",
+                "event": "FakeGF",
+                "character": "tomoyo",
+                "mode": "guaranteed",
+                "eventRefs": [
+                  {
+                    "sectionId": "sunohara",
+                    "nodeId": "sunohara_0020"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "tomoyo",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-23",
+                    "nodeId": "apr23_0660"
+                  },
+                  {
+                    "sectionId": "yukine",
+                    "nodeId": "yukine_0050"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Graduation",
+                "attendance": "tomoyo",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "after-story",
+                    "nodeId": "after_story_1250"
+                  }
+                ]
+              },
+              {
+                "kind": "necessity",
+                "event": "Baseball",
+                "scope": "always",
+                "role": "enter"
+              }
+            ]
           }
         ]
       }
@@ -772,19 +806,32 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr17_0540.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "64HIT",
+                "character": "misae",
+                "mode": "guaranteed",
+                "eventRefs": [
+                  {
+                    "sectionId": "tomoyo",
+                    "nodeId": "tomoyo_0520"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "misae",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-23",
+                    "nodeId": "apr23_0660"
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
@@ -920,21 +967,6 @@
             "kind": "route",
             "routeId": "fuuko",
             "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0300"
           }
         ],
         "optionGroups": [
@@ -972,7 +1004,53 @@
               true,
               false
             ],
-            "eventNoteId": "node.apr17_0360.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "fuko",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-23",
+                    "nodeId": "apr23_0660"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Basketball",
+                "character": "fuko",
+                "mode": "conditional"
+              },
+              {
+                "kind": "participates",
+                "event": "FakeGF",
+                "character": "fuko",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "sunohara",
+                    "nodeId": "sunohara_0020"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Baseball",
+                "character": "fuko",
+                "mode": "conditional"
+              },
+              {
+                "kind": "necessity",
+                "event": "Master",
+                "scope": "always",
+                "eventRef": {
+                  "sectionId": "public/apr-21",
+                  "nodeId": "apr21_0300"
+                }
+              }
+            ]
           }
         ]
       }
@@ -1166,23 +1244,8 @@
           },
           {
             "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
             "sectionId": "yukine",
             "nodeId": "yukine_0050"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
           }
         ],
         "optionGroups": [
@@ -1220,7 +1283,50 @@
               true,
               false
             ],
-            "eventNoteId": "node.apr17_0450.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "64HIT",
+                "character": "fuko",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "tomoyo",
+                    "nodeId": "tomoyo_0520"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Spell",
+                "character": "fuko",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "public/apr-23",
+                    "nodeId": "apr23_0660"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "FakeGF",
+                "character": "fuko",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "sunohara",
+                    "nodeId": "sunohara_0020"
+                  }
+                ]
+              },
+              {
+                "kind": "participates",
+                "event": "Baseball",
+                "character": "fuko",
+                "mode": "conditional"
+              }
+            ]
           }
         ],
         "rules": [

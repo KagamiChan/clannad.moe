@@ -156,18 +156,22 @@ def optionGroupClaims (ch : Guide.Section) : Array OptionGroupClaim := Id.run do
 to invite Misae and Kouko use distinct school and story flags. -/
 inductive Attendance where
   | tomoyo | twins | meiAndMisae | misae | koukoSchool | koukoStory
-  deriving BEq
+  deriving BEq, DecidableEq, Repr
 
-def attendanceFor (claim : OptionGroupClaim) : Option Attendance :=
-  match claim.nodeId, claim.groupIndex with
-  | "apr15_0170", 0 | "apr15_0260", 0 | "apr16_0200", 0 | "apr17_0110", 0
-  | "apr22_0180", 0 | "nagisa_0300", 0 | "nagisa_0450", 0 => some .tomoyo
-  | "apr22_0310", 0 => some .twins
-  | "apr23_1100", 0 | "nagisa_0110", 0 => some .meiAndMisae
-  | "apr15_0290", 0 | "nagisa_0300", 1 | "nagisa_0830", 0 => some .misae
-  | "nagisa_0180", 0 | "nagisa_1130", 0 => some .koukoSchool
-  | "apr20_0120", 0 | "after_story_0670", 0 | "after_story_0760", 0 => some .koukoStory
-  | _, _ => none
+def Attendance.ofString? : String → Option Attendance
+  | "tomoyo" => some .tomoyo
+  | "twins" => some .twins
+  | "meiAndMisae" => some .meiAndMisae
+  | "misae" => some .misae
+  | "koukoSchool" => some .koukoSchool
+  | "koukoStory" => some .koukoStory
+  | _ => none
+
+/-- Derive Graduation guest attendance directly from structured `eventClaims`. -/
+def graduationAttendance (group : Guide.OptionGroup) : Option Attendance :=
+  (group.eventClaims.getD #[]).findSome? fun
+    | .participates "Graduation" _ (some att) _ => Attendance.ofString? att
+    | _ => none
 
 def Attendance.card : Attendance → String
   | .tomoyo => "after_story_1320"
@@ -184,5 +188,89 @@ def Attendance.flags : Attendance → List (Nat × Int)
   | .misae => [(21,0),(833,1)]
   | .koukoSchool => [(29,1),(615,0)]
   | .koukoStory => [(29,0),(615,1)]
+
+/-- Character-specific VM effect for a `participates` claim at a menu coordinate.
+Prevents attributing a choice's flag/scene effect to the wrong character. -/
+def characterEventEffect (evName char : String) (scene line answer : Nat) :
+    Option (EventEffect × Bool) :=
+  let ok (chars : List String) :=
+    if chars.contains char then eventEffect (eventTargets evName) scene line answer else none
+  match scene, line with
+  | 415, 1341 | 415, 1500 =>
+    if evName == "Spell" then ok ["nagisa", "akio"] else ok ["nagisa"]
+  | 415, 1796 =>
+    if evName == "Spell" then ok ["nagisa", "akio"] else ok ["nagisa"]
+  | 416, 1170 | 6421, 104 | 5423, 438 => ok ["nagisa"]
+  | 423, 1344 => if answer == 0 then ok ["akio"] else none
+  | 2415, 42 | 2415, 159 | 416, 318 | 417, 925 | 2418, 153 | 2418, 697 | 2422, 265 => ok ["tomoyo"]
+  | 2426, 155 => ok ["koumura"]
+  | 2506, 432 => ok ["kyou"]
+  | 2511, 742 => ok ["tomoyo"]
+  | 417, 1821 | 417, 1835 | 417, 1899 | 417, 1923 | 1417, 75
+  | 418, 389 | 418, 406 | 1418, 288 | 423, 756 | 6423, 1073 | 6424, 651 | 5418, 527 => ok ["fuko"]
+  | 415, 2196 | 417, 1996 | 418, 636 => ok ["misae"]
+  | 418, 456 | 419, 340 | 419, 369 => ok ["yukine"]
+  | 420, 115 | 7100, 56 | 7100, 270 => ok ["yoshino"]
+  | 3415, 135 => ok ["ryou"]
+  | 3423, 290 =>
+    if evName == "Spell" then ok ["kyou"]
+    else if evName == "FakeGF" && answer == 0 then ok ["ryou"]
+    else none
+  | 6426, 1191 => ok ["koumura"]
+  | 6426, 1216 =>
+    if answer == 0 then ok ["koumura", "yoshino"] else ok ["akio", "nagisa"]
+  | 6426, 1929 => ok ["akio"]
+  | 6428, 578 => ok ["nagisa"]
+  | _, _ => none
+
+/-- Target milestones for `necessity` claims. For `Master`, choices after Apr 21
+guard the later Master milestones rather than `apr21_0300`. For `FakeGF` rejoin
+after `apr21_0060`, the target is Nagisa's FakeGF scene `sunohara_0270`. -/
+def necessityTargets (evName : String) (prereqRef : Option Guide.Ref) (nodeId : String)
+    (group : Guide.OptionGroup) : Array String :=
+  if evName == "Graduation" then
+    match graduationAttendance group with
+    | some guest => #[guest.card]
+    | none => eventTargets "Graduation"
+  else if evName == "FakeGF" && prereqRef.isSome then
+    #["sunohara_0270"]
+  else if evName == "Master" && nodeId == "apr18_0290" then
+    #["apr21_0300", "fuuko_0850"]
+  else if evName == "Master" then
+    #["fuuko_0850"]
+  else
+    eventTargets evName
+
+/-- Excluded candidate scene cards for an `excludes` claim. -/
+def excludedTargets (evName char : String) : Array String :=
+  match evName, char with
+  | "FakeGF", "ryou" => #["sunohara_0170"]
+  | "FakeGF", "kyou" => #["sunohara_0130"]
+  | "FakeGF", "nagisa" => #["sunohara_0270"]
+  | "FakeGF", "tomoyo" => #["sunohara_0370"]
+  | "FakeGF", "fuko" => #["sunohara_0470"]
+  | _, _ => #[]
+
+/-- Priority decision point, higher-priority target, lower-priority target, and
+scene/line coordinates of the two VM branch tests that must both hold simultaneously. -/
+structure PrioritySpec where
+  startCard : String
+  higherTargets : Array String
+  lowerTargets : Array String
+  conds : List (Nat × Nat)
+
+def prioritySpec (evName higher lower : String) : Option PrioritySpec :=
+  match evName, higher, lower with
+  | "Spell", "tomoyo", "nagisa" =>
+    some ⟨"apr23_0660", #["apr23_0770"], #["apr23_0820"], [(5423, 596), (5423, 652)]⟩
+  | "Spell", "nagisa", "tomoyo" =>
+    some ⟨"apr23_0660", #["apr23_0820"], #["apr23_0770"], [(5423, 596), (5423, 652)]⟩
+  | "Basketball", "yoshino", "akio"
+  | "Basketball", "yoshino", "nagisa" =>
+    some ⟨"nagisa_1450", #["nagisa_1460"], #["nagisa_1580", "nagisa_1590"], [(6430, 959)]⟩
+  | "Basketball", "akio", "yoshino"
+  | "Basketball", "nagisa", "yoshino" =>
+    some ⟨"nagisa_1450", #["nagisa_1580", "nagisa_1590"], #["nagisa_1460"], [(6430, 959)]⟩
+  | _, _, _ => none
 
 end Clannad.Verify

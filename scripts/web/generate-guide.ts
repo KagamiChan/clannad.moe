@@ -14,6 +14,7 @@ import { liveChoiceNodes, optionStyle } from '../../packages/web/src/localize-gu
 import { sourceKind } from '../../packages/web/src/presentation.ts'
 import { buildScopeFormulaIndex, deriveSkillAsideKeys, formulaRefs } from '@clannad/core/condition-formula'
 import { boundMenus, choiceParents } from '@clannad/core/menu-table'
+import { eventClaimNodeRefs } from '@clannad/core/option-events'
 import { buildResumeIndex, compactNodeIndex } from '../../packages/web/src/data-codec.ts'
 import { compactSearchIndex } from '../../packages/web/src/search-types.ts'
 
@@ -130,6 +131,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
           if (ref.kind === 'node') refs.add(ref.nodeId)
         for (const group of comment?.optionGroups ?? []) {
           for (const choice of group.choices) if (choice.choiceRef) refs.add(choice.choiceRef.nodeId)
+          for (const claim of group.eventClaims ?? []) for (const ref of eventClaimNodeRefs(claim)) refs.add(ref.nodeId)
         }
       }
       const references = Object.fromEntries(

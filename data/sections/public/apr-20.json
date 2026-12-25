@@ -399,11 +399,6 @@
             "kind": "node",
             "sectionId": "after-story",
             "nodeId": "after_story_0970"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
           }
         ],
         "optionGroups": [
@@ -441,7 +436,34 @@
               true,
               true
             ],
-            "eventNoteId": "node.apr20_0120.comment.optionNote.0"
+            "eventClaims": [
+              {
+                "kind": "participates",
+                "event": "Basketball",
+                "character": "yoshino",
+                "mode": "conditional",
+                "role": "candidate"
+              },
+              {
+                "kind": "participates",
+                "event": "Baseball",
+                "character": "yoshino",
+                "mode": "conditional",
+                "role": "candidate"
+              },
+              {
+                "kind": "participates",
+                "event": "Graduation",
+                "attendance": "koukoStory",
+                "mode": "conditional",
+                "eventRefs": [
+                  {
+                    "sectionId": "after-story",
+                    "nodeId": "after_story_1250"
+                  }
+                ]
+              }
+            ]
           }
         ]
       }

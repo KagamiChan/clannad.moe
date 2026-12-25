@@ -73,9 +73,69 @@ structure GroupChoice where
 def eventMarkNames : Array String :=
   #["64HIT", "Spell", "Basketball", "FakeGF", "Master", "Impression", "Baseball", "Graduation"]
 
+inductive EventClaimMode where
+  | guaranteed | conditional
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+inductive NecessityScope where
+  | always | ifMenuVisited
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+inductive BypassRole where
+  | redundant | alternative
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+inductive EventClaim where
+  | participates (event : String) (character : Option String) (attendance : Option String) (mode : EventClaimMode)
+  | necessity (event : String) (scope : NecessityScope) (prereqRef : Option Ref)
+  | bypass (event : String) (role : BypassRole) (bypassRef : Ref) (attendance : Option String)
+  | priority (event : String) (higher : String) (lower : String) (conditionRef : Ref) (secondConditionRef : Option Ref)
+  | excludes (event : String) (character : String)
+  deriving Repr, Inhabited, DecidableEq
+
+private def optField {α : Type} [FromJson α] (j : Json) (key : String) : Except String (Option α) :=
+  match j.getObjVal? key with
+  | .error _ => return none
+  | .ok .null => return none
+  | .ok v => return some (← fromJson? v)
+
+instance : FromJson EventClaim where
+  fromJson? j := do
+    match ← j.getObjValAs? String "kind" with
+    | "participates" =>
+      let event ← j.getObjValAs? String "event"
+      let character : Option String ← optField j "character"
+      let attendance : Option String ← optField j "attendance"
+      let mode ← j.getObjValAs? EventClaimMode "mode"
+      return .participates event character attendance mode
+    | "necessity" =>
+      let event ← j.getObjValAs? String "event"
+      let scope ← j.getObjValAs? NecessityScope "scope"
+      let prereqRef : Option Ref ← optField j "prereqRef"
+      return .necessity event scope prereqRef
+    | "bypass" =>
+      let event ← j.getObjValAs? String "event"
+      let role ← j.getObjValAs? BypassRole "role"
+      let bypassRef ← j.getObjValAs? Ref "bypassRef"
+      let attendance : Option String ← optField j "attendance"
+      return .bypass event role bypassRef attendance
+    | "priority" =>
+      let event ← j.getObjValAs? String "event"
+      let higher ← j.getObjValAs? String "higher"
+      let lower ← j.getObjValAs? String "lower"
+      let conditionRef ← j.getObjValAs? Ref "conditionRef"
+      let secondConditionRef : Option Ref ← optField j "secondConditionRef"
+      return .priority event higher lower conditionRef secondConditionRef
+    | "excludes" =>
+      let event ← j.getObjValAs? String "event"
+      let character ← j.getObjValAs? String "character"
+      return .excludes event character
+    | k => throw s!"unknown eventClaim kind {k}"
+
 structure OptionGroup where
   choices : Array GroupChoice
   events : Array Bool
+  eventClaims : Option (Array EventClaim) := none
   deriving FromJson, Repr, Inhabited
 
 structure SelectRef where

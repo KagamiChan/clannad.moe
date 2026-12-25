@@ -120,6 +120,99 @@ export type Section = {
   subgraphs: { boardId: string; label?: string; members: string[] }[]
 }
 
+export type EventMarkKey =
+  | '64HIT'
+  | 'Spell'
+  | 'Basketball'
+  | 'FakeGF'
+  | 'Master'
+  | 'Impression'
+  | 'Baseball'
+  | 'Graduation'
+
+export type EventCharacterKey =
+  | 'tomoyo'
+  | 'nagisa'
+  | 'akio'
+  | 'misae'
+  | 'fuko'
+  | 'yukine'
+  | 'yoshino'
+  | 'ryou'
+  | 'kyou'
+  | 'koumura'
+  | 'kouko'
+  | 'mei'
+
+export type GraduationAttendanceKey = 'tomoyo' | 'twins' | 'meiAndMisae' | 'misae' | 'koukoSchool' | 'koukoStory'
+
+export type OptionGroupEventClaim =
+  | {
+      kind: 'participates'
+      event: EventMarkKey
+      character?: EventCharacterKey
+      attendance?: GraduationAttendanceKey
+      mode: 'guaranteed' | 'conditional'
+      role?: 'candidate' | 'adds8Hits' | 'startsEvent' | 'changesEvent' | 'unlocksChoice' | 'sceneA' | 'sceneB'
+      eventRefs?: ChoiceRef[]
+      conditionRef?: ChoiceRef
+      conditionMenuRef?: ChoiceRef
+      conditionDate?: string
+      unlockMenuRef?: ChoiceRef
+      unlockChoiceRef?: ChoiceRef
+      followUpRef?: ChoiceRef
+      routeExitIds?: string[]
+      blockedByRef?: ChoiceRef
+    }
+  | {
+      kind: 'necessity'
+      event: EventMarkKey
+      scope: 'always' | 'ifMenuVisited'
+      prereqRef?: ChoiceRef
+      prereqDate?: string
+      prereqRouteExitIds?: string[]
+      choiceRef?: ChoiceRef
+      choiceDate?: string
+      outcomeRef?: ChoiceRef
+      blockedByRef?: ChoiceRef
+      eventRef?: ChoiceRef
+      role?: 'enter' | 'continue' | 'trigger' | 'startsEvent' | 'rejoin'
+    }
+  | {
+      kind: 'bypass'
+      event: EventMarkKey
+      role: 'redundant' | 'alternative'
+      bypassRef: ChoiceRef
+      bypassMenuRef?: ChoiceRef
+      bypassDate?: string
+      preferred?: boolean
+      attendance?: GraduationAttendanceKey
+      keepChoiceRef?: ChoiceRef
+      keepOutcomeRef?: ChoiceRef
+      eventRef?: ChoiceRef
+    }
+  | {
+      kind: 'priority'
+      event: EventMarkKey
+      higher: EventCharacterKey
+      lower: EventCharacterKey
+      lowerAlt?: EventCharacterKey
+      conditionRef: ChoiceRef
+      conditionDate?: string
+      secondConditionRef?: ChoiceRef
+      secondConditionDate?: string
+      detailRef?: ChoiceRef
+      defaultRef?: ChoiceRef
+      skippedRef?: ChoiceRef
+      eventRef?: ChoiceRef
+    }
+  | {
+      kind: 'excludes'
+      event: EventMarkKey
+      character: EventCharacterKey
+      eventRef?: ChoiceRef
+    }
+
 // Stored graph nodes refer to text in the matching section locale.
 export type NeutralComment = {
   titleId?: string
@@ -134,6 +227,7 @@ export type NeutralComment = {
     choices: { style: '+' | '-'; choiceRef?: ChoiceRef; textId?: string }[]
     events: boolean[]
     eventNoteId?: string
+    eventClaims?: OptionGroupEventClaim[]
   }[]
 }
 export type NeutralNode = Omit<
