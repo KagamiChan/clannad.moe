@@ -1,9 +1,15 @@
+import Clannad.Endings
 import Clannad.GlobalInvariants
 import Clannad.EntryBound
 
 namespace Checks.GlobalInvariants
 
 open Clannad Clannad.Generated Clannad.GlobalInvariants
+
+-- Truncation, failed cancellation and a feasible relaxation must all fail.
+#guard !Farkas.check Ending.monologueRows [1,1]
+#guard !Farkas.check Ending.monologueRows [1,1,2]
+#guard !Farkas.check (⟨[1,1],2⟩ :: Ending.monologueRows.tail) [1,1,1]
 
 private def expect (ok : Bool) (msg : String) : IO Unit := do
   unless ok do throw (IO.userError s!"GlobalInvariants check failed: {msg}")

@@ -276,4 +276,12 @@ theorem optional_sound {entry root s goal pick}
     Avoids p goal pick ⟨entry,0⟩ [] s :=
   (check_sound ok).realize (Required.optional_sound alt)
 
+theorem batch_sound {entry root s back goal labels picks}
+    (ok : check p rows entry root s post = true)
+    (pass : Required.batch rows back root goal labels picks = true) :
+    ∀ pick ∈ labels, picks.contains pick = false ↔ Avoids p goal pick ⟨entry,0⟩ [] s := by
+  intro pick mem
+  have m := check_sound ok
+  exact ((Required.batch_sound pass).2 pick mem).trans ⟨m.realize, m.avoids⟩
+
 end Steam.Reduction

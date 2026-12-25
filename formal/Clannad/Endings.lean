@@ -1,3 +1,4 @@
+import Clannad.Farkas
 import Clannad.Generated.EndingCertificate
 import Clannad.Generated.EndingSegments
 import Clannad.Presentation
@@ -5,6 +6,36 @@ import Clannad.Unlock
 
 namespace Clannad.Ending
 open Clannad.Generated
+
+/-- The test expression at a real branch, evaluated on the same ending signature. -/
+def guardAt (pc : Nat) (r : Store) : Bool :=
+  match program.fetch ⟨444,pc⟩ with
+  | some ⟨_,.test e _⟩ => e.eval r != 0
+  | _ => false
+
+/-- Simultaneously taking both optional monologue guards would require
+d + e ≤ 1, -d ≤ -1, -e ≤ -1. Adding the rows yields 0 ≤ -1. -/
+def monologueRows : List Farkas.Row :=
+  [⟨[1,1],1⟩, ⟨[-1,0],-1⟩, ⟨[0,-1],-1⟩]
+
+theorem exclusive_monologues {names : NameMode} {s : State} {pc : Nat}
+    (reachable : Reachable program {names} s) (atEnd : s.cursor = some ⟨444,pc⟩) :
+    ¬ (guardAt 37 s.regs = true ∧ guardAt 41 s.regs = true) := by
+  have ky : program.fetch ⟨444,37⟩ =
+      some ⟨77,.test (.bin .eq (.read ⟨.f,307⟩) (.lit 1)) 41⟩ := rfl
+  have ka : program.fetch ⟨444,41⟩ =
+      some ⟨82,.test (.bin .eq (.read ⟨.f,321⟩) (.lit 1)) 45⟩ := rfl
+  have poly := GeneratedCertificate.partition names reachable atEnd
+  simp only [seven, decide_eq_true_eq] at poly
+  have limit := poly.2.2.2.2.2.2
+  rw [read_sig (by decide), read_sig (by decide)] at limit
+  intro pair
+  simp [guardAt, ky, ka, Expr.eval, truth] at pair
+  apply Farkas.refute (rows := monologueRows) (ns := [1,1,1]) (by decide)
+    [s.regs.read ⟨.f,307⟩,s.regs.read ⟨.f,321⟩]
+  simp only [monologueRows, List.forall_mem_cons, List.not_mem_nil, false_implies,
+    forall_const, and_true, Farkas.Row.holds, Farkas.dot]
+  exact ⟨by simpa using limit, by simp [pair.1], by simp [pair.2], fun _ => trivial⟩
 
 theorem all_presentations {names : NameMode} {s : State} {xs : List Instr}
     (reachable : Reachable program {names} s) (atStart : s.cursor = some ⟨444,0⟩)

@@ -101,19 +101,25 @@ def checkTargets (rows : Reduction.Rows) (root : Nat) (targets : List String) : 
 
 /-- The required list must be exactly the ordered mandatory subsequence.
 Each omitted pick needs a checked path to the same terminal without it. -/
-def checkPlan (rows : Reduction.Rows) (root : Nat) (goal : String)
+def checkPlanWith (rows : Reduction.Rows) (back : Required.Parents) (root : Nat) (goal : String)
     (witness picks : Array Required.Pick) : Bool :=
   follows rows goal root witness.toList && shortest rows root goal witness.size &&
     witness.filter picks.contains == picks &&
-    witness.all fun pick =>
-      if picks.contains pick then Required.disconnects rows root goal pick
-      else Required.optional rows root goal pick
+    Required.batch rows back root goal witness picks
+
+def checkPlan (rows : Reduction.Rows) := checkPlanWith rows (Required.parents rows)
+
+theorem checkPlanWith_requirements {rows back root goal witness picks}
+    (ok : checkPlanWith rows back root goal witness picks = true) :
+    Required.Path rows goal none root ∧ ∀ p ∈ witness,
+      (picks.contains p = false ↔ Required.Avoids rows goal p root) :=
+  Required.batch_sound ((Bool.and_eq_true _ _).mp ok).2
 
 theorem checkPlan_shortest {rows root goal witness picks}
     (ok : checkPlan rows root goal witness picks = true) :
     follows rows goal root witness.toList = true ∧
     ∀ other, follows rows goal root other = true → witness.size ≤ other.length := by
-  simp only [checkPlan, shortest, Bool.and_eq_true, beq_iff_eq] at ok
+  simp only [checkPlan, checkPlanWith, shortest, Bool.and_eq_true, beq_iff_eq] at ok
   refine ⟨ok.1.1.1, fun other pass => ?_⟩
   have result := lowerBound_sound ok.1.1.2.2 pass
   simpa [ok.1.1.2.1] using result
@@ -135,6 +141,7 @@ def verifyGoalsPar (p : Compiled) (entries : List (String × Nat))
   let rootObj ← IO.ofExcept roots.getObj?
   unless goalObj.size == entries.length && rootObj.size == entries.length do
     throw (IO.userError "Chapter count mismatch")
+  let back := Required.parents rows
   let mut chapters : Array ChapterTasks := #[]
   for (scene, history) in entries do
     let name := s!"{scene}/{history}"
@@ -150,7 +157,7 @@ def verifyGoalsPar (p : Compiled) (entries : List (String × Nat))
     for (goal, plan) in plans do
       let witness : Array Required.Pick ← IO.ofExcept (plan.getObjVal? "witness" >>= fromJson?)
       let picks : Array Required.Pick ← IO.ofExcept (plan.getObjVal? "required" >>= fromJson?)
-      let task ← IO.asTask (IO.lazyPure fun _ => checkPlan rows root goal witness picks)
+      let task ← IO.asTask (IO.lazyPure fun _ => checkPlanWith rows back root goal witness picks)
       planTasks := planTasks.push (goal, task, picks.size, witness.size - picks.size)
     chapters := chapters.push ⟨name, validTask, targetsTask, planTasks⟩
   let mut mandatory := 0
