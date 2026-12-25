@@ -174,6 +174,12 @@ export async function loadSteamMenus(
 ): Promise<SteamMenus> {
   const table = await loadMenuTable(lang)
   const node = table.nodes[nodeId]
+  const choiceParentIds = new Set<string>()
+  for (const menu of table.menus) {
+    if (menu.role === 'live-choice' && menu.choices.some((choice) => choice.nodeId === nodeId)) {
+      choiceParentIds.add(menu.parentId)
+    }
+  }
   return {
     nodes: node ? { [nodeId]: node } : {},
     menus: table.menus.filter(
@@ -181,6 +187,7 @@ export async function loadSteamMenus(
         menu.parentId === nodeId ||
         menu.parentId === conditionRef?.nodeId ||
         menu.choices.some((choice) => choice.nodeId === nodeId) ||
+        (menu.role === 'live-choice' && choiceParentIds.has(menu.parentId)) ||
         (menu.role === 'live-choice' && node?.menuRefs?.includes(menu.scriptMenuId)),
     ),
   }
