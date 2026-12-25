@@ -369,6 +369,10 @@ jobs:
     needs: [scope, build-verify, clannad-strict-gaps]
     if: ${{ needs.scope.outputs.run-clannad == 'true' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -396,12 +400,18 @@ jobs:
           MUTATIONS_JSON_OUTPUT: ${{ runner.temp }}/guide-mutations-report.json
         run: |
           chmod +x "${MUTATIONS_VERIFY_BIN}"
+          MUTATIONS_CASE_FILTER=$(jq -er '
+            .mutations | to_entries
+            | map(select(.key % ${{ strategy.job-total }} == ${{ strategy.job-index }}) | .value.id)
+            | join(",") | select(length > 0)
+          ' scripts/verify/guide-mutations.json)
+          export MUTATIONS_CASE_FILTER
           pnpm vitest run --config vitest.mutations.config.ts
       - name: Upload guide mutation summary
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && (steps.mutations.outcome == 'success' || steps.mutations.outcome == 'failure') }}
         with:
-          name: guide-mutations-report
+          name: guide-mutations-report-${{ matrix.shard }}
           path: ${{ runner.temp }}/guide-mutations-report.json
           if-no-files-found: error
 
