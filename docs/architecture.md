@@ -118,8 +118,11 @@ guide graph. The offline reachability model stays with the formal tooling.
 CI checks the guide against independent evidence such as Steam menus and save
 files. The web checks in `pnpm check` run Vitest suites including
 `guide-canonical-validation.test.ts`, `geometry.test.ts`,
-`guide-validation.test.ts`, `boundaries.test.ts`, and the split presentation and
-layout suites (`chapter-presentation.test.ts`,
+`boundaries.test.ts`, `lean-boundaries.test.ts`, the split guide validation
+suites (`guide-loader-rejections.test.ts`, `guide-section-rejections.test.ts`,
+`guide-skip-causes.test.ts`, `guide-core-invariants.test.ts`,
+`steam-achievements.test.ts`, and `ui-messages-validation.test.ts`), and the
+split presentation and layout suites (`chapter-presentation.test.ts`,
 `chapter-semantic-projection.test.ts`, `seo-and-markdown-http.test.ts`,
 `guide-loader-cache.test.ts`, `card-slots-and-badges.test.ts`, and
 `layout-geometry.test.ts`) (reusing the planner snapshot generated once by
