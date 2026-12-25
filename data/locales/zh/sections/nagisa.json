@@ -171,7 +171,6 @@
     "node.nagisa_0530.comment.summary": "",
     "node.nagisa_0530.comment.caution": "",
     "node.nagisa_0530.comment.eventNote": "",
-    "node.nagisa_0530.comment.select": "返回4月28日的{0}继续寻找队友。后续的{1}等卡片也会返回这里。四处都找过仍未招到队友时，前往{2}。",
     "node.nagisa_0540.text": "已在新教学楼三楼找过队友",
     "node.nagisa_0540.comment.summary": "",
     "node.nagisa_0540.comment.caution": "",
@@ -241,21 +240,19 @@
     "node.nagisa_0680.comment.summary": "",
     "node.nagisa_0680.comment.caution": "",
     "node.nagisa_0680.comment.eventNote": "",
-    "node.nagisa_0680.comment.select": "回到{0}继续找队友。四处都找过仍无人加入时，按{1}的实际经历往下走。\n• 选过{4}：{2} → 决定练球还是陪芽衣。\n• 选了另一项或未触发（如4月23日在{5}选了{6}）：{3} → 跳过这道选择。",
     "node.nagisa_0790.comment.summary": "",
     "node.nagisa_0790.comment.caution": "",
     "node.nagisa_0790.comment.eventNote": "",
-    "node.nagisa_0790.comment.select": "回到{0}继续找队友。四处都找过仍无人加入时，按{1}的实际经历往下走。\n• 选过{4}：{2} → 决定练球还是陪芽衣。\n• 选了另一项或未触发（如4月23日在{5}选了{6}）：{3} → 跳过这道选择。",
     "node.nagisa_0940.comment.summary": "",
     "node.nagisa_0940.comment.caution": "",
     "node.nagisa_0940.comment.eventNote": "",
-    "node.nagisa_0940.comment.select": "回到{0}继续找队友。四处都找过仍无人加入时，按{1}的实际经历往下走。\n• 选过{4}：{2} → 决定练球还是陪芽衣。\n• 选了另一项或未触发（如4月23日在{5}选了{6}）：{3} → 跳过这道选择。",
     "node.nagisa_2010.comment.summary": "解锁 AFTER STORY 前，达成此结局时会自动保存本轮学园篇的选择。",
     "node.nagisa_2010.comment.caution": "解锁后再次达成该结局，片尾字幕结束后会询问是否保存。按左侧「是」用本轮选择覆盖 AFTER STORY 继承的学园篇选择，按右侧「否」保留上次的选择。",
     "node.nagisa_2010.comment.eventNote": "",
     "aside.lastShot": "五位队友的结果相同。传球会退出{0}，若已满足{2}就进入{3}，否则进入{1}。自己投篮则继续{0}，无法达成{3}。",
     "node.nagisa_0320.retry": "空教室和资料室都找过时，返回本菜单重新选区域",
     "node.nagisa_1600.comment.summary": "在{3}或{4}中招募上述任一队友。若为{5}，{0}依次显示{2}、{1}。其他队友的选项见{0}。",
-    "node.nagisa_0390.comment.summary": "在{6}中，{0}和{2}里的{1}、{3}、{4}、{5}各自只在第一次选择时触发剧情。"
+    "node.nagisa_0390.comment.summary": "在{6}中，{0}和{2}里的{1}、{3}、{4}、{5}各自只在第一次选择时触发剧情。",
+    "node.nagisa_0950.comment.summary": "例如，4 月 23 日在{0}选了{1}，就不会出现{2}。此时走未触发菜单的分支。"
   }
 }

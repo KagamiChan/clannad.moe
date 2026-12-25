@@ -274,7 +274,7 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
   const option = {
     requiresClause: id.optional(),
     retryAfter: ids.optional(),
-    returnsToReducedMenu: z.literal(true).optional(),
+    returnsToReducedMenu: id.optional(),
   }
   const endingKind = z.enum(['good', 'true', 'bad', 'ending'])
   const ending = { endingKind, presentation: id.optional(), terminal: z.boolean().optional() }

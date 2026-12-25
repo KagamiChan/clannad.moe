@@ -206,6 +206,10 @@
     "endingSummary.spend": "願えるのは一度だけ。光の玉を1個消費する。",
     "endingSummary.automatic": "初めて条件を満たしたときは自動的にこのエンディングに進む。",
     "endingSummary.onReplay": "再プレイ時・{path}",
-    "endingSummary.afterEnding": "{ending}到達後の再プレイ時・{path}"
+    "endingSummary.afterEnding": "{ending}到達後の再プレイ時・{path}",
+    "loop.reduced": "• {0}で先へ進む。\n• {1}か{2}は場面を見た後、選んだ項目が消えて選び直し。\n• {0}だけが残ると選択肢は出ず、自動で進む。",
+    "loop.master": "Master を選ぶとこのメニューに戻る。Lv1 か Lv2 を選ぶと先に進む。",
+    "loop.search": "{0}に戻って仲間を探す。{1}か所とも見つからなければ、{2}で以前の選択を確認。\n• {3}を選んだ場合は{4}へ。練習するか芽衣と遊ぶかを選ぶ。\n• 別の選択または未発生の場合は{5}へ。この選択肢は出ない。",
+    "loop.return": "{0}・{1}に戻り、{2}で選び直す。"
   }
 }

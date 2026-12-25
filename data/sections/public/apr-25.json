@@ -843,7 +843,6 @@
         "summaryId": "node.apr25_0210.comment.summary",
         "cautionId": "node.apr25_0210.comment.caution",
         "eventNoteId": "node.apr25_0210.comment.eventNote",
-        "selectId": "node.apr25_0210.comment.select",
         "events": [
           false,
           false,
@@ -854,8 +853,7 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "selectRefs": []
+        "optionGroups": []
       }
     },
     {

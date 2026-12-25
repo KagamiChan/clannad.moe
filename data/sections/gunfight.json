@@ -342,29 +342,6 @@
         "summaryId": "node.gunfight_0180.comment.summary",
         "cautionId": "node.gunfight_0180.comment.caution",
         "eventNoteId": "node.gunfight_0180.comment.eventNote",
-        "selectId": "node.gunfight_0180.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "gunfight",
-            "nodeId": "gunfight_0190"
-          },
-          {
-            "kind": "node",
-            "sectionId": "gunfight",
-            "nodeId": "gunfight_0200"
-          },
-          {
-            "kind": "node",
-            "sectionId": "gunfight",
-            "nodeId": "gunfight_0210"
-          },
-          {
-            "kind": "node",
-            "sectionId": "gunfight",
-            "nodeId": "gunfight_0190"
-          }
-        ],
         "events": [
           false,
           false,
@@ -392,7 +369,7 @@
     },
     {
       "id": "gunfight_0200",
-      "returnsToReducedMenu": true,
+      "returnsToReducedMenu": "0425:1663",
       "kind": "option",
       "textId": "node.gunfight_0200.text",
       "jumps": [],
@@ -405,7 +382,7 @@
     },
     {
       "id": "gunfight_0210",
-      "returnsToReducedMenu": true,
+      "returnsToReducedMenu": "0425:1758",
       "kind": "option",
       "textId": "node.gunfight_0210.text",
       "jumps": [],

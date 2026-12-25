@@ -1,4 +1,4 @@
-import { findRouteCommit } from '@clannad/core/menu-table'
+import { findRouteCommit, menuHints } from '@clannad/core/menu-table'
 import { nodeLabels, routeTextResolver } from '@clannad/core/node-labels'
 export { routeTextResolver }
 import { skipBadgeKind } from '@clannad/core/skip-causes'
@@ -600,6 +600,26 @@ export function localizeSection(
       text: label(node),
     }
   }
+  const loops = menuHints(section)
+  function loopHint(id: string) {
+    const hint = loops.get(id)
+    if (!hint) return
+    const template = text(core, 'loop.' + hint.kind)
+    switch (hint.kind) {
+      case 'reduced':
+        return renderTemplateSegments(template, [pathLink(hint.exit), ...hint.detours.map(pathLink)])
+      case 'master':
+        return renderTemplateSegments(template, [])
+      case 'return':
+        return renderTemplateSegments(template, [hint.date, hint.event, hint.menu].map(pathLink))
+      case 'search':
+        return renderTemplateSegments(template, [
+          pathLink(hint.menu),
+          { kind: 'text', text: String(hint.rooms) },
+          ...[hint.check, hint.choice, hint.yes, hint.no].map(pathLink),
+        ])
+    }
+  }
   const quizAsides = new Map<string, string[]>()
   const quizOwners = new Map<
     string,
@@ -738,6 +758,7 @@ export function localizeSection(
           : localizedComment
       if (!node.comment?.selectId) {
         const derivedSegments =
+          loopHint(node.id) ??
           deriveDeadlineHint(section, node, label, context, core) ??
           deriveRouteCommitHint(section, node, label, core, context.routeText)
         if (derivedSegments?.length) {
