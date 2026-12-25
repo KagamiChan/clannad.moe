@@ -170,6 +170,20 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
         ({g with endingSummaries := g.endingSummaries.map fun s =>
           if s.id == "nagisa_2010" then {s with awards := #[]} else s},
           "endingSummary/nagisa_2010", .endingSummary),
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "tomoyo_0950" then {s with awards := s.awards.filter (·.cardId != "tomoyo_0930")} else s},
+          "endingSummary/tomoyo_0950", .endingSummary),
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "after_story_1860" then
+            {s with awards := s.awards.push {cardId := "after_story_0630", flag := 8, orbs := 1, conditional := some true}}
+          else s},
+          "endingSummary/after_story_1860", .endingSummary),
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "sunohara_0570" then {s with repeatOnlyFlag := none} else s},
+          "endingSummary/sunohara_0570", .endingSummary),
+        ({g with endingSummaries := g.endingSummaries.map fun s =>
+          if s.id == "misae_0140" then {s with awards := s.awards.map fun a => {a with spend := some true}} else s},
+          "endingSummary/misae_0140", .endingSummary),
         -- Reject fake choice gate using existing nodes not on paths to target
         ({g with endingSummaries := g.endingSummaries.map fun s =>
           if s.id == "kappei_0270" then

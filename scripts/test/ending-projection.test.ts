@@ -11,7 +11,11 @@ test('an ending may bypass a condition even when only one arm reaches it', () =>
 
 test('separate replay alternatives and conditional awards from first-clear awards', () => {
   const ending = data.endingSummaries!.find((summary) => summary.id === 'after_story_1860')!
-  assert.ok(ending.gates.every((gate) => gate.kind !== 'orbs' && !(gate.kind === 'choice' && gate.menuId === 'after_story_1680')))
+  assert.ok(
+    ending.gates.every(
+      (gate) => gate.kind !== 'orbs' && !(gate.kind === 'choice' && gate.menuId === 'after_story_1680'),
+    ),
+  )
   assert.deepEqual(ending.alternatives, [
     [{ kind: 'choice', menuId: 'after_story_1680', choiceIds: ['after_story_1700'] }],
     [{ kind: 'orbs', exact: 13, matches: false }],

@@ -945,6 +945,23 @@ private def evalObservationRange (prep : PreparedCorpus) (g : Export) (nodes : N
     out := evalObservationTrace prep g nodes events flags endings resumesByStart trace out
   return out
 
+/-- Walk forward from an award independently of the producer's reverse
+outcome labels. An award shared by divergent endings or an exit from this
+section does not belong to either ending's summary. -/
+private def exclusiveToEnding (nodes : Nodes) (onPath : Std.HashSet String)
+    (award ending : String) : Bool := Id.run do
+  let mut todo := [award]
+  let mut seen : Std.HashSet String := {}
+  while !todo.isEmpty do
+    let id :: rest := todo | break
+    todo := rest
+    if !onPath.contains id then return false
+    if id == ending || seen.contains id then continue
+    seen := seen.insert id
+    let some n := nodes[id]? | return false
+    for edge in n.edges do todo := edge.to :: todo
+  return true
+
 private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes : Nodes)
     (endings : Std.HashMap String Nat) (out : Results) : Results := Id.run do
   let mut expected : Std.HashMap String (String × String) := {}
@@ -1166,7 +1183,21 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
         | _, _ => gErrs := gErrs.push "malformed clear gate"
       | other => gErrs := gErrs.push s!"unknown gate kind {other}"
       return gErrs
+    let mut repeats := #[]
+    for (card, flag) in clearAwardFlags.toList do
+      if nodeSection[card]? != some expSec || lightOutcomeSet.contains card then continue
+      let belongs := expKind != "wish" && exclusiveToEnding nodes onPath card s.id
+      if (s.awards.any (·.cardId == card)) != belongs then
+        errs := errs.push s!"wrong ending award membership for {card}"
+      if flag != g.replayClear && holdsOnEveryPath (fun pg =>
+          pg.kind == "clear" && pg.flag == some flag && pg.matches == some true) then
+        repeats := repeats.push flag
+    if s.repeatOnlyFlag != (if repeats.size == 1 then repeats[0]? else none) then
+      errs := errs.push s!"incorrect repeat-only flag for {s.id}"
+    let mut awardIds : Std.HashSet String := {}
     for a in s.awards do
+      if awardIds.contains a.cardId then errs := errs.push s!"duplicate award {a.cardId}"
+      awardIds := awardIds.insert a.cardId
       unless onPath.contains a.cardId do
         errs := errs.push s!"award {a.cardId} not on paths to {s.id}"
       match nodes[a.cardId]?.bind (·.award) with
@@ -1178,6 +1209,8 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
         if clearAwardFlags[a.cardId]? != some a.flag then
           errs := errs.push s!"award {a.cardId} flag {a.flag} not in section clearAwards"
         let isLight := lightOutcomeSet.contains a.cardId
+        if isLight && (expKind != "wish" || s.id != a.cardId) then
+          errs := errs.push s!"misplaced wish spend {a.cardId}"
         if (a.spend == some true) != isLight then
           errs := errs.push s!"award {a.cardId} spend mismatch"
         unless out["award/" ++ a.cardId]?.any (·.status == "PASS") do
@@ -1200,9 +1233,11 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
               errs := errs.push s!"unconditional orb award {a.cardId} must be marked firstClearOnly"
           unless out["repeat/" ++ a.cardId]?.any (·.status == "PASS") do
             errs := errs.push s!"repeat/{a.cardId} did not PASS"
-        else if a.firstClearOnly == some true then
-          errs := errs.push s!"spend award {a.cardId} cannot be firstClearOnly"
+        else if a.firstClearOnly == some true || a.conditional == some true then
+          errs := errs.push s!"invalid award modifiers for spend {a.cardId}"
       else
+        if a.spend == some true || a.conditional == some true || a.firstClearOnly == some true then
+          errs := errs.push s!"invalid award modifiers for clear {a.cardId}"
         if a.cardId != s.id then
           errs := errs.push s!"clear award cardId {a.cardId} != {s.id}"
         if endings[s.id]? != some a.flag then
@@ -1286,8 +1321,6 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
           errs := errs.push s!"repeatOnlyFlag {f} not a clearAward"
         unless out["repeat/" ++ cardId]?.any (·.status == "PASS") do
           errs := errs.push s!"repeat/{cardId} did not PASS for repeatOnlyFlag"
-        let hasGate := holdsOnEveryPath fun pg => pg.kind == "clear" && pg.flag == some f && pg.matches == some true
-        unless hasGate do errs := errs.push s!"clear({f}, true) does not hold on all paths for repeatOnlyFlag"
     let replayOnPath := existsOnPath fun pg => pg.kind == "clear" && pg.flag == some g.replayClear
     if s.replayBranchFlag != (if replayOnPath then some g.replayClear else none) then
       errs := errs.push s!"incorrect replay branch flag for {s.id}"

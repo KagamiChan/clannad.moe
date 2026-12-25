@@ -366,25 +366,21 @@ export function projectEndingSummaries(
       })
     }
 
-    // 4. Repeat-only flag (every boundary path requires clear(flag, true)) and replayBranchFlag (graph.replayClear).
-    let repeatOnlyFlag: number | undefined
-    const boundaryClearTrueFlags = boundary.map((b) => {
-      const fromGates = !entriesForSection.has(b.from) ? (nodeMap.get(b.from)?.gates ?? []) : []
-      const gates = [...fromGates, ...(b.edge.gates ?? []), ...(nodeMap.get(b.to)?.gates ?? [])]
-      return new Set(gates.flatMap((g) => (g.kind === 'clear' && g.matches ? [g.flag] : [])))
-    })
-    if (boundaryClearTrueFlags.length > 0) {
-      const commonTrue = [...boundaryClearTrueFlags[0]].filter(
-        (flag) => flag !== graph.replayClear && boundaryClearTrueFlags.every((set) => set.has(flag)),
+    // A repeat ending requires a previous award from the same route on every path.
+    const repeatFlags = [...clearAwardCards].flatMap(([card, flag]) => {
+      if (nodeMap.get(card)?.section !== secIdx || lightOutcomeCards.has(card) || flag === graph.replayClear) return []
+      const hasClear = (gate: Gate) => gate.kind === 'clear' && gate.flag === flag && gate.matches
+      return holdsOnEveryPath(
+        id,
+        canReachTarget,
+        entries,
+        (node) => Boolean(node.gates?.some(hasClear)),
+        (_from, edge) => Boolean(edge.gates?.some(hasClear)),
       )
-      if (commonTrue.length === 1 && clearAwardCards.size > 0) {
-        // Confirm flag corresponds to an orb clear award (repeat bypass target like sunohara_0570).
-        const targetCard = graph.clears[commonTrue[0]]
-        if (targetCard && clearAwardCards.has(targetCard)) {
-          repeatOnlyFlag = commonTrue[0]
-        }
-      }
-    }
+        ? [flag]
+        : []
+    })
+    const repeatOnlyFlag = repeatFlags.length === 1 ? repeatFlags[0] : undefined
 
     let replayBranchFlag: number | undefined
     const hasReplayClearGate = (gates: readonly Gate[] | undefined) =>
@@ -481,16 +477,14 @@ export function projectEndingSummaries(
       )
     }
     const conditionCardSet = new Set([...onPath].filter((nid) => abstractedNodes.has(nid) && !isPureAwardGuard(nid)))
-    const conditionCards: EndingSummaryConditionCard[] = [...conditionCardSet]
-      .sort()
-      .flatMap((cardId) => {
-        if (!doms.has(cardId)) return []
-        const pn = nodeMap.get(cardId)
-        const allBranches = [...new Set((pn?.edges ?? []).map((e) => e.to))]
-        const onPathBranches = allBranches.filter((branchId) => onPath.has(branchId))
-        if (onPathBranches.length !== 1 || onPathBranches.length >= allBranches.length) return []
-        return [{ cardId, branchId: onPathBranches[0] }]
-      })
+    const conditionCards: EndingSummaryConditionCard[] = [...conditionCardSet].sort().flatMap((cardId) => {
+      if (!doms.has(cardId)) return []
+      const pn = nodeMap.get(cardId)
+      const allBranches = [...new Set((pn?.edges ?? []).map((e) => e.to))]
+      const onPathBranches = allBranches.filter((branchId) => onPath.has(branchId))
+      if (onPathBranches.length !== 1 || onPathBranches.length >= allBranches.length) return []
+      return [{ cardId, branchId: onPathBranches[0] }]
+    })
 
     // 5c. Minimal decisive choice / observation gates:
     //     - Unconditional gates (`gates`) MUST hold on EVERY in-section path to `id`.
@@ -568,15 +562,15 @@ export function projectEndingSummaries(
     }
 
     for (const gate of [...requiredHistory, ...(boundary.length === 1 ? (boundaryBranches[0] ?? []) : [])]) {
-        if (gate.kind === 'choice') {
-          if (summaryGateHoldsOnEveryPath(id, canReachTarget, entries, gate)) {
-            recordChoice(gate.menuId, gate.choiceIds, Boolean(gate.school))
-          }
-        } else if (gate.kind === 'observed') {
-          if (summaryGateHoldsOnEveryPath(id, canReachTarget, entries, gate)) {
-            if (!otherHistoryGates.some((g) => gateKey(g) === gateKey(gate))) otherHistoryGates.push(gate)
-          }
+      if (gate.kind === 'choice') {
+        if (summaryGateHoldsOnEveryPath(id, canReachTarget, entries, gate)) {
+          recordChoice(gate.menuId, gate.choiceIds, Boolean(gate.school))
         }
+      } else if (gate.kind === 'observed') {
+        if (summaryGateHoldsOnEveryPath(id, canReachTarget, entries, gate)) {
+          if (!otherHistoryGates.some((g) => gateKey(g) === gateKey(gate))) otherHistoryGates.push(gate)
+        }
+      }
     }
 
     const choiceGates: EndingSummaryGate[] = []
