@@ -321,6 +321,32 @@ private def verifyBatchMutationsTest : IO Unit := do
     let outB := dir / "out-b.json"
     let outErr := dir / "out-err.json"
     let outA2 := dir / "out-a2.json"
+    let outTargetOk := dir / "out-target-ok.json"
+    let outTargetUnknown := dir / "out-target-unknown.json"
+    let outTargetBadDomain := dir / "out-target-bad-domain.json"
+    let plannerGraphFile := dir / "planner-graph.json"
+    IO.FS.writeFile plannerGraphFile (String.intercalate "\n" [
+      "{",
+      "  \"roots\": { \"school\": \"a_node\", \"after\": \"a_node\" },",
+      "  \"targets\": [",
+      "    { \"id\": \"a_node\", \"kind\": \"event\", \"routes\": [[]] },",
+      "    { \"id\": \"other_node\", \"kind\": \"event\", \"routes\": [[]] }",
+      "  ],",
+      "  \"events\": [],",
+      "  \"hints\": [],",
+      "  \"clears\": {},",
+      "  \"menus\": [],",
+      "  \"forks\": {},",
+      "  \"nodes\": [",
+      "    { \"id\": \"a_node\", \"edges\": [] },",
+      "    { \"id\": \"other_node\", \"edges\": [] }",
+      "  ],",
+      "  \"school\": { \"requires\": 0, \"records\": [] },",
+      "  \"transfers\": { \"keys\": [], \"runs\": [] },",
+      "  \"endings\": [],",
+      "  \"resumes\": []",
+      "}"
+    ] ++ "\n")
     let summaryFile := dir / "summary.json"
     let manifestFile := dir / "manifest.json"
     let manifest : Verify.BatchMutationManifest := {
@@ -330,7 +356,10 @@ private def verifyBatchMutationsTest : IO Unit := do
         { id := "case-a1", dataDir := dataA.toString, output := outA1.toString, sectionId := some "sec-a", only := some "badges", strict := true },
         { id := "case-b", dataDir := dataB.toString, output := outB.toString, sectionId := some "sec-b", only := some "badges", strict := true },
         { id := "case-unknown-section", dataDir := dataA.toString, output := outErr.toString, sectionId := some "missing", only := some "badges", strict := true },
-        { id := "case-a2", dataDir := dataA.toString, output := outA2.toString, sectionId := some "sec-a", only := some "badges", strict := true }
+        { id := "case-a2", dataDir := dataA.toString, output := outA2.toString, sectionId := some "sec-a", only := some "badges", strict := true },
+        { id := "case-target-ok", dataDir := dataA.toString, output := outTargetOk.toString, only := some "planner", targetId := some "a_node", plannerGraph := some plannerGraphFile.toString, strict := true },
+        { id := "case-target-unknown", dataDir := dataA.toString, output := outTargetUnknown.toString, only := some "planner", targetId := some "missing_target", plannerGraph := some plannerGraphFile.toString, strict := true },
+        { id := "case-target-bad-domain", dataDir := dataA.toString, output := outTargetBadDomain.toString, only := some "badges", targetId := some "a_node", strict := true }
       ]
     }
     IO.FS.writeFile manifestFile ((Lean.toJson manifest).pretty ++ "\n")
@@ -346,20 +375,31 @@ private def verifyBatchMutationsTest : IO Unit := do
     let summary ← IO.ofExcept (Lean.fromJson? (α := Verify.BatchMutationSummary) summaryJson)
     unless summary.schemaVersion == 1 do
       throw (IO.userError s!"unexpected batch summary schemaVersion {summary.schemaVersion}")
-    unless summary.cacheHits == 1 && summary.cacheMisses == 2 do
-      throw (IO.userError s!"expected 1 cache hit and 2 misses, got {summary.cacheHits} hits and {summary.cacheMisses} misses")
+    unless summary.cacheHits == 3 && summary.cacheMisses == 2 do
+      throw (IO.userError s!"expected 3 cache hits and 2 misses, got {summary.cacheHits} hits and {summary.cacheMisses} misses")
     let ids := summary.cases.map (·.id)
-    unless ids == #["case-a1", "case-b", "case-unknown-section", "case-a2"] do
+    unless ids == #["case-a1", "case-b", "case-unknown-section", "case-a2", "case-target-ok", "case-target-unknown", "case-target-bad-domain"] do
       throw (IO.userError s!"batch summary cases out of manifest order: {repr ids}")
     let hits := summary.cases.map (·.cacheHit)
-    unless hits == #[false, false, false, true] do
+    unless hits == #[false, false, false, true, true, true, false] do
       throw (IO.userError s!"unexpected cacheHit flags: {repr hits}")
     let codes := summary.cases.map (·.exitCode)
-    unless codes == #[0, 0, 1, 0] do
+    unless codes == #[0, 0, 1, 0, 0, 1, 1] do
       throw (IO.userError s!"unexpected batch case exit codes: {repr codes}")
-    for outFile in #[outA1, outB, outA2] do
+    let unknownErr := summary.cases[5]!.error.getD ""
+    unless (unknownErr.splitOn "unknown planner target missing_target").length > 1 do
+      throw (IO.userError s!"expected unknown planner target error, got: {unknownErr}")
+    let badDomainErr := summary.cases[6]!.error.getD ""
+    unless (badDomainErr.splitOn "--target requires --only planner").length > 1 do
+      throw (IO.userError s!"expected --target domain error, got: {badDomainErr}")
+    for outFile in #[outA1, outB, outA2, outTargetOk] do
       unless ← outFile.pathExists do
         throw (IO.userError s!"expected isolated report file at {outFile}")
+    let targetReportJson ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile outTargetOk))
+    let targetReport ← IO.ofExcept (Lean.fromJson? (α := Verify.Report) targetReportJson)
+    let targetFindingIds := targetReport.results.map (·.id)
+    unless targetFindingIds == #["target/a_node"] do
+      throw (IO.userError s!"expected only target/a_node finding, got {repr targetFindingIds}")
 
 def main (_args : List String) : IO Unit := do
   guideReloadTest

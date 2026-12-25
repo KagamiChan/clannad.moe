@@ -1933,6 +1933,17 @@ def joinCompare (ph2 : ComparePhase2) : IO (Array Finding) := do
   out := mergeResults out (← IO.wait ph2.targetTask >>= IO.ofExcept)
   return sortFindings out
 
+def compareTargetIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
+    (db : Corpus) (targetId : String) (baseIdx : Option Tags := none) : IO (Array Finding) := do
+  let (picks,idx,forks,shared,exits,baseExpected,_,clearAwards) :=
+    prepareSkeleton p c book table baseIdx
+  let stubPrep : PreparedCorpus :=
+    ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,#[],clearAwards,{}⟩
+  let findings := sortFindings (evalTargets stubPrep g (some targetId))
+  if findings.isEmpty then
+    throw (IO.userError s!"unknown planner target {targetId}")
+  return findings
+
 def compareIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) (baseIdx : Option Tags := none) : IO (Array Finding) := do
   let ph1 ← launchComparePhase1 p c g book table db baseIdx

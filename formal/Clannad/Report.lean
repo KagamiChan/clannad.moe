@@ -611,17 +611,22 @@ def refreshOpenGaps (p : Program) (c : Catalog) (book chapters : Array Guide.Sec
         let wt1 ← IO.monoNanosNow
         return elapsedMs wt0 wt1
     | none => pure none
-  let plannerPh1 ← match planner with
-    | some g => some <$> Planner.launchComparePhase1 p c g book table d.db (some baseTags)
-    | none => pure none
+  let plannerPh1 ← match planner, opts.targetId with
+    | some g, none => some <$> Planner.launchComparePhase1 p c g book table d.db (some baseTags)
+    | _, _ => pure none
+  let plannerTargetTask ← match planner, opts.targetId with
+    | some g, some targetId =>
+      some <$> IO.asTask (Planner.compareTargetIO p c g book table d.db targetId (some baseTags))
+    | _, _ => pure none
   let domainPh2 ← advanceDomainPhase2 domainPh1
   let plannerPh2 ← match plannerPh1 with
     | some ph1 => some <$> Planner.advanceComparePhase2 ph1
     | none => pure none
   let domainReport ← joinDomains domainPh2
-  let plannerRows ← match plannerPh2 with
-    | some ph2 => Planner.joinCompare ph2
-    | none => pure #[]
+  let plannerRows ← match plannerPh2, plannerTargetTask with
+    | some ph2, _ => Planner.joinCompare ph2
+    | none, some task => IO.wait task >>= IO.ofExcept
+    | none, none => pure #[]
   let writeMs ← match writeTask with
     | some task => some <$> (IO.wait task >>= IO.ofExcept)
     | none => pure none
@@ -813,6 +818,7 @@ structure BatchMutationCase where
   output : String
   sectionId : Option String := none
   only : Option String := none
+  targetId : Option String := none
   plannerGraph : Option String := none
   strict : Bool := true
   deriving FromJson, ToJson, Inhabited
@@ -900,6 +906,7 @@ def verifyBatchMutations (p : Program) (manifestPath corpusPath : System.FilePat
         plannerGraph := entry.plannerGraph.map System.FilePath.mk
         sectionId := entry.sectionId
         only := onlyDomain
+        targetId := entry.targetId
         strict := entry.strict
         output := some entry.output
       }

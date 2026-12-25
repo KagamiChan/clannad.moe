@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'vitest'
+import { buildPlannerExport } from '../planner/export-planner-graph.ts'
 import {
   DECLARATION_FAMILIES,
   applyJsonPatches,
@@ -179,6 +180,188 @@ test('mutation corpus and runner reject combining --only planner with --section'
         ),
       /--only planner cannot be combined with --section/,
     )
+
+    const badTargetCorpusPath = path.join(tmpDir, 'bad-target-corpus.json')
+    fs.writeFileSync(
+      badTargetCorpusPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        mutations: [
+          {
+            id: 'bad-target-scope',
+            family: 'targetRule',
+            description: 'targetId without only: planner',
+            file: 'sections/tomoyo.json',
+            patches: [{ op: 'test', path: '/sectionId', value: 'tomoyo' }],
+            scope: { only: 'history', targetId: 'tomoyo_0520' },
+            expected: 'known-gap',
+          },
+        ],
+      }),
+    )
+    assert.throws(() => loadMutationCorpus(badTargetCorpusPath), /scope\.targetId requires scope\.only === 'planner'/)
+
+    const badTargetNoOnlyPath = path.join(tmpDir, 'bad-target-no-only.json')
+    fs.writeFileSync(
+      badTargetNoOnlyPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        mutations: [
+          {
+            id: 'bad-target-no-only',
+            family: 'targetRule',
+            description: 'targetId without only',
+            file: 'sections/tomoyo.json',
+            patches: [{ op: 'test', path: '/sectionId', value: 'tomoyo' }],
+            scope: { targetId: 'tomoyo_0520' },
+            expected: 'known-gap',
+          },
+        ],
+      }),
+    )
+    assert.throws(() => loadMutationCorpus(badTargetNoOnlyPath), /scope\.targetId requires scope\.only === 'planner'/)
+
+    const badTargetCase: MutationCase = {
+      id: 'bad-target-scope',
+      family: 'targetRule',
+      description: 'targetId without only: planner',
+      file: 'sections/tomoyo.json',
+      patches: [{ op: 'test', path: '/sectionId', value: 'tomoyo' }],
+      scope: { only: 'history', targetId: 'tomoyo_0520' },
+      expected: 'known-gap',
+    }
+    await assert.rejects(
+      () =>
+        runMutationCase(badTargetCase, {
+          corpusPath: '/tmp/nonexistent-corpus.json',
+          verifyBin: '/tmp/nonexistent-bin',
+        }),
+      /--target requires --only planner/,
+    )
+    await assert.rejects(
+      () =>
+        runMutationSuite([badTargetCase], {
+          corpusPath: '/tmp/nonexistent-corpus.json',
+          verifyBin: '/tmp/nonexistent-bin',
+        }),
+      /--target requires --only planner/,
+    )
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('target-scoped planner mutations forward --target, serialize targetId, and skip hints/resumes', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clannad-mutation-target-test-'))
+  try {
+    const dataDir = path.join(tmpDir, 'data')
+    fs.mkdirSync(path.join(dataDir, 'sections'), { recursive: true })
+    fs.writeFileSync(path.join(dataDir, 'sections', 'tomoyo.json'), JSON.stringify({ flag: 15 }) + '\n')
+
+    const entry: MutationCase = {
+      id: 'case-planner-target',
+      family: 'targetRule',
+      description: 'target-scoped planner check',
+      file: 'sections/tomoyo.json',
+      patches: [{ op: 'replace', path: '/flag', value: 14 }],
+      scope: { only: 'planner', targetId: 'tomoyo_0520' },
+      expected: 'known-gap',
+    }
+
+    // 1. runMutationCase forwards --only planner --target tomoyo_0520 to clannad-verify.
+    let capturedVerifyArgs: string[] = []
+    const caseResult = await runMutationCase(entry, {
+      corpusPath: path.join(tmpDir, 'corpus.json'),
+      verifyBin: path.join(tmpDir, 'clannad-verify'),
+      dataDir,
+      commandRunner: async (_cmd, args) => {
+        const script = args[0] ?? ''
+        if (script.endsWith('validate.ts')) {
+          return { exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }
+        }
+        if (script.endsWith('export-planner-graph.ts')) {
+          fs.writeFileSync(args[args.length - 1], JSON.stringify({ nodes: [] }) + '\n')
+          return { exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }
+        }
+        capturedVerifyArgs = args
+        const reportPath = args[args.indexOf('--json') + 1]
+        fs.writeFileSync(
+          reportPath,
+          JSON.stringify({ results: [{ kind: 'planner', id: 'target/tomoyo_0520', status: 'PASS', message: '' }] }),
+        )
+        return { exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }
+      },
+    })
+    assert.equal(caseResult.actual, 'passed')
+    assert.equal(capturedVerifyArgs[capturedVerifyArgs.indexOf('--only') + 1], 'planner')
+    assert.equal(capturedVerifyArgs[capturedVerifyArgs.indexOf('--target') + 1], 'tomoyo_0520')
+
+    // 2. runMutationSuite serializes targetId into BatchMutationManifestCase and passes skipHintsAndResumes.
+    let capturedManifest: BatchMutationManifest | undefined
+    let capturedExportOptions: unknown
+    const suiteResults = await runMutationSuite([entry], {
+      corpusPath: path.join(tmpDir, 'corpus.json'),
+      verifyBin: path.join(tmpDir, 'clannad-verify'),
+      dataDir,
+      validateRunner: () => ({ outcome: { status: 'passed' }, guide: {} as never }),
+      plannerExportRunner: (_guide, outputPath, _planner, options) => {
+        capturedExportOptions = options
+        fs.writeFileSync(outputPath, JSON.stringify({ nodes: [] }) + '\n')
+        return { status: 'passed' }
+      },
+      commandRunner: async (_cmd, args) => {
+        const manifestPath = args[args.indexOf('--batch-mutations') + 1]
+        capturedManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as BatchMutationManifest
+        const c = capturedManifest.cases[0]
+        fs.writeFileSync(
+          c.output,
+          JSON.stringify({ results: [{ kind: 'planner', id: 'target/tomoyo_0520', status: 'PASS', message: '' }] }),
+        )
+        fs.writeFileSync(
+          capturedManifest.resultsOutput,
+          JSON.stringify({
+            schemaVersion: 1,
+            corpusParseMs: 1,
+            cacheHits: 0,
+            cacheMisses: 1,
+            cases: [{ id: c.id, exitCode: 0, error: null, cacheHit: false, durationMs: 2 }],
+          }),
+        )
+        return { exitCode: 0, signal: null, error: null, stdout: '', stderr: '' }
+      },
+    })
+    assert.equal(suiteResults[0].actual, 'passed')
+    assert.deepEqual(capturedExportOptions, { skipHintsAndResumes: true })
+    assert.equal(capturedManifest?.cases[0].only, 'planner')
+    assert.equal(capturedManifest?.cases[0].targetId, 'tomoyo_0520')
+
+    // 3. buildPlannerExport with skipHintsAndResumes skips resumes & hints while preserving targets/events.
+    const syntheticGuide = {
+      menuTable: {
+        bindings: [{ role: 'live-choice', parentId: 'm1', scriptMenuId: 's1', choiceNodes: ['c1'] }],
+      },
+      saves: {
+        clears: [{ kind: 'clear', flag: 15, endings: ['tomoyo_end'] }],
+        events: [{ key: 'combo_64', target: 'tomoyo_0520', both: [42] }],
+        school: { requires: 0, records: [] },
+      },
+      achievements: [{ kind: 'target', targetId: 'tomoyo_0520', flag: 99 }],
+    } as unknown as Parameters<typeof buildPlannerExport>[0]
+    const syntheticGraph = {
+      roots: { school: 'start', after: 'after' },
+      nodes: [{ id: 'tomoyo_0520', edges: [] }],
+      targets: [{ id: 'tomoyo_0520', kind: 'achievement', routes: [[]] }],
+      clears: {},
+      forks: {},
+      transfers: { keys: [], runs: [] },
+    } as unknown as Parameters<typeof buildPlannerExport>[1]
+
+    const exported = buildPlannerExport(syntheticGuide, syntheticGraph, { skipHintsAndResumes: true })
+    assert.deepEqual(exported.hints, [])
+    assert.deepEqual(exported.resumes, [])
+    assert.deepEqual(exported.targets, [{ id: 'tomoyo_0520', kind: 'achievement', routes: [[]], flag: 99 }])
+    assert.deepEqual(exported.events, [{ key: 'combo_64', target: 'tomoyo_0520', flag: 42 }])
+    assert.deepEqual(exported.endings, [['tomoyo_end', 15]])
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }

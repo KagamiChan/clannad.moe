@@ -113,7 +113,7 @@
         { "op": "test", "path": "/nodes/51/targetRule/clear", "value": 15 },
         { "op": "replace", "path": "/nodes/51/targetRule/clear", "value": 14 }
       ],
-      "scope": { "only": "planner" },
+      "scope": { "only": "planner", "targetId": "tomoyo_0520" },
       "expected": "known-gap"
     },
     {
