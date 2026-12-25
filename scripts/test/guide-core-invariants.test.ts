@@ -128,33 +128,19 @@ test('node indexes follow the manifest and retain displayed owners across locali
   const ids = guide.manifest.routes.flatMap((route) =>
     route.sections.flatMap(({ sectionId }) => guide.sections.get(sectionId)!.nodes.map((n) => n.id)),
   )
-
   const markedGuide = loadGuide((file) => {
     const raw = readGuideJson(file)
     const match = /^locales\/(en|zh|ja)\/(.+)\.json$/.exec(file)
     if (!match) return raw
     const [, lang, chunk] = match
     const values = (raw as { values: Record<string, string> }).values
-    if (chunk === 'core') {
-      values['route.sunohara.name'] = `${lang}:sunohara-route`
-    } else if (chunk === 'sections/public/apr-14') {
+    if (chunk === 'sections/public/apr-14') {
       values['node.apr14_0010.text'] = `${lang}:direct-text`
     } else if (chunk === 'sections/public/apr-15') {
       values['node.apr15_0030.text'] = `${lang}:choice-target-text`
     } else if (chunk === 'sections/misae') {
-      values['node.misae_0150.text'] = `${lang}:plain-ending-text`
-      values['node.misae_0150.safeTag'] = `${lang}:plain-ending-tag`
-      values['node.misae_0150.guideNote'] = `${lang}:plain-ending-note`
-    } else if (chunk === 'sections/public/apr-23') {
-      values['node.apr23_0530.text'] = `${lang}:ref-parent`
-      values['node.apr23_0540.text'] = `${lang}:ref-choice`
-      values['node.apr23_0560.text'] = `${lang}:node-ref-ending-text`
-      values['node.apr23_0560.safeTag'] = `${lang}:node-ref-ending-tag`
-      values['node.apr23_0560.guideNote'] = `At {0} pick {1} (${lang}).`
-    } else if (chunk === 'sections/sunohara') {
-      values['node.sunohara_0570.text'] = `${lang}:route-ref-ending-text`
-      values['node.sunohara_0570.safeTag'] = `${lang}:route-ref-ending-tag`
-      values['node.sunohara_0570.guideNote'] = `Clear {0} again (${lang}).`
+      values['node.misae_0150.text'] = `${lang}:ending-text`
+      values['node.misae_0150.safeTag'] = `${lang}:ending-tag`
     }
     return raw
   })
@@ -172,56 +158,17 @@ test('node indexes follow the manifest and retain displayed owners across locali
     })
     assert.deepEqual(marked.misae_0150, {
       sectionId: 'misae',
-      text: `${lang}:plain-ending-text`,
+      text: `${lang}:ending-text`,
       endingMeta: {
-        safeTag: `${lang}:plain-ending-tag`,
-        guideNote: `${lang}:plain-ending-note`,
-      },
-    })
-    assert.deepEqual(marked.apr23_0560, {
-      sectionId: 'public/apr-23',
-      text: `${lang}:node-ref-ending-text`,
-      endingMeta: {
-        safeTag: `${lang}:node-ref-ending-tag`,
-        guideNote: `At ${lang}:ref-parent pick ${lang}:ref-choice (${lang}).`,
-        guideNoteSegments: [
-          { kind: 'text', text: 'At ' },
-          {
-            kind: 'ref',
-            text: `${lang}:ref-parent`,
-            ref: { kind: 'node', sectionId: 'public/apr-23', nodeId: 'apr23_0530' },
-          },
-          { kind: 'text', text: ' pick ' },
-          {
-            kind: 'ref',
-            text: `${lang}:ref-choice`,
-            ref: { kind: 'node', sectionId: 'public/apr-23', nodeId: 'apr23_0540' },
-          },
-          { kind: 'text', text: ` (${lang}).` },
-        ],
-      },
-    })
-    assert.deepEqual(marked.sunohara_0570, {
-      sectionId: 'sunohara',
-      text: `${lang}:route-ref-ending-text`,
-      endingMeta: {
-        safeTag: `${lang}:route-ref-ending-tag`,
-        guideNote: `Clear ${lang}:sunohara-route again (${lang}).`,
-        guideNoteSegments: [
-          { kind: 'text', text: 'Clear ' },
-          { kind: 'ref', text: `${lang}:sunohara-route`, ref: { kind: 'route', routeId: 'sunohara' } },
-          { kind: 'text', text: ` again (${lang}).` },
-        ],
+        safeTag: `${lang}:ending-tag`,
+        guideNote: '',
       },
     })
 
     const index = buildNodeIndex(lang)
-    const core = guide.chunkValues(lang, 'core')
     const apr14 = guide.chunkValues(lang, 'sections/public/apr-14')
     const apr15 = guide.chunkValues(lang, 'sections/public/apr-15')
     const misae = guide.chunkValues(lang, 'sections/misae')
-    const apr23 = guide.chunkValues(lang, 'sections/public/apr-23')
-    const sunohara = guide.chunkValues(lang, 'sections/sunohara')
 
     assert.deepEqual(Object.keys(index), ids)
     assert.deepEqual(index.apr14_0010, {
@@ -237,50 +184,9 @@ test('node indexes follow the manifest and retain displayed owners across locali
       text: misae['node.misae_0150.text'],
       endingMeta: {
         safeTag: misae['node.misae_0150.safeTag'],
-        guideNote: misae['node.misae_0150.guideNote'],
+        guideNote: '',
       },
     })
-
-    const nodeRefEnding = index.apr23_0560
-    assert.equal(nodeRefEnding.sectionId, 'public/apr-23')
-    assert.equal(nodeRefEnding.text, apr23['node.apr23_0560.text'])
-    assert.equal(nodeRefEnding.endingMeta?.safeTag, apr23['node.apr23_0560.safeTag'])
-    const nodeRefSegments = nodeRefEnding.endingMeta?.guideNoteSegments
-    assert.ok(nodeRefSegments?.length)
-    assert.equal(nodeRefEnding.endingMeta?.guideNote, selectSegmentText(nodeRefSegments))
-    assert.doesNotMatch(nodeRefEnding.endingMeta?.guideNote ?? '', /\{\d+\}/)
-    assert.deepEqual(
-      nodeRefSegments
-        .filter((segment) => segment.kind === 'ref')
-        .sort((a, b) =>
-          a.ref.kind === 'node' && b.ref.kind === 'node' ? a.ref.nodeId.localeCompare(b.ref.nodeId) : 0,
-        ),
-      [
-        {
-          kind: 'ref',
-          text: apr23['node.apr23_0530.text'],
-          ref: { kind: 'node', sectionId: 'public/apr-23', nodeId: 'apr23_0530' },
-        },
-        {
-          kind: 'ref',
-          text: apr23['node.apr23_0540.text'],
-          ref: { kind: 'node', sectionId: 'public/apr-23', nodeId: 'apr23_0540' },
-        },
-      ],
-    )
-
-    const routeRefEnding = index.sunohara_0570
-    assert.equal(routeRefEnding.sectionId, 'sunohara')
-    assert.equal(routeRefEnding.text, sunohara['node.sunohara_0570.text'])
-    assert.equal(routeRefEnding.endingMeta?.safeTag, sunohara['node.sunohara_0570.safeTag'])
-    const routeRefSegments = routeRefEnding.endingMeta?.guideNoteSegments
-    assert.ok(routeRefSegments?.length)
-    assert.equal(routeRefEnding.endingMeta?.guideNote, selectSegmentText(routeRefSegments))
-    assert.doesNotMatch(routeRefEnding.endingMeta?.guideNote ?? '', /\{\d+\}/)
-    assert.deepEqual(
-      routeRefSegments.filter((segment) => segment.kind === 'ref'),
-      [{ kind: 'ref', text: core['route.sunohara.name'], ref: { kind: 'route', routeId: 'sunohara' } }],
-    )
   }
 })
 

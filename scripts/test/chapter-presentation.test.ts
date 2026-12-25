@@ -432,7 +432,6 @@ test('drawer, reading, and Markdown agree on titles, headers, menus, branches, a
 test('sources, retries, reduced menus, borrowed notes, rules, and ending notes match across surfaces', async () => {
   for (const key of searchLocales) {
     const { lang, ui, nodeIndex, steamMenus, chapters } = await fixture.getLocale(key)
-    const rawIndex = guide.buildNodeIndex(key)
     let optionHints = 0
     for (const { section, content, attribution, full, markdown, cards, drawers } of chapters) {
       for (const entry of content.nodes) {
@@ -622,10 +621,10 @@ test('sources, retries, reduced menus, borrowed notes, rules, and ending notes m
             }
           }
         }
-        const meta = rawIndex[id].endingMeta!
+        const meta = nodeIndex.get(id)?.endingMeta
         assert.equal(facts.notes.length, Number(!!meta), id)
         for (const note of facts.notes) {
-          assert.equal(note.text, meta.guideNote)
+          assert.equal(note.text, meta!.guideNote)
           assert.equal(entry.notes.filter((n) => n.id === note.id).length, 1)
           if (note.segments?.length) {
             assert.ok(!/\{\d+\}/.test(note.text), id)

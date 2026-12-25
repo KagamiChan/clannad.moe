@@ -4,6 +4,8 @@
 import { checkSkipCauses } from './validate-skip-causes.ts'
 import { boundMenus, choiceParents, findRouteCommit } from '@clannad/core/menu-table'
 import { isDisplayableFormula } from '@clannad/core/condition-formula'
+import { endingSummaryNodeRefs } from '@clannad/core/ending-projection'
+import { localizedNodeIndexes } from '../planner/guide-index.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { CANONICAL, languages as LANGS, type loadGuide } from '../planner/guide-loader.ts'
@@ -16,7 +18,6 @@ import {
   checkRouteTitleFormat,
   checkCommentTemplates,
   checkTemplatePlaceholders,
-  checkGuideNoteTemplate,
   checkAsideTemplates,
   type UiSourceScan,
 } from './validate-ui.ts'
@@ -280,7 +281,6 @@ export interface ReferenceCounts {
   totalNodes: number
   totalEdges: number
   totalCommentRefs: number
-  totalGuideNoteRefs: number
   totalNodeRefs: number
   totalRouteRefs: number
 }
@@ -293,7 +293,6 @@ export function validateReferencesAndCanonicalCounts(guide: LoadedGuide, check: 
   let totalNodes = 0
   let totalEdges = 0
   let totalCommentRefs = 0
-  let totalGuideNoteRefs = 0
   let totalNodeRefs = 0
   let totalRouteRefs = 0
 
@@ -305,24 +304,21 @@ export function validateReferencesAndCanonicalCounts(guide: LoadedGuide, check: 
     totalNodes += section.nodes.length
     totalEdges += section.edges.length
     for (const node of section.nodes) {
-      for (const [label, refs] of [
-        ['comment', node.comment?.selectRefs ?? []],
-        ['guideNote', node.endingMeta?.guideNoteRefs ?? []],
-      ] as const) {
-        for (const [index, ref] of refs.entries()) {
-          if (label === 'comment') totalCommentRefs++
-          else totalGuideNoteRefs++
-          if (ref.kind === 'node') {
-            totalNodeRefs++
-            const target = nodeIndex.get(ref.nodeId)!
-            check(validCommentTarget(target.node.kind), `${label} ref cannot target ${target.node.kind} ${ref.nodeId}`)
-          } else {
-            totalRouteRefs++
-            check(
-              routeIds.has(ref.routeId),
-              `${label} ref unknown route ${ref.routeId} from ${sectionId}/${node.id}[${index}]`,
-            )
-          }
+      for (const [index, ref] of (node.comment?.selectRefs ?? []).entries()) {
+        totalCommentRefs++
+        if (ref.kind === 'node') {
+          totalNodeRefs++
+          const target = nodeIndex.get(ref.nodeId)!
+          check(
+            validCommentTarget(target.node.kind),
+            'comment ref cannot target ' + target.node.kind + ' ' + ref.nodeId,
+          )
+        } else {
+          totalRouteRefs++
+          check(
+            routeIds.has(ref.routeId),
+            'comment ref unknown route ' + ref.routeId + ' from ' + sectionId + '/' + node.id + '[' + index + ']',
+          )
         }
       }
       for (const [index, ref] of (node.asideRefs ?? []).entries()) {
@@ -364,7 +360,7 @@ export function validateReferencesAndCanonicalCounts(guide: LoadedGuide, check: 
     check(terminal.kind !== 'block', `terminal route exit ${id} is a block`)
   }
 
-  return { totalNodes, totalEdges, totalCommentRefs, totalGuideNoteRefs, totalNodeRefs, totalRouteRefs }
+  return { totalNodes, totalEdges, totalCommentRefs, totalNodeRefs, totalRouteRefs }
 }
 
 // ---------------------------------------------------------------------------
@@ -600,8 +596,14 @@ function messagePluralCategories(value: unknown): Set<string> | null {
   return null
 }
 
-export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check: Check, uiScan?: UiSourceScan): void {
-  const { sections, nodeIndex, menuTable, chunkValues, buildNodeIndex, manual } = guide
+export function validateLocalesAndUi(
+  guide: LoadedGuide,
+  planner: PlannerGraph,
+  rootDir: string,
+  check: Check,
+  uiScan?: UiSourceScan,
+): void {
+  const { sections, nodeIndex, menuTable, chunkValues, manual } = guide
   const manifest: ValidateManifest = guide.manifest
   const { contents: manualContents, legendText: manualLegendText, legendComments: manualLegendComments } = manual
   const menus = boundMenus(menuTable)
@@ -612,7 +614,7 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
     const referenced = new Set<string>()
     const choiceRefNodes: Array<{ node: NeutralNode; target: NeutralNode | undefined }> = []
     const selectComments: Array<{ node: NeutralNode; comment: NeutralComment }> = []
-    const endingGuideNotes: Array<{ node: NeutralNode; endingMeta: NonNullable<NeutralNode['endingMeta']> }> = []
+    const endingMetaNodes: NeutralNode[] = []
     const optionChips: Array<{
       node: NeutralNode
       ref: NonNullable<NeutralNode['choiceRef']>
@@ -629,8 +631,7 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
         for (const badge of node.routeBadges) referenced.add(`badge.${badge.key}.label`)
         if (node.endingMeta) {
           referenced.add(node.endingMeta.safeTagId)
-          referenced.add(node.endingMeta.guideNoteId)
-          endingGuideNotes.push({ node, endingMeta: node.endingMeta })
+          endingMetaNodes.push(node)
         }
         if (node.comment) {
           for (const rule of node.comment.rules ?? []) referenced.add(rule.textId)
@@ -803,7 +804,8 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
           typeof values[lang][`section.${section.sectionId}.title`] === 'string',
           `core ${lang} missing section.${section.sectionId}.title`,
         )
-    const nodeIndices = Object.fromEntries(LANGS.map((lang) => [lang, buildNodeIndex(lang)]))
+    const projectedSummaries = planner.endingSummaries ?? []
+    const nodeIndices = localizedNodeIndexes(guide, projectedSummaries)
     for (const { node } of nodeIndex.values()) {
       if (node.kind !== 'condition' || !node.conditionRef || node.conditionFormula) continue
       const source = nodeIndex.get(node.conditionRef.nodeId)?.node
@@ -925,32 +927,41 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
         )
       }
     }
-    for (const { node, endingMeta } of endingGuideNotes) {
-      const refs = endingMeta.guideNoteRefs ?? []
-      for (const ref of refs) {
-        if (ref.kind === 'route') continue
-        const target = nodeIndex.get(ref.nodeId)?.node
-        for (const lang of LANGS) {
-          check(
-            !!nodeIndices[lang][ref.nodeId]?.text,
-            `node index ${lang} missing ending guideNoteRef target ${ref.sectionId}/${ref.nodeId} from ${node.id}`,
-          )
-          if (target && !target.choiceRef && nodeIndices[lang][ref.nodeId]?.text !== undefined)
-            check(
-              nodeIndices[lang][ref.nodeId].text === values[lang][target.textId],
-              `node index ${lang} text for ending guideNoteRef target ${ref.nodeId} does not match its locale source`,
-            )
-        }
-      }
+    check(
+      projectedSummaries.length === endingMetaNodes.length,
+      `expected ${endingMetaNodes.length} projected ending summaries, got ${projectedSummaries.length}`,
+    )
+    const projectedById = new Map(projectedSummaries.map((s) => [s.id, s]))
+    for (const node of endingMetaNodes) {
+      const summary = projectedById.get(node.id)
+      check(!!summary, `missing projected ending summary for ${node.id}`)
+      if (!summary) continue
+      const expected = endingSummaryNodeRefs(summary)
       for (const lang of LANGS) {
-        checkGuideNoteTemplate(endingMeta, values[lang], (ok, message) =>
-          check(ok, `locale ${lang} ending ${node.id} ${message}`),
-        )
-        const indexed = nodeIndices[lang][node.id]?.endingMeta
-        check(
-          !!indexed && !/\{\d+\}/.test(indexed.guideNote),
-          `node index ${lang} ending ${node.id} guideNote retains unresolved placeholder`,
-        )
+        const label = lang + '/' + node.id
+        const note = nodeIndices[lang][node.id]?.endingMeta
+        check(!!note?.guideNote.trim(), 'empty projected ending summary for ' + label)
+        if (!note) continue
+        check(!/[{}<>]/.test(note.guideNote), 'unresolved ending summary template in ' + label)
+        const linked = new Set<string>()
+        for (const segment of note.guideNoteSegments ?? []) {
+          if (segment.kind !== 'ref' || segment.ref.kind !== 'node') continue
+          const { nodeId, sectionId } = segment.ref
+          const target = nodeIndex.get(nodeId)
+          const text = target && values[lang][target.node.textId]
+          check(
+            target &&
+              target.sectionId === sectionId &&
+              validCommentTarget(target.node.kind) &&
+              !!segment.text.trim() &&
+              segment.text === (target.node.choiceRef ? nodeIndices[lang][nodeId].text : text),
+            'invalid ending summary link ' + nodeId + ' in ' + label,
+          )
+          linked.add(nodeId)
+        }
+        for (const id of expected) {
+          if (id !== node.id) check(linked.has(id), 'missing ending summary link ' + id + ' in ' + label)
+        }
       }
     }
     for (const section of sections.values()) {
@@ -1358,7 +1369,7 @@ export function validateGuide(guide: LoadedGuide, options: ValidateGuideOptions)
   validateManualJumps(guide, check)
   validateEventMarks(guide, check)
   const steamStats = validateSteamAndPlanner(guide, options.planner, check)
-  validateLocalesAndUi(guide, rootDir, check, options.uiScan)
+  validateLocalesAndUi(guide, options.planner, rootDir, check, options.uiScan)
 
   return {
     errors,

@@ -288,12 +288,7 @@ function createFormulaRenderer(
       return segments
     }
     if (item.kind === 'orbs') {
-      const formatBound = (kind: 'minimum' | 'maximum' | 'exact' | 'notExact', count: number) => {
-        const suffix = count === 1 && core[`formula.orbs.${kind}.one`] ? '.one' : '.other'
-        const template = core[`formula.orbs.${kind}${suffix}`] ?? core[`formula.orbs.${kind}`]
-        if (!template) throw Error(`Missing formula orbs template formula.orbs.${kind}`)
-        return [text(template.replace('{count}', String(count)))]
-      }
+      const formatBound = (kind: OrbBound, count: number) => [text(formatOrbBound(core, kind, count))]
       if (item.minimum !== undefined) return formatBound('minimum', item.minimum)
       if (item.maximum !== undefined) return formatBound('maximum', item.maximum)
       if (item.exact !== undefined) return formatBound(item.negative ? 'notExact' : 'exact', item.exact)
@@ -323,6 +318,16 @@ function createFormulaRenderer(
     if (negative) segments.push(text(labels.skipped))
     return segments
   }
+}
+
+type OrbBound = 'minimum' | 'maximum' | 'exact' | 'notExact'
+
+export function formatOrbBound(core: Readonly<Record<string, string>>, kind: OrbBound, count: number): string {
+  const key = 'formula.orbs.' + kind
+  const suffix = count === 1 && core[key + '.one'] ? '.one' : '.other'
+  const template = core[key + suffix] ?? core[key]
+  if (!template) throw Error('Missing formula orbs template ' + key)
+  return template.replace('{count}', String(count))
 }
 
 export function formatConditionFormula(

@@ -1,3 +1,7 @@
+import { localeSeparator, type LangKey } from './language.ts'
+import { formatOrbBound } from './condition-formula.ts'
+import { selectSegmentText } from './node-labels.ts'
+import type { CommentSelectSegment, ConditionFormula } from './types.ts'
 import type {
   EndingSummaryAward,
   EndingSummaryConditionCard,
@@ -121,6 +125,13 @@ export function projectEndingSummaries(
       }
     }
   }
+
+  // Only an unshared clear flag identifies a particular earlier ending.
+  const uniqueClears = [...quitSet].flatMap((ending) => {
+    const award = nodeMap.get(ending)?.award
+    if (!award || award.orbs !== 0 || graph.clearTargets?.[award.flag]?.length) return []
+    return [{ ending, flag: award.flag }]
+  })
 
   // For each section, compute which quit endings (or section escape) each node can reach.
   const reachableOutcomes = new Map<string, Set<string>>()
@@ -355,12 +366,52 @@ export function projectEndingSummaries(
             node.id === nid || (node.gates ?? []).some((g) => g.kind === 'clear' && g.flag === flag && g.matches),
           (_from, edge) => (edge.gates ?? []).some((g) => g.kind === 'clear' && g.flag === flag && g.matches),
         )
+      // A conditional orb may be earned on a different route from the
+      // ending that unlocks it. Check paths to the orb, not to the quit.
+      const prerequisites =
+        isOrbAward && !isUnconditionalOrb
+          ? uniqueClears.filter(({ ending, flag }) => {
+              if (nodeMap.get(ending)?.section === secIdx) return false
+              const requiresClear = (g: Gate) => g.kind === 'clear' && g.flag === flag && g.matches
+              return holdsOnEveryPath(
+                nid,
+                canReachTarget,
+                entries,
+                (node) => Boolean(node.gates?.some(requiresClear)),
+                (_from, edge) => Boolean(edge.gates?.some(requiresClear)),
+              )
+            })
+          : []
+      // Keep decisions specific to this award. The prior ending and
+      // the one-time collection guard already have their own labels.
+      const prior = prerequisites.length === 1 ? prerequisites[0] : undefined
+      const via: [string, string][] = []
+      if (isOrbAward && !isUnconditionalOrb) {
+        for (const from of basinNodesSorted) {
+          const source = nodeMap.get(from)!
+          if (source.edges.length < 2) continue
+          for (const edge of source.edges) {
+            if (edge.gates?.some((g) => g.kind === 'clear' && (g.flag === flag || g.flag === prior?.flag))) continue
+            const uses = (target: string) =>
+              holdsOnEveryPath(
+                target,
+                canReachTarget,
+                entries,
+                () => false,
+                (n, e) => n.id === from && e.to === edge.to,
+              )
+            if (uses(nid) && !uses(id)) via.push([from, edge.to])
+          }
+        }
+      }
       awardFlags.add(flag)
       awards.push({
         cardId: nid,
         flag,
         orbs,
         ...(isSpend ? { spend: true } : {}),
+        ...(prior ? { requiredEnding: prior.ending } : {}),
+        ...(via.length ? { via } : {}),
         ...(isOrbAward && isUnconditionalOrb ? { firstClearOnly: true } : {}),
         ...(isOrbAward && !isUnconditionalOrb ? { conditional: true } : {}),
       })
@@ -605,6 +656,54 @@ export function projectEndingSummaries(
           .sort((a, b) => gateKey(a).localeCompare(gateKey(b))),
       )
       if (remaining.every((branch) => branch.length > 0)) {
+        // A shorter boundary can skip an entire menu. Preserve the earlier
+        // choice that made the skip possible before removing supersets.
+        function historyAt(i: number) {
+          const { doms } = sectionReachAndDominators(boundary[i].from, secIdx)
+          return [...doms].flatMap((nodeId) =>
+            (nodeMap.get(nodeId)?.gates ?? [])
+              .map((gate) => toSummaryGate(gate, graph, menuIds))
+              .filter((gate) => gate?.kind === 'choice'),
+          )
+        }
+        const keys = remaining.map((branch) => new Set(branch.map(gateKey)))
+        for (const [i, branch] of remaining.entries()) {
+          const longer = keys.flatMap((set, j) =>
+            keys[i].size < set.size && [...keys[i]].every((key) => set.has(key)) ? [historyAt(j)] : [],
+          )
+          if (!longer.length) continue
+          const context = historyAt(i).find((gate) =>
+            longer.every((history) =>
+              history.some(
+                (other) =>
+                  other.menuId === gate.menuId &&
+                  other.school === gate.school &&
+                  !other.choiceIds.some((choice) => gate.choiceIds.includes(choice)),
+              ),
+            ),
+          )
+          if (context) branch.push(context)
+        }
+
+        // A ∨ (¬A ∧ B) is A ∨ B. Include the skipped-menu case in the
+        // domain. Each new singleton can simplify a later alternative.
+        const singles = remaining.filter((branch) => branch.length === 1)
+        for (const [single] of singles) {
+          if (single.kind !== 'choice') continue
+          for (const [i, branch] of remaining.entries()) {
+            if (branch.length < 2) continue
+            const reduced = branch.filter(
+              (gate) =>
+                gate.kind !== 'choice' ||
+                gate.menuId !== single.menuId ||
+                gate.school !== single.school ||
+                !isVacuousChoice(gate.menuId, [...gate.choiceIds, ...single.choiceIds]),
+            )
+            if (reduced.length === 1) singles.push(reduced)
+            if (reduced.length) remaining[i] = reduced
+          }
+        }
+
         // Merge single-choice branches that select different options of the same menu.
         const mergedSingleChoices = new Map<string, { school: boolean; choiceIds: Set<string | null> }>()
         const multiOrNonChoice: EndingSummaryGate[][] = []
@@ -661,6 +760,21 @@ export function projectEndingSummaries(
       }
     }
 
+    // Some menus can be bypassed, but have only one way forward when
+    // encountered. Include the skip explicitly, never as a required pick.
+    const shownMenus = new Set(
+      [...gates, ...(alternatives?.flat() ?? [])].flatMap((g) => (g.kind === 'choice' ? [g.menuId] : [])),
+    )
+    for (const menuId of [...onPath].sort()) {
+      if (doms.has(menuId) || shownMenus.has(menuId)) continue
+      const menu = nodeMap.get(menuId)
+      if (!menu?.menu || !menu.edges.every((e) => nodeMap.get(e.to)?.pick?.[0] === menuId)) continue
+      const viable = menu.edges.filter((e) => onPath.has(e.to))
+      if (viable.length !== 1 || menu.edges.length < 2) continue
+      const next = gates.findIndex((g) => g.kind === 'choice' && g.menuId > menuId)
+      gates.splice(next < 0 ? gates.length : next, 0, { kind: 'choice', menuId, choiceIds: [null, viable[0].to] })
+    }
+
     summaries.push({
       id,
       sectionId,
@@ -675,4 +789,200 @@ export function projectEndingSummaries(
   }
 
   return summaries
+}
+
+/** Collect all node IDs referenced by an ending summary projection. */
+export function endingSummaryNodeRefs(summary: EndingSummaryProjection): string[] {
+  const ids = new Set<string>()
+  const collectGate = (gate: EndingSummaryGate) => {
+    if (gate.kind === 'choice') {
+      ids.add(gate.menuId)
+      for (const c of gate.choiceIds) if (c) ids.add(c)
+    } else if (gate.kind === 'observed') {
+      ids.add(gate.nodeId)
+    } else if (gate.kind === 'clear') {
+      for (const tid of gate.targetIds) ids.add(tid)
+    }
+  }
+  for (const gate of summary.gates) collectGate(gate)
+  for (const branch of summary.alternatives ?? []) {
+    for (const gate of branch) collectGate(gate)
+  }
+  for (const cc of summary.conditionCards) {
+    ids.add(cc.cardId)
+    ids.add(cc.branchId)
+  }
+  for (const award of summary.awards) {
+    if (award.orbs > 0) ids.add(award.cardId)
+    if (award.requiredEnding) ids.add(award.requiredEnding)
+    for (const [from, to] of award.via ?? []) {
+      ids.add(from)
+      ids.add(to)
+    }
+  }
+  return [...ids]
+}
+
+const textSeg = (text: string): CommentSelectSegment => ({ kind: 'text', text })
+
+function joinSegments(parts: CommentSelectSegment[][], sep: string): CommentSelectSegment[] {
+  const out: CommentSelectSegment[] = []
+  parts.forEach((part, idx) => {
+    if (idx > 0) out.push(textSeg(sep))
+    out.push(...part)
+  })
+  return out
+}
+
+type Segments = CommentSelectSegment[]
+
+/** One set of links for the drawer, chapter, companion and search. */
+export function formatEndingSummary(
+  summary: EndingSummaryProjection,
+  summaries: readonly EndingSummaryProjection[],
+  lang: LangKey,
+  index: ReadonlyMap<
+    string,
+    { text: string; sectionId: string; kind: string; conditionFormula?: ConditionFormula; variantNote?: string }
+  >,
+  core: Readonly<Record<string, string>>,
+): { text: string; segments: Segments } {
+  const template = (key: string, slots: Record<string, Segments> = {}): Segments => {
+    const value = core['endingSummary.' + key]
+    if (!value?.trim()) throw Error('Missing ending summary template ' + key)
+    const unused = new Set(Object.keys(slots))
+    const out: Segments = []
+    let last = 0
+    for (const match of value.matchAll(/\{(\w+)\}/g)) {
+      if (match.index > last) out.push(textSeg(value.slice(last, match.index)))
+      if (!Object.hasOwn(slots, match[1])) throw Error('Unknown slot ' + match[0] + ' in ' + key)
+      out.push(...slots[match[1]])
+      unused.delete(match[1])
+      last = match.index + match[0].length
+    }
+    if (unused.size) throw Error('Missing slot in ' + key + ' for ' + [...unused].join(', '))
+    if (last < value.length) out.push(textSeg(value.slice(last)))
+    return out
+  }
+  const ref = (nodeId: string): Segments => {
+    const entry = index.get(nodeId)
+    if (!entry?.text.trim()) throw Error('Missing ending summary reference ' + nodeId)
+    return [{ kind: 'ref', text: entry.text, ref: { kind: 'node', sectionId: entry.sectionId, nodeId } }]
+  }
+  const options = (ids: string[]) => joinSegments(ids.map(ref), core['formula.or'])
+  const replay =
+    summary.replayBranchFlag === undefined
+      ? undefined
+      : summaries.find((s) =>
+          s.awards.some((award) => award.flag === summary.replayBranchFlag && award.cardId === s.id),
+        )
+  const formatGate = (gate: EndingSummaryGate): Segments => {
+    switch (gate.kind) {
+      case 'orbs': {
+        const { exact, minimum, maximum, matches } = gate
+        if (exact !== undefined) return [textSeg(formatOrbBound(core, matches ? 'exact' : 'notExact', exact))]
+        if (minimum !== undefined)
+          return [textSeg(formatOrbBound(core, matches ? 'minimum' : 'maximum', matches ? minimum : minimum - 1))]
+        if (maximum !== undefined)
+          return [textSeg(formatOrbBound(core, matches ? 'maximum' : 'minimum', matches ? maximum : maximum + 1))]
+        throw Error('Missing orb bound for ' + summary.id)
+      }
+      case 'clear':
+        if (!gate.matches && gate.flag === summary.replayBranchFlag && replay === summary) {
+          return template('automatic')
+        }
+        return template(gate.matches ? 'clearRequired' : 'clearAbsent', { target: options(gate.targetIds) })
+      case 'observed':
+        return template(gate.present ? 'observed' : 'notObserved', { node: ref(gate.nodeId) })
+      case 'choice': {
+        const menu = ref(gate.menuId)
+        const choices = gate.choiceIds.filter((c) => c !== null)
+        if (!choices.length) return template('skipMenu', { menu })
+        return template(gate.choiceIds.includes(null) ? 'choiceOrSkip' : 'choiceAt', {
+          menu,
+          options: options(choices),
+        })
+      }
+    }
+  }
+
+  const lines: Segments[] = []
+  if (summary.repeatOnlyFlag !== undefined) lines.push(template('repeatOnly'))
+  for (const gate of summary.gates) {
+    // A linked, single-bound condition already states this orb count.
+    if (
+      gate.kind === 'orbs' &&
+      gate.matches &&
+      summary.conditionCards.some(({ cardId }) => {
+        const formula = index.get(cardId)?.conditionFormula
+        return (
+          formula?.kind === 'orbs' &&
+          ('minimum' in formula
+            ? formula.minimum === gate.minimum
+            : 'maximum' in formula
+              ? formula.maximum === gate.maximum
+              : formula.exact === gate.exact)
+        )
+      })
+    )
+      continue
+    lines.push(formatGate(gate))
+    // One physical question can change its answers with the partner.
+    const variant = gate.kind === 'choice' && index.get(gate.menuId)?.variantNote
+    if (variant) lines.push([textSeg(variant)])
+  }
+  for (const { cardId, branchId } of summary.conditionCards) {
+    lines.push(template('conditionBranch', { card: ref(cardId), branch: ref(branchId) }))
+  }
+  if (summary.alternatives) {
+    const branches = replay
+      ? [...summary.alternatives].sort(
+          (a, b) => Number(a.some((g) => g.kind === 'choice')) - Number(b.some((g) => g.kind === 'choice')),
+        )
+      : summary.alternatives
+    const paths = branches.map((branch) => {
+      const path = joinSegments(branch.map(formatGate), core['formula.and'])
+      if (!replay || !branch.some((g) => g.kind === 'choice')) return path
+      return replay === summary
+        ? template('onReplay', { path })
+        : template('afterEnding', { ending: ref(replay.id), path })
+    })
+    lines.push(template('anyPath', { items: joinSegments(paths, '\n– ') }))
+  }
+
+  const awards = (group: EndingSummaryAward[]) =>
+    joinSegments(
+      group.map((a) => ref(a.cardId)),
+      localeSeparator(lang),
+    )
+  const firstClear = summary.awards.filter((a) => a.firstClearOnly)
+  if (firstClear.length) lines.push(template('firstClear', { items: awards(firstClear) }))
+  const conditional = new Map<string, EndingSummaryAward[]>()
+  for (const award of summary.awards) {
+    if (!award.conditional) continue
+    const key = JSON.stringify([award.requiredEnding, award.via])
+    conditional.set(key, [...(conditional.get(key) ?? []), award])
+  }
+  for (const group of conditional.values()) {
+    const { requiredEnding, via } = group[0]
+    lines.push(template('conditional', { items: awards(group) }))
+    if (requiredEnding) lines.push(template('clearRequired', { target: ref(requiredEnding) }))
+    for (const [from, to] of via ?? []) {
+      lines.push(
+        index.get(from)?.kind === 'condition'
+          ? template('conditionBranch', { card: ref(from), branch: ref(to) })
+          : template('choiceAt', { menu: ref(from), options: ref(to) }),
+      )
+    }
+  }
+  if (summary.awards.some((a) => a.spend)) lines.push(template('spend'))
+  for (const other of summaries) {
+    for (const award of other.awards) {
+      if (award.requiredEnding === summary.id) {
+        lines.push(template('collectLater', { orb: ref(award.cardId), ending: ref(other.id) }))
+      }
+    }
+  }
+  const segments = joinSegments(lines, '\n')
+  return { text: selectSegmentText(segments), segments }
 }

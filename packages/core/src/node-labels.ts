@@ -45,23 +45,12 @@ export function routeTextResolver(core: Readonly<Record<string, string>>): (rout
 export function nodeLabels(
   node: Pick<NeutralNode, 'endingMeta'>,
   values: Record<string, string>,
-  refText?: SelectRefText,
+  summary?: GraphNode['endingMeta'],
 ) {
   const labels: Pick<GraphNode, 'endingMeta'> = {}
   const meta = node.endingMeta
   if (meta) {
-    const safeTag = values[meta.safeTagId]
-    const template = values[meta.guideNoteId]
-    if (meta.guideNoteRefs?.length && refText) {
-      const guideNoteSegments = parseSelectTemplate(template, meta.guideNoteRefs, refText)
-      labels.endingMeta = {
-        safeTag,
-        guideNote: selectSegmentText(guideNoteSegments),
-        guideNoteSegments,
-      }
-    } else {
-      labels.endingMeta = { safeTag, guideNote: template }
-    }
+    labels.endingMeta = summary ?? { safeTag: values[meta.safeTagId], guideNote: '' }
   }
   return labels
 }

@@ -12,50 +12,25 @@ test('ending metadata require complete bindings and valid localized labels', () 
     rejectGuide(file, { ...section, nodes: section.nodes.map((n) => (n === ending ? { ...n, ...change } : n)) }, reason)
 
   for (const [endingMeta, reason] of [
-    [{ safeTagId: 'missing', guideNoteId: 'missing' }, /safeTagId/],
-    [{ safeTagId: meta.safeTagId }, /guideNoteId/],
-    [{ ...meta, extra: 'extra' }, /Unrecognized key/],
-    [{ ...meta, guideNoteRefs: [] }, /Too small|>=1/],
-    [
-      { ...meta, guideNoteRefs: [{ kind: 'node', sectionId: 'after-story', nodeId: 'missing' }] },
-      /dangling ending guideNote reference/,
-    ],
-    [
-      { ...meta, guideNoteRefs: [{ kind: 'route', routeId: 'missing', effect: 'enter' }] },
-      /unknown route in guideNote/,
-    ],
-    [
-      { ...meta, guideNoteRefs: [{ kind: 'route', routeId: 'nagisa', effect: 'enter', color: 'red' }] },
-      /Unrecognized key/,
-    ],
-    [
-      { ...meta, guideNoteRefs: [{ kind: 'node', sectionId: 'yukine', nodeId: 'yukine_0010' }] },
-      /invalid guideNote reference/,
-    ],
+    [{ safeTagId: 'missing' }, /safeTagId/],
+    [{ ...meta, guideNoteId: `node.${ending.id}.guideNote` }, /Unrecognized key/],
+    [{ ...meta, guideNoteRefs: [] }, /Unrecognized key/],
     [undefined, /Expected one writable RealLive ending with metadata/],
   ] as const)
     reject({ endingMeta }, reason)
 
   const path = 'locales/en/' + file
-  for (const field of ['safeTag', 'guideNote']) {
+  for (const key of ['node.missing.safeTag', `node.${ending.id}.guideNote`]) {
     const chunk = readGuideJson(path) as { values: Record<string, string> }
-    chunk.values['node.missing.' + field] = 'Orphan'
+    chunk.values[key] = 'Orphan'
     rejectGuide(path, chunk, /unowned node label/)
   }
-  for (const key of [meta.safeTagId, meta.guideNoteId]) {
-    for (const value of [undefined, '  ', '<red>']) {
-      const chunk = readGuideJson(path) as { values: Record<string, string> }
-      if (value === undefined) delete chunk.values[key]
-      else chunk.values[key] = value
-      rejectGuide(path, chunk, /invalid .*Id|locale key mismatch/)
-    }
+  for (const value of [undefined, '  ', '<red>']) {
+    const chunk = readGuideJson(path) as { values: Record<string, string> }
+    if (value === undefined) delete chunk.values[meta.safeTagId]
+    else chunk.values[meta.safeTagId] = value
+    rejectGuide(path, chunk, /invalid .*Id|locale key mismatch/)
   }
-  const outOfRange = readGuideJson(path) as { values: Record<string, string> }
-  outOfRange.values[meta.guideNoteId] = `Use {0} and {${meta.guideNoteRefs!.length}}.`
-  rejectGuide(path, outOfRange, /out-of-range guideNote placeholder/)
-  const unused = readGuideJson(path) as { values: Record<string, string> }
-  unused.values[meta.guideNoteId] = 'Plain text without placeholder.'
-  rejectGuide(path, unused, /unused guideNoteRefs\[0\]/)
 })
 
 test('checked section resolution rejects conflicting rule and ending declarations', () => {

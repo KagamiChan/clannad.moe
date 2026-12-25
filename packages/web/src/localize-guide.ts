@@ -173,7 +173,13 @@ export function optionStyle(section: NeutralSection, id: string, choices: Readon
 type CommentContext = {
   nodeIndex?: ReadonlyMap<
     string,
-    { text: string; parentId?: string; choiceRef?: GraphNode['choiceRef']; sourceKind?: GraphNode['sourceKind'] }
+    {
+      text: string
+      parentId?: string
+      choiceRef?: GraphNode['choiceRef']
+      sourceKind?: GraphNode['sourceKind']
+      endingMeta?: GraphNode['endingMeta']
+    }
   >
   routeText?: (routeId: string) => string
   core?: Readonly<Record<string, string>>
@@ -770,7 +776,7 @@ export function localizeSection(
         jumps: jumps.map(({ retry, ...jump }) =>
           retry ? { ...jump, retry: { kind: retry.kind, text: text(values, retry.textId) } } : jump,
         ),
-        ...nodeLabels({ endingMeta }, values, (ref) => selectRefText(ref, context)),
+        ...nodeLabels({ endingMeta }, values, context.nodeIndex?.get(node.id)?.endingMeta),
         formulaRules,
         sourceKind: context.nodeIndex?.get((node.choiceRef ?? node.conditionRef)?.nodeId ?? '')?.sourceKind,
         optionStyle:
