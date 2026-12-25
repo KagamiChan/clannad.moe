@@ -516,6 +516,9 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
         `unknown availabilityTarget ${metadata.availabilityTarget} at ${nodeId}`,
       )
     }
+    if (metadata.availabilityRole) {
+      check(Boolean(metadata.availability), `availabilityRole without availability at ${nodeId}`)
+    }
     if (metadata.availabilityOutcomeId) {
       check(Boolean(metadata.availability), `availabilityOutcomeId without availability at ${nodeId}`)
       prompts.add(metadata.availabilityOutcomeId)

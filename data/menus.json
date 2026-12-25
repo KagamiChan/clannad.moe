@@ -10949,6 +10949,7 @@
           }
         ]
       },
+      "availabilityRole": "downstream-chain",
       "availabilityTarget": "yukine_0480"
     },
     "apr23_0500": {
@@ -10974,6 +10975,7 @@
           }
         ]
       },
+      "availabilityRole": "condition-summary",
       "availabilityTarget": "apr23_0510",
       "availabilityOutcomeId": "node.apr23_0500.availabilityOutcome"
     },
@@ -11007,6 +11009,7 @@
           }
         ]
       },
+      "availabilityRole": "side-effect",
       "availabilityGuard": {
         "scene": "seen5424.ss",
         "line": 587,
@@ -11076,6 +11079,7 @@
           }
         ]
       },
+      "availabilityRole": "side-effect",
       "availabilityGuard": {
         "scene": "seen5424.ss",
         "line": 587,
@@ -11087,26 +11091,23 @@
     "kotomi_0630": {
       "scriptNoteId": "node.kotomi_0630.scriptNote"
     },
-    "kotomi_0650": {
-      "scriptNoteId": "node.kotomi_0650.scriptNote"
-    },
     "fuuko_0090": {
       "menuRefs": [
         "1006:52"
-      ],
-      "scriptNoteId": "node.fuuko_0090.scriptNote"
+      ]
     },
     "fuuko_0100": {
       "menuRefs": [
         "1006:52"
-      ],
-      "scriptNoteId": "node.fuuko_0100.scriptNote"
+      ]
     },
     "fuuko_0120": {
       "menuRefs": [
         "1006:52"
-      ],
-      "scriptNoteId": "node.fuuko_0120.scriptNote"
+      ]
+    },
+    "fuuko_0150": {
+      "scriptNoteId": "node.fuuko_0150.scriptNote"
     },
     "fuuko_1600": {
       "availability": {

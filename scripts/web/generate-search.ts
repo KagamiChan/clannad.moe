@@ -8,6 +8,7 @@ import {
   localizeMenus,
   localizeSection,
   routeTextResolver,
+  visibleScriptNote,
   type SteamMenu,
 } from '../../packages/web/src/localize-guide.ts'
 import { buildScopeFormulaIndex } from '@clannad/core/condition-formula'
@@ -24,7 +25,7 @@ import {
 } from '../../packages/web/src/search-types.ts'
 import { localizedNodeIndexes } from '../planner/guide-index.ts'
 import { generateGraph } from '../planner/generate-planner.ts'
-import type { GraphNode, NeutralSection, NodeIndexEntry } from '@clannad/core/types'
+import type { GraphNode, NeutralSection, NodeIndexEntry, Section } from '@clannad/core/types'
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error('Search index: ' + message)
@@ -290,6 +291,7 @@ export function generateSearchIndexes(
     })
 
     const localizedNodes: GraphNode[] = []
+    const nodeById = new Map<string, { section: Section; node: GraphNode }>()
     for (const section of sections) {
       const { sectionId, route, title } = section
       const routeLabel = source.core[`route.${route}.label`]
@@ -338,6 +340,7 @@ export function generateSearchIndexes(
 
     for (const section of sections) {
       for (const node of section.nodes) {
+        nodeById.set(node.id, { section, node })
         const doc = docs.get(node.id)
         if (!doc) continue
         function addSegments(kind: SearchField['kind'], parts: Parameters<typeof selectSegmentText>[0], date?: string) {
@@ -432,11 +435,13 @@ export function generateSearchIndexes(
         if (target) addField(target, 'choice', choice.text)
       }
     }
-    for (const [nodeId, node] of Object.entries(menus.nodes)) {
+    for (const [nodeId, detail] of Object.entries(menus.nodes)) {
       const doc = docs.get(nodeId)
       if (!doc) continue
-      addField(doc, 'note', node.scriptNote)
-      for (const id of node.menuRefs ?? []) {
+      const entry = nodeById.get(nodeId)
+      const { scriptNote } = entry ? visibleScriptNote(entry.section, entry.node, detail) : detail
+      addField(doc, 'note', scriptNote)
+      for (const id of detail.menuRefs ?? []) {
         for (const menu of referenced.get(id) ?? []) addMenuFields(doc, menu, false)
       }
     }

@@ -686,6 +686,130 @@ test('cascaded condition formulaRef derives shared downstream outcomes instead o
   assert.ok(!outcomeText.includes('Keep watching'), outcomeText)
 })
 
+test('script note ownership and role-based suppression cover affected nodes and counterexamples across all locales', async () => {
+  const forbiddenSiblingText = {
+    en: "Don't do it",
+    ja: 'やめておく',
+    zh: '还是算了',
+  } as const
+  const apr23ExclusionText = {
+    en: 'April 16',
+    ja: '4月16日',
+    zh: '4月16日',
+  } as const
+
+  for (const lang of searchLocales) {
+    const uiLang = languageFromPrefix(lang)!
+    const { nodeIndex, steamMenus, chapters } = await fixture.getLocale(lang, false)
+    const { values: menuValues } = readLocale(lang, 'menus.json')
+
+    const chapterBySection = new Map(chapters.map((chapter) => [chapter.sectionId, chapter]))
+    const factsFor = (sectionId: string, nodeId: string) => {
+      const chapter = chapterBySection.get(sectionId)!
+      const node = chapter.cards.get(nodeId)!
+      const attribution = buildOptionAttribution(chapter.section, eventMarks)
+      return {
+        chapter,
+        node,
+        facts: nodeFacts(chapter.section, node, uiLang, {
+          attribution,
+          steamMenus,
+          nodeIndex,
+          skipExplanation: () => undefined,
+        }),
+      }
+    }
+
+    // Suppressed derived scriptNotes
+    const apr23_0500 = factsFor('public/apr-23', 'apr23_0500')
+    assert.equal(steamMenus.nodes['apr23_0500'].availabilityRole, 'condition-summary', lang)
+    assert.ok(apr23_0500.facts.rules?.length, `apr23_0500 should render derived formula rules (${lang})`)
+    assert.equal(apr23_0500.facts.scriptNote, undefined, `apr23_0500 should suppress derived scriptNote (${lang})`)
+    assert.ok(
+      apr23_0500.facts.caution?.text.includes(apr23ExclusionText[lang]),
+      `apr23_0500 caution should preserve April 16/17 mutual exclusion (${lang})`,
+    )
+    const apr23_0500Slice = fixture.mods.sliceNodeIndex(
+      apr23_0500.chapter.section,
+      apr23_0500.node,
+      { menus: [], nodes: { apr23_0500: steamMenus.nodes['apr23_0500'] } },
+      nodeIndex,
+    )
+    const apr23_0500ScriptNoteRefs = (steamMenus.nodes['apr23_0500'].scriptNoteSegments ?? []).flatMap((seg) =>
+      seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
+    )
+    assert.ok(apr23_0500ScriptNoteRefs.length > 0, `apr23_0500 raw scriptNoteSegments should have refs (${lang})`)
+    for (const refId of apr23_0500ScriptNoteRefs) {
+      assert.equal(
+        apr23_0500Slice[refId],
+        undefined,
+        `sliceNodeIndex must skip suppressed scriptNoteSegments ref ${refId} on apr23_0500 (${lang})`,
+      )
+    }
+
+    const apr20_0120 = factsFor('public/apr-20', 'apr20_0120')
+    assert.ok(apr20_0120.facts.hint, `apr20_0120 should keep comment.select hint (${lang})`)
+    assert.equal(apr20_0120.facts.scriptNote, undefined, `apr20_0120 should suppress duplicate derived chain (${lang})`)
+
+    // Preserved counterexample side-effect condition notes across detail, reading, and Markdown
+    const restorationOutcome = menuValues['node.apr23_0570.availabilityOutcome']
+    for (const [sectionId, nodeId] of [
+      ['public/apr-23', 'apr23_0570'],
+      ['sunohara', 'sunohara_0180'],
+    ] as const) {
+      const { chapter, facts } = factsFor(sectionId, nodeId)
+      assert.equal(steamMenus.nodes[nodeId].availabilityRole, 'side-effect', `${nodeId} (${lang})`)
+      assert.ok(facts.rules?.length, `${nodeId} should render formula rules (${lang})`)
+      assert.ok(facts.scriptNote?.includes(restorationOutcome), `${nodeId} detail must keep restoration note (${lang})`)
+      assert.ok(
+        sliceHtml(chapter.full, nodeId).includes(esc(restorationOutcome)),
+        `${nodeId} chapter reading must keep restoration note (${lang})`,
+      )
+      assert.ok(
+        sliceMd(chapter.output, nodeId).includes(restorationOutcome),
+        `${nodeId} Markdown must keep restoration note (${lang})`,
+      )
+    }
+
+    // Preserved non-duplicate derived availability notes
+    assert.equal(steamMenus.nodes['apr23_0240'].availabilityRole, 'downstream-chain', lang)
+    for (const [sectionId, nodeId] of [
+      ['public/apr-23', 'apr23_0240'],
+      ['public/apr-24', 'apr24_0250'],
+      ['public/apr-24', 'apr24_0260'],
+      ['fuuko', 'fuuko_1690'],
+      ['fuuko', 'fuuko_1710'],
+    ] as const) {
+      const { facts } = factsFor(sectionId, nodeId)
+      assert.ok(facts.scriptNote, `${nodeId} must preserve its derived scriptNote (${lang})`)
+    }
+
+    // Manual scriptNote ownership: kotomi_0650, kotomi_0630, fuuko_0090/0100/0120/0150
+    const kotomi_0650 = factsFor('kotomi', 'kotomi_0650')
+    assert.ok(kotomi_0650.facts.rules?.length, `kotomi_0650 should render formula rules (${lang})`)
+    assert.equal(kotomi_0650.facts.scriptNote, undefined, `kotomi_0650 must not carry a manual scriptNote (${lang})`)
+
+    const kotomi_0630 = factsFor('kotomi', 'kotomi_0630')
+    assert.ok(kotomi_0630.facts.scriptNote, `kotomi_0630 should keep its Confess scriptNote (${lang})`)
+    assert.ok(
+      !kotomi_0630.facts.scriptNote.includes(forbiddenSiblingText[lang]),
+      `kotomi_0630 must not mention sibling option (${lang})`,
+    )
+
+    for (const optionId of ['fuuko_0090', 'fuuko_0100', 'fuuko_0120'] as const) {
+      const { facts } = factsFor('fuuko', optionId)
+      assert.ok(!facts.scriptNote, `${optionId} must not repeat Fuko merge note (${lang})`)
+      assert.deepEqual(steamMenus.nodes[optionId].menuRefs, ['1006:52'], `${optionId} must keep menuRefs (${lang})`)
+    }
+    const fuuko_0150 = factsFor('fuuko', 'fuuko_0150')
+    assert.equal(
+      fuuko_0150.facts.scriptNote,
+      menuValues['node.fuuko_0150.scriptNote'],
+      `fuuko_0150 must own the single Fuko Master (6) merge note (${lang})`,
+    )
+  }
+})
+
 test('detail panel aligns orb gating, rule order, and non-condition note order with projectNodeSemantics', async () => {
   const { ui, nodeIndex, steamMenus } = await fixture.getLocale('en', false)
   const renderDrawer = async (sectionId: string, nodeId: string) => {

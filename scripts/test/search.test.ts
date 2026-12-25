@@ -315,3 +315,48 @@ test('光玉 finds all 14 orb cards in en and ja without Chinese successor snipp
   expect(jaMatchedOrbs).toEqual(jaOrbs)
   expect(jaHits.find((hit) => hit.nodeId === 'apr23_0430')).toBeUndefined()
 })
+
+test('search indexes omit suppressed derived script notes while keeping side-effect counterexamples', () => {
+  const cases = [
+    {
+      index: indexes.en,
+      search: en,
+      suppressedApr23Outcome: 'not sufficient on its own',
+      suppressedApr20Chain: '→',
+      preservedOutcome: 'Restores Nagisa as a Fake Girlfriend candidate',
+    },
+    {
+      index: indexes.ja,
+      search: ja,
+      suppressedApr23Outcome: 'これだけでは「はい」に到達しない',
+      suppressedApr20Chain: '→',
+      preservedOutcome: '渚が偽彼女の候補に戻る',
+    },
+    {
+      index: indexes.zh,
+      search: zh,
+      suppressedApr23Outcome: '单独不足以达成“是”',
+      suppressedApr20Chain: '→',
+      preservedOutcome: '恢复渚的伪女友候选资格',
+    },
+  ] as const
+
+  for (const { index, search, suppressedApr23Outcome, suppressedApr20Chain, preservedOutcome } of cases) {
+    const docById = new Map(index.docs.map((doc) => [doc.nodeId, doc]))
+
+    const apr23_0500 = docById.get('apr23_0500')!
+    expect(apr23_0500.fields?.some((field) => field.text.includes(suppressedApr23Outcome))).toBe(false)
+    expect(search(suppressedApr23Outcome, 'and').some((hit) => hit.nodeId === 'apr23_0500')).toBe(false)
+
+    const apr20_0120 = docById.get('apr20_0120')!
+    expect(apr20_0120.fields?.some((field) => field.kind === 'note' && field.text.includes(suppressedApr20Chain))).toBe(
+      false,
+    )
+
+    for (const nodeId of ['apr23_0570', 'sunohara_0180'] as const) {
+      const doc = docById.get(nodeId)!
+      expect(doc.fields?.some((field) => field.kind === 'note' && field.text.includes(preservedOutcome))).toBe(true)
+      expect(search(preservedOutcome, 'and')).toContainEqual(expect.objectContaining({ nodeId }))
+    }
+  }
+})
