@@ -464,6 +464,17 @@ private def forkMutants : Test Unit := do
     let donor : InputRun := {start := {path := start}, tape := {}}
     let title := guardedEntry p (buildGraph p #[]) {} 1 (.lit 1,true) (Thunk.mk fun _ => #[donor])
     expect (title.isSome == enabled) "missed a legal interrupt or invented a disabled one"
+  -- A foreign counter-incrementing menu loop must still terminate.
+  let counterMenu := Scene.mk 1 #[] (.flat #[
+    ⟨1,.menu (f 0) #[⟨2,none⟩]⟩,
+    ⟨2,.set (f 1) (.bin .add (.read (f 1)) (.lit 1))⟩,
+    ⟨3,.go 0⟩])
+  let cp := Program.mk [counterMenu] #[] (g 0) #[] #[]
+  let cStart : Solver.Path := {state := {cursor := some ⟨1,0⟩}}
+  let cFork := continueFork cp cStart
+  let (cScan,_,_) := scanInputs cp (buildGraph cp #[]) {} {start := {path := cStart}, tape := {}} {} false
+  expect (cFork.state.regs.read (f 1) == 128 && cScan.path.state.regs.read (f 1) == 128)
+    "counter-incrementing menu loop did not hit the bounded visit cap"
 private def automaticMutants : Test Unit := do
   let some scene := program.findScene? 1003 | throw "missing loop scene"
   let mutate := fun (pc : Nat) (op : Op) =>

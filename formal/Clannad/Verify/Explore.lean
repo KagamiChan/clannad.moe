@@ -32,6 +32,10 @@ private def segmentTapes : Array Trace :=
   let paths := unlock :: (EndingSegmentsData.epilogue :: EndingSegmentsData.endings).map (segmentMoves [])
   paths.toArray.map fun ms => Trace.mk .steamDefault ms.reverse.toArray
 
+def continueRankedFork (p : Program) (start : Path) (limit : Option Nat := none)
+    (interrupt := false) : Path :=
+  continueFork p start limit interrupt (AutoDag.rank AutoDag.certificate)
+
 /-- Replay the certified segments from the fresh title, including the composed
 unlock run. Open every legal title entry for subsequent input exploration. -/
 def initialCorpus (p : Program) (idx : Tags) : IO Corpus := do
@@ -43,7 +47,7 @@ def initialCorpus (p : Program) (idx : Tags) : IO Corpus := do
       if opened.contains i then continue
       if let some start := title.step p (.enter i) then
         opened := opened.insert i
-        db ← IO.ofExcept (db.add p idx (continueFork p start))
+        db ← IO.ofExcept (db.add p idx (continueRankedFork p start))
   return db
 
 /-- Prefix state for trying another external input while keeping the decisions
@@ -195,7 +199,8 @@ private partial def scanLoop (p : Program) (graph : Graph) (idx : Tags) (run : I
         let visited := loops[n.pos]?.getD []
         let reads := if recorded.isNone && !visited.isEmpty then none else reads
         match recorded.orElse (fun _ =>
-          input.find? (fun a => !(visited.any fun (prev,a') => a' == a && prev.get == state.get))) with
+          if visited.length >= 128 then none
+          else input.find? (fun a => !(visited.any fun (prev,a') => a' == a && prev.get == state.get))) with
         | none => ((⟨path.toPath,played,memory,previous⟩,seen,choices),reads,titles)
         | some a =>
           let choices := if forks || (firstUnrecorded && recorded.isNone && choices.isEmpty) then
@@ -726,7 +731,7 @@ private def readsOnlyTitle : Expr → Bool
 
 /-- Follow legal instructions until an interrupt or natural title return. -/
 private def firstTitle (p : Program) (start : Path) : Option Path :=
-  let stop := continueFork p start (interrupt := true)
+  let stop := continueRankedFork p start (interrupt := true)
   if stop.state.cursor.isNone then some stop else none
 
 def certifiedInputRuns (p : Program) : Array InputRun :=
@@ -1051,7 +1056,7 @@ def bridgeMenus (p : Program) (graph : Graph) (idx : Tags) (initial : Corpus) : 
         let some path := bridgeGuard p graph db donor e polarity goal | continue
         for i in [:m.choices.size] do
           let some next := path.step p (.choose i) | continue
-          db ← IO.ofExcept (db.add p idx (continueFork p next))
+          db ← IO.ofExcept (db.add p idx (continueRankedFork p next))
         found := true
         break
       if found then break
@@ -1071,7 +1076,7 @@ private def forkMenus (p : Program) (idx : Tags) (initial : Corpus) : IO Corpus 
       for i in [:menu.choices.size] do
         if db.choiceHits.contains (menu.cursor,i) then continue
         let some next := point.path.step p (.choose i) | continue
-        db ← IO.ofExcept (db.add p idx (continueFork p next))
+        db ← IO.ofExcept (db.add p idx (continueRankedFork p next))
     if old == db.choiceHits.size then break
   exploreStats "Fork menus" initial db
   return db

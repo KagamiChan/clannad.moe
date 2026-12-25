@@ -945,7 +945,7 @@ private def coveredSince (p : Program) (db : Corpus) (checked : Nat) (task : Tas
     if let some (path, cut, stop) := found then
       unless d.proved.contains entry.task.key do
         let trace := d.db.traces.size
-        let db ← IO.ofExcept (d.db.add p idx (if entry.task.extend then continueFork p path else path))
+        let db ← IO.ofExcept (d.db.add p idx (if entry.task.extend then continueRankedFork p path else path))
         d := { d with db, proved := d.proved.insert entry.task.key ⟨cut, stop, trace⟩ }
         added := true
     else retry := retry.push entry
@@ -1060,7 +1060,7 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
         if let some (path, cut, stop) := found then
           unless d.proved.contains entry.task.key do
             let trace := d.db.traces.size
-            let db ← IO.ofExcept (d.db.add p idx (if entry.task.extend then continueFork p path else path))
+            let db ← IO.ofExcept (d.db.add p idx (if entry.task.extend then continueRankedFork p path else path))
             d := {d with db, proved := d.proved.insert entry.task.key ⟨cut, stop, trace⟩}
             added := true
         else if noRoots then
@@ -1272,7 +1272,7 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
     for ((task, _, _), path?) in prepared.zip paths do
       if let some path := path? then
         unless result.traces.size > baseTraces && coveredSince p result baseTraces task do
-          result ← IO.ofExcept (result.add p idx (continueFork p path))
+          result ← IO.ofExcept (result.add p idx (continueRankedFork p path))
     pure result
   if pass == .transfer then
     return (← admit transferred, phaseCache)

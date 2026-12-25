@@ -1,4 +1,3 @@
-import Clannad.AutoDag
 import Clannad.SearchState
 import Std
 
@@ -858,11 +857,11 @@ only foreign programs can still be advancing, so detect repeated control
 there without building a visited set on every Steam instruction. An explicit
 limit requests a prefix of the run, including external inputs. -/
 def continueFork (p : Program) (start : Path) (limit : Option Nat := none)
-    (interrupt := false) : Path := Id.run do
+    (interrupt := false) (autoRank : State → Nat := fun _ => 0) : Path := Id.run do
   let mut path := start
   let mut menus : Std.HashMap Cursor (List State) := {}
   let mut extra : PendingCalls := {}
-  let mut left := limit.getD (AutoDag.rank AutoDag.certificate start.state)
+  let mut left := limit.getD (autoRank start.state)
   repeat
     if limit.isSome && left == 0 then break
     let some pos := path.state.cursor | break
@@ -881,7 +880,7 @@ def continueFork (p : Program) (start : Path) (limit : Option Nat := none)
       | _ => .advance
     if action != .advance then
       let seen := menus[pos]?.getD []
-      if (limit.isNone || action matches .choose _) && seen.contains path.state then break
+      if (limit.isNone || action matches .choose _) && (seen.contains path.state || seen.length >= 128) then break
       menus := menus.insert pos (path.state :: seen)
       extra := {}
     else if left == 0 then
@@ -889,7 +888,7 @@ def continueFork (p : Program) (start : Path) (limit : Option Nat := none)
       extra := fresh
     let some next := execute p path.state pos ins.op action | break
     path := ⟨next,push path.moves action⟩
-    left := if limit.isSome || action == .advance then left-1 else AutoDag.rank AutoDag.certificate next
+    left := if limit.isSome || action == .advance then left-1 else autoRank next
   return path
 
 end Clannad.Solver
