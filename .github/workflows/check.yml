@@ -183,7 +183,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm exec tsc -p tsconfig.scripts.json --noEmit
-      - run: pnpm exec vitest run scripts/test/boundaries.test.ts scripts/test/lean-scope-classifier.test.ts scripts/test/guide-mutations.test.ts
+      - run: pnpm exec vitest run scripts/test/boundaries.test.ts scripts/test/lean-scope-classifier.test.ts scripts/test/guide-mutations-corpus.test.ts scripts/test/guide-mutations-engine.test.ts
 
   check:
     needs: [scope, lint-build, unit-test, e2e, non-web-checks]

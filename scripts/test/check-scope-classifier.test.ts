@@ -17,8 +17,10 @@ test('non-web allowlist separates docs-only paths from non-web paths requiring s
     'formal/.gitignore',
     'tools/steam_audit.py',
     'tools/nested/helper.py',
-    'scripts/verify/run-guide-mutations.ts',
+    'scripts/verify/guide-mutations-engine.ts',
+    'scripts/verify/guide-mutations.spec.ts',
     'scripts/verify/guide-mutations.json',
+    'vitest.mutations.config.ts',
     '.github/workflows/verify-lean.yml',
   ]
   for (const file of nonWebCheckFiles) {
@@ -67,8 +69,10 @@ test('PR classification skips everything for docs-only, runs non-web-checks for 
   for (const file of [
     'formal/Clannad/Report.lean',
     'tools/steam_audit.py',
-    'scripts/verify/run-guide-mutations.ts',
+    'scripts/verify/guide-mutations-engine.ts',
+    'scripts/verify/guide-mutations.spec.ts',
     'scripts/verify/guide-mutations.json',
+    'vitest.mutations.config.ts',
     '.github/workflows/verify-lean.yml',
   ]) {
     assert.deepEqual(
@@ -133,7 +137,7 @@ test('check.yml wires scope gate, non-web-checks, build-once dist artifact, brow
   assert.match(workflow, /run:\s*pnpm exec tsc -p tsconfig\.scripts\.json --noEmit/)
   assert.match(
     workflow,
-    /run:\s*pnpm exec vitest run scripts\/test\/boundaries\.test\.ts scripts\/test\/lean-scope-classifier\.test\.ts scripts\/test\/guide-mutations\.test\.ts/,
+    /run:\s*pnpm exec vitest run scripts\/test\/boundaries\.test\.ts scripts\/test\/lean-scope-classifier\.test\.ts scripts\/test\/guide-mutations-corpus\.test\.ts scripts\/test\/guide-mutations-engine\.test\.ts/,
   )
   assert.match(workflow, /run:\s*pnpm --filter web exec vite build/)
   assert.doesNotMatch(workflow, /run:\s*pnpm build\b/)

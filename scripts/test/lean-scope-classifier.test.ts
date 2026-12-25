@@ -300,8 +300,10 @@ test('CLANNAD-only paths route to run-clannad=true and run-steam=false', () => {
   const clannadFiles = [
     'packages/core/src/path-planner.ts',
     'scripts/planner/export-planner-graph.ts',
-    'scripts/verify/run-guide-mutations.ts',
+    'scripts/verify/guide-mutations-engine.ts',
+    'scripts/verify/guide-mutations.spec.ts',
     'scripts/verify/guide-mutations.json',
+    'vitest.mutations.config.ts',
     'scripts/web/validate.ts',
     'scripts/web/validate-guide.ts',
     'scripts/web/validate-skip-causes.ts',

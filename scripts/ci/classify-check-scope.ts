@@ -13,7 +13,10 @@ export const DOCS_ONLY_PREFIXES: readonly string[] = ['docs/']
 
 export const NON_WEB_CHECK_PREFIXES: readonly string[] = ['formal/', 'tools/', 'scripts/verify/']
 
-export const NON_WEB_CHECK_FILES: ReadonlySet<string> = new Set(['.github/workflows/verify-lean.yml'])
+export const NON_WEB_CHECK_FILES: ReadonlySet<string> = new Set([
+  '.github/workflows/verify-lean.yml',
+  'vitest.mutations.config.ts',
+])
 
 function normalizePath(file: string): string {
   return file.replaceAll('\\', '/').trim()
