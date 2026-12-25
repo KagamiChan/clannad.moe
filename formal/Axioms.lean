@@ -1,3 +1,4 @@
+import Clannad.TitleQuotient
 import Clannad.AutoDag
 import Clannad.CounterLoop
 import Steam.Opportunities
@@ -123,6 +124,8 @@ private def runNegativeTests : CommandElabM Unit := withoutModifyingEnv do
 
 run_cmd do
   let roots := [
+    ``Clannad.TitleGuards.Diagram.joint_eval_iff,
+    ``Clannad.TitleGuards.Steam.title_guard_quotient,
     ``Clannad.AutoDag.automatic_total_or_stuck,
     ``Clannad.AutoDag.interrupt_exit,
     ``Clannad.KleeneLoop.first_return_decomposition,

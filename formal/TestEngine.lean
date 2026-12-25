@@ -1,3 +1,4 @@
+import Clannad.TitleQuotient
 import Clannad.AutoDag
 import Clannad.CounterLoop
 import Clannad
@@ -444,6 +445,19 @@ private def verifyBatchMutationsTest : IO Unit := do
     unless deadlinesFindingIds == #["deadline/a_node/0:a_node:unknown_route"] do
       throw (IO.userError s!"expected only deadline finding, got {repr deadlinesFindingIds}")
 
+open Clannad.TitleGuards Clannad.TitleGuards.Steam in
+private def titleGuardMutants : Test Unit := do
+  expect inventory "invalid Steam title inventory"
+  let cyclic := { diagram with nodes := fun i =>
+    if i == 31205 then { diagram.nodes i with low := i } else diagram.nodes i }
+  expect (!(cyclic.nodeOk 31205)) "accepted a non-descending title edge"
+  let (k,bits,values) :: rest := fields | throw "missing title fields"
+  expect (!(layoutOk ((k,bits.tail,values) :: rest))) "accepted a missing title bit"
+  let lost := { diagram with rows := fun i =>
+    let row := diagram.rows i
+    if i == root then { row with mask := row.mask ^^^ (1 <<< signatures.head!) } else row }
+  expect (!(lost.rowOk root)) "accepted a missing feasible signature"
+
 private def automaticMutants : Test Unit := do
   let some scene := program.findScene? 1003 | throw "missing loop scene"
   let mutate := fun (pc : Nat) (op : Op) =>
@@ -460,6 +474,13 @@ private def automaticMutants : Test Unit := do
     "accepted a write that breaks first-return stuttering"
 
   let menu := Cursor.mk 1003 31
+  let start : State := { cursor := some ⟨1003,30⟩ }
+  match Verify.advanceUntil program start menu with
+  | .ok s => expect (s.cursor == some menu) "lost the final boundary after return"
+  | .error _ => throw "rejected the original automatic save segment"
+  match Verify.advanceUntil (mutate 30 (.go 30)) start menu with
+  | .error ("EVIDENCE_GAP",_) => pure ()
+  | _ => throw "failed to flag a cyclic save segment"
   let bypass := fun p => ArmExclusion.excludes p menu ⟨1003,33⟩ { cursor := some menu } 1
   expect (bypass program) "lost a certified dispatch bypass"
   expect (!(bypass (mutate 32 (.go 32)))) "accepted a cyclic dispatch"
@@ -504,6 +525,7 @@ private def counterLoop : Test Unit := do
   expect (!(accepts 5)) "accepted a guard distinguishing overflow values"
 
 def main (_args : List String) : IO Unit := do
+  IO.ofExcept titleGuardMutants
   IO.ofExcept automaticMutants
   IO.ofExcept retrySummaries
   IO.ofExcept counterLoop
