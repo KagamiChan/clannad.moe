@@ -800,7 +800,9 @@ test('blocked target pivots to a conditional plan with linked route notes and be
   await expect(companion.panel, 'Desktop keeps My Guide open when jumping to a step').toHaveCount(1)
   expect((await step.innerText()).trim()).toBe(plannerLabels.misae_0030.text)
   await expect(page.locator('[data-plan-target]')).toHaveCount(0)
-  await expect(page.locator('.planner-panel [aria-pressed]:not([data-planner-overlay-toggle])')).toHaveCount(0)
+  await expect(
+    page.locator('.planner-panel [aria-pressed]:not([data-planner-overlay-toggle]):not([data-plan-completion])'),
+  ).toHaveCount(0)
   await expect(active).toHaveAttribute('data-active-target', 'misae_0140')
   await expect(page.locator('[data-plan-step=free]')).toHaveCount(0)
   await expect(active.locator('[data-plan-step=recommended] [data-plan-node=apr14_0040]')).toBeVisible()
@@ -1292,4 +1294,36 @@ test.describe(() => {
     await expect(guide.drawer).toBeVisible()
     await expect(page).toHaveURL(/\/en\/guide\/public\/apr-18\?node=apr18_0350$/)
   })
+})
+
+test('manual goal completion works for clear-key endings and Light Orb goals', async ({ page, guide, companion }) => {
+  await guide.gotoChapter('zh', 'public/apr-18')
+  await companion.open()
+  await companion.openCatalog()
+
+  // Clear-key ending (Misae Good Ending -> clear:13)
+  await companion.pickTarget('misae_0140')
+  const completion = companion.active.locator('[data-plan-completion]')
+  await expect(completion).toHaveAttribute('aria-pressed', 'false')
+  await completion.click()
+  await expect(completion).toHaveAttribute('aria-pressed', 'true')
+  await expect(companion.panel.locator('[data-plan-status=collected]')).toBeVisible()
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:progress')!))).toContain('clear:13')
+  await completion.click()
+  await expect(completion).toHaveAttribute('aria-pressed', 'false')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('clannad:progress')!))).not.toContain('clear:13')
+
+  // Orb goal (Misae's Light Orb -> clear:31) also updates the derived orb count.
+  await companion.change.click()
+  await companion.panel.locator('[data-category=orb]').click()
+  await companion.pickTarget('tomoyo_0930')
+  await expect(completion).toHaveAttribute('aria-pressed', 'false')
+  await completion.click()
+  await expect(completion).toHaveAttribute('aria-pressed', 'true')
+  await companion.tab('progress').click()
+  await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '1')
+  await companion.tab('plan').click()
+  await completion.click()
+  await companion.tab('progress').click()
+  await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', '0')
 })

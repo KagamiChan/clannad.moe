@@ -71,12 +71,12 @@ Fuko’s True Ending and both Good Endings share the route clear at
 progress. Undoing the last ending mark removes the clear only if those
 marks were its sole source.
 
-Unchecking Fuko’s route clear (`clear:2`), unchecking all School Life clears
-or accepting `G[2] === 0` removes all three ending marks (`fuuko_1700`,
-`fuuko_1860` and `fuuko_1870`). Checking the route clear or importing
-`G[2] === 1` preserves existing ending marks without adding any. The flag
-alone cannot identify which ending was reached. If the save omits `G[2]`,
-both the route clear and the ending marks stay unchanged.
+Accepting `G[2] === 0` removes all three ending marks (`fuuko_1700`,
+`fuuko_1860` and `fuuko_1870`), whereas undoing an individual ending mark
+removes `clear:2` only when no other Fuko ending marks remain and `clear:2` was
+derived from them. Importing `G[2] === 1` preserves existing ending marks
+without adding any. The flag alone cannot identify which ending was reached. If
+the save omits `G[2]`, both the route clear and the ending marks stay unchanged.
 
 ### Additional Siglus ending and event targets
 
@@ -202,14 +202,14 @@ Condition nodes check the current Light Orb count with `orbs` in
 - `tomoyo` `tomoyo_0520` (“Tomoyo’s 64-hit combo”) is confirmed by the
   **64HIT** event mark.
 
-Manual checkboxes and imported keys use the same marks, so both paths produce
-the same chart state. The indicator is separate from the visited tick. A missing
-mark never removes an edge or makes an unverified branch unreachable.
+Goal-completion toggles and imported keys use the same marks, so both paths
+produce the same chart state. The indicator is separate from the visited tick. A
+missing mark never removes an edge or makes an unverified branch unreachable.
 
 ### Slot reports
 
-Folder reports list all valid slots, newest first by the embedded timestamp.
-Single-file and folder reports use the same chapter links. For Siglus, the
+Folder reports list all valid slots, newest first by the embedded timestamp, and
+link each slot to its chapter. For Siglus, the
 reader first looks up the scene name (case-insensitive, with an optional
 `.ss` suffix). The table in `packages/core/src/save.ts` uses chapter script points
 and Steam scene calls. For example, `seen0415` calls `seen3415`, so both

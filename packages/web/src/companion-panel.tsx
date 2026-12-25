@@ -297,13 +297,13 @@ function ActivePlanView({ model, planner, chosen, activePlan }: ActiveProps) {
                 {m.ui_companion_change_target({}, locale)}
               </Button>
             </div>
-            {completionKeys(chosen).includes(chosen.id) && (
+            {completionKeys(chosen)[0] && (
               <button
                 type="button"
                 data-plan-completion
                 aria-pressed={achieved}
                 className={cn(linkClass, 'mt-2 text-xs')}
-                onClick={() => onToggle(chosen.id)}
+                onClick={() => onToggle(completionKeys(chosen)[0])}
               >
                 {(achieved ? m.ui_plan_undo_done : m.ui_plan_mark_done)({}, locale)}
               </button>
