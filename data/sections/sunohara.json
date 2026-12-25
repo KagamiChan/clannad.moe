@@ -614,19 +614,6 @@
         "summaryId": "node.sunohara_0160.comment.summary",
         "cautionId": "node.sunohara_0160.comment.caution",
         "eventNoteId": "node.sunohara_0160.comment.eventNote",
-        "selectId": "node.sunohara_0160.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0030"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
-          }
-        ],
         "events": [
           false,
           false,

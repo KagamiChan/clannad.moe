@@ -206,6 +206,10 @@
     "endingSummary.spend": "You can make this wish only once. It costs 1 Light Orb.",
     "endingSummary.automatic": "The first time you meet these requirements, this ending starts automatically.",
     "endingSummary.onReplay": "On replay · {path}",
-    "endingSummary.afterEnding": "On replay after {ending} · {path}"
+    "endingSummary.afterEnding": "On replay after {ending} · {path}",
+    "loop.reduced": "• {0} continues immediately.\n• {1} and {2} each play a scene, then disappear from the menu.\n• When only {0} remains, the game takes it automatically.",
+    "loop.master": "Choosing Master returns you to this menu. Pick Lv1 or Lv2 to continue.",
+    "loop.search": "Return to {0} to keep looking. If no one joins after all {1} locations, continue at {2}.\n• If you chose {3}, follow {4} to choose between practice and spending time with Mei.\n• If you chose the other option or skipped the menu, follow {5} and skip that choice.",
+    "loop.return": "{0} · Return to {1} and choose again at {2}."
   }
 }

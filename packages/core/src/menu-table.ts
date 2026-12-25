@@ -1,5 +1,5 @@
 import { conditionFormulaSchema } from './node-schema.ts'
-import type { Edge, NeutralSection } from './types.ts'
+import type { Edge, NeutralNode, NeutralSection } from './types.ts'
 import type { z } from 'zod'
 
 export function menuSchema(zod: typeof z) {
@@ -124,6 +124,72 @@ export function choiceParents(table: MenuTable) {
  * appear in the menu's formation list instead of the active choice diagram. */
 export function isDrawnEdge(edge: Edge): boolean {
   return edge.source !== 'retry' && edge.source !== 'variant'
+}
+
+type MenuHint =
+  | { kind: 'reduced'; exit: NeutralNode; detours: NeutralNode[] }
+  | { kind: 'master' }
+  | { kind: 'return'; date: NeutralNode; event: NeutralNode; menu: NeutralNode }
+  | {
+      kind: 'search'
+      menu: NeutralNode
+      rooms: number
+      check: NeutralNode
+      choice: NeutralNode
+      yes: NeutralNode
+      no: NeutralNode
+    }
+
+/** Resolve loop instructions once, using the same menu bindings and edges as planning. */
+export function menuHints(section: NeutralSection) {
+  const hints = new Map<string, MenuHint>()
+  const nodes = new Map(section.nodes.map((n) => [n.id, n]))
+  const children = new Map<string, NeutralNode[]>()
+  const parents = new Map<string, NeutralNode | undefined>()
+  for (const edge of section.edges) {
+    if (!isDrawnEdge(edge)) continue
+    const to = nodes.get(edge.to)
+    if (!to) continue
+    if (!children.has(edge.from)) children.set(edge.from, [])
+    children.get(edge.from)!.push(to)
+    parents.set(edge.to, parents.has(edge.to) ? undefined : nodes.get(edge.from))
+  }
+  function onlyChild(id: string) {
+    const list = children.get(id)
+    return list?.length === 1 ? list[0] : undefined
+  }
+  for (const node of section.nodes) {
+    const options = children.get(node.id) ?? []
+    const detours = options.filter((option) => option.returnsToReducedMenu)
+    if (detours.length) {
+      const exits = options.filter((option) => !option.returnsToReducedMenu)
+      if (exits.length !== 1 || detours.length !== 2) throw Error('Invalid reduced menu at ' + node.id)
+      hints.set(node.id, { kind: 'reduced', exit: exits[0], detours })
+    }
+    for (const jump of node.jumps) {
+      if (jump.kind === 'retry' && !jump.retry && !node.retryAfter) hints.set(jump.target.nodeId, { kind: 'master' })
+      if (jump.kind !== 'menuReturn') continue
+      const menu = nodes.get(jump.target.nodeId)
+      if (!menu) continue
+      if (menu.searchRooms) {
+        const check = onlyChild(node.id)
+        const arms = (check && children.get(check.id)) ?? []
+        const picked = arms.find((arm) => arm.choiceRef && !arm.includesSkipped)
+        const skipped = arms.find((arm) => arm.includesSkipped)
+        const choice = picked?.choiceRef && nodes.get(picked.choiceRef.nodeId)
+        const yes = picked && onlyChild(picked.id)
+        const no = skipped && onlyChild(skipped.id)
+        if (!check || arms.length !== 2 || !choice || !yes || !no)
+          throw Error('Invalid search continuation at ' + node.id)
+        hints.set(node.id, { kind: 'search', menu, rooms: menu.searchRooms.length, check, choice, yes, no })
+      } else if (node.comment && !options.length) {
+        const event = parents.get(menu.id)
+        const date = event && parents.get(event.id)
+        if (event && date?.kind === 'date') hints.set(node.id, { kind: 'return', date, event, menu })
+      }
+    }
+  }
+  return hints
 }
 
 export function uncardedExit(menu: BoundMenu, edges: Edge[]) {

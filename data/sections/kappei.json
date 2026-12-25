@@ -615,7 +615,6 @@
         "summaryId": "node.kappei_0120.comment.summary",
         "cautionId": "node.kappei_0120.comment.caution",
         "eventNoteId": "node.kappei_0120.comment.eventNote",
-        "selectId": "node.kappei_0120.comment.select",
         "events": [
           false,
           false,

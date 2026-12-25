@@ -1,6 +1,7 @@
 import Clannad.Hidden
 import Clannad.Locale
 import Clannad.Verify.Formula
+import Clannad.Verify.MenuContinuations
 import Clannad.Verify.Persistent
 import Clannad.Verify.Task
 
@@ -1119,8 +1120,8 @@ scan is exact over the VM call stack; it is still candidate discovery and never 
 universal guarantee, so a corpus retry witness is required. Full unscoped runs
 enumerate every VM loop; scoped runs filter by the selected section. -/
 def menuLoopFindings (p : Program) (book : Array Guide.Section) (table : Guide.Menus)
-    (db : Corpus) (localOnly : Bool := false) : Array Finding := Id.run do
-  let sites := match localOnly with
+    (db : Corpus) (sectionId : Option String := none) : Array Finding := Id.run do
+  let sites := match sectionId.isSome with
     | false => directLoopSites p
     | true => Id.run do
       let mut scenes : Std.HashSet Nat := {}
@@ -1141,6 +1142,9 @@ def menuLoopFindings (p : Program) (book : Array Guide.Section) (table : Guide.M
   let entries := byMenu.toList.toArray.qsort fun a b =>
     a.1.scene < b.1.scene || (a.1.scene == b.1.scene && a.1.pc < b.1.pc)
   let mut rows := #[]
+  let loops := Std.HashSet.ofList (sites.toList.map fun s => (s.menu,s.index))
+  let chapters := book.filter fun ch => sectionId.all (· == ch.sectionId)
+  rows := rows ++ MenuContinuations.findings p chapters table db parents loops
   for (menu,options) in entries do
     let line := options[0]!.line
     let id := scriptKey menu.scene line

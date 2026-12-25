@@ -3,6 +3,7 @@ import { FlowchartNodeCard, type FlowchartNodeCardProps } from '../flowchart-nod
 import { m, coreValue } from '../i18n'
 import { jumpTargetTitle } from '../manifest'
 import { cardSlots } from '../card-slots'
+import { isReplay } from '../node-schema'
 import { displayKinds } from '../presentation'
 import { loadExamples, type Example } from './node-example-loader'
 import { cardStoryExamples } from './node-examples'
@@ -51,7 +52,7 @@ function SampleCard({ example, state }: { example: Example; state: State }) {
         slots={slots}
         kind={displayKinds(data).get(node.id)!}
         dateExit={node.dateRole === 'exit'}
-        replay={node.returnsToReducedMenu || node.jumps.some((j) => j.kind === 'menuReturn')}
+        replay={isReplay(node)}
         onComment={onJump}
         onJump={onJump}
       />

@@ -206,6 +206,10 @@
     "endingSummary.spend": "只能许愿一次，消耗 1 颗光玉。",
     "endingSummary.automatic": "首次满足这些条件时，自动进入本结局。",
     "endingSummary.onReplay": "再次游玩时 · {path}",
-    "endingSummary.afterEnding": "达成{ending} 后再次游玩 · {path}"
+    "endingSummary.afterEnding": "达成{ending} 后再次游玩 · {path}",
+    "loop.reduced": "• 选{0}直接前进。\n• 选{1}或{2}，看完剧情后返回，已选项消失。\n• 只剩{0}时自动前进，不再显示选项。",
+    "loop.master": "选 Master 会回到本菜单，请改选 Lv1 或 Lv2 继续。",
+    "loop.search": "回到{0}继续找队友。{1} 个地点都找过仍无人加入时，按{2}的实际经历往下走。\n• 选过{3}，前往{4}，决定练球还是陪芽衣。\n• 选了另一项或未触发菜单，前往{5}，跳过这道选择。",
+    "loop.return": "{0} · 回到{1}，在{2}重新选择。"
   }
 }

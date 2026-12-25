@@ -965,6 +965,14 @@ def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) 
 def auditCorpusTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
     (_corpus : Option System.FilePath := none) : IO Unit := do
   menuOutcomeTest sections table db
+  -- Remove every retry from one guide occurrence, leaving its physical
+  -- alias in another chapter intact. The generic loop scan still sees it.
+  let missing := sections.map fun ch =>
+    if ch.sectionId != "kappei" then ch else
+      {ch with nodes := ch.nodes.map fun n => {n with jumps := n.jumps.filter (·.kind != .retry)}}
+  let rows := menuLoopFindings program missing table db
+  unless rows.any (fun f => f.id == "master/kappei_0150" && f.status == "ERROR") do
+    throw (IO.userError "a shared panel covered a missing Master retry in a different chapter")
   addedClaimTest sections table db
   incrementalGapsEquivalenceTest sections table db
   IO.println "Checked the corpus-backed audit negatives for menu outcomes, added claims, and incremental gaps."

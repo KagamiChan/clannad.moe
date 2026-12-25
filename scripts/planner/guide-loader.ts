@@ -1,6 +1,13 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { z } from 'zod'
-import { uncardedExit, boundMenus, choiceParents, menuSchema, type MenuTable } from '@clannad/core/menu-table'
+import {
+  uncardedExit,
+  boundMenus,
+  choiceParents,
+  menuHints,
+  menuSchema,
+  type MenuTable,
+} from '@clannad/core/menu-table'
 import type { StoredSection } from '@clannad/core/node-schema'
 import type { PlannerTarget } from '@clannad/core/planner-types'
 import { nodeLabels } from '@clannad/core/node-labels'
@@ -347,6 +354,10 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   const menuTable = tableSchema.parse(read('menus.json'))
   const prompts = checkMenus(menuTable, owners, sections)
   const optionParents = choiceParents(menuTable)
+  for (const section of sections.values()) {
+    for (const id of menuHints(section).keys())
+      check(!nodeIndex.get(id)?.node.comment?.selectId, 'Loop hint must be derived at ' + id)
+  }
   const optionLink = z.strictObject({ sectionId: id, nodeId: id })
   const optionLinks = z
     .record(z.enum(['64HIT', 'Spell', 'Storage', 'FakeGF', 'Master', 'Graduation']), optionLink)
@@ -356,6 +367,10 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     check(node.textId === 'node.' + node.id + '.text', 'invalid textId at ' + node.id)
     for (const { target } of node.jumps) if (target.sectionId !== 'manual') resolve(target, 'jump')
     if (node.requiresClause) check(clauses.has(node.requiresClause), 'Unknown clause at ' + node.id)
+    if (node.returnsToReducedMenu) {
+      const reduced = menuTable.menus[node.returnsToReducedMenu]
+      check(reduced?.visibility === 'hidden' && reduced.sectionId === sectionId, 'Invalid reduced menu at ' + node.id)
+    }
     for (const id of [
       node.repeatObservation,
       node.requiresVisit,

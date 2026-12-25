@@ -216,17 +216,39 @@ for (const item of [
   }
 }
 
+function choiceLabels(scene: string, menuLine: number, choice: MenuChoice) {
+  const message = messages.get(choice.serial)
+  return { ja: message?.ja, zh: message?.zh, en: englishChoice(scene, menuLine, choice) }
+}
+
 for (const menu of menus) {
   const scene = menu.scene.match(/^seen(\d+)\.ss$/i)?.[1]
   if (!scene) continue
+  // A second physical menu uses fresh message serials. Compare the actual
+  // answers in both scripts without giving the hidden menu any guide cards.
+  for (const picked of menu.choices) {
+    if (!picked.nodeId || menu.role !== 'live-choice') continue
+    const key = guide.nodeIndex.get(picked.nodeId)?.node.returnsToReducedMenu
+    if (!key) continue
+    const reduced = physical[key]
+    const remaining = menu.choices.filter((c) => c.index !== picked.index)
+    if (reduced.scene !== menu.scene || reduced.choices.length !== remaining.length) {
+      differences.push(`reduced menu ${key} after ${picked.nodeId}`)
+      continue
+    }
+    for (const choice of reduced.choices) {
+      const original = choiceLabels(scene, menu.menuLine, remaining[choice.index])
+      const actual = choiceLabels(scene, reduced.menuLine, choice)
+      for (const lang of languages) {
+        const id = `${lang} reduced menu ${key}/${choice.index} after ${picked.nodeId}`
+        if (!normalize(actual[lang]) || !normalize(original[lang])) gaps.push(id)
+        else if (normalize(actual[lang]) !== normalize(original[lang])) differences.push(id)
+      }
+    }
+  }
   const choices: MenuChoice[] = [...menu.choices, ...(menu.variants ?? []).flatMap((variant) => variant.choices)]
   for (const choice of choices) {
-    const message = messages.get(choice.serial)
-    const expected: Record<Language, string | undefined> = {
-      ja: message?.ja,
-      zh: message?.zh,
-      en: englishChoice(scene, menu.menuLine, choice),
-    }
+    const expected = choiceLabels(scene, menu.menuLine, choice)
     for (const lang of languages) {
       const id = `${lang} ${choice.textId ?? choice.nodeId ?? choice.serial}`
       if (!normalize(expected[lang])) {
