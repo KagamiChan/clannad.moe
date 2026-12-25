@@ -158,6 +158,14 @@ test('sunohara, apr-24, nagisa targets and sliced SSR drawers match full nodeInd
         for (const entry of content.nodes) {
           const node = cards.get(entry.id)!
           const drawer = drawers.get(entry.id)!
+          if (node.derivedRules?.some((rule) => rule.date)) {
+            const order = [...drawer.matchAll(/data-rule="([^"]+)"/g)].map((m) => m[1])
+            assert.deepEqual(
+              order,
+              node.derivedRules.map((_, i) => node.id + ':rule:' + i),
+              node.id,
+            )
+          }
           if (entry.id === 'nagisa_2010') {
             assert.deepEqual(drawer.match(/ending-note-box|data-caution/g), ['ending-note-box', 'data-caution'])
           }
@@ -606,9 +614,9 @@ test('sources, retries, reduced menus, borrowed notes, rules, and ending notes m
         )
         for (const rule of facts.rules ?? []) {
           assert.equal(rows.filter((row) => row.id === rule.id).length, 1)
-          if (node.formulaRules) assert.notEqual(rule.kind, 'exclude')
+          if (node.derivedRules) assert.notEqual(rule.kind, 'exclude')
         }
-        if (node.formulaRules) {
+        if (node.derivedRules) {
           assert.ok(!groups.some((g) => g.kind === 'exclude') && !card.includes('**' + ui.ui_exclude + '**'))
           for (const rule of facts.rules!) {
             assert.equal(count(drawer, 'data-rule="' + rule.id + '"'), 1, id)

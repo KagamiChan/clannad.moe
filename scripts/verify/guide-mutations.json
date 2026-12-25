@@ -205,17 +205,60 @@
       "expectedStage": "lean-verify"
     },
     {
-      "id": "comment-rules-apr15-0110-wrong-kind",
-      "family": "comment.rules",
-      "description": "Change apr15_0110 comment.rules[0].kind from 'checklist' to 'case', misclassifying a legacy prose rule.",
+      "id": "route-guidance-apr15-0110-wrong-step",
+      "family": "routeGuidance",
+      "description": "Use the sibling that leaves the courtyard instead of continuing the route sequence.",
       "file": "sections/public/apr-15.json",
       "patches": [
         { "op": "test", "path": "/nodes/10/id", "value": "apr15_0110" },
-        { "op": "test", "path": "/nodes/10/comment/rules/0/kind", "value": "checklist" },
-        { "op": "replace", "path": "/nodes/10/comment/rules/0/kind", "value": "case" }
+        { "op": "test", "path": "/nodes/10/comment/optionGroups/0/choices/1/choiceRef/nodeId", "value": "apr15_0160" },
+        { "op": "replace", "path": "/nodes/10/comment/optionGroups/0/choices/1/choiceRef/nodeId", "value": "apr15_0150" }
       ],
-      "scope": { "sectionId": "public/apr-15", "only": "history" },
-      "expected": "known-gap"
+      "scope": { "sectionId": "public/apr-15", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "route-guidance-apr17-0450-wrong-detour",
+      "family": "routeGuidance",
+      "description": "Send the alternative encounter outside instead of taking the detour to the classroom.",
+      "file": "sections/public/apr-17.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/49/id", "value": "apr17_0450" },
+        { "op": "test", "path": "/nodes/49/comment/optionGroups/0/choices/1/choiceRef/nodeId", "value": "apr17_0490" },
+        { "op": "replace", "path": "/nodes/49/comment/optionGroups/0/choices/1/choiceRef/nodeId", "value": "apr17_0500" }
+      ],
+      "scope": { "sectionId": "public/apr-17", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "route-guidance-apr18-0290-wrong-scope",
+      "family": "routeGuidance",
+      "description": "Substitute the same physical answer from the encounter-only classroom visit.",
+      "file": "sections/public/apr-18.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/28/id", "value": "apr18_0290" },
+        { "op": "test", "path": "/nodes/28/routeGuidance/requires/1/nodeId", "value": "apr17_0440" },
+        { "op": "replace", "path": "/nodes/28/routeGuidance/requires/1/nodeId", "value": "apr17_0530" }
+      ],
+      "scope": { "sectionId": "public/apr-18", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "route-guidance-apr20-0270-wrong-transfer",
+      "family": "routeGuidance",
+      "description": "Claim that declining the evening visit enters the route.",
+      "file": "sections/public/apr-20.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/27/id", "value": "apr20_0270" },
+        { "op": "test", "path": "/nodes/27/routeGuidance/via/nodeId", "value": "apr21_0640" },
+        { "op": "replace", "path": "/nodes/27/routeGuidance/via/nodeId", "value": "apr21_0610" }
+      ],
+      "scope": { "sectionId": "public/apr-20", "only": "badges" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
     },
     {
       "id": "ending-meta-guide-note-after-story-0590-wrong-ref",

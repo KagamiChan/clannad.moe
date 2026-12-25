@@ -1,5 +1,5 @@
 import type { SemanticNodeKind } from '@clannad/core/node-schema'
-import type { CommentRule, GraphNode } from '@clannad/core/types'
+import type { GuidanceRule, GraphNode } from '@clannad/core/types'
 import type { Lang } from '@clannad/core/language'
 import type { CardKind } from './node-schema'
 
@@ -12,7 +12,7 @@ export type ChapterGroup = {
   label: string
   labelParts?: ChapterPart[]
   kind?:
-    | CommentRule['kind']
+    | GuidanceRule['kind']
     | 'select'
     | 'caution'
     | 'scriptNote'

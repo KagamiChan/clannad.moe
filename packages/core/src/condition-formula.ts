@@ -6,7 +6,7 @@ import type {
   CommentSelectSegment,
   ConditionBasis,
   ConditionFormula,
-  GraphNode,
+  GuidanceRule,
   NeutralSection,
 } from './types.ts'
 
@@ -201,7 +201,7 @@ function normalize(formula: ConditionFormula, negative = false): Normalized {
   throw Error(`Unsupported formula kind in formatter: ${(formula as { kind: string }).kind}`)
 }
 
-type Rules = NonNullable<NonNullable<GraphNode['comment']>['rules']>
+type Rules = GuidanceRule[]
 type Segment = CommentSelectSegment
 const text = (text: string): Segment => ({ kind: 'text', text })
 

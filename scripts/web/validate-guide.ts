@@ -22,7 +22,6 @@ import {
   type UiSourceScan,
 } from './validate-ui.ts'
 import {
-  LEGACY_COMMENT_RULES_ALLOWLIST,
   validCommentTarget,
   checkConditionFormula,
   checkFormulaRef,
@@ -499,20 +498,6 @@ export function validateSteamAndPlanner(guide: LoadedGuide, planner: PlannerGrap
     if (node.formulaRef !== undefined) {
       checkFormulaRef(sectionId, sections.get(sectionId)!, node, nodeIndex, check)
     }
-    if (node.comment?.rules !== undefined) {
-      const max = LEGACY_COMMENT_RULES_ALLOWLIST[node.id]
-      check(
-        max !== undefined && node.comment.rules.length <= max,
-        `${node.id}: comment.rules is frozen to the legacy allowlist (max ${max ?? 0}, got ${node.comment.rules.length})`,
-      )
-    }
-  }
-  for (const [id, max] of Object.entries(LEGACY_COMMENT_RULES_ALLOWLIST)) {
-    const count = nodeIndex.get(id)?.node.comment?.rules?.length ?? 0
-    check(
-      count > 0 && count <= max,
-      `LEGACY_COMMENT_RULES_ALLOWLIST entry ${id} is stale or mismatched (expected 1..${max}, got ${count})`,
-    )
   }
   for (const menu of menus) {
     menuCount++
@@ -634,7 +619,6 @@ export function validateLocalesAndUi(
           endingMetaNodes.push(node)
         }
         if (node.comment) {
-          for (const rule of node.comment.rules ?? []) referenced.add(rule.textId)
           if (node.comment.titleId) referenced.add(node.comment.titleId)
           referenced.add(node.comment.summaryId)
           if (node.comment.cautionId) referenced.add(node.comment.cautionId)
@@ -675,13 +659,11 @@ export function validateLocalesAndUi(
     const commentEventNoteKeys = new Set<string>()
     const commentSelectKeys = new Set<string>()
     const asideNoteKeys = new Set<string>()
-    const commentRuleKeys = new Set<string>()
     for (const section of sections.values())
       for (const node of section.nodes) {
         if (node.comment?.titleId) commentTitleKeys.add(node.comment.titleId)
         if (node.comment?.eventNoteId) commentEventNoteKeys.add(node.comment.eventNoteId)
         for (const asideId of node.asideNoteIds) asideNoteKeys.add(asideId)
-        for (const rule of node.comment?.rules ?? []) commentRuleKeys.add(rule.textId)
         if (node.routeDeadlines?.length) {
           check(
             !node.comment?.selectId,
@@ -791,10 +773,7 @@ export function validateLocalesAndUi(
             !/^aside\..+$/.test(key) || asideNoteKeys.has(key),
             `locale ${lang}/${id} keeps a dead or orphan aside note: ${key}`,
           )
-          check(
-            !/^node\..+\.comment\.rule\.\d+$/.test(key) || commentRuleKeys.has(key),
-            `locale ${lang}/${id} keeps a dead or orphan comment.rule: ${key}`,
-          )
+          check(!/^node\..+\.comment\.rule\.\d+$/.test(key), `locale ${lang}/${id} keeps a retired rule: ${key}`)
         }
       }
     }

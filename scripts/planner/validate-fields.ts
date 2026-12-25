@@ -1,6 +1,6 @@
 import { formulaBranches, formulaOutcomes, isDisplayableFormula } from '@clannad/core/condition-formula'
 import { z } from 'zod'
-import { classifyDetailNode, nodeSchemas } from '@clannad/core/node-schema'
+import { classifyDetailNode, nodeSchemas, type StoredSection } from '@clannad/core/node-schema'
 import type { ConditionFormula, Edge, NeutralSection, NeutralNode } from '@clannad/core/types'
 
 export type Check = (condition: unknown, message: string) => void
@@ -143,18 +143,6 @@ export function validCommentTarget(kind: string): boolean {
   return ['option', 'selection', 'condition', 'quit'].includes(kind)
 }
 
-/**
- * Strictly shrinking legacy allowlist of nodes permitted to carry unverified
- * `comment.rules` prose, mapped to their maximum allowed rule count.
- * Never add new node IDs or increase counts; delete entries as nodes migrate.
- */
-export const LEGACY_COMMENT_RULES_ALLOWLIST: Readonly<Record<string, number>> = {
-  apr15_0110: 2,
-  apr17_0450: 3,
-  apr18_0290: 2,
-  apr20_0270: 3,
-}
-
 export function checkFormulaRef(
   sectionId: string,
   section: NeutralSection,
@@ -189,9 +177,9 @@ export function checkFormulaRef(
   }
 }
 
-export const schemas = nodeSchemas(z, { commentRulesAllowlist: LEGACY_COMMENT_RULES_ALLOWLIST })
+export const schemas = nodeSchemas(z)
 
-export function checkNodeSchema(section: NeutralSection, liveMenus: ReadonlySet<string>, check: Check) {
+export function checkNodeSchema(section: StoredSection, liveMenus: ReadonlySet<string>, check: Check) {
   const local = new Map(section.nodes.map((n) => [n.id, n]))
   const childrenOf = (id: string) => new Set(section.edges.filter((e) => e.from === id).map((e) => e.to))
   const quizMenus = new Set<string>()
@@ -250,8 +238,8 @@ export function checkNodeSchema(section: NeutralSection, liveMenus: ReadonlySet<
   for (const node of section.nodes) {
     if (!quizMenus.has(node.id) && !quizWrongOptions.has(node.id)) continue
     check(
-      !node.comment?.rules && !node.comment?.cautionId && !node.asideNoteIds.length,
-      `shrinkingQuiz node ${node.id} must not declare manual rules, cautionId, or asideNoteIds`,
+      !node.routeGuidance && !node.comment?.cautionId && !node.asideNoteIds.length,
+      `shrinkingQuiz node ${node.id} must not declare routeGuidance, cautionId or asideNoteIds`,
     )
   }
 }
@@ -295,10 +283,7 @@ export const steamCatalogSchema = z
   )
 
 // Resolve the guide predicate independently of the wording of either answer.
-export function resolveBranches(
-  section: import('@clannad/core/node-schema').StoredSection,
-  branches: Map<string, boolean>,
-) {
+export function resolveBranches(section: StoredSection, branches: Map<string, boolean>) {
   for (const node of section.nodes) {
     if (node.kind !== 'condition') continue
     const ids = new Set(section.edges.filter((e) => e.from === node.id).map((e) => e.to))

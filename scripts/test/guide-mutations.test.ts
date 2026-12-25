@@ -26,7 +26,7 @@ import {
   type MutationCaseResult,
 } from '../verify/run-guide-mutations.ts'
 
-test('guide-mutations.json covers all nine declaration families and every patch applies cleanly to data/', () => {
+test('guide-mutations.json covers every declaration family and every patch applies cleanly to data/', () => {
   const corpus = loadMutationCorpus()
   const covered = new Set(corpus.mutations.map((m) => m.family))
   for (const family of DECLARATION_FAMILIES) {

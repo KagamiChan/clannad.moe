@@ -41,6 +41,78 @@ test('route hints only bind the committing answer when a sibling can enter anoth
   }
 })
 
+test('School Life guidance keeps the dated paths, scoped visits and route alternatives in all locales', () => {
+  const expected = [
+    [
+      'apr15_0110',
+      ['4/15', undefined],
+      ['apr15_0120', 'apr15_0160', 'apr15_0270', 'kotomi', 'tomoyo_0950', 'nagisa', 'fuuko'],
+    ],
+    [
+      'apr17_0450',
+      ['4/16', '4/17', '4/18'],
+      [
+        'apr16_0410',
+        'apr16_0420',
+        'apr16_0430',
+        'apr17_0460',
+        'apr17_0490',
+        'apr17_0530',
+        'apr18_0310',
+        'apr18_0350',
+        'fuuko',
+      ],
+    ],
+    [
+      'apr18_0290',
+      [undefined, undefined],
+      ['apr18_0300', 'kotomi', 'fuuko', 'apr18_0310', 'apr18_0350', 'apr18_0320', 'apr16_0420', 'apr17_0440'],
+    ],
+    [
+      'apr20_0270',
+      ['4/20', '4/21', undefined],
+      ['apr20_0290', 'tomoyo', 'yukine', 'public', 'misae', 'apr21_0590', 'apr21_0640'],
+    ],
+  ] as const
+  for (const key of searchLocales) {
+    const context = commentContext(key)
+    for (const [id, dates, refs] of expected) {
+      const sectionId = guide.owners.get(id)!
+      const section = localizeSection(
+        guide.sections.get(sectionId)!,
+        readLocale(key, 'sections/' + sectionId + '.json').values,
+        {
+          ...context,
+          choices: liveChoiceNodes(menuTable),
+          liveMenuIds: [...liveChoices],
+        },
+      )
+      const rows = section.nodes.find((n) => n.id === id)!.derivedRules!
+      assert.deepEqual(
+        rows.map((row) => row.date),
+        dates,
+        id,
+      )
+      const links = rows.flatMap((row) => row.segments.filter((s) => s.kind === 'ref'))
+      assert.deepEqual(
+        new Set(links.map(({ ref }) => (ref.kind === 'node' ? ref.nodeId : ref.routeId))),
+        new Set(refs),
+        id,
+      )
+      for (const { ref, text } of links)
+        assert.equal(
+          text,
+          ref.kind === 'node' ? context.nodeIndex.get(ref.nodeId)!.text : context.routeText(ref.routeId),
+          id,
+        )
+      if (id === 'apr18_0290') {
+        const text = selectSegmentText(rows[1].segments)
+        for (const d of [16, 17]) assert.ok(text.includes(context.core['section.public/apr-' + d + '.title']), id)
+      }
+    }
+  }
+})
+
 test('unified semantic projection preserves corpus parity across reading and Markdown', async () => {
   const { ui, nodeIndex, steamMenus, chapters } = await fixture.getLocale('en', false)
   const counterFlags = new Set(guide.saves.clears.filter((c) => c.kind === 'counter').map((c) => c.flag))
@@ -113,7 +185,7 @@ test('unified semantic projection preserves corpus parity across reading and Mar
         assert.ok(nodeMdWithSave.includes('**' + ui.ui_save_heading + '**'), entry.id)
       }
       if (entry.semanticKind === 'condition') {
-        const hasRules = Boolean(node.formulaRules?.length || node.comment?.rules?.length)
+        const hasRules = Boolean(node.derivedRules?.length)
         const hasHint = Boolean(node.comment?.selectSegments.length)
         const hasCaution = Boolean(node.comment?.caution)
         const hasProg = Boolean(node.progressRequirement)
@@ -609,7 +681,7 @@ test('cascaded condition formulaRef derives shared downstream outcomes instead o
     liveMenuIds: [...liveChoices],
   })
   const fuuko1600 = fuuko.nodes.find((n) => n.id === 'fuuko_1600')!
-  const outcomeRule = fuuko1600.formulaRules?.find((r) => r.kind === 'outcome')
+  const outcomeRule = fuuko1600.derivedRules?.find((r) => r.kind === 'outcome')
   assert.ok(outcomeRule, 'fuuko_1600 should derive an outcome rule from fuuko_1660')
   const outcomeText = outcomeRule.segments.map((s) => s.text).join('')
   assert.ok(outcomeText.includes('Fuko’s True Ending'), outcomeText)

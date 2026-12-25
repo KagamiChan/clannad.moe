@@ -50,13 +50,7 @@ function loadSource(
     for (const node of nodes) {
       const comment = node.comment
       if (comment) {
-        const templates = [
-          comment.selectId,
-          comment.summaryId,
-          comment.cautionId,
-          comment.eventNoteId,
-          ...(comment.rules?.map((rule) => rule.textId) ?? []),
-        ]
+        const templates = [comment.selectId, comment.summaryId, comment.cautionId, comment.eventNoteId]
         for (const key of [comment.titleId, ...templates]) {
           if (!key) continue
           const value = texts[key]
@@ -283,6 +277,7 @@ export function generateSearchIndexes(
           liveMenuIds,
           choices,
           derivedAsides,
+          routeRules: guide.routeRules.get(lang),
           core: source.core,
           nodeIndex,
           routeText: routeTextResolver(source.core),
@@ -320,7 +315,7 @@ export function generateSearchIndexes(
           !node.routeBadges.length &&
           !node.conditionRef &&
           !node.conditionFormula &&
-          !node.formulaRules?.length
+          !node.derivedRules?.length
         if (isTransitionStub) continue
         const marks = attribution.eventMarksByNode.get(node.id)
         docs.set(node.id, {
@@ -350,7 +345,7 @@ export function generateSearchIndexes(
           addField(doc!, kind, prefix + selectSegmentText(parts))
         }
         const comment = node.comment
-        const rows = node.formulaRules ?? comment?.rules
+        const rows = node.derivedRules
         for (const row of rows ?? []) addSegments('comment', row.segments, row.date)
         if (comment || rows) {
           const segments = [

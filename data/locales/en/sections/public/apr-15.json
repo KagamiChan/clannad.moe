@@ -23,7 +23,7 @@
     "node.apr15_0100.text": "Refuse",
     "node.apr15_0110.text": "A girl in the courtyard at noon",
     "node.apr15_0110.comment.title": "A girl alone in the courtyard",
-    "node.apr15_0110.comment.summary": "At lunchtime Tomoya looks out from the hallway and sees a girl sitting alone in the courtyard. It’s the same girl he’s met on the hill two days running. She looks as if she has no friends to sit with…\n\n{2} and {3} share more scenes on the {10} with each other than with other routes. Two other closely linked pairs are {4} and {5}, and {6} and {7}.\n\nChoosing {12} later adds 8 hits to {11}. Akio may also appear in {13}.",
+    "node.apr15_0110.comment.summary": "At lunchtime Tomoya looks out from the hallway and sees a girl sitting alone in the courtyard. It’s the same girl he’s met on the hill two days running. She looks as if she has no friends to sit with…\n\n{0} and {1} share more scenes on the {2} with each other than with other routes. Two other closely linked pairs are {3} and {4}, and {5} and {6}.\n\nChoosing {7} later adds 8 hits to {8}. Akio may also appear in {9}.",
     "node.apr15_0110.comment.caution": "",
     "node.apr15_0120.text": "Go down to the courtyard",
     "node.apr15_0130.text": "Do nothing",
@@ -62,8 +62,6 @@
     "node.apr15_0330.text": "April 16",
     "node.apr15_0020.comment.select": "Choosing {0} keeps {2} open, but you won’t meet Kotomi after skipping class on April 17. Choose {1} to continue on {3}.",
     "node.apr15_0170.comment.select": "Choosing {0} → {1} keeps {2} open. For {7}, you also need the earlier sequence {3} → {4}. Either {5} or {6} rules it out.",
-    "node.apr15_0290.comment.select": "Choose {0} for the first of three hallway talks required for {3}. Talk to her again at {1} on April 17 and {2} on April 18.",
-    "node.apr15_0110.comment.rule.0": "{0} → {1}",
-    "node.apr15_0110.comment.rule.1": "Both {8} and {9} require these two choices. Neither requires {12}. To keep {2} and {3} open, also choose {12}."
+    "node.apr15_0290.comment.select": "Choose {0} for the first of three hallway talks required for {3}. Talk to her again at {1} on April 17 and {2} on April 18."
   }
 }

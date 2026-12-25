@@ -1006,43 +1006,6 @@
         "summaryId": "node.apr20_0270.comment.summary",
         "cautionId": "node.apr20_0270.comment.caution",
         "eventNoteId": "node.apr20_0270.comment.eventNote",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0290"
-          },
-          {
-            "kind": "route",
-            "routeId": "tomoyo",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "yukine",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "public",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "misae",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0590"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0640"
-          }
-        ],
         "events": [
           false,
           false,
@@ -1053,23 +1016,14 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "rules": [
-          {
-            "kind": "require",
-            "textId": "node.apr20_0270.comment.rule.0",
-            "date": "4/20"
-          },
-          {
-            "kind": "case",
-            "textId": "node.apr20_0270.comment.rule.1",
-            "date": "4/21"
-          },
-          {
-            "kind": "case",
-            "textId": "node.apr20_0270.comment.rule.2"
-          }
-        ]
+        "optionGroups": []
+      },
+      "routeGuidance": {
+        "kind": "conditionalEntry",
+        "via": {
+          "sectionId": "public/apr-21",
+          "nodeId": "apr21_0640"
+        }
       }
     },
     {
