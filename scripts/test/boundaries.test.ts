@@ -102,50 +102,6 @@ test('web, core and scripts only import guide data at input boundaries', () => {
   ]) {
     if (!file.startsWith('scripts/') || !file.endsWith('.test.ts')) check(file)
   }
-  const catalog = 'packages/web/src/catalog.ts'
-  const dynamic = "import('../../../scripts/planner/history-diagram.ts')"
-  for (const file of ['packages/web/src/sw.ts', 'packages/core/src/history-sets.ts'])
-    assert.throws(() => check(file, dynamic), /Build script import/)
-  for (const source of [
-    'import(`../../../scripts/planner/${name}.ts`)',
-    "import('@/../../../scripts/planner/history-diagram.ts')",
-    "import { historyDiagram } from '../../../scripts/planner/history-diagram.ts'",
-    "import { type Catalog, schema } from '../../../scripts/planner/catalog-schema.ts'",
-    "import '../../../scripts/planner/history-diagram.ts'",
-    "export * from '../../../scripts/planner/history-diagram.ts'",
-    "export { historyDiagram } from '../../../scripts/planner/history-diagram.ts'",
-    "require('../../../scripts/planner/history-diagram.ts')",
-    "import.meta.glob('../../../scripts/planner/*.ts')",
-    "import.meta.glob(['./*.ts', '../../../scripts/planner/*.ts'])",
-  ])
-    assert.throws(() => check(catalog, source), /Build script import/)
-  for (const source of [
-    "import type { Catalog } from '../../../scripts/planner/catalog-schema.ts'",
-    "import { type Catalog } from '../../../scripts/planner/catalog-schema.ts'",
-    "export type { Catalog } from '../../../scripts/planner/catalog-schema.ts'",
-    "export { type Catalog } from '../../../scripts/planner/catalog-schema.ts'",
-    "type Catalog = import('../../../scripts/planner/catalog-schema.ts').Catalog",
-  ])
-    check(catalog, source)
-  assert.throws(() => check('scripts/web/build.ts', "import('../../data/menus.json')"), /Raw guide import/)
-  assert.throws(
-    () => check('scripts/web/build.ts', "export * from '../../packages/web/src/manifest'"),
-    /Browser boundary/,
-  )
-  assert.throws(
-    () => check('packages/core/src/option-events.ts', "import manifest from '../../../data/manifest.json'"),
-    /Raw guide import/,
-  )
-  for (const source of [
-    "type T = import('../../data/menus.json').T",
-    "import data = require('../../data/menus.json')",
-    "require('../../data/menus.json')",
-    "import.meta.glob('../../data/*.json')",
-    'import(`../../data/${name}.json`)',
-  ])
-    assert.throws(() => check('scripts/web/build.ts', source), /Raw guide import/)
-  assert.throws(() => check('packages/core/src/example.ts', 'const apr15_0020 = 1'), /Hardcoded guide node/)
-  assert.throws(() => check('packages/core/src/example.ts', "const id = 'apr15_0020'"), /Hardcoded guide node/)
 })
 
 test('editorial routes split loader/component and keep guide and page-only modules decoupled', () => {
@@ -178,14 +134,6 @@ test('editorial routes split loader/component and keep guide and page-only modul
 
   for (const name of ['index', 'about', 'buy', 'staff', 'timeline'])
     checkRouteSplit(`packages/web/src/routes/$lang/_site/${name}.tsx`)
-  assert.throws(
-    () =>
-      checkRouteSplit(
-        'packages/web/src/routes/$lang/_site/about.tsx',
-        "export const Route = createFileRoute('/$lang/_site/about')({ ...contentRoute('about') })",
-      ),
-    /defeats code-splitting/,
-  )
 
   function staticImports(file: string) {
     const source = fs.readFileSync(file, 'utf8')

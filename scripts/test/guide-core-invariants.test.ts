@@ -8,6 +8,7 @@ import { countSchoolClears, visitedCount } from '@clannad/core/progress'
 import { parseSelectTemplate, selectSegmentText } from '../../packages/web/src/comment-template.ts'
 import { activeSavePoints } from '../../packages/web/src/save-points.ts'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
+import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { checkRouteRequiredFields, type RouteFields } from '../planner/validate-fields.ts'
 import { buildNodeIndex, collect, guide, sections } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
@@ -127,22 +128,65 @@ test('node indexes follow the manifest and retain displayed owners across locali
   const ids = guide.manifest.routes.flatMap((route) =>
     route.sections.flatMap(({ sectionId }) => guide.sections.get(sectionId)!.nodes.map((n) => n.id)),
   )
-  for (const lang of searchLocales) {
-    const index = buildNodeIndex(lang)
-    assert.deepEqual(Object.keys(index), ids)
-    for (const section of sections) {
-      for (const node of section.nodes) {
-        const source = node.choiceRef ?? { sectionId: section.sectionId, nodeId: node.id }
-        const text = guide.chunkValues(lang, 'sections/' + source.sectionId)['node.' + source.nodeId + '.text']
-        const values = guide.chunkValues(lang, 'sections/' + section.sectionId)
-        const safeTag = values['node.' + node.id + '.safeTag']
-        assert.deepEqual(index[node.id], {
-          sectionId: section.sectionId,
-          text,
-          ...(safeTag && { endingMeta: { safeTag, guideNote: '' } }),
-        })
-      }
+  const markedGuide = loadGuide((file) => {
+    const raw = readGuideJson(file)
+    const match = /^locales\/(en|zh|ja)\/(.+)\.json$/.exec(file)
+    if (!match) return raw
+    const [, lang, chunk] = match
+    const values = (raw as { values: Record<string, string> }).values
+    if (chunk === 'sections/public/apr-14') {
+      values['node.apr14_0010.text'] = `${lang}:direct-text`
+    } else if (chunk === 'sections/public/apr-15') {
+      values['node.apr15_0030.text'] = `${lang}:choice-target-text`
+    } else if (chunk === 'sections/misae') {
+      values['node.misae_0150.text'] = `${lang}:ending-text`
+      values['node.misae_0150.safeTag'] = `${lang}:ending-tag`
     }
+    return raw
+  })
+
+  for (const lang of searchLocales) {
+    const marked = markedGuide.buildNodeIndex(lang)
+    assert.deepEqual(Object.keys(marked), ids)
+    assert.deepEqual(marked.apr14_0010, {
+      sectionId: 'public/apr-14',
+      text: `${lang}:direct-text`,
+    })
+    assert.deepEqual(marked.apr16_0030, {
+      sectionId: 'public/apr-16',
+      text: `${lang}:choice-target-text`,
+    })
+    assert.deepEqual(marked.misae_0150, {
+      sectionId: 'misae',
+      text: `${lang}:ending-text`,
+      endingMeta: {
+        safeTag: `${lang}:ending-tag`,
+        guideNote: '',
+      },
+    })
+
+    const index = buildNodeIndex(lang)
+    const apr14 = guide.chunkValues(lang, 'sections/public/apr-14')
+    const apr15 = guide.chunkValues(lang, 'sections/public/apr-15')
+    const misae = guide.chunkValues(lang, 'sections/misae')
+
+    assert.deepEqual(Object.keys(index), ids)
+    assert.deepEqual(index.apr14_0010, {
+      sectionId: 'public/apr-14',
+      text: apr14['node.apr14_0010.text'],
+    })
+    assert.deepEqual(index.apr16_0030, {
+      sectionId: 'public/apr-16',
+      text: apr15['node.apr15_0030.text'],
+    })
+    assert.deepEqual(index.misae_0150, {
+      sectionId: 'misae',
+      text: misae['node.misae_0150.text'],
+      endingMeta: {
+        safeTag: misae['node.misae_0150.safeTag'],
+        guideNote: '',
+      },
+    })
   }
 })
 

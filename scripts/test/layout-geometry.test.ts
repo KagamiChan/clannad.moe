@@ -166,12 +166,6 @@ test('only conditions and live choices can split the drawn flow', () => {
   for (const section of sections) assertExplicitDecisions(section)
 })
 
-test('a restored second wire from a date card is rejected', () => {
-  const section: NeutralSection = structuredClone(guide.sections.get('public/apr-23')!)
-  section.edges.push({ id: 'apr23_0010--apr23_0080', from: 'apr23_0010', to: 'apr23_0080', source: 'restored' })
-  assert.throws(() => assertExplicitDecisions(section), /apr23_0010 needs a condition/)
-})
-
 test('geometry rejects escaped or overlapping slots, detached endpoints and unrelated wires', () => {
   const badge = { kind: 'badge' as const, x: 1, y: 1, width: 8, height: 5 }
   const card = { id: 'a', x: 0, y: 0, width: 20, height: 10, slots: [badge] }

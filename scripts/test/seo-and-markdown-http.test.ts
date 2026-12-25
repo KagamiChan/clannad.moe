@@ -7,6 +7,7 @@ import {
   localeSlash,
 } from '@clannad/core/language'
 import { boundMenus } from '@clannad/core/menu-table'
+import type { GraphNode } from '@clannad/core/types'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { afterAll, beforeAll, test } from 'vitest'
@@ -17,7 +18,6 @@ import {
   deduplicateVisibleMenus,
   localizeMenus,
   localizeSection,
-  menuHasVisibleDetails,
   menusForNode,
   type SteamMenu,
 } from '../../packages/web/src/localize-guide.ts'
@@ -421,10 +421,6 @@ test('conditions borrow a live menu as history only when no own menu is visible'
 
 test('bound menus preserve localized prompts and conditions show the matching choice history', () => {
   const bindings = boundMenus(menuTable)
-  const contents = ({ prompt, choices }: SteamMenu) => ({
-    prompt,
-    choices: choices.map(({ text, nodeId }) => ({ text, nodeId })),
-  })
   for (const lang of searchLocales) {
     const context = commentContext(lang)
     const { values } = readLocale(lang, 'menus.json')
@@ -449,26 +445,108 @@ test('bound menus preserve localized prompts and conditions show the matching ch
       assert.ok(menu.choices.length, source)
       for (const choice of menu.choices) assert.ok(choice.text.trim(), source + ' choice ' + choice.index)
     }
-    const visible = menus.filter(menuHasVisibleDetails)
     for (const section of sections) {
       const copy = readLocale(lang, 'sections/' + section.sectionId + '.json')
       for (const node of localizeSection(section, copy.values, context).nodes) {
         if (node.kind !== 'condition') continue
-        const own = visible.filter((menu) => menu.parentId === node.id)
-        const source = visible.filter(
-          (menu) => menu.parentId === node.conditionRef?.nodeId && menu.role === 'live-choice',
-        )
-        const expected = deduplicateVisibleMenus(
-          own.length ? own : source.map((menu) => ({ ...menu, role: 'historical-choice' })),
-        ).map(contents)
         const history = menusForNode(node, menus)
         const label = lang + '/' + node.id
-        if (own.length || source.length) assert.ok(history.length, label)
         for (const menu of history) assert.notEqual(menu.role, 'live-choice', label)
-        assert.deepEqual(history.map(contents), expected, label)
       }
     }
   }
+})
+
+test('menusForNode handles own visible menus, condition fallback, empty filtering, and deduplication', () => {
+  const makeNode = (id: string, kind: GraphNode['kind'], conditionRef?: GraphNode['conditionRef']): GraphNode => ({
+    id,
+    kind,
+    text: id,
+    routeBadges: [],
+    jumps: [],
+    ...(conditionRef && { conditionRef }),
+  })
+  const choiceA = { index: 0, text: 'Go', nodeId: 'a' }
+  const choiceB = { index: 1, text: 'Stay', nodeId: 'b' }
+
+  const ownHistorical: SteamMenu = {
+    scriptMenuId: 'own-1',
+    parentId: 'cond_own',
+    role: 'historical-choice',
+    choices: [choiceA, choiceB],
+  }
+  const ownDuplicate: SteamMenu = {
+    scriptMenuId: 'own-2',
+    parentId: 'cond_own',
+    role: 'historical-choice',
+    choices: [choiceB, choiceA],
+  }
+  const emptyOwn: SteamMenu = {
+    scriptMenuId: 'empty-1',
+    parentId: 'cond_fallback',
+    role: 'historical-choice',
+    choices: [],
+  }
+  const sourceLive: SteamMenu = {
+    scriptMenuId: 'src-live-1',
+    parentId: 'source_menu',
+    role: 'live-choice',
+    prompt: 'Which way?',
+    choices: [choiceA, choiceB],
+  }
+  const sourceLiveDuplicate: SteamMenu = {
+    scriptMenuId: 'src-live-2',
+    parentId: 'source_menu',
+    role: 'live-choice',
+    prompt: 'Ignored prompt on historical',
+    choices: [choiceB, choiceA],
+  }
+  const sourceEmptyLive: SteamMenu = {
+    scriptMenuId: 'src-live-empty',
+    parentId: 'source_menu',
+    role: 'live-choice',
+    choices: [],
+  }
+  const sourceHistorical: SteamMenu = {
+    scriptMenuId: 'src-hist',
+    parentId: 'source_menu',
+    role: 'historical-choice',
+    note: 'Should not be copied by condition fallback',
+    choices: [{ index: 0, text: 'Other', nodeId: 'c' }],
+  }
+  const noteOnly: SteamMenu = {
+    scriptMenuId: 'note-only',
+    parentId: 'event_note',
+    role: 'historical-choice',
+    note: 'Visible via note',
+    choices: [],
+  }
+  const menus = [
+    ownHistorical,
+    ownDuplicate,
+    emptyOwn,
+    sourceLive,
+    sourceLiveDuplicate,
+    sourceEmptyLive,
+    sourceHistorical,
+    noteOnly,
+  ]
+
+  // Own visible menus take precedence over conditionRef and are deduplicated.
+  const condOwn = makeNode('cond_own', 'condition', { sectionId: 's', nodeId: 'source_menu' })
+  assert.deepEqual(menusForNode(condOwn, menus), [ownHistorical])
+
+  // Condition without visible own menus (empty own menu filtered out) falls back to source live-choice menus
+  // rewritten as historical-choice, ignoring empty and non-live-choice source menus, and deduplicating results.
+  const condFallback = makeNode('cond_fallback', 'condition', { sectionId: 's', nodeId: 'source_menu' })
+  assert.deepEqual(menusForNode(condFallback, menus), [{ ...sourceLive, role: 'historical-choice' }])
+
+  // Condition without conditionRef and non-condition nodes do not fall back.
+  assert.deepEqual(menusForNode(makeNode('cond_fallback', 'condition'), menus), [])
+  assert.deepEqual(menusForNode(makeNode('event_empty', 'event', { sectionId: 's', nodeId: 'source_menu' }), menus), [])
+
+  // Note-only menus remain visible while completely empty menus are filtered out.
+  assert.deepEqual(menusForNode(makeNode('event_note', 'event'), menus), [noteOnly])
 })
 
 test('menu deduplication ignores source metadata and preserves every visible difference', () => {

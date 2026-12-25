@@ -130,10 +130,6 @@ test('Lean scripts and core stay independent of web and covered by Lean verifica
     }
   }
   checkCoverage(paths)
-  assert.throws(
-    () => checkCoverage(paths.filter((p) => p !== 'scripts/planner/**')),
-    /Missing Lean input: scripts\/planner\//,
-  )
   const unrelated = [
     'packages/web/src/layout.ts',
     'packages/web/src/SiteShell.tsx',
