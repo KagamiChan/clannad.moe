@@ -170,6 +170,7 @@ jobs:
               steam-verify
               Checks.AirCarry
               Checks.AirCatalog
+              Checks.AxiomAudit
               Checks.Diagram
               Checks.Kanon
               Checks.Opportunities

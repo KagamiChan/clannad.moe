@@ -461,6 +461,15 @@ private def siblingSkipTest : IO Unit := do
     throw (IO.userError "skip test: excluded option accepted")
   -- Choice fork: an excluded option in the same run and a forged endpoint fail.
   let validChoice ← certOf [.enter 0,.choose 0,.advance]
+  -- Both routes reach the same guard with the same polarity. Only the
+  -- recorded menu visit distinguishes this legal choice from a bypass.
+  unless (checkRun p validChoice).isSome && validChoice.target == skipCert.target do
+    throw (IO.userError "skip test: choice control must be legal with the same target")
+  if siblingSkipCheck p c0 (mkSection child0) child0 validChoice then
+    throw (IO.userError "skip test: selected referenced option accepted as absent")
+  let unresolved := {c0 with historyChoices := c0.historyChoices.insert child0.id #[(menu,1)]}
+  if siblingSkipCheck p unresolved (mkSection child0) child0 skipCert then
+    throw (IO.userError "skip test: unresolved option mapping accepted as absent")
   unless siblingChoiceCheck p ce (mkSection excludedChild0) excludedChild0 validChoice do
     throw (IO.userError "skip test: valid choice with exclusions rejected")
   let excludedChoice ← certOf [.enter 3,.choose 1,.advance,.choose 0,.advance]

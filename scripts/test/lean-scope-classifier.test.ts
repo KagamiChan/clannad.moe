@@ -119,6 +119,7 @@ test('shared and unrecognized verification paths route to both domains', () => {
   const bothFiles = [
     ...SHARED_CLANNAD_MODULES,
     'formal/Axioms.lean',
+    'formal/Checks/AxiomAudit.lean',
     'formal/lakefile.toml',
     'formal/lean-toolchain',
     'formal/lake-manifest.json',

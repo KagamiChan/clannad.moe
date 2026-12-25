@@ -134,6 +134,7 @@ export const CLANNAD_FORMAL_ROOT_FILES: ReadonlySet<string> = new Set([
 export const SHARED_VERIFICATION_FILES: ReadonlySet<string> = new Set([
   ...SHARED_CLANNAD_MODULES,
   'formal/Axioms.lean',
+  'formal/Checks/AxiomAudit.lean',
   'formal/lakefile.toml',
   'formal/lean-toolchain',
   '.github/workflows/verify-lean.yml',

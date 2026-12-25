@@ -178,7 +178,7 @@ Checks guidebook declarations in `data/` against the Lean VM:
 - `Guide.lean`, `GuideLoader.lean`, `CardReplay.lean`, `SavedChoice.lean`, `GuideHistory.lean`, `Persistent.lean`, `Hidden.lean`: Guide catalog, card/history/persistent/hidden-menu checkers.
 - `Verify/{Corpus,Explore,Worklist,Graph,History,Menus,Persistent,EntrySearch,Diagnose,Task}.lean`: Corpus indexing, witness search, domain finding generation, and `clannad-verify diagnose`.
 - `initialCorpus` in `Verify/Explore.lean` replays certified segments. `EntrySearch` searches reachable entries for outstanding declarations. `GuardHistory` in `TrackedHistory.lean` retains the choice observed at a guard across a shared continuation.
-- `Axioms.lean`: Audits all exported theorems against the strict three-axiom allowlist (`propext`, `Classical.choice`, `Quot.sound`).
+- `Axioms.lean` and `SteamAxioms.lean` (via `Checks/AxiomAudit.lean`): Sweep every non-unsafe declaration across audited production modules against the strict three-axiom allowlist (`propext`, `Classical.choice`, `Quot.sound`) and reject any unimported production `.lean` file.
 - `TestEngine.lean`, `VerifyMain.lean`, `VerifyTestsMain.lean`, `Checks/`: Verifier entry points and unit/negative-regression test suites.
 
 #### Compiled planner comparison

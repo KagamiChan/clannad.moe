@@ -1416,7 +1416,8 @@ def siblingSkipGuards (p : Program) (c : Catalog) (ch : Guide.Section)
 def siblingSkipEvidence? (p : Program) (c : Catalog) (ch : Guide.Section)
     (n : Guide.Node) (lookup : Cursor → Array Path) : Option Evidence := do
   let info ← siblingInfo p c ch n
-  let opts := (referencedOptions c n).getD #[]
+  let opts ← referencedOptions c n
+  guard (!opts.isEmpty)
   for site in siblingSites info do
     for path in lookup site do
       guard (validProfile p path.state.names)
@@ -1433,7 +1434,8 @@ def siblingSkipEvidence? (p : Program) (c : Catalog) (ch : Guide.Section)
 def siblingSkipEvidenceCached? (p : Program) (c : Catalog) (ch : Guide.Section)
     (n : Guide.Node) (lookup : Cursor → Array (Path × Option (State × Choices))) : Option Evidence := do
   let info ← siblingInfo p c ch n
-  let opts := (referencedOptions c n).getD #[]
+  let opts ← referencedOptions c n
+  guard (!opts.isEmpty)
   for site in siblingSites info do
     let g : Observation := ⟨site,none,some (info.test,info.taken),info.scope,0⟩
     for (path, cached?) in lookup site do
@@ -1579,50 +1581,87 @@ theorem siblingChoiceCheck_sound {p : Program} {c : Catalog} {ch : Guide.Section
     obtain ⟨profile,toStart,toFinish,target⟩ := checkRun_sound f.checkedRun
     exact ⟨f,rfl,f.checkedRun,profile,toStart,target ▸ toFinish,f.ok⟩
 
-/-- Certificate form of a genuinely skipped sibling: the referenced option was
-not selected in the current run and the shared test was still reached. -/
-def siblingSkipCheck (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Node)
-    (cert : Certificate) : Bool := Id.run do
-  let some _run := checkRun p cert | return false
-  let some info := siblingInfo p c ch n | return false
-  let opts := (referencedOptions c n).getD #[]
-  let allMoves := cert.history ++ cert.actions
-  let some last := allMoves.getLast? | return false
-  unless last == .advance do return false
-  let some (guardState,mem) := withHistory p {names := cert.names} {} allMoves.dropLast
-    | return false
-  let some next := transition p guardState .advance | return false
-  unless next == cert.target do return false
-  if (lastVisit opts mem.current).isSome then return false
-  unless allowsHistory (excludedOptions c n) mem do return false
-  return (siblingSites info).any fun site =>
-    (⟨site,none,some (info.test,info.taken),info.scope,0⟩ : Observation).matches guardState .advance
-
-/-- Cached-prefix variant of `siblingSkipCheck` when `(guardState, mem)` is
-already the result of replaying the prefix before `lastAction`. -/
+/-- The final check shared by a replayed certificate and a cached prefix.
+A missing or empty mapping cannot prove that a menu was skipped. -/
 def siblingSkipCheckFrom (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Node)
     (names : NameMode) (guardState : State) (mem : Choices)
-    (lastAction : Action) (target : State) : Bool := Id.run do
-  unless validProfile p names && lastAction == .advance do return false
-  let some info := siblingInfo p c ch n | return false
-  let opts := (referencedOptions c n).getD #[]
-  let some next := transition p guardState .advance | return false
-  unless next == target do return false
-  if (lastVisit opts mem.current).isSome then return false
-  unless allowsHistory (excludedOptions c n) mem do return false
-  return (siblingSites info).any fun site =>
-    (⟨site,none,some (info.test,info.taken),info.scope,0⟩ : Observation).matches guardState .advance
+    (lastAction : Action) (target : State) : Bool :=
+  validProfile p names && lastAction == .advance &&
+  (referencedOptions c n).any fun opts =>
+    decide (0 < opts.size) && (lastVisit opts mem.current).isNone &&
+    allowsHistory (excludedOptions c n) mem &&
+    transition p guardState .advance == some target &&
+    (siblingSkipGuards p c ch n).any (·.matches guardState .advance)
+
+/-- Check the entire run and recover the state immediately before its
+last action, including when that action belongs to the history. -/
+def siblingSkipCheck (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Node)
+    (cert : Certificate) : Bool :=
+  let moves := cert.history ++ cert.actions
+  (checkRun p cert).isSome && moves.getLast?.any fun a =>
+    (withHistory p {names := cert.names} {} moves.dropLast).any fun (s,mem) =>
+      siblingSkipCheckFrom p c ch n cert.names s mem a cert.target
+
+theorem siblingSkipCheck_eq_from {p c ch n cert run a s mem}
+    (checked : checkRun p cert = some run)
+    (last : (cert.history ++ cert.actions).getLast? = some a)
+    (prefixRun : withHistory p {names := cert.names} {} (cert.history ++ cert.actions).dropLast =
+      some (s,mem)) :
+    siblingSkipCheck p c ch n cert = siblingSkipCheckFrom p c ch n cert.names s mem a cert.target := by
+  simp [siblingSkipCheck,checked,last,prefixRun]
+
+/-- A visit to any variant of the menu counts, even if the player
+selected a different answer there. -/
+def SkippedSibling (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Node)
+    (s : State) (mem : Choices) (target : State) : Prop :=
+  ∃ opts, referencedOptions c n = some opts ∧ 0 < opts.size ∧
+    lastVisit opts mem.current = none ∧
+    (∀ visit ∈ mem.current, ∀ o ∈ opts,
+      ({o with action := none} : Observation).matches visit.1 (.choose visit.2) ≠ true) ∧
+    allowsHistory (excludedOptions c n) mem = true ∧
+    (∃ g ∈ siblingSkipGuards p c ch n, s.cursor = some g.cursor ∧ g.matches s .advance = true) ∧
+    transition p s .advance = some target
+
+theorem siblingSkipCheckFrom_sound {p c ch n names s mem a target}
+    (ok : siblingSkipCheckFrom p c ch n names s mem a target = true) :
+    validProfile p names = true ∧ a = .advance ∧ SkippedSibling p c ch n s mem target := by
+  cases opts : referencedOptions c n with
+  | none => simp [siblingSkipCheckFrom,opts] at ok
+  | some os =>
+    simp only [siblingSkipCheckFrom,opts,Option.any_some,Bool.and_eq_true,beq_iff_eq,
+      decide_eq_true_eq,Option.isNone_iff_eq_none,
+      Array.any_eq_true] at ok
+    obtain ⟨⟨profile,rfl⟩,⟨⟨⟨⟨nonempty,absent⟩,allowed⟩,step⟩,i,hi,hit⟩⟩ := ok
+    refine ⟨profile,rfl,os,opts,nonempty,absent,?_,allowed,?_,step⟩
+    · rintro ⟨prev,j⟩ hv o ho matchAt
+      have no := List.find?_eq_none.mp absent (prev,j) hv
+      obtain ⟨k,hk,rfl⟩ := Array.mem_iff_getElem.mp ho
+      exact no (Array.any_eq_true.mpr ⟨k,hk,matchAt⟩)
+    · refine ⟨_,Array.getElem_mem hi,?_,hit⟩
+      simp only [Observation.matches,Bool.and_eq_true,beq_iff_eq] at hit
+      exact hit.1.1.1.1
 
 theorem siblingSkipCheck_sound {p : Program} {c : Catalog} {ch : Guide.Section}
     {n : Guide.Node} {cert : Certificate} (h : siblingSkipCheck p c ch n cert = true) :
-    ∃ run, checkRun p cert = some run ∧ validProfile p cert.names = true ∧
-      Reachable p {names := cert.names} run.start ∧ Reachable p run.start cert.target := by
-  unfold siblingSkipCheck at h
+    ∃ run s mem, checkRun p cert = some run ∧ validProfile p cert.names = true ∧
+      Reachable p {names := cert.names} run.start ∧ Reachable p run.start cert.target ∧
+      (cert.history ++ cert.actions).getLast? = some .advance ∧
+      withHistory p {names := cert.names} {} (cert.history ++ cert.actions).dropLast = some (s,mem) ∧
+      Recorded p {names := cert.names} {} s mem ∧ SkippedSibling p c ch n s mem cert.target := by
   cases hc : checkRun p cert with
-  | none => simp [hc,Id.run] at h
+  | none => simp [siblingSkipCheck,hc] at h
   | some run =>
     obtain ⟨profile,toStart,toFinish,target⟩ := checkRun_sound hc
-    exact ⟨run,rfl,profile,toStart,target ▸ toFinish⟩
+    cases last : (cert.history ++ cert.actions).getLast? with
+    | none => simp [siblingSkipCheck,hc,last] at h
+    | some a =>
+      cases pre : withHistory p {names := cert.names} {} (cert.history ++ cert.actions).dropLast with
+      | none => simp [siblingSkipCheck,hc,last,pre] at h
+      | some pair =>
+        obtain ⟨s,mem⟩ := pair
+        rw [siblingSkipCheck_eq_from hc last pre] at h
+        obtain ⟨_,rfl,facts⟩ := siblingSkipCheckFrom_sound h
+        exact ⟨run,s,mem,rfl,profile,toStart,target ▸ toFinish,rfl,rfl,withHistory_sound pre,facts⟩
 
 def siblingChoiceCovered (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Node)
     (lookup : Cursor → Array Path) : Bool :=
