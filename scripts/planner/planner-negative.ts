@@ -18,14 +18,14 @@ const cases: Record<string, [string, string, string]> = {
   ],
   repeat: [
     'generate-planner.ts',
-    'const graph = {',
-    "nodes.find((n) => n.id === 'tomoyo_0923')!.edges = []; const graph = {",
+    'const baseGraph: PlannerGraph = {',
+    "nodes.find((n) => n.id === 'tomoyo_0923')!.edges = []; const baseGraph: PlannerGraph = {",
   ],
   // Use a flag still clear on the witnessed repeat, so the update really increments.
   'repeat-orb': [
     'generate-planner.ts',
-    'const graph = {',
-    "nodes.find((n) => n.id === 'tomoyo_0923')!.award = { flag: replayClear, orbs: 1 }; const graph = {",
+    'const baseGraph: PlannerGraph = {',
+    "nodes.find((n) => n.id === 'tomoyo_0923')!.award = { flag: replayClear, orbs: 1 }; const baseGraph: PlannerGraph = {",
   ],
   scope: [
     'generate-planner.ts',
