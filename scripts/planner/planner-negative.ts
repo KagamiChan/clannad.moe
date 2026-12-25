@@ -1,5 +1,5 @@
-// Load faulty compiler modules in-process via query-keyed registerHooks imports.
-// Keep the checked source tree intact and run full graph export per fault.
+// Load faulty planner/exporter modules in-process via query-keyed registerHooks imports.
+// Keep the checked source tree intact; recompile via generatePlanner only for faults that affect the graph.
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
@@ -8,78 +8,99 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import type { PlannerData } from '@clannad/core/planner-types'
 import { loadGuide } from './guide-loader.ts'
 
-const COMPILER_FILE = 'generate-planner.ts'
-
-const cases: Record<string, readonly [string, string, string]> = {
-  fork: [
-    'generate-planner.ts',
-    'if (targets.length) approved.push',
-    "if (a.choice === 'after_story_1700') targets.push('after_story_1760'); if (targets.length) approved.push",
-  ],
-  polarity: [
-    'generate-planner.ts',
-    'const paths = guide.branches.get(to) ?',
-    "const paths = (node.id === 'tomoyo_0900' ? !guide.branches.get(to) : guide.branches.get(to)) ?",
-  ],
-  repeat: [
-    'generate-planner.ts',
-    'const graph = {',
-    "nodes.find((n) => n.id === 'tomoyo_0923')!.edges = []; const graph = {",
-  ],
-  // Use a flag still clear on the witnessed repeat, so the update really increments.
-  'repeat-orb': [
-    'generate-planner.ts',
-    'const graph = {',
-    "nodes.find((n) => n.id === 'tomoyo_0923')!.award = { flag: replayClear, orbs: 1 }; const graph = {",
-  ],
-  scope: [
-    'generate-planner.ts',
-    'choices.set(choice.nodeId, [first.parentId, option])',
-    `const { menu: physical } = live.find(({ menu: m }) => m.scriptMenuId === menu.scriptMenuId)!
-      choices.set(choice.nodeId, [physical.parentId, physical.choiceNodes[choice.index] ?? option])`,
-  ],
-  resume: [
-    'path-planner.ts',
-    '.filter(([key]) => !after || sectionOf(key) === sectionOf(start))',
-    '.filter(([key, value]) => value !== null && (!after || sectionOf(key) === sectionOf(start)))',
-  ],
-  'fuuko-exclude': [
-    'generate-planner.ts',
-    'const excluded = (rule.exclude ?? []).flatMap((id) => not(picked(id))(true)[0])',
-    "const excluded = target.id === 'fuuko_0850' ? [] : (rule.exclude ?? []).flatMap((id) => not(picked(id))(true)[0])",
-  ],
-  'tomoyo-clear': [
-    'generate-planner.ts',
-    'const flag = rule.clear',
-    "const flag = target.id === 'tomoyo_0520' ? undefined : rule.clear",
-  ],
-  'tomoyo-group': [
-    'generate-planner.ts',
-    'const tests = rule.groups.map((group) => any(...group.map(picked)))',
-    "const tests = (target.id === 'tomoyo_0520' ? rule.groups.slice(1) : rule.groups).map((group) => any(...group.map(picked)))",
-  ],
-  'apr22-exactly-one': [
-    'generate-planner.ts',
-    'if (rule.exactlyOne) {',
-    "if (rule.exactlyOne && target.id !== 'apr22_0870') {",
-  ],
-  'apr22-exclude': [
-    'generate-planner.ts',
-    'for (const id of rule.exclude ?? []) tests.push(not(picked(id)))',
-    "for (const id of target.id === 'apr22_0870' ? [] : (rule.exclude ?? [])) tests.push(not(picked(id)))",
-  ],
-  'event-key': ['export-planner-graph.ts', 'key: e.key,', "key: e.target === 'fuuko_0850' ? '64HIT' : e.key,"],
-  'event-register': [
-    'export-planner-graph.ts',
-    'flag: (e.both ?? e.realLive)![0],',
-    "flag: e.target === 'tomoyo_0520' ? 22 : (e.both ?? e.realLive)![0],",
-  ],
+type FaultCase = {
+  readonly file: string
+  readonly original: string
+  readonly replacement: string
+  // True when the fault can affect generatePlanner(guide) output (including derived graph fields);
+  // false only when strictly confined to post-compilation export or resume probing.
+  readonly recompilesGraph: boolean
 }
 
-// Compiler faults mutate generate-planner.ts and must recompute generatePlanner(guide).
-// Non-compiler faults (resume, event-key, event-register) reuse the precomputed baseline graph.
-function isCompilerFault(fault: string): boolean {
-  return cases[fault][0] === COMPILER_FILE
+const cases: Record<string, FaultCase> = {
+  fork: {
+    file: 'generate-planner.ts',
+    original: 'if (targets.length) approved.push',
+    replacement:
+      "if (a.choice === 'after_story_1700') targets.push('after_story_1760'); if (targets.length) approved.push",
+    recompilesGraph: true,
+  },
+  polarity: {
+    file: 'generate-planner.ts',
+    original: 'const paths = guide.branches.get(to) ?',
+    replacement: "const paths = (node.id === 'tomoyo_0900' ? !guide.branches.get(to) : guide.branches.get(to)) ?",
+    recompilesGraph: true,
+  },
+  repeat: {
+    file: 'generate-planner.ts',
+    original: 'const graph = {',
+    replacement: "nodes.find((n) => n.id === 'tomoyo_0923')!.edges = []; const graph = {",
+    recompilesGraph: true,
+  },
+  // Use a flag still clear on the witnessed repeat, so the update really increments.
+  'repeat-orb': {
+    file: 'generate-planner.ts',
+    original: 'const graph = {',
+    replacement: "nodes.find((n) => n.id === 'tomoyo_0923')!.award = { flag: replayClear, orbs: 1 }; const graph = {",
+    recompilesGraph: true,
+  },
+  scope: {
+    file: 'generate-planner.ts',
+    original: 'choices.set(choice.nodeId, [first.parentId, option])',
+    replacement: `const { menu: physical } = live.find(({ menu: m }) => m.scriptMenuId === menu.scriptMenuId)!
+      choices.set(choice.nodeId, [physical.parentId, physical.choiceNodes[choice.index] ?? option])`,
+    recompilesGraph: true,
+  },
+  resume: {
+    file: 'path-planner.ts',
+    original: '.filter(([key]) => !after || sectionOf(key) === sectionOf(start))',
+    replacement: '.filter(([key, value]) => value !== null && (!after || sectionOf(key) === sectionOf(start)))',
+    recompilesGraph: false,
+  },
+  'fuuko-exclude': {
+    file: 'generate-planner.ts',
+    original: 'const excluded = (rule.exclude ?? []).flatMap((id) => not(picked(id))(true)[0])',
+    replacement:
+      "const excluded = target.id === 'fuuko_0850' ? [] : (rule.exclude ?? []).flatMap((id) => not(picked(id))(true)[0])",
+    recompilesGraph: true,
+  },
+  'tomoyo-clear': {
+    file: 'generate-planner.ts',
+    original: 'const flag = rule.clear',
+    replacement: "const flag = target.id === 'tomoyo_0520' ? undefined : rule.clear",
+    recompilesGraph: true,
+  },
+  'tomoyo-group': {
+    file: 'generate-planner.ts',
+    original: 'const tests = rule.groups.map((group) => any(...group.map(picked)))',
+    replacement:
+      "const tests = (target.id === 'tomoyo_0520' ? rule.groups.slice(1) : rule.groups).map((group) => any(...group.map(picked)))",
+    recompilesGraph: true,
+  },
+  'apr22-exactly-one': {
+    file: 'generate-planner.ts',
+    original: 'if (rule.exactlyOne) {',
+    replacement: "if (rule.exactlyOne && target.id !== 'apr22_0870') {",
+    recompilesGraph: true,
+  },
+  'apr22-exclude': {
+    file: 'generate-planner.ts',
+    original: 'for (const id of rule.exclude ?? []) tests.push(not(picked(id)))',
+    replacement: "for (const id of target.id === 'apr22_0870' ? [] : (rule.exclude ?? [])) tests.push(not(picked(id)))",
+    recompilesGraph: true,
+  },
+  'event-key': {
+    file: 'export-planner-graph.ts',
+    original: 'key: e.key,',
+    replacement: "key: e.target === 'fuuko_0850' ? '64HIT' : e.key,",
+    recompilesGraph: false,
+  },
+  'event-register': {
+    file: 'export-planner-graph.ts',
+    original: 'flag: (e.both ?? e.realLive)![0],',
+    replacement: "flag: e.target === 'tomoyo_0520' ? 22 : (e.both ?? e.realLive)![0],",
+    recompilesGraph: false,
+  },
 }
 
 function installHooks() {
@@ -90,7 +111,7 @@ function installHooks() {
       if (!parentFault) return resolved
       const entry = cases[parentFault]
       if (!entry) throw Error('Unknown planner fault: ' + parentFault)
-      const [file] = entry
+      const { file } = entry
       const url = new URL(resolved.url)
       if (
         url.protocol === 'file:' &&
@@ -109,7 +130,7 @@ function installHooks() {
       if (!fault) return next(url, context)
       const entry = cases[fault]
       if (!entry) throw Error('Unknown planner fault: ' + fault)
-      const [file, original, replacement] = entry
+      const { file, original, replacement } = entry
       if (!parsed.pathname.endsWith('/' + file)) return next(url, context)
       parsed.search = ''
       const source = readFileSync(parsed, 'utf8')
@@ -154,21 +175,22 @@ async function runFault(
   baseline: ReturnType<typeof compiled>,
   baseGraph: PlannerData,
 ) {
-  if (!cases[fault]) throw Error('Unknown planner fault: ' + fault)
+  const entry = cases[fault]
+  if (!entry) throw Error('Unknown planner fault: ' + fault)
   const exporterUrl = new URL('./export-planner-graph.ts', import.meta.url)
   exporterUrl.searchParams.set('fault', fault)
   const { buildPlannerExport } = (await import(exporterUrl.href)) as typeof import('./export-planner-graph.ts')
-  const exported = isCompilerFault(fault) ? buildPlannerExport(guide) : buildPlannerExport(guide, baseGraph)
+  const exported = entry.recompilesGraph ? buildPlannerExport(guide) : buildPlannerExport(guide, baseGraph)
   const json = JSON.stringify(exported) + '\n'
   assert.notDeepEqual(compiled(JSON.parse(json)), baseline, `Compiler mutation (${fault}) had no effect`)
   writeFileSync(output, json)
 }
 
 async function runWithWorkers(baselineFile: string, jobs: Job[], workerCount: number) {
-  // Schedule compiler faults first so fast non-compiler faults fill tail gaps across workers.
+  // Schedule full-recompilation faults first so fast graph-reusing faults fill tail gaps across workers.
   const queue: Job[] = [
-    ...jobs.filter(([fault]) => isCompilerFault(fault)),
-    ...jobs.filter(([fault]) => !isCompilerFault(fault)),
+    ...jobs.filter(([fault]) => cases[fault].recompilesGraph),
+    ...jobs.filter(([fault]) => !cases[fault].recompilesGraph),
   ]
   let nextIndex = 0
   let remaining = queue.length
