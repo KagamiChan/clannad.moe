@@ -17,11 +17,18 @@ import {
   type MutationCaseResult,
 } from '../verify/guide-mutations-engine.ts'
 
-test('guide-mutations.json covers every declaration family and every patch applies cleanly to data/', () => {
+test('guide-mutations.json keeps one smoke case per declaration family and every patch applies cleanly to data/', () => {
   const corpus = loadMutationCorpus()
-  const covered = new Set(corpus.mutations.map((m) => m.family))
+  const counts = new Map<string, number>()
+  for (const m of corpus.mutations) {
+    counts.set(m.family, (counts.get(m.family) ?? 0) + 1)
+  }
   for (const family of DECLARATION_FAMILIES) {
-    assert.ok(covered.has(family), `Missing declaration family in guide-mutations.json: ${family}`)
+    assert.equal(
+      counts.get(family) ?? 0,
+      1,
+      `Expected exactly 1 smoke mutation for declaration family '${family}' in guide-mutations.json`,
+    )
   }
 
   for (const entry of corpus.mutations) {
@@ -258,11 +265,7 @@ test('mutation corpus, scope gating, and worker concurrency bounds reject invali
     const corpus = loadMutationCorpus()
     assert.deepEqual(
       new Set(corpus.mutations.filter((m) => shouldRunPlannerExport(m)).map((m) => m.id)),
-      new Set([
-        'combo-conflicting-clear',
-        'target-rule-tomoyo-0520-wrong-clear-flag',
-        'route-deadline-apr15-0050-false-last-chance',
-      ]),
+      new Set(['target-rule-tomoyo-0520-wrong-clear-flag', 'route-deadline-apr15-0050-false-last-chance']),
     )
     assert.equal(needsPlannerGraph({ scope: {} }), true)
     assert.equal(needsPlannerGraph({ scope: { only: 'planner' } }), true)
