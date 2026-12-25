@@ -2,6 +2,237 @@
   "schemaVersion": 1,
   "mutations": [
     {
+      "id": "prank-swap-entry",
+      "family": "menuLoop",
+      "description": "Swap both arms in the recap of the April 24 choice before the April 26 menu.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/63/id", "value": "fuuko_0170" },
+        { "op": "test", "path": "/nodes/64/id", "value": "fuuko_0180" },
+        { "op": "replace", "path": "/nodes/63/choiceRef/nodeId", "value": "apr24_0680" },
+        { "op": "replace", "path": "/nodes/64/choiceRef/nodeId", "value": "apr24_0670" }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "prank-wrong-location",
+      "family": "menuLoop",
+      "description": "Use the other nap answer for the reference room without changing either level-two background.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/98/targetRule/referenceRoomAfter/nodeId", "value": "apr18_0620" },
+        { "op": "replace", "path": "/nodes/98/targetRule/referenceRoomAfter/nodeId", "value": "apr18_0630" }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "prank-count-bread",
+      "family": "menuLoop",
+      "description": "Count the bread scene in the movement skill instead of the other advancing choice.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/95/conditionFormula/items/1/items/5/ref/nodeId", "value": "fuuko_0690" },
+        { "op": "replace", "path": "/nodes/95/conditionFormula/items/1/items/5/ref/nodeId", "value": "fuuko_0720" }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "prank-retry-akio",
+      "family": "menuLoop",
+      "description": "Make the move to Akio’s room return to the panel at Master.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/91/id", "value": "fuuko_0690" },
+        {
+          "op": "add",
+          "path": "/nodes/91/jumps/-",
+          "value": {
+            "kind": "retry",
+            "target": {
+              "sectionId": "fuuko",
+              "nodeId": "fuuko_0660"
+            },
+            "internal": true
+          }
+        }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "prank-drop-retry",
+      "family": "menuLoop",
+      "description": "Make the April 28 non-completing retry advance to the following day.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/78/id", "value": "fuuko_0510" },
+        { "op": "test", "path": "/edges/106/from", "value": "fuuko_0510" },
+        { "op": "remove", "path": "/nodes/78/jumps/0" },
+        { "op": "replace", "path": "/edges/106/id", "value": "fuuko_0510--fuuko_0550" },
+        { "op": "replace", "path": "/edges/106/source", "value": "direct" },
+        { "op": "replace", "path": "/edges/106/to", "value": "fuuko_0550" }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "prank-raise-level",
+      "family": "menuLoop",
+      "description": "Require a third success for the skill offered by the second April 26 choice.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/95/conditionFormula/items/1/items/4/ref/nodeId", "value": "fuuko_0210" },
+        { "op": "replace", "path": "/nodes/95/conditionFormula/items/1/minimum", "value": 3 }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "prank-three-skills",
+      "family": "menuLoop",
+      "description": "Drop the carving skill from the final class requirement.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/95/conditionFormula/items/3/items/0/ref/nodeId", "value": "apr24_0730" },
+        { "op": "remove", "path": "/nodes/95/conditionFormula/items/3" }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "prank-manual-retry",
+      "family": "menuLoop",
+      "description": "Reintroduce a manual retry label alongside the jump and forward edge.",
+      "file": "sections/fuuko.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/67/id", "value": "fuuko_0210" },
+        { "op": "add", "path": "/nodes/67/jumps/0/retry", "value": { "kind": "retry", "textId": "node.fuuko_0210.text" } }
+      ],
+      "scope": { "sectionId": "fuuko", "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "school-ambiguous-clear",
+      "family": "save-bindings.json",
+      "description": "Assign the archive to a clear flag shared by several different endings.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/school/requires", "value": 1 },
+        { "op": "replace", "path": "/school/requires", "value": 2 }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "school-orbs-swapped",
+      "family": "conditionFormula",
+      "description": "Swap two unclaimed orb tests together with both corresponding awards so only script evidence can expose the mix-up.",
+      "file": "sections/after-story.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/65/conditionFormula/expr/flag", "value": 8 },
+        { "op": "replace", "path": "/nodes/65/conditionFormula/expr/flag", "value": 11 },
+        { "op": "test", "path": "/nodes/102/conditionFormula/expr/flag", "value": 11 },
+        { "op": "replace", "path": "/nodes/102/conditionFormula/expr/flag", "value": 8 },
+        { "op": "test", "path": "/clearAwards/3/flag", "value": 8 },
+        { "op": "replace", "path": "/clearAwards/3/flag", "value": 11 },
+        { "op": "test", "path": "/clearAwards/4/flag", "value": 11 },
+        { "op": "replace", "path": "/clearAwards/4/flag", "value": 8 }
+      ],
+      "scope": { "sectionId": "after-story", "only": "history" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "rap-manual-override",
+      "family": "save-bindings.json",
+      "description": "Reattach an existing locale string as a second owner of the derived rap warning.",
+      "file": "sections/public/apr-14.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/7/id", "value": "apr14_0080" },
+        { "op": "add", "path": "/nodes/7/comment/cautionId", "value": "node.apr14_0080.comment.summary" }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "school-no-overwrite",
+      "family": "save-bindings.json",
+      "description": "Invert the save prompt without changing the archive register writes.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/school/overwriteAnswer", "value": true },
+        { "op": "replace", "path": "/school/overwriteAnswer", "value": false }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "rap-advance-sibling",
+      "family": "save-bindings.json",
+      "description": "Assign the rap increment to the other answer at the same menu.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/clears/15/advanceChoice", "value": "apr14_0100" },
+        { "op": "replace", "path": "/clears/15/advanceChoice", "value": "apr14_0090" }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "rap-complaint-after-commit",
+      "family": "save-bindings.json",
+      "description": "Move the claimed complaint boundary past the counter update.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/clears/15/flag", "value": 20 },
+        { "op": "replace", "path": "/clears/15/complaint/line", "value": 375 }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "wish-wrong-clear",
+      "family": "save-bindings.json",
+      "description": "Keep a real clear flag but substitute the wrong prerequisite for spending a Light Orb.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/clears/18/flag", "value": 32 },
+        { "op": "replace", "path": "/clears/18/requires", "value": 1 }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "wish-wrong-recovery",
+      "family": "save-bindings.json",
+      "description": "Replace one of the park rewards with an unrelated Light Orb.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/clears/18/enables/1", "value": 10 },
+        { "op": "replace", "path": "/clears/18/enables/1", "value": 14 }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
       "id": "combo-conflicting-clear",
       "family": "counterGuidance",
       "description": "Change the required clear flag without changing the actual bonus gate.",
@@ -234,7 +465,7 @@
       ],
       "scope": { "sectionId": "after-story", "only": "history" },
       "expected": "rejected",
-      "expectedStage": "lean-verify"
+      "expectedStage": "validate"
     },
     {
       "id": "condition-formula-fuuko-1660-wrong-choice",

@@ -186,34 +186,20 @@ export function nodeSchemas(zod: typeof z) {
       .min(1)
       .optional(),
     jumps: z.array(
-      z.discriminatedUnion('kind', [
-        z.strictObject({
-          kind: z.literal('retry'),
-          target: ref,
-          internal: z.boolean(),
-          line: int.optional(),
-          clickLine: int.optional(),
-          retry: z
-            .strictObject({
-              kind: z.enum(['retry', 'conditional-retry']),
-              textId: id,
-            })
-            .optional(),
-        }),
-        z.strictObject({
-          kind: z.enum(['menuReturn', 'transition']),
-          target: ref,
-          internal: z.boolean(),
-          line: int.optional(),
-          clickLine: int.optional(),
-        }),
-      ]),
+      z.strictObject({
+        kind: z.enum(['retry', 'menuReturn', 'transition']),
+        target: ref,
+        internal: z.boolean(),
+        line: int.optional(),
+        clickLine: int.optional(),
+      }),
     ),
     targetRule: z
       .discriminatedUnion('kind', [
         z.strictObject({
           kind: z.literal('skills'),
           condition: id,
+          referenceRoomAfter: ref,
           exclude: z.array(id).min(1).optional(),
         }),
         z.strictObject({

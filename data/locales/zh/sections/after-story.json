@@ -60,7 +60,6 @@
     "node.after_story_0550.text": "学园篇 5月2日，对待早苗的心情",
     "node.after_story_0550.comment.title": "条件选择分支 AFTER STORY",
     "node.after_story_0550.comment.summary": "",
-    "node.after_story_0550.comment.caution": "AFTER STORY 沿用最近一次达成{0}并保存继承数据时的选择。\n重玩{1}以更新继承选择时，请在片尾字幕后按左侧「是」。",
     "node.after_story_0550.comment.eventNote": "",
     "node.after_story_0560.text": "秋生的光玉",
     "node.after_story_0590.text": "秋生 Good Ending",
@@ -195,12 +194,6 @@
     "node.after_story_1831.text": "尚未获得公子的光玉",
     "node.after_story_1832.text": "是",
     "node.after_story_1833.text": "否",
-    "node.after_story_0640.comment.summary": "",
-    "node.after_story_0640.comment.eventNote": "",
-    "node.after_story_0640.comment.caution": "在{5}，4月20日必须选{1}，才能看到芳野的选项并有机会获得{6}。即使已达成{0}，跳过{4}或选{2}也只会播放一小段开场对白，随后立即返回主线，跳过芳野的全部选项。\n重玩{5}时，请改选并再次达成{3}，在片尾字幕后按左侧「是」。",
-    "node.after_story_1250.comment.summary": "",
-    "node.after_story_1250.comment.caution": "若4月20日在{4}选了{3}，即使未满足{5}，也能在本轮 AFTER STORY 的{1}选{2}，让她出席毕业典礼，无需重玩学园篇。\n其他出席者大多取决于学园篇的选择。要更改继承的选择，请重玩学园篇，再次达成{0}，在片尾字幕后选左侧的「是」覆盖继承数据。",
-    "node.after_story_1250.comment.eventNote": "",
     "node.after_story_1540.comment.summary": "在面包店遇见公子的完整条件见{1}的{0}。"
   }
 }

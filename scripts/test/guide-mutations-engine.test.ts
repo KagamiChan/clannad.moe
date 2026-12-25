@@ -273,7 +273,7 @@ test('runMutationSuite runs Stage 2 planner export lazily and forwards targetId/
       saves: {
         clears: [{ kind: 'clear', flag: 15, endings: ['tomoyo_end'] }],
         events: [{ key: 'combo_64', target: 'tomoyo_0520', both: [42] }],
-        school: { requires: 0, records: [] },
+        school: { requires: 0, overwriteAnswer: true, records: [] },
       },
       achievements: [{ kind: 'target', targetId: 'tomoyo_0520', flag: 99 }],
     } as unknown as Parameters<typeof buildPlannerExport>[0]

@@ -61,7 +61,6 @@ structure Jump where
   kind : JumpKind
   target : Ref
   internal : Option Bool := none
-  retry : Option Outcome := none
   deriving FromJson, Repr, Inhabited
 
 structure GroupChoice where
@@ -233,7 +232,7 @@ instance : FromJson ProgressRequirement where
     | k => throw s!"unknown progressRequirement kind {k}"
 
 inductive TargetRule where
-  | skills (condition : String) (exclude : Option (Array String) := none)
+  | skills (condition : String) (referenceRoomAfter : Ref) (exclude : Option (Array String) := none)
   | choices (groups : Array (Array String)) (clear : Option Nat := none)
       (exactlyOne : Option (String × String) := none)
       (exclude : Option (Array String) := none)
@@ -245,7 +244,7 @@ instance : FromJson TargetRule where
     | "skills" =>
       let condition ← j.getObjValAs? String "condition"
       let exclude : Option (Array String) ← fromJson? ((j.getObjVal? "exclude").toOption.getD Json.null)
-      return .skills condition exclude
+      return .skills condition (← j.getObjValAs? Ref "referenceRoomAfter") exclude
     | "choices" =>
       let groups ← j.getObjValAs? (Array (Array String)) "groups"
       if groups.isEmpty || groups.any (·.isEmpty) then
@@ -563,6 +562,8 @@ structure SaveClear where
   unlock : Option Bool := none
   guard : Option String := none
   maximum : Option Nat := none
+  advanceChoice : Option String := none
+  complaint : Option SourceLine := none
   requires : Option Nat := none
   enables : Option (Array Nat) := none
   replay : Option Bool := none
@@ -592,15 +593,35 @@ structure SaveEvent where
   counter : Option SaveCounter := none
   deriving FromJson, Repr, Inhabited, DecidableEq
 
+structure SchoolAnswer where
+  flags : Array Nat
+  require : Option (Array Nat) := none
+  absent : Option (Array Nat) := none
+  value : String
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+structure SchoolRecord where
+  question : String
+  answers : Array SchoolAnswer
+  fallback : Option String
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
+structure SchoolSave where
+  requires : Nat
+  overwriteAnswer : Bool
+  records : Array SchoolRecord
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
 structure SaveBindings where
   clears : Array SaveClear
   targets : Array SaveTarget
   events : Array SaveEvent
+  school : SchoolSave
   deriving FromJson, Repr, Inhabited, DecidableEq
 
 structure SaveData where
   achievements : Array SteamAchievement := #[]
-  bindings : SaveBindings := ⟨#[], #[], #[]⟩
+  bindings : SaveBindings := ⟨#[], #[], #[], default⟩
   deriving Repr, Inhabited, DecidableEq
 
 end Clannad.Guide

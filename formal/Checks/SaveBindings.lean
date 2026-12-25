@@ -22,8 +22,8 @@ def saveBindingsTests (book : Array Section) (table : Menus) (saveData : SaveDat
     throw (IO.userError s!"expected at least 7 saveTarget rows, got {targetRows.size}")
   unless eventRows.size >= 5 do
     throw (IO.userError s!"expected at least 5 saveEvent rows, got {eventRows.size}")
-  unless clearRows.size == 4 do
-    throw (IO.userError s!"expected 4 saveClear rows (unlock, counter, spend, replay), got {clearRows.size}")
+  unless clearRows.size == 6 do
+    throw (IO.userError s!"expected 6 saveClear rows (school, unlock, cycle, counter, spend, replay), got {clearRows.size}")
   for row in rows do
     unless row.status == "PASS" do
       throw (IO.userError s!"{row.kind} {row.id}: expected PASS, got {row.status}: {row.message}")

@@ -122,10 +122,14 @@ files. The web checks in `pnpm check` run Vitest suites including
 suites (`guide-loader-rejections.test.ts`, `guide-section-rejections.test.ts`,
 `guide-skip-causes.test.ts`, `guide-core-invariants.test.ts`,
 `steam-achievements.test.ts`, and `ui-messages-validation.test.ts`), and the
-split presentation and layout suites (`chapter-presentation.test.ts`,
-`chapter-semantic-projection.test.ts`, `seo-and-markdown-http.test.ts`,
-`guide-loader-cache.test.ts`, `card-slots-and-badges.test.ts`, and
-`layout-geometry.test.ts`) (reusing the planner snapshot generated once by
+split presentation and layout suites (`presentation-corpus-parity.test.ts`,
+`presentation-corpus-sources-and-notes.test.ts`,
+`presentation-semantic-projection.test.ts`,
+`presentation-projection-outcomes.test.ts`, `presentation-drawer-slicing.test.ts`,
+`presentation-script-notes-and-rules.test.ts`, `seo-markdown-http-ssr.test.ts`,
+`card-slots-badges-ssr.test.ts`, `locale-punctuation-and-labels.test.ts`,
+`menu-localization-and-dedup.test.ts`, `guide-guidance-and-hints.test.ts`,
+`guide-loader-cache.test.ts`, and `layout-geometry.test.ts`) (reusing the planner snapshot generated once by
 `generate-guide.ts`), while `scripts/web/validate.ts` exposes the same
 validation domains as a standalone CLI for mutation testing. Strict Zod schemas enforce stored data contracts.
 Graph and locale validators check relationships across files. Separate CI

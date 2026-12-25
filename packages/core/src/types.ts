@@ -4,10 +4,6 @@ export type RetryRule = {
   kind: 'retry' | 'conditional-retry'
   text: string
 }
-export type NeutralRetryRule = {
-  kind: 'retry' | 'conditional-retry'
-  textId: string
-}
 type GuideJump = {
   kind: 'transition' | 'retry' | 'menuReturn'
   line?: number
@@ -43,6 +39,9 @@ export type GuidanceRule = {
 }
 export type RouteGuidance = {
   rules?: GuidanceRule[]
+  retry?: RetryRule
+  summary?: CommentSelectSegment[]
+  select?: CommentSelectSegment[]
   caution?: CommentSelectSegment[]
 }
 export type ShrinkingQuiz = {
@@ -197,7 +196,7 @@ export type NeutralNode = Omit<
   textId: string
   searchRooms?: string[]
   retryAfter?: string[]
-  jumps: (GuideJump & { target: { sectionId: string; nodeId: string }; retry?: NeutralRetryRule })[]
+  jumps: (GuideJump & { target: { sectionId: string; nodeId: string } })[]
   endingMeta?: { safeTagId: string }
   conditionMatch?: { kind: 'stage'; matched: string } | { kind: 'inverted' }
   scriptPoints?: {
@@ -212,7 +211,7 @@ export type NeutralNode = Omit<
   asideRefs?: CommentSelectRef[]
   comment?: NeutralComment
   targetRule?:
-    | { kind: 'skills'; condition: string; exclude?: string[] }
+    | { kind: 'skills'; condition: string; referenceRoomAfter: ChoiceRef; exclude?: string[] }
     | { kind: 'choices'; groups: string[][]; clear?: number; exactlyOne?: [string, string]; exclude?: string[] }
   shrinkingQuiz?: ShrinkingQuiz
 }

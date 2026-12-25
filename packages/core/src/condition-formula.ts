@@ -396,6 +396,7 @@ export function deriveSkillAsideKeys(
   const live = boundMenus(menuTable).filter((menu) => menu.role === 'live-choice')
   const aliasesByChoice = new Map<string, Set<string>>()
   const menuChoices = new Map<string, Set<string>>()
+  const detailed = new Set<string>()
   for (const menu of live) {
     const scopeKey = JSON.stringify([
       menu.scriptMenuId,
@@ -416,6 +417,7 @@ export function deriveSkillAsideKeys(
     )
     const siblings = new Set<string>()
     for (const choice of menu.choices) if (choice.nodeId) siblings.add(choice.nodeId)
+    if (menu.choices.some((choice) => choice.outcome)) for (const id of siblings) detailed.add(id)
     for (const choice of menu.choices) {
       if (!choice.nodeId) continue
       menuChoices.set(choice.nodeId, siblings)
@@ -458,12 +460,19 @@ export function deriveSkillAsideKeys(
         }
       }
     }
+    for (const panel of live) {
+      if (!panel.choiceNodes.some((id) => id && allSkillNodes.has(id))) continue
+      for (const option of panel.choices) {
+        if (option.nodeId && option.outcome?.kind === 'advance' && !allSkillNodes.has(option.nodeId))
+          push(option.nodeId, 'aside.specialPrank')
+      }
+    }
     for (const { id, index, minimum } of entries) {
       const target = allNodes.get(id)
       if (!target) continue
       // Choices whose retry jump already carries localized retry text do not repeat an aside.
-      if (target.jumps.some((jump) => jump.kind === 'retry' && jump.retry)) continue
       const hasRetryJump = target.jumps.some((jump) => jump.kind === 'retry')
+      if (hasRetryJump && detailed.has(id)) continue
       if (index >= minimum && !hasRetryJump) {
         push(id, 'aside.prankLevelOrAdvance')
       } else if (index >= minimum - 1) {

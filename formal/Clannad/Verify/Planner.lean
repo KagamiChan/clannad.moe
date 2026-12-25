@@ -4,24 +4,6 @@ import Clannad.Verify.PlannerHot
 namespace Clannad.Verify.Planner
 open Lean
 
-structure Answer where
-  flags : Array Nat
-  require : Option (Array Nat) := none
-  absent : Option (Array Nat) := none
-  value : String
-  deriving FromJson, Inhabited
-
-structure Record where
-  question : String
-  answers : Array Answer
-  fallback : Option String
-  deriving FromJson, Inhabited
-
-structure School where
-  requires : Nat
-  records : Array Record
-  deriving FromJson, Inhabited
-
 structure Transfers where
   keys : Array String
   runs : Array (Array Gate)
@@ -122,7 +104,7 @@ structure Export where
   menus : Array Binding
   forks : RBMap String (RBMap String (Array Alternative) compare) compare
   nodes : Array Node
-  school : School
+  school : Guide.SchoolSave
   transfers : Transfers
   endings : Array (String × Nat)
   resumes : Array Resume
@@ -1824,7 +1806,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
       if allOk then
         if let some rule := targetRules[id]? then
           let exclIds : Array String := match rule with
-            | .skills _ excl => excl.getD #[]
+            | .skills _ _ excl => excl.getD #[]
             | .choices _ _ _ excl => excl.getD #[]
           -- 2. Exclusion structural parity + counterfactual VM lockout on the passing path.
           for exclId in exclIds do

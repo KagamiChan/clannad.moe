@@ -109,7 +109,12 @@
       "flag": 20,
       "kind": "counter",
       "guard": "apr14_0050",
-      "maximum": 7
+      "maximum": 7,
+      "advanceChoice": "apr14_0100",
+      "complaint": {
+        "scene": "seen0415.ss",
+        "line": 308
+      }
     },
     {
       "flag": 30,
@@ -145,6 +150,7 @@
   ],
   "school": {
     "requires": 1,
+    "overwriteAnswer": true,
     "records": [
       {
         "question": "nagisa_1780",
