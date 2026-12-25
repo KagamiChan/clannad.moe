@@ -5,6 +5,34 @@ import Clannad.Verify.Planner
 namespace Clannad.Verify
 open Planner
 
+/-- Two reverse paths meet at one node with different active requirements.
+The last predecessor is visited first, but only the other one can be met. -/
+private def reverseHistoryTest : IO Unit := do
+  let gate := fun (key : String) (values : Array (Option String)) =>
+    (⟨"history", some key, some values, none, none, none, none⟩ : Gate)
+  let edge := fun (dest : String) (gates : Array Gate) =>
+    (⟨dest, some gates, none⟩ : Planner.Edge)
+  let node := fun (id : String) => (⟨id, none, #[], none, none, none⟩ : Planner.Node)
+  let choice := {node "choice" with pick := some ("menu", "yes")}
+  let idx : TargetIndex := {
+    root := "root"
+    nodes := Std.HashMap.ofList [("root",node "root"), ("choice",choice),
+      ("join",node "join"), ("goal",node "goal")]
+    rev := Std.HashMap.ofList [
+      ("goal", #[("join", edge "goal" #[gate "menu" #[some "yes"]]),
+                 ("join", edge "goal" #[gate "menu" #[some "no"]])]),
+      ("join", #[("choice", edge "join" #[])]), ("choice", #[("root", edge "choice" #[])])]
+    keyDesc := Std.HashMap.ofList [("menu",Std.HashSet.ofList ["choice", "join", "goal"])]
+    fromRoot := Std.HashSet.ofList ["root", "choice", "join", "goal"]
+    events := {} }
+  let route := #[gate "menu" #[some "yes", some "no"], gate "absent" #[none]]
+  unless findPlannedChoices idx [] "goal" route none 5 == some #["choice"] &&
+      (findPlannedChoices idx [] "goal" route none 4).isNone do
+    throw (IO.userError "reverse search changed DFS order, step budget or state identity")
+  unless (findPlannedChoices idx [] "goal" route (some ("menu", "no"))).isNone &&
+      (findPlannedChoices idx [] "goal" (route.push (gate "absent" #[some "value"]))).isNone do
+    throw (IO.userError "reverse search ignored a conflicting or unwritable requirement")
+
 /-- Restrict one automatic ending to the first of two reachable progress
 states. The same association must pass there and fail when the later
 checkpoint is included, even if another witness follows it. -/
@@ -34,6 +62,7 @@ private def lateContradiction (c : Catalog) (table : Guide.Menus) (db : Corpus) 
 own executed witness, even if unrelated findings would also reject a run. -/
 def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) (g : Export) : IO Unit := do
+  reverseHistoryTest
   let forkFaultId := "fork/after_story_1680/after_story_1700/after_story_1860/after_story_1690/after_story_1760"
   let faults : Array (String × String × EvalScope) := #[
     ("fork", forkFaultId, .fork forkFaultId),
