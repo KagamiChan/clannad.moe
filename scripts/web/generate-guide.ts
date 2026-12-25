@@ -186,6 +186,8 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
       const derivedAsides = Object.fromEntries(
         section.nodes.flatMap((node) => (allDerivedAsides[node.id] ? [[node.id, allDerivedAsides[node.id]]] : [])),
       )
+      const rules = guide.routeRules.get(lang)!
+      const routeRules = Object.fromEntries(section.nodes.flatMap(({ id }) => (rules[id] ? [[id, rules[id]]] : [])))
       const values = guide.chunkValues(lang, 'sections/' + sectionId)
       emit('locales/' + lang + '/sections/' + sectionId, {
         values,
@@ -194,6 +196,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
         externalLabels,
         choiceIds,
         ...(Object.keys(derivedAsides).length ? { derivedAsides } : {}),
+        ...(Object.keys(routeRules).length ? { routeRules } : {}),
       })
     }
   }

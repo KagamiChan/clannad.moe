@@ -1,4 +1,11 @@
-import type { ConditionFormula, GraphNode, NeutralSection, NodeIndexEntry, Section } from '@clannad/core/types'
+import type {
+  ConditionFormula,
+  GraphNode,
+  GuidanceRule,
+  NeutralSection,
+  NodeIndexEntry,
+  Section,
+} from '@clannad/core/types'
 import type { PlannerData } from '@clannad/core/planner-types'
 import { isDrawnEdge, type MenuTable } from '@clannad/core/menu-table'
 import { classifyDetailNode } from '@clannad/core/node-schema'
@@ -27,6 +34,7 @@ type SectionLocale = LocaleChunk & {
   liveMenuIds: string[]
   choiceIds: string[]
   derivedAsides?: Record<string, string[]>
+  routeRules?: Record<string, GuidanceRule[]>
 }
 const sectionLocaleLoaders = import.meta.glob<SectionLocale>('./generated/locales/*/sections/**/*.json', {
   import: 'default',
@@ -129,6 +137,7 @@ export function loadSection(sectionId: string, lang: Lang): Promise<Section | un
       liveMenuIds: locale.liveMenuIds,
       choices: new Set(locale.choiceIds),
       derivedAsides: locale.derivedAsides,
+      routeRules: locale.routeRules,
       lang: LANG_KEY[lang],
       nodeIndex: new Map(Object.entries(locale.references)),
       core,

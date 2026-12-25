@@ -62,5 +62,12 @@ export function commentContext(lang: (typeof searchLocales)[number]) {
   const index = buildNodeIndex(lang)
   const nodeIndex = new Map(Object.entries(index).map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
   const core = readLocale(lang, 'core.json').values
-  return { lang, nodeIndex, core, routeText: routeTextResolver(core), derivedAsides }
+  return {
+    lang,
+    nodeIndex,
+    core,
+    routeText: routeTextResolver(core),
+    derivedAsides,
+    routeRules: guide.routeRules.get(lang),
+  }
 }

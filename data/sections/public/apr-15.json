@@ -305,16 +305,6 @@
         "cautionId": "node.apr15_0110.comment.caution",
         "selectRefs": [
           {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0120"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0160"
-          },
-          {
             "kind": "route",
             "routeId": "nagisa",
             "effect": "enter"
@@ -322,6 +312,11 @@
           {
             "kind": "route",
             "routeId": "fuuko",
+            "effect": "enter"
+          },
+          {
+            "kind": "route",
+            "routeId": "public",
             "effect": "enter"
           },
           {
@@ -345,29 +340,14 @@
             "effect": "enter"
           },
           {
-            "kind": "route",
-            "routeId": "kotomi",
-            "effect": "enter"
-          },
-          {
             "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0950"
-          },
-          {
-            "kind": "route",
-            "routeId": "public",
-            "effect": "enter"
+            "sectionId": "public/apr-15",
+            "nodeId": "apr15_0270"
           },
           {
             "kind": "node",
             "sectionId": "tomoyo",
             "nodeId": "tomoyo_0520"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0270"
           },
           {
             "kind": "node",
@@ -415,18 +395,14 @@
             ],
             "spellScene": "both"
           }
-        ],
-        "rules": [
-          {
-            "kind": "checklist",
-            "textId": "node.apr15_0110.comment.rule.0",
-            "date": "4/15"
-          },
-          {
-            "kind": "outcome",
-            "textId": "node.apr15_0110.comment.rule.1"
-          }
         ]
+      },
+      "routeGuidance": {
+        "kind": "sequence",
+        "ending": {
+          "sectionId": "tomoyo",
+          "nodeId": "tomoyo_0950"
+        }
       }
     },
     {

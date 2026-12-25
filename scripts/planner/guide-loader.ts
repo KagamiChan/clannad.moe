@@ -11,9 +11,10 @@ import {
 import type { StoredSection } from '@clannad/core/node-schema'
 import type { PlannerTarget } from '@clannad/core/planner-types'
 import { nodeLabels } from '@clannad/core/node-labels'
-import type { Manifest, NodeIndexEntry } from '@clannad/core/types'
+import type { GuidanceRule, Manifest, NodeIndexEntry } from '@clannad/core/types'
 import { formulaRefs } from '@clannad/core/condition-formula'
 import { catalogSchema, type Catalog } from './catalog-schema.ts'
+import { compileRouteGuidance, localizeRouteGuidance } from './route-guidance.ts'
 import {
   checkFormulaRef,
   checkNodeSchema,
@@ -230,7 +231,7 @@ export const manualSchema = z.strictObject({
   legendComments: z
     .array(
       manualText.extend({
-        comment: schemas.comment.omit({ selectRefs: true, rules: true }).extend({
+        comment: schemas.comment.omit({ selectRefs: true }).extend({
           titleId: id,
           optionGroups: z.array(
             schemas.comment.shape.optionGroups.element.extend({
@@ -685,6 +686,8 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     if (exit) exits.set(menu.parentId, exit)
   }
   const indexes = new Map<string, Record<string, NodeIndexEntry>>()
+  const guidance = compileRouteGuidance(sections, nodeIndex, optionParents, check)
+  const routeRules = new Map<string, Record<string, GuidanceRule[]>>()
   for (const lang of languages) {
     function loadChunk(name: string, sectionId?: string) {
       const key = lang + '/' + name
@@ -769,6 +772,12 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
         return [id, entry]
       }),
     )
+    routeRules.set(
+      lang,
+      Object.fromEntries(
+        [...guidance].map(([id, rows]) => [id, localizeRouteGuidance(rows, index, chunkValues(lang, 'core'), check)]),
+      ),
+    )
     indexes.set(lang, index)
   }
   function buildNodeIndex(lang: string) {
@@ -814,5 +823,6 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     prompts,
     chunkValues,
     buildNodeIndex,
+    routeRules,
   }
 }

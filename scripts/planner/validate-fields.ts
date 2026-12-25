@@ -143,18 +143,6 @@ export function validCommentTarget(kind: string): boolean {
   return ['option', 'selection', 'condition', 'quit'].includes(kind)
 }
 
-/**
- * Strictly shrinking legacy allowlist of nodes permitted to carry unverified
- * `comment.rules` prose, mapped to their maximum allowed rule count.
- * Never add new node IDs or increase counts; delete entries as nodes migrate.
- */
-export const LEGACY_COMMENT_RULES_ALLOWLIST: Readonly<Record<string, number>> = {
-  apr15_0110: 2,
-  apr17_0450: 3,
-  apr18_0290: 2,
-  apr20_0270: 3,
-}
-
 export function checkFormulaRef(
   sectionId: string,
   section: NeutralSection,
@@ -189,7 +177,7 @@ export function checkFormulaRef(
   }
 }
 
-export const schemas = nodeSchemas(z, { commentRulesAllowlist: LEGACY_COMMENT_RULES_ALLOWLIST })
+export const schemas = nodeSchemas(z)
 
 export function checkNodeSchema(section: NeutralSection, liveMenus: ReadonlySet<string>, check: Check) {
   const local = new Map(section.nodes.map((n) => [n.id, n]))
@@ -250,8 +238,8 @@ export function checkNodeSchema(section: NeutralSection, liveMenus: ReadonlySet<
   for (const node of section.nodes) {
     if (!quizMenus.has(node.id) && !quizWrongOptions.has(node.id)) continue
     check(
-      !node.comment?.rules && !node.comment?.cautionId && !node.asideNoteIds.length,
-      `shrinkingQuiz node ${node.id} must not declare manual rules, cautionId, or asideNoteIds`,
+      !node.comment?.cautionId && !node.asideNoteIds.length,
+      `shrinkingQuiz node ${node.id} must not declare cautionId or asideNoteIds`,
     )
   }
 }

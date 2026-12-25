@@ -36,10 +36,10 @@ export type CommentSelectSegment =
       text: string
       ref: NodeRef | { kind: 'route'; routeId: string }
     }
-export type CommentRule = {
+export type GuidanceRule = {
   kind: 'require' | 'exclude' | 'case' | 'checklist' | 'outcome'
   date?: string
-  textId: string
+  segments: CommentSelectSegment[]
 }
 export type ShrinkingQuiz = {
   menus: [string, string, string]
@@ -76,7 +76,7 @@ export type GraphNode = {
   endingMeta?: { safeTag: string; guideNote: string; guideNoteSegments?: CommentSelectSegment[] }
   /** Physical Steam menu that omits this option and shares the original guide card. */
   returnsToReducedMenu?: string
-  formulaRules?: NonNullable<GraphNode['comment']>['rules']
+  derivedRules?: GuidanceRule[]
   conditionBasis?: 'counter' | 'aggregate' | 'routeState' | 'sourceGuard' | 'retired'
   sourceKind?: 'ui_source_ending' | 'ui_condition_source' | 'ui_source_event'
   optionStyle?: 'event' | 'orb'
@@ -109,7 +109,6 @@ export type GraphNode = {
     caution: string
     cautionSegments?: CommentSelectSegment[]
     selectSegments: CommentSelectSegment[]
-    rules?: (Omit<CommentRule, 'textId'> & { segments: CommentSelectSegment[] })[]
     events: boolean[]
     eventNote: string
     eventNoteSegments?: CommentSelectSegment[]
@@ -153,7 +152,6 @@ export type NeutralComment = {
   cautionId?: string
   eventNoteId?: string
   selectId?: string
-  rules?: CommentRule[]
   selectRefs?: CommentSelectRef[]
   events?: boolean[]
   optionGroups: {
@@ -182,7 +180,15 @@ export type NeutralComment = {
 }
 export type NeutralNode = Omit<
   GraphNode,
-  'endingMeta' | 'text' | 'asideNotes' | 'asideNoteSegments' | 'routeBadges' | 'comment' | 'skipBadge' | 'jumps'
+  | 'endingMeta'
+  | 'derivedRules'
+  | 'text'
+  | 'asideNotes'
+  | 'asideNoteSegments'
+  | 'routeBadges'
+  | 'comment'
+  | 'skipBadge'
+  | 'jumps'
 > & {
   textId: string
   searchRooms?: string[]

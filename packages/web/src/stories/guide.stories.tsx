@@ -37,7 +37,7 @@ export const CommentBodyStory: Story = {
                 {localeSeparator(lang)}
                 {node.comment!.title}
               </h3>
-              <CommentBody comment={node.comment!} lang={lang} />
+              <CommentBody comment={node.comment!} rules={node.derivedRules} lang={lang} />
             </div>
           ))}
         </div>

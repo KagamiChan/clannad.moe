@@ -1117,36 +1117,6 @@
         "selectRefs": [
           {
             "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0410"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0460"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0490"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0530"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0430"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
             "sectionId": "yukine",
             "nodeId": "yukine_0050"
           }
@@ -1190,23 +1160,6 @@
               "fuko"
             ],
             "spellScene": "spell"
-          }
-        ],
-        "rules": [
-          {
-            "kind": "case",
-            "textId": "node.apr17_0450.comment.rule.0",
-            "date": "4/16"
-          },
-          {
-            "kind": "checklist",
-            "textId": "node.apr17_0450.comment.rule.1",
-            "date": "4/17"
-          },
-          {
-            "kind": "outcome",
-            "textId": "node.apr17_0450.comment.rule.2",
-            "date": "4/18"
           }
         ]
       }

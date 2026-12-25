@@ -59,7 +59,7 @@
     "node.apr17_0440.text": "Try talking to her",
     "node.apr17_0450.text": "Tomoya is alone after school",
     "node.apr17_0450.comment.title": "Meeting Fuko (off Fuko’s route)",
-    "node.apr17_0450.comment.summary": "Alone after school, Tomoya wonders whether to stay on campus a little longer.\n\nGet to know Fuko on April 18 for later special events. Naming her for the {6} leads to Sunohara’s scene B.",
+    "node.apr17_0450.comment.summary": "Alone after school, Tomoya wonders whether to stay on campus a little longer.\n\nGet to know Fuko on April 18 for later special events. Naming her for the {0} leads to Sunohara’s scene B.",
     "node.apr17_0450.comment.caution": "",
     "node.apr17_0460.text": "Waste time inside school",
     "node.apr17_0470.text": "Waste time outside school",
@@ -72,9 +72,6 @@
     "subgraph.group_apr17_0360.label": "A",
     "subgraph.group_apr17_0450.label": "B",
     "node.apr17_0110.comment.select": "Of Sunohara’s three challenges on the morning of April 17, only the final one (round 4 overall) matters. Choosing {0} takes you off {1}.",
-    "node.apr17_0360.comment.select": "• After {0} → {1} on April 16, choose {2} → {3} today to meet Fuko. Waiting for Nagisa skips the encounter.\n• Once you find Fuko, choose {4} to keep {5} open and get another chance to meet her on April 18. Tomoya doesn’t know her name yet.",
-    "node.apr17_0450.comment.rule.0": "You can meet Fuko on April 17 whether or not you helped Nagisa. If you chose {4} at {0} or skipped that menu, follow these steps.",
-    "node.apr17_0450.comment.rule.1": "{1} → {2} → {3}",
-    "node.apr17_0450.comment.rule.2": "You can still get to know Fuko, but {5} is closed."
+    "node.apr17_0360.comment.select": "• After {0} → {1} on April 16, choose {2} → {3} today to meet Fuko. Waiting for Nagisa skips the encounter.\n• Once you find Fuko, choose {4} to keep {5} open and get another chance to meet her on April 18. Tomoya doesn’t know her name yet."
   }
 }

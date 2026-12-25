@@ -269,6 +269,25 @@ structure ShrinkingQuiz where
   badEnding : String
   deriving FromJson, Repr, Inhabited, DecidableEq
 
+/-- Only cross-card intent lives here. Local steps, sibling choices, routes
+and the two arms of a transfer already belong to the guide graph. -/
+inductive RouteGuidance where
+  | sequence (ending : Ref)
+  | encounter (help meet alternativeMenu : Ref)
+  | conditionalEntry (via : Ref)
+  deriving Repr, Inhabited
+
+instance : FromJson RouteGuidance where
+  fromJson? j := do
+    match ← j.getObjValAs? String "kind" with
+    | "sequence" => return .sequence (← j.getObjValAs? Ref "ending")
+    | "encounter" =>
+      let refs ← j.getObjValAs? (Array Ref) "requires"
+      let [help, meet] := refs.toList | throw "expected two encounter prerequisites"
+      return .encounter help meet (← j.getObjValAs? Ref "alternativeMenu")
+    | "conditionalEntry" => return .conditionalEntry (← j.getObjValAs? Ref "via")
+    | k => throw s!"unknown routeGuidance kind {k}"
+
 structure Node where
   persistentGuard : Option RuleKind := none
   conditionMatch : Option ConditionMatch := none
@@ -299,6 +318,7 @@ structure Node where
   jumps : Array Jump
   routeBadges : Array Badge
   routeDeadlines : Option (Array RouteDeadline) := none
+  routeGuidance : Option RouteGuidance := none
   endingExclusions : Option (Array EndingExclusion) := none
   comment : Option Comment := none
   shrinkingQuiz : Option ShrinkingQuiz := none

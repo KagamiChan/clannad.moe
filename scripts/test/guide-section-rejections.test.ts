@@ -52,6 +52,9 @@ test('checked section resolution rejects conflicting rule and ending declaration
   const misaeQuiz = guide.sections.get('misae')!.nodes.find((n) => n.id === 'misae_0020')!.shrinkingQuiz!
   const manualRule = [{ kind: 'require', textId: 'node.fuuko_1600.comment.summary' }]
   const apr18Comment = guide.nodeIndex.get('apr18_0290')!.node.comment!
+  const routeCondition = structuredClone(guide.nodeIndex.get('apr21_0560')!.node.conditionFormula!)
+  if (routeCondition.kind !== 'any' || routeCondition.items[0].kind !== 'all') throw Error('Missing route condition')
+  routeCondition.items[0].routes = ['nagisa']
   const progressRequirement = { kind: 'orbs', minimum: 11 }
   const cases: Array<[string, object, RegExp]> = [
     ['nagisa_0390', { conditionMatch: { kind: 'inverted' } }, /Redundant/],
@@ -73,22 +76,6 @@ test('checked section resolution rejects conflicting rule and ending declaration
       { conditionFormula: { kind: 'atLeast', minimum: 2, items: [{ kind: 'flag', flag: 1 }] } },
       /Minimum/,
     ],
-    [
-      'kotomi_0650',
-      {
-        comment: {
-          summaryId: 'node.kotomi_0650.comment.summary',
-          optionGroups: [],
-          rules: [{ kind: 'checklist', textId: 'node.kotomi_0650.comment.rule.0' }],
-        },
-      },
-      /Formula and manual rules conflict/,
-    ],
-    [
-      'misae_0020',
-      { comment: { ...misaeBase, rules: [{ kind: 'case', textId: 'node.misae_0020.comment.rule.0' }] } },
-      /shrinkingQuiz/,
-    ],
     ['misae_0020', { comment: { ...misaeBase, cautionId: 'node.misae_0020.comment.caution' } }, /shrinkingQuiz/],
     ['misae_0020', { asideNoteIds: ['node.misae_0020.aside.0'] }, /shrinkingQuiz/],
     [
@@ -103,38 +90,8 @@ test('checked section resolution rejects conflicting rule and ending declaration
     ['apr23_0560', { presentation: 'bad' }, /endingKind/],
     ['nagisa_0390', { endingKind: 'bad' }, /endingKind/],
     ['apr18_0300', { requiresClause: 'missing' }, /Unknown clause/],
-    [
-      'fuuko_1600',
-      { comment: { ...guide.nodeIndex.get('fuuko_1600')!.node.comment!, rules: manualRule } },
-      /legacy allowlist|Formula and manual rules conflict/,
-    ],
-    [
-      'nagisa_0290',
-      { comment: { ...guide.nodeIndex.get('nagisa_0290')!.node.comment!, rules: manualRule } },
-      /legacy allowlist|Formula reference and manual rules conflict/,
-    ],
-    [
-      'apr18_0290',
-      {
-        comment: {
-          ...apr18Comment,
-          rules: [...apr18Comment.rules!, { kind: 'case', textId: 'node.apr18_0290.comment.rule.0' }],
-        },
-      },
-      /legacy allowlist/,
-    ],
-    [
-      'apr14_0050',
-      {
-        comment: {
-          summaryId: 'node.apr14_0050.text',
-          cautionId: 'node.apr14_0050.text',
-          optionGroups: [],
-          rules: [{ kind: 'case', textId: 'node.apr14_0050.text' }],
-        },
-      },
-      /legacy allowlist|Formula and manual rules conflict/,
-    ],
+    ['apr18_0290', { comment: { ...apr18Comment, rules: manualRule } }, /Unrecognized key/],
+    ['apr21_0560', { conditionFormula: routeCondition }, /Route label disagrees/],
     ['kotomi_0650', { conditionBasis: 'sourceGuard' }, /conditionBasis cannot be declared alongside/],
     ['after_story_0460', { conditionBasis: 'sourceGuard' }, /conditionBasis cannot be declared alongside/],
     [

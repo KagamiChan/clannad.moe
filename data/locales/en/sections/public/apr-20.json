@@ -113,9 +113,6 @@
     "node.apr20_0790.text": "Game Over 10",
     "subgraph.group_apr20_0370.label": "Welcome to the Heartbeat☆Academy",
     "node.apr20_0810.text": "Misae’s cat found (recorded)",
-    "node.apr20_0270.comment.rule.0": "After {0}, whether you need to choose again tomorrow night depends on the status of {1} and {2}.",
-    "node.apr20_0270.comment.rule.1": "On April 21, if neither {1} nor {2} is active, you stay on the {3} during the day and automatically enter {4} at night.",
-    "node.apr20_0270.comment.rule.2": "If you’re still on {1} or {2} that afternoon, you have one more chance that night to enter {4} by choosing {6} at {5}.",
     "aside.kappeiGoodEnding": "{1} is out of reach, but you can still enter {0}. At {4}, choosing {5} leads to {2}, while {6} leads to {3}."
   }
 }
