@@ -123,6 +123,17 @@ export function loadCore(lang: Lang): Promise<Readonly<Record<string, string>>> 
   return promise
 }
 
+/** Clears cached domain core entries so tests can verify unloaded-core fallback without a second SSR server. */
+export function resetCoreForTest(lang?: Lang): void {
+  if (lang) {
+    coreResources.delete(lang)
+    coreValues.delete(lang)
+    return
+  }
+  coreResources.clear()
+  coreValues.clear()
+}
+
 /** Domain value lookup (`route.*`, `event.*`, `section.*`). */
 export function coreValue(lang: Lang, id: string, fallback = ''): string {
   return coreValues.get(lang)?.[id] ?? fallback

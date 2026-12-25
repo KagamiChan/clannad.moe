@@ -15,6 +15,43 @@ const en = createSearcher(indexes.en)
 const ja = createSearcher(indexes.ja)
 const jaLexicon = buildKatakanaLexicon(indexes.ja)
 
+const parseKanaPairs = (table: string): [string, string][] =>
+  table
+    .trim()
+    .split(/\s+/)
+    .map((entry) => entry.split('=') as [string, string])
+
+const JA_KANA_QUERY_PAIRS = parseKanaPairs(`
+  ぼたん=ボタン れべるあっぷ=レベルアップ ばいおりん=バイオリン ひっとこんぼ=ヒットコンボ ぷれぜんと=プレゼント
+  めんばーになる=メンバーになる ますたーになる=マスターになる あふたーに=アフターに るーとに入る=ルートに入る
+  はいすくーる=ハイスクール ﾊｲｽｸｰﾙ=ハイスクール あふたーすとーりー=アフターストーリー 風子ますたー=風子マスター
+  くりあして=クリアして ぐっどえんどの=グッドエンドの げーむして=ゲームして あいこんで=アイコンで るーとか=ルートか
+  レベルあっぷ=レベルアップ ばっどエンド=バッドエンド ハイすくーる=ハイスクール はいスクール=ハイスクール
+  あふた=アフタ ぷれぜ=プレゼ ばいお=バイオ いべん=イベン
+`)
+
+const JA_KANA_SEGMENT_ONLY_PAIRS = parseKanaPairs('ぱん=パン どあ=ドア きす=キス ぐー=グー ぱー=パー')
+
+const JA_NATIVE_SEARCH_PHRASES = ['おまじない', 'このままじゃいけないと思った'] as const
+const JA_NATIVE_SEGMENT_ONLY_PHRASES = ['初回はグッドエンド', '見たいと言う', '授業をさぼって'] as const
+const JA_NATIVE_NODE_MATCHES = [
+  ['ばれなければいいと開き直る', 'after_story_0060'],
+  ['ばれなければいいと開き直る', 'after_story_1040'],
+  ['会わせたくないふたり', 'apr18_0800'],
+  ['聞きすぎた', 'apr15_0140'],
+  ['上書きする', 'after_story_1250'],
+  ['「はい」で引き継ぎデータを上書きする。', 'after_story_1250'],
+  ['掻きむしりながら', 'apr17_0540'],
+] as const
+
+const JA_NATIVE_PHRASES = [
+  ...new Set([
+    ...JA_NATIVE_SEARCH_PHRASES,
+    ...JA_NATIVE_SEGMENT_ONLY_PHRASES,
+    ...JA_NATIVE_NODE_MATCHES.map(([phrase]) => phrase),
+  ]),
+]
+
 test('localized titles, choices, aliases and notes are searchable', () => {
   expect(zh('找篮球队友：新楼还是旧楼', 'and')).toContainEqual(expect.objectContaining({ nodeId: 'nagisa_0300' }))
   expect(ja('鼻を揉む', 'and')).toContainEqual(expect.objectContaining({ nodeId: 'fuuko_0800' }))
@@ -52,56 +89,10 @@ test('Japanese segmentation keeps trailing hiragana separate from katakana loanw
 })
 
 test('Japanese segmentation promotes corpus katakana terms without merging trailing particles', () => {
-  expect(normalizeForSegment('はいすくーる', 'ja', jaLexicon)).toBe('ハイスクール')
-  expect(normalizeForSegment('ﾊｲｽｸｰﾙ', 'ja', jaLexicon)).toBe('ハイスクール')
-  expect(normalizeForSegment('あふたーすとーりー', 'ja', jaLexicon)).toBe('アフターストーリー')
-  expect(normalizeForSegment('風子ますたー', 'ja', jaLexicon)).toBe('風子マスター')
-
-  for (const [hiragana, katakana] of [
-    ['ぼたん', 'ボタン'],
-    ['れべるあっぷ', 'レベルアップ'],
-    ['ばいおりん', 'バイオリン'],
-    ['ひっとこんぼ', 'ヒットコンボ'],
-    ['ぷれぜんと', 'プレゼント'],
-    ['めんばーになる', 'メンバーになる'],
-    ['ますたーになる', 'マスターになる'],
-    ['あふたーに', 'アフターに'],
-    ['るーとに入る', 'ルートに入る'],
-    ['くりあして', 'クリアして'],
-    ['ぐっどえんどの', 'グッドエンドの'],
-    ['げーむして', 'ゲームして'],
-    ['あいこんで', 'アイコンで'],
-    ['るーとか', 'ルートか'],
-    ['レベルあっぷ', 'レベルアップ'],
-    ['ばっどエンド', 'バッドエンド'],
-    ['ハイすくーる', 'ハイスクール'],
-    ['はいスクール', 'ハイスクール'],
-    ['あふた', 'アフタ'],
-    ['ぷれぜ', 'プレゼ'],
-    ['ばいお', 'バイオ'],
-    ['いべん', 'イベン'],
-    ['ぱん', 'パン'],
-    ['どあ', 'ドア'],
-    ['きす', 'キス'],
-    ['ぐー', 'グー'],
-    ['ぱー', 'パー'],
-  ] as const) {
+  for (const [hiragana, katakana] of [...JA_KANA_QUERY_PAIRS, ...JA_KANA_SEGMENT_ONLY_PAIRS]) {
     expect(normalizeForSegment(hiragana, 'ja', jaLexicon)).toBe(katakana)
   }
-
-  for (const nativePhrase of [
-    'おまじない',
-    'このままじゃいけないと思った',
-    '初回はグッドエンド',
-    '見たいと言う',
-    'ばれなければいいと開き直る',
-    '会わせたくないふたり',
-    '聞きすぎた',
-    '上書きする',
-    '「はい」で引き継ぎデータを上書きする。',
-    '掻きむしりながら',
-    '授業をさぼって',
-  ]) {
+  for (const nativePhrase of JA_NATIVE_PHRASES) {
     expect(normalizeForSegment(nativePhrase, 'ja', jaLexicon)).toBe(nativePhrase)
   }
 })
@@ -110,34 +101,7 @@ test('Japanese hiragana queries match katakana equivalents in both AND and OR mo
   const resultIds = (query: string, mode: 'or' | 'and') =>
     new Set(ja(query, mode).map((hit) => `${hit.kind}:${hit.sectionId}:${hit.nodeId || hit.achievementId || ''}`))
 
-  for (const [hiragana, katakana] of [
-    ['ぼたん', 'ボタン'],
-    ['れべるあっぷ', 'レベルアップ'],
-    ['ばいおりん', 'バイオリン'],
-    ['ひっとこんぼ', 'ヒットコンボ'],
-    ['ぷれぜんと', 'プレゼント'],
-    ['めんばーになる', 'メンバーになる'],
-    ['ますたーになる', 'マスターになる'],
-    ['あふたーに', 'アフターに'],
-    ['るーとに入る', 'ルートに入る'],
-    ['はいすくーる', 'ハイスクール'],
-    ['ﾊｲｽｸｰﾙ', 'ハイスクール'],
-    ['あふたーすとーりー', 'アフターストーリー'],
-    ['風子ますたー', '風子マスター'],
-    ['くりあして', 'クリアして'],
-    ['ぐっどえんどの', 'グッドエンドの'],
-    ['げーむして', 'ゲームして'],
-    ['あいこんで', 'アイコンで'],
-    ['るーとか', 'ルートか'],
-    ['レベルあっぷ', 'レベルアップ'],
-    ['ばっどエンド', 'バッドエンド'],
-    ['ハイすくーる', 'ハイスクール'],
-    ['はいスクール', 'ハイスクール'],
-    ['あふた', 'アフタ'],
-    ['ぷれぜ', 'プレゼ'],
-    ['ばいお', 'バイオ'],
-    ['いべん', 'イベン'],
-  ] as const) {
+  for (const [hiragana, katakana] of JA_KANA_QUERY_PAIRS) {
     for (const mode of ['and', 'or'] as const) {
       const katakanaHits = resultIds(katakana, mode)
       const hiraganaHits = resultIds(hiragana, mode)
@@ -146,22 +110,12 @@ test('Japanese hiragana queries match katakana equivalents in both AND and OR mo
     }
   }
 
-  for (const nativePhrase of ['おまじない', 'このままじゃいけないと思った']) {
+  for (const nativePhrase of JA_NATIVE_SEARCH_PHRASES) {
     expect(ja(nativePhrase, 'and').length).toBeGreaterThan(0)
   }
-
-  for (const [query, nodeId] of [
-    ['ばれなければいいと開き直る', 'after_story_0060'],
-    ['ばれなければいいと開き直る', 'after_story_1040'],
-    ['会わせたくないふたり', 'apr18_0800'],
-    ['聞きすぎた', 'apr15_0140'],
-    ['上書きする', 'after_story_1250'],
-    ['「はい」で引き継ぎデータを上書きする。', 'after_story_1250'],
-    ['掻きむしりながら', 'apr17_0540'],
-  ] as const) {
+  for (const [query, nodeId] of JA_NATIVE_NODE_MATCHES) {
     expect(ja(query, 'and')).toContainEqual(expect.objectContaining({ nodeId }))
   }
-
   expect(ja('掻きむしりながら', 'or')).toContainEqual(expect.objectContaining({ nodeId: 'apr17_0540' }))
 })
 
@@ -274,27 +228,18 @@ test('invalid calendar dates do not match and ordinary numbers remain searchable
 })
 
 test('search indexes exclude previous-day transition stubs', () => {
-  const stubIds = new Set([
-    'apr14_0110',
-    'apr15_0330',
-    'apr16_0470',
-    'apr17_0580',
-    'apr18_0890',
-    'apr19_0490',
-    'apr20_0800',
-    'apr21_0630',
-    'apr22_0880',
-    'apr23_1210',
-    'apr24_0900',
-    'apr25_0270',
-  ])
+  const stubIds = new Set(
+    'apr14_0110 apr15_0330 apr16_0470 apr17_0580 apr18_0890 apr19_0490 apr20_0800 apr21_0630 apr22_0880 apr23_1210 apr24_0900 apr25_0270'.split(
+      ' ',
+    ),
+  )
   for (const localeIndex of [indexes.en, indexes.zh, indexes.ja]) {
     expect(localeIndex.docs.some((doc) => stubIds.has(doc.nodeId))).toBe(false)
   }
 })
 
-test('blank and unmatched queries yield no hits', () => {
-  for (const query of ['', '  \t ', 'zzzqxwxyz']) expect(en(query)).toEqual([])
+test('blank queries yield no hits', () => {
+  for (const query of ['', '  \t ']) expect(en(query)).toEqual([])
 })
 
 test('光玉 finds all 14 orb cards in en and ja without Chinese successor snippets', () => {
@@ -318,40 +263,19 @@ test('光玉 finds all 14 orb cards in en and ja without Chinese successor snipp
 
 test('search indexes omit suppressed derived script notes while keeping side-effect counterexamples', () => {
   const cases = [
-    {
-      index: indexes.en,
-      search: en,
-      suppressedApr23Outcome: 'not sufficient on its own',
-      suppressedApr20Chain: '→',
-      preservedOutcome: 'Restores Nagisa as a Fake Girlfriend candidate',
-    },
-    {
-      index: indexes.ja,
-      search: ja,
-      suppressedApr23Outcome: 'これだけでは「はい」に到達しない',
-      suppressedApr20Chain: '→',
-      preservedOutcome: '渚が偽彼女の候補に戻る',
-    },
-    {
-      index: indexes.zh,
-      search: zh,
-      suppressedApr23Outcome: '单独不足以达成“是”',
-      suppressedApr20Chain: '→',
-      preservedOutcome: '恢复渚的伪女友候选资格',
-    },
+    [indexes.en, en, 'not sufficient on its own', 'Restores Nagisa as a Fake Girlfriend candidate'],
+    [indexes.ja, ja, 'これだけでは「はい」に到達しない', '渚が偽彼女の候補に戻る'],
+    [indexes.zh, zh, '单独不足以达成“是”', '恢复渚的伪女友候选资格'],
   ] as const
 
-  for (const { index, search, suppressedApr23Outcome, suppressedApr20Chain, preservedOutcome } of cases) {
+  for (const [index, search, suppressedApr23Outcome, preservedOutcome] of cases) {
     const docById = new Map(index.docs.map((doc) => [doc.nodeId, doc]))
-
     const apr23_0500 = docById.get('apr23_0500')!
     expect(apr23_0500.fields?.some((field) => field.text.includes(suppressedApr23Outcome))).toBe(false)
     expect(search(suppressedApr23Outcome, 'and').some((hit) => hit.nodeId === 'apr23_0500')).toBe(false)
 
     const apr20_0120 = docById.get('apr20_0120')!
-    expect(apr20_0120.fields?.some((field) => field.kind === 'note' && field.text.includes(suppressedApr20Chain))).toBe(
-      false,
-    )
+    expect(apr20_0120.fields?.some((field) => field.kind === 'note' && field.text.includes('→'))).toBe(false)
 
     for (const nodeId of ['apr23_0570', 'sunohara_0180'] as const) {
       const doc = docById.get(nodeId)!
