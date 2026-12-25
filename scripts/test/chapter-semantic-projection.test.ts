@@ -45,8 +45,8 @@ test('School Life guidance keeps the dated paths, scoped visits and route altern
   const expected = [
     [
       'apr15_0110',
-      ['4/15', undefined],
-      ['apr15_0120', 'apr15_0160', 'apr15_0270', 'kotomi', 'tomoyo_0950', 'nagisa', 'fuuko'],
+      ['4/15', undefined, undefined],
+      ['apr15_0120', 'apr15_0160', 'apr15_0270', 'kotomi', 'tomoyo_0950', 'nagisa', 'fuuko', 'tomoyo_0520'],
     ],
     [
       'apr17_0450',
@@ -687,11 +687,6 @@ test('cascaded condition formulaRef derives shared downstream outcomes instead o
 })
 
 test('script note ownership and role-based suppression cover affected nodes and counterexamples across all locales', async () => {
-  const forbiddenSiblingText = {
-    en: "Don't do it",
-    ja: 'やめておく',
-    zh: '还是算了',
-  } as const
   const apr23ExclusionText = {
     en: 'April 16',
     ja: '4月16日',
@@ -790,11 +785,22 @@ test('script note ownership and role-based suppression cover affected nodes and 
     assert.equal(kotomi_0650.facts.scriptNote, undefined, `kotomi_0650 must not carry a manual scriptNote (${lang})`)
 
     const kotomi_0630 = factsFor('kotomi', 'kotomi_0630')
-    assert.ok(kotomi_0630.facts.scriptNote, `kotomi_0630 should keep its Confess scriptNote (${lang})`)
-    assert.ok(
-      !kotomi_0630.facts.scriptNote.includes(forbiddenSiblingText[lang]),
-      `kotomi_0630 must not mention sibling option (${lang})`,
+    assert.equal(kotomi_0630.facts.scriptNote, undefined)
+    const confession = kotomi_0630.facts.rules!.flatMap((row) => row.segments)
+    assert.deepEqual(
+      confession.flatMap((s) => (s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : [])),
+      ['kotomi_0680'],
     )
+    assert.ok(kotomi_0630.facts.hasCommentNoteBody)
+    const threshold = selectSegmentText(confession)
+    for (const n of [6, 5]) assert.ok(threshold.includes(String(n)), lang)
+    const bonuses = factsFor('tomoyo', 'tomoyo_0520').facts.rules!.filter((r) => r.kind === 'checklist')
+    assert.equal(bonuses.length, 6)
+    const ids = bonuses.map((row) =>
+      row.segments.flatMap((s) => (s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : [])),
+    )
+    assert.deepEqual(ids[3], ['apr18_0560', 'apr19_0260', 'tomoyo_0720'])
+    assert.deepEqual(ids[5], ['tomoyo_0080', 'tomoyo_0800', 'tomoyo_0830'])
 
     for (const optionId of ['fuuko_0090', 'fuuko_0100', 'fuuko_0120'] as const) {
       const { facts } = factsFor('fuuko', optionId)
@@ -862,7 +868,7 @@ test('detail panel aligns orb gating, rule order, and non-condition note order w
   // 2. Non-condition multi-rule menus keep summary and paths before premise-first rules (no outcome hoisting).
   for (const [sectionId, id, expectedKinds] of [
     ['misae', 'misae_0020', ['case', 'case', 'outcome']],
-    ['public/apr-15', 'apr15_0110', ['checklist', 'outcome']],
+    ['public/apr-15', 'apr15_0110', ['checklist', 'outcome', 'outcome']],
     ['public/apr-17', 'apr17_0450', ['case', 'checklist', 'outcome']],
     ['nagisa', 'nagisa_0290', ['case', 'case', 'case', 'case', 'case', 'outcome']],
   ] as const) {
@@ -906,7 +912,8 @@ test('detail panel aligns orb gating, rule order, and non-condition note order w
   ] as const) {
     const { node, facts } = await renderDrawer(sectionId, id)
     assert.deepEqual(node.progressRequirement, { kind: 'event', key }, id + ' progressRequirement preserved')
-    assert.equal(facts.rules, undefined, id + ' has no formulaRules')
+    if (key === '64HIT') assert.equal(facts.rules?.filter((r) => r.kind === 'checklist').length, 6)
+    else assert.equal(facts.rules, undefined, id + ' has no formulaRules')
   }
   {
     const { facts, html } = await renderDrawer('fuuko', 'fuuko_1600')

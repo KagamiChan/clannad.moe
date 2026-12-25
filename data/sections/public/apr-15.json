@@ -231,7 +231,6 @@
       "comment": {
         "titleId": "node.apr15_0080.comment.title",
         "summaryId": "node.apr15_0080.comment.summary",
-        "cautionId": "node.apr15_0080.comment.caution",
         "optionGroups": [
           {
             "choices": [
@@ -253,13 +252,6 @@
               false,
               false
             ]
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "route",
-            "routeId": "kotomi",
-            "effect": "enter"
           }
         ]
       }
@@ -338,16 +330,6 @@
             "kind": "route",
             "routeId": "misae",
             "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0270"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
           },
           {
             "kind": "node",
@@ -895,11 +877,6 @@
             "kind": "node",
             "sectionId": "sunohara",
             "nodeId": "sunohara_0020"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
           }
         ]
       }

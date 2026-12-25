@@ -130,6 +130,13 @@ def formulaFindings (p : Program) (c : Catalog) (n : Guide.Node) (db : Corpus) :
     unless (sitesFor c r.nodeId).any (fun g => !pick || (g.site.action matches some (.choose _))) do
       return #[row "ERROR" s!"no matching event for {r.nodeId}" none]
   let hits := hitsFor c n db
+  -- The guide's top-level point checklists also claim an exact score.
+  -- Count an alternative group once, even when both paths were taken.
+  if let .atLeast _ items := f then
+    for (h,_) in hits do
+      let points := (items.filter (evalFormula h.events)).size
+      unless h.impression == Int.ofNat points do
+        return #[row "ERROR" s!"trace {h.hit.trace} step {h.hit.start} earned {h.impression} points, checklist gives {points}" (some h.hit.stop)]
   if let some (bad, outcome) := hits.find? (fun (h, outcome) => evalFormula h.events f != outcome) then
     let line := (p.fetch bad.cursor).map (·.line) |>.getD 0
     return #[row "ERROR" s!"trace {bad.hit.trace} step {bad.hit.start} seen{bad.cursor.scene}:{line} took {outcome}, formula returned {!outcome}" (some bad.hit.stop)]

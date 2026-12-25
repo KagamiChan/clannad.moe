@@ -26,6 +26,7 @@ import type {
   ConditionFormula,
   GraphNode,
   GuidanceRule,
+  RouteGuidance,
   NeutralComment,
   OptionEventLinks,
   NeutralSection,
@@ -584,7 +585,7 @@ export function localizeSection(
     liveMenuIds?: string[]
     choices?: ReadonlySet<string | null>
     derivedAsides?: Readonly<Record<string, readonly string[]>>
-    routeRules?: Readonly<Record<string, GuidanceRule[]>>
+    routeRules?: Readonly<Record<string, RouteGuidance>>
   } = {},
 ): Section {
   const core = context.core ?? {}
@@ -761,40 +762,37 @@ export function localizeSection(
               cautionSegments: derivedQuiz.cautionSegments ?? localizedComment.cautionSegments,
             }
           : localizedComment
+      const { rules, caution } = context.routeRules?.[node.id] ?? {}
+      function ensureComment() {
+        return (comment ??= {
+          title: nodeText,
+          summary: '',
+          caution: '',
+          selectSegments: [],
+          events: [],
+          eventNote: '',
+          optionGroups: [],
+        })
+      }
+      if (rules?.length) ensureComment()
+      if (caution) {
+        const target = ensureComment()
+        target.caution = selectSegmentText(caution)
+        target.cautionSegments = caution
+      }
       if (!node.comment?.selectId) {
         const derivedSegments =
           loopHint(node.id) ??
           deriveDeadlineHint(section, node, label, context, core) ??
           deriveRouteCommitHint(section, node, label, core, context.routeText)
-        if (derivedSegments?.length) {
-          comment = comment
-            ? { ...comment, selectSegments: derivedSegments }
-            : {
-                title: nodeText,
-                summary: '',
-                caution: '',
-                selectSegments: derivedSegments,
-                events: [],
-                eventNote: '',
-                optionGroups: [],
-              }
-        }
+        if (derivedSegments?.length) ensureComment().selectSegments = derivedSegments
       }
       if (!comment?.caution && node.endingExclusions?.some((item) => item.when)) {
         const derivedCaution = deriveEndingExclusionCaution(node, context, core)
         if (derivedCaution) {
-          comment = comment
-            ? { ...comment, caution: derivedCaution.text, cautionSegments: derivedCaution.segments }
-            : {
-                title: nodeText,
-                summary: '',
-                caution: derivedCaution.text,
-                cautionSegments: derivedCaution.segments,
-                selectSegments: [],
-                events: [],
-                eventNote: '',
-                optionGroups: [],
-              }
+          const target = ensureComment()
+          target.caution = derivedCaution.text
+          target.cautionSegments = derivedCaution.segments
         }
       }
       return {
@@ -803,7 +801,7 @@ export function localizeSection(
           retry ? { ...jump, retry: { kind: retry.kind, text: text(values, retry.textId) } } : jump,
         ),
         ...nodeLabels({ endingMeta }, values, context.nodeIndex?.get(node.id)?.endingMeta),
-        derivedRules: formulaRules ?? derivedQuiz?.rules ?? context.routeRules?.[node.id],
+        derivedRules: formulaRules ?? derivedQuiz?.rules ?? rules,
         sourceKind: context.nodeIndex?.get((node.choiceRef ?? node.conditionRef)?.nodeId ?? '')?.sourceKind,
         optionStyle:
           node.kind === 'option' && context.choices ? optionStyle(section, node.id, context.choices) : undefined,

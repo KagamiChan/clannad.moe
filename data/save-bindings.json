@@ -335,7 +335,9 @@
       ],
       "counter": {
         "flag": 1010,
-        "minimum": 64
+        "minimum": 64,
+        "bonus": 8,
+        "recordChoice": "apr18_0090"
       }
     }
   ]

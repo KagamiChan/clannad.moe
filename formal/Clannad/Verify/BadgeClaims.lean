@@ -125,6 +125,8 @@ inductive EventEffect where
   | increment (flag : Nat)
   | visit (scene line : Nat)
 
+def impressionCounter : Nat := 416
+
 /-- Steam menu coordinates and the event prerequisites controlled by each
 branch. A negative polarity preserves eligibility by avoiding a lockout.
 Both variants of the twins' scene and the team invitation are meaningful. -/
@@ -136,7 +138,7 @@ def eventEffect (targets : Array String) (scene line answer : Nat) :
   let fuko := ["64HIT", "Spell", "Basketball", "FakeGF", "Master", "Baseball"]
   let earlyFuko := ["Spell", "Basketball", "FakeGF", "Master", "Baseball"]
   let nagisa := ["64HIT", "Spell", "FakeGF"]
-  if targets == eventTargets "Impression" then some (.increment 416, true)
+  if targets == eventTargets "Impression" then some (.increment impressionCounter, true)
   else match scene, line with
   | 415, 1341 => forEvents nagisa (.increment 0) true
   | 415, 1500 => forEvents nagisa (.increment 1) true

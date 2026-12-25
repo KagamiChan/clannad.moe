@@ -41,6 +41,10 @@ export type GuidanceRule = {
   date?: string
   segments: CommentSelectSegment[]
 }
+export type RouteGuidance = {
+  rules?: GuidanceRule[]
+  caution?: CommentSelectSegment[]
+}
 export type ShrinkingQuiz = {
   menus: [string, string, string]
   winningChoices: [string, string, string]

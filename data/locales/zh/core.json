@@ -218,6 +218,14 @@
     "routeGuide.encounter": "选{0} → {1}可认识{person}。选{2}会退出两条线。只有在{firstDay}和{helper}交谈时选{3}，并在{secondDay}到隔壁教室选{4}，{0}才能保留{5}。否则，认识{person}只影响之后的特殊事件。",
     "routeGuide.entry": "选{0}后，明晚是否还要做选择取决于{1}和{2}的进展。",
     "routeGuide.automatic": "若此时既不在{0}也不在{1}，白天仍走{2}，晚上自动进入{3}。",
-    "routeGuide.manual": "若下午仍在{0}或{1}，就会出现{2}这道选择。选{3}即可转入{4}。"
+    "routeGuide.manual": "若下午仍在{0}或{1}，就会出现{2}这道选择。选{3}即可转入{4}。",
+    "routeGuide.affection": "{score}每满足一项加 1 点，计分选项见{0}。选{1}后若不足 {minimum} 点，会出现{2}。此时选{3}会进入{4}。",
+    "routeGuide.affectionCheck": "先给{score}加 1 点。达到 {minimum} 点就跳过{0}，{below} 点及以下则会出现。",
+    "routeGuide.comboRecord": "选{0}会多打 {bonus} 下。超过之前的最高连击数后，游戏会保存新纪录，开始新游戏后仍然有效。",
+    "routeGuide.comboStart": "选{0}会多打 {bonus} 下，并进入{1}。要打满 {minimum} 次，还须满足{2}和连击详情中列出的各项条件。",
+    "routeGuide.comboTotal": "选{0}后会自动完成连击。以下每项追加 {bonus} 次攻击，打满 {minimum} 次须全部达成。",
+    "routeGuide.comboBonus": "选{0}可在{1}中追加 {bonus} 次攻击。",
+    "routeGuide.comboEither": "{0}或{1} → {2}（只算一次）",
+    "routeGuide.comboBoth": "{0}且{1} → {2}"
   }
 }

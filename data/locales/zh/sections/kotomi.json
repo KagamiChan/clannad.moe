@@ -67,7 +67,7 @@
     "node.kotomi_0620.comment.caution": "",
     "node.kotomi_0630.text": "向她告白",
     "node.kotomi_0640.text": "还是算了",
-    "node.kotomi_0650.text": "琴美好感度大于 5",
+    "node.kotomi_0650.text": "琴美好感度达到 {minimum} 点",
     "node.kotomi_0660.text": "否",
     "node.kotomi_0670.text": "是",
     "node.kotomi_0680.text": "要不要向琴美转达绅士的话",

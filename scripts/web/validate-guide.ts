@@ -1074,8 +1074,6 @@ export function validateLocalesAndUi(
       // Editorial notes (non-boolean prose)
       'menu.6430:4376.variantNote',
       'menu.1427:484.note',
-      // Excluded keys owned by sibling tasks (Kotomi and Fuko)
-      'node.kotomi_0630.scriptNote',
       'menu.1006:52.note',
       'menu.1008:21.note',
       'menu.1009:54.note',

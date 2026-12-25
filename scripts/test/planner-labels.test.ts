@@ -30,13 +30,19 @@ test('full regeneration ignores translated labels and unordered bindings', () =>
     if (file.startsWith('sections/')) (raw as NeutralSection).clearAwards?.reverse()
     if (file.startsWith('locales/en/sections/')) {
       const { values } = raw as { values: Record<string, string> }
-      for (const key of Object.keys(values)) if (key.endsWith('.text')) values[key] = 'same'
+      // Collide the translated text while keeping required numeric slots intact.
+      for (const key of Object.keys(values))
+        if (key.endsWith('.text')) values[key] = 'same' + (values[key].match(/\{[^{}]+\}/g) ?? []).join('')
     }
     return raw
   })
   const regenerated = generatePlanner(changed)
   assert.equal(JSON.stringify(regenerated), JSON.stringify(data))
   const collidedIndex = changed.buildNodeIndex('en')
+  assert.deepEqual(
+    partition(regenerated, () => 'same'),
+    expected,
+  )
   assert.deepEqual(
     partition(regenerated, (id) => collidedIndex[id]?.text ?? id),
     expected,

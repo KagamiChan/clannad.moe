@@ -1,14 +1,16 @@
+import { formulaBranches, formulaRefs } from '@clannad/core/condition-formula'
+import type { SaveBindings } from './guide-loader.ts'
 import { parseSelectTemplate, routeIdForBadge, routeTextResolver } from '@clannad/core/node-labels'
 import type { StoredSection } from '@clannad/core/node-schema'
-import type { ChoiceRef, CommentSelectRef, GuidanceRule, NodeIndexEntry } from '@clannad/core/types'
+import type { ChoiceRef, CommentSelectRef, GuidanceRule, NodeIndexEntry, RouteGuidance } from '@clannad/core/types'
 
 type Node = StoredSection['nodes'][number]
 type Row = {
-  kind: GuidanceRule['kind']
+  kind: GuidanceRule['kind'] | 'caution'
   key: string
   refs: CommentSelectRef[]
   date?: string
-  labels?: Record<string, string>
+  labels?: Record<string, string | number>
 }
 
 /** Compile the shared choice paths, route badges and branch owners before localization. */
@@ -16,6 +18,7 @@ export function compileRouteGuidance(
   sections: ReadonlyMap<string, StoredSection>,
   nodes: ReadonlyMap<string, { sectionId: string; node: Node }>,
   parents: ReadonlyMap<string, string>,
+  saves: SaveBindings,
   check: (ok: unknown, message: string) => asserts ok,
 ) {
   const result = new Map<string, Row[]>()
@@ -184,7 +187,102 @@ export function compileRouteGuidance(
       }
     }
   }
-  return result
+  function note(id: string, ...rows: Row[]) {
+    if (rows.some((row) => row.kind === 'caution'))
+      check(!get(id).comment?.cautionId, 'Caution must be derived at ' + id)
+    result.set(id, [...(result.get(id) ?? []), ...rows])
+  }
+  const counts = new Map<string, { slot: string; value: number }>()
+  // Each top-level checklist awards one point per satisfied clause. The
+  // last choice precedes the threshold check, so include its point first.
+  for (const { sectionId, node } of nodes.values()) {
+    const formula = node.conditionFormula
+    if (formula?.kind !== 'atLeast') continue
+    const choices = new Set(formulaRefs(formula).map((r) => r.nodeId))
+    const first = [...nodes.keys()].find((id) => choices.has(id))
+    const start = first && parents.get(first)
+    const last = one(related(node.id, true), node.id)
+    check(start && choices.has(last.id) && formula.minimum > 0, 'Invalid affection checklist at ' + node.id)
+    const { no } = formulaBranches(sections.get(sectionId)!, node.id)
+    const request = one(related(no.id), no.id)
+    const [answer, ending] = one(
+      related(request.id).flatMap((option) =>
+        related(option.id)
+          .filter((n) => n.endingKind === 'bad')
+          .map((n) => [option, n] as const),
+      ),
+      request.id,
+    )
+    const labels = { score: 'event.Impression.label', minimum: formula.minimum }
+    counts.set(node.textId, { slot: 'minimum', value: formula.minimum })
+    note(start, {
+      kind: 'caution',
+      key: 'affection',
+      labels,
+      refs: [ref(node.id), ref(last.id), ref(request.id), ref(answer.id), ref(ending.id)],
+    })
+    note(last.id, {
+      kind: 'outcome',
+      key: 'affectionCheck',
+      labels: { ...labels, below: formula.minimum - 1 },
+      refs: [ref(request.id)],
+    })
+  }
+
+  for (const event of saves.events) {
+    if (event.fact !== 'hit64') continue
+    const { counter, target } = event
+    const spec = get(target).targetRule
+    check(counter && spec?.kind === 'choices' && spec.clear, 'Missing combo counter at ' + target)
+    const { bonus, minimum, recordChoice } = counter
+    const trigger = one(related(target, true), target)
+    const menu = parents.get(trigger.id)
+    const early = parents.get(recordChoice)
+    check(menu && early && early !== menu, 'Expected separate combo choices at ' + target)
+    const section = sections.get(nodes.get(target)!.sectionId)!
+    const clear = one(
+      section.nodes.filter((n) => n.persistentGuard?.kind === 'flag' && n.persistentGuard.flag === spec.clear),
+      target,
+    )
+    check(!get(menu).comment?.selectId && !get(early).comment?.selectId, 'Combo hints must be derived at ' + target)
+    note(early, { kind: 'outcome', key: 'comboRecord', labels: { bonus }, refs: [ref(recordChoice)] })
+    note(menu, {
+      kind: 'require',
+      key: 'comboStart',
+      labels: { bonus, minimum },
+      refs: [ref(trigger.id), ref(target), ref(clear.id)],
+    })
+    const rows: Row[] = [{ kind: 'require', key: 'comboTotal', labels: { bonus, minimum }, refs: [ref(trigger.id)] }]
+    // Each group contributes once. The alternative routes into a shared
+    // branch must resolve to the same card, even if both choices were made.
+    for (const group of spec.groups) {
+      const arms = group.map((id) =>
+        one(
+          section.nodes.filter((n) => n.choiceRef?.nodeId === id && n.scriptPoints?.some((p) => p.branch)),
+          id,
+        ),
+      )
+      const next = one([...new Set(arms.map((n) => one(related(n.id), n.id)))], target)
+      const gated = next === clear
+      const effect = gated ? one(related(formulaBranches(section, clear.id).yes.id), clear.id) : next
+      check(effect.kind === 'option' && !counts.has(effect.textId), 'Invalid combo bonus at ' + effect.id)
+      counts.set(effect.textId, { slot: 'bonus', value: bonus })
+      check(group.length === 1 || (!gated && group.length === 2), 'Unexpected combo alternatives at ' + effect.id)
+      rows.push({
+        kind: 'checklist',
+        key: gated ? 'comboBoth' : group.length === 1 ? 'path' : 'comboEither',
+        refs: [...group.map(ref), ...(gated ? [ref(clear.id)] : []), ref(effect.id)],
+      })
+      if (gated || group.length > 1) continue
+      const choice = group[0]
+      for (const { node } of nodes.values()) {
+        if (node.comment?.optionGroups.some((g) => g.choices.at(-1)?.choiceRef.nodeId === choice))
+          note(node.id, { kind: 'outcome', key: 'comboBonus', labels: { bonus }, refs: [ref(choice), ref(target)] })
+      }
+    }
+    note(target, ...rows)
+  }
+  return { rules: result, counts }
 }
 
 export function localizeRouteGuidance(
@@ -192,9 +290,10 @@ export function localizeRouteGuidance(
   index: Readonly<Record<string, NodeIndexEntry>>,
   core: Readonly<Record<string, string>>,
   check: (ok: unknown, message: string) => asserts ok,
-): GuidanceRule[] {
+): RouteGuidance {
   const route = routeTextResolver(core)
-  return rows.map(({ kind, key, refs, date, labels = {} }) => {
+  const guidance: RouteGuidance = {}
+  for (const { kind, key, refs, date, labels = {} } of rows) {
     const template = key === 'path' ? refs.map((_, i) => '{' + i + '}').join(' → ') : core['routeGuide.' + key]
     check(template, 'Missing routeGuide.' + key)
     const slots = new Set(Array.from(template.matchAll(/\{([^{}]+)\}/g), (m) => m[1]))
@@ -205,12 +304,17 @@ export function localizeRouteGuidance(
     )
     let text = template
     for (const [name, id] of Object.entries(labels)) {
-      check(core[id], 'Missing route guidance label ' + id)
-      text = text.replaceAll('{' + name + '}', core[id])
+      const label = typeof id === 'number' ? String(id) : core[id]
+      check(label, 'Missing route guidance label ' + id)
+      text = text.replaceAll('{' + name + '}', label)
     }
     const segments = parseSelectTemplate(text, refs, (r) =>
       r.kind === 'node' ? index[r.nodeId].text : route(r.routeId),
     )
-    return { kind, date, segments }
-  })
+    if (kind === 'caution') {
+      check(!guidance.caution, 'Duplicate derived caution at ' + key)
+      guidance.caution = segments
+    } else (guidance.rules ??= []).push({ kind, date, segments })
+  }
+  return guidance
 }

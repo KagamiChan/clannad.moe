@@ -617,8 +617,96 @@ private def verifyEventCounterInVM (p : Program) (counterFlag steamFlag : Nat) (
   | some info => return info
   | none => throw s!"no max-update counter site found for G[{counterFlag}] in VM"
 
+private abbrev SaveCheck := Except (String × String)
+
+private def invalidSave {α : Type} (msg : String) : SaveCheck α := throw ("ERROR", msg)
+private def missingSave {α : Type} (msg : String) : SaveCheck α := throw ("EVIDENCE_GAP", msg)
+
+/-- Follow only VM-driven steps. Never answer another menu to complete the
+claimed automatic effect. -/
+private def advanceUntil (p : Program) (start : State) (stop : Cursor) : SaveCheck State := do
+  let mut s := start
+  for _ in [:10000] do
+    if s.cursor == some stop then return s
+    let some next := transition p s .advance
+      | invalidSave s!"input or title before {stop.scene}:{stop.pc}"
+    s := next
+  missingSave s!"automatic replay budget exhausted before {stop.scene}:{stop.pc}"
+
+private def pairedChoice (p : Program) (c : Catalog) (id : String) : SaveCheck (Cursor × Nat × Nat) := do
+  let #[site] := c.goals[id]?.getD #[] | invalidSave s!"expected a single choice at {id}"
+  let some (.choose pick) := site.action | invalidSave s!"expected a menu choice at {id}"
+  let some (.menu _ opts) := (p.fetch site.cursor).map Instr.op | invalidSave s!"no menu at {id}"
+  unless opts.size == 2 && pick < 2 do invalidSave s!"expected two options at {id}"
+  return (site.cursor, pick, 1-pick)
+
+/-- The route already binds each earlier choice to an arm in the combo.
+Resolve those arms independently of the text and measure the counter between
+each branch instruction and its rejoin point. -/
+private def comboGates (p : Program) (c : Catalog) (target : String) :
+    SaveCheck (String × Array (Cursor × Expr × Cursor)) := do
+  let some ch := c.sectionsByNode[target]?.bind (c.chapters[·]?) | invalidSave s!"unknown combo {target}"
+  let #[edge] := ch.edges.filter (·.to == target) | invalidSave "expected one combo activation choice"
+  let some (.choices groups (some prior) _ _) := c.nodes[target]?.bind (·.targetRule)
+    | invalidSave "expected combo choice groups and prior clear"
+  let mut gates : Array (Cursor × Expr × Cursor) := #[]
+  for group in groups do
+    let mut sites := #[]
+    for id in group do
+      let refs := ch.nodes.filter fun n => n.choiceRef.any (·.nodeId == id)
+      let #[arm] := (refs.flatMap fun n => c.goals[n.id]?.getD #[]).filter (·.branch.any (·.2))
+        | invalidSave s!"no unique positive combo branch for {id}"
+      unless sites.contains arm.cursor do sites := sites.push arm.cursor
+    let #[pos] := sites | invalidSave s!"choices {group} must control the same bonus"
+    let some (.test expr endPc) := (p.fetch pos).map Instr.op
+      | invalidSave s!"missing combo test for {group}"
+    unless endPc > pos.pc do invalidSave "expected a forward bonus branch"
+    gates := gates.push (pos,expr,{pos with pc := endPc})
+  unless gates.any (fun (_,e,_) => exprReadsSlot ⟨.g,prior⟩ e) do
+    invalidSave s!"no bonus reads prior clear G[{prior}]"
+  return (edge.fromId, gates)
+
+private def verifyCombo (p : Program) (c : Catalog) (db : Corpus) (target : String)
+    (ctr : SaveCounter) (score : Slot) (record : Cursor) : SaveCheck String := do
+  let (activation, gates) ← comboGates p c target
+  let mut earned := Array.mkArray gates.size false
+  let mut skipped := Array.mkArray gates.size false
+  let mut pairs := 0
+  let bonus := Int.ofNat ctr.bonus
+  if bonus == 0 then invalidSave "empty combo bonus"
+  for id in #[ctr.recordChoice, activation] do
+    let (menu, pick, other) ← pairedChoice p c id
+    let starts := db.atSite menu
+    if starts.isEmpty then missingSave s!"no legal combo choice at {id}"
+    for path in starts do
+      let start := path.state
+      let some chosen := transition p start (.choose pick) | invalidSave s!"invalid combo option at {id}"
+      let some declined := transition p start (.choose other) | invalidSave s!"invalid alternative at {id}"
+      let base ← advanceUntil p declined record
+      let mut s := chosen
+      let mut extra := bonus
+      if id == activation then
+        for i in [:gates.size] do
+          let (pos,expr,stop) := gates[i]!
+          let before ← advanceUntil p s pos
+          let taken := expr.eval before.regs != 0
+          s ← advanceUntil p before stop
+          let delta := s.regs.read score - before.regs.read score
+          if delta != (if taken then bonus else 0) then
+            invalidSave s!"{pos.scene}:{pos.pc} took={taken} changed score by {delta}, expected bonus {bonus}"
+          if taken then
+            earned := earned.set! i true
+            extra := extra + bonus
+          else skipped := skipped.set! i true
+      let final ← advanceUntil p s record
+      if final.regs.read score - base.regs.read score != extra then
+        invalidSave s!"{id}: incorrect score difference between sibling choices (expected {extra})"
+      pairs := pairs + 1
+  unless earned.all id && skipped.all id do missingSave "missing a taken or skipped combo bonus"
+  return s!"checked {pairs} sibling pairs and both outcomes of {gates.size} bonuses of {bonus} hits"
+
 private def verifySaveEvents (p : Program) (c : Catalog) (saveData : Guide.SaveData)
-    (scan : SaveCorpusScan) : Array Finding := Id.run do
+    (db : Corpus) (scan : SaveCorpusScan) : Array Finding := Id.run do
   let mut rows : Array Finding := #[]
   for expectedKey in #["Master", "64HIT"] do
     unless saveData.bindings.events.any (·.key == expectedKey) do
@@ -666,7 +754,11 @@ private def verifySaveEvents (p : Program) (c : Catalog) (saveData : Guide.SaveD
         match verifyEventCounterInVM p ctr.flag a.flag ctr.minimum with
         | .error msg =>
           rows := rows.push (finding "saveEvent" rowId "ERROR" msg none)
-        | .ok (sceneId, pc, _src) =>
+        | .ok (sceneId, pc, src) =>
+          let bonusId := s!"{ev.key}/bonus"
+          match verifyCombo p c db ev.target ctr src ⟨sceneId, pc-1⟩ with
+          | .error (status, msg) => rows := rows.push (finding "saveEvent" bonusId status msg none)
+          | .ok msg => rows := rows.push (finding "saveEvent" bonusId "PASS" msg none)
           match scan.counterWithCard[(ctr.flag, ev.target)]? with
           | none =>
             rows := rows.push (finding "saveEvent" rowId "EVIDENCE_GAP"
@@ -938,7 +1030,7 @@ def saveBindingsFindings (p : Program) (c : Catalog) (saveData : Guide.SaveData)
   let scan := scanSaveCorpus watchedCards watchedOneFlags watchedCounters orbAchFlags spendPairs db
   let achRows := verifySteamAchievements p c saveData scan
   let targetRows := verifySaveTargets p c saveData scan
-  let eventRows := verifySaveEvents p c saveData scan
+  let eventRows := verifySaveEvents p c saveData db scan
   let clearRows := verifySaveClears p c saveData scan
   return achRows ++ targetRows ++ eventRows ++ clearRows
 

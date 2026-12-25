@@ -67,7 +67,7 @@
     "node.kotomi_0620.comment.caution": "",
     "node.kotomi_0630.text": "Confess",
     "node.kotomi_0640.text": "Don't do it",
-    "node.kotomi_0650.text": "Kotomi’s Affection above 5",
+    "node.kotomi_0650.text": "Kotomi’s Affection is at least {minimum}",
     "node.kotomi_0660.text": "No",
     "node.kotomi_0670.text": "Yes",
     "node.kotomi_0680.text": "Passing the man’s words on to Kotomi",
