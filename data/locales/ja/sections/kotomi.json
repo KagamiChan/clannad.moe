@@ -67,7 +67,7 @@
     "node.kotomi_0620.comment.caution": "",
     "node.kotomi_0630.text": "告白する",
     "node.kotomi_0640.text": "やめておく",
-    "node.kotomi_0650.text": "ことみ好感度が5より高いか",
+    "node.kotomi_0650.text": "ことみ好感度が{minimum}以上か",
     "node.kotomi_0660.text": "いいえ",
     "node.kotomi_0670.text": "はい",
     "node.kotomi_0680.text": "紳士の言葉をことみに伝えるか",

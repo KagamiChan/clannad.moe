@@ -2,6 +2,83 @@
   "schemaVersion": 1,
   "mutations": [
     {
+      "id": "combo-conflicting-clear",
+      "family": "counterGuidance",
+      "description": "Change the required clear flag without changing the actual bonus gate.",
+      "file": "sections/tomoyo.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/51/id", "value": "tomoyo_0520" },
+        { "op": "replace", "path": "/nodes/51/targetRule/clear", "value": 14 }
+      ],
+      "scope": { "only": "planner", "targetId": "tomoyo_0520" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
+      "id": "combo-record-choice-flipped",
+      "family": "counterGuidance",
+      "description": "Attribute the early combo bonus to the other option at the same prompt.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/events/1/counter/recordChoice", "value": "apr18_0090" },
+        { "op": "replace", "path": "/events/1/counter/recordChoice", "value": "apr18_0100" }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "combo-bonus-doubled",
+      "family": "counterGuidance",
+      "description": "Double every group bonus without changing the per-hit VM increments.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/events/1/key", "value": "64HIT" },
+        { "op": "replace", "path": "/events/1/counter/bonus", "value": 16 }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "combo-threshold-lowered",
+      "family": "counterGuidance",
+      "description": "Lower the record threshold while leaving all other event bindings intact.",
+      "file": "save-bindings.json",
+      "patches": [
+        { "op": "test", "path": "/events/1/counter/minimum", "value": 64 },
+        { "op": "replace", "path": "/events/1/counter/minimum", "value": 56 }
+      ],
+      "scope": { "only": "persistent" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "affection-threshold-lowered",
+      "family": "counterGuidance",
+      "description": "Count five affection points as sufficient to skip the request.",
+      "file": "sections/kotomi.json",
+      "patches": [
+        { "op": "test", "path": "/nodes/67/id", "value": "kotomi_0650" },
+        { "op": "replace", "path": "/nodes/67/conditionFormula/minimum", "value": 5 }
+      ],
+      "scope": { "only": "history", "sectionId": "kotomi" },
+      "expected": "rejected",
+      "expectedStage": "lean-verify"
+    },
+    {
+      "id": "affection-no-handwritten-override",
+      "family": "counterGuidance",
+      "description": "Block restoring an unverified affection threshold as a static menu note.",
+      "file": "menus.json",
+      "patches": [
+        { "op": "add", "path": "/nodes/kotomi_0650", "value": { "scriptNoteId": "node.kotomi_0650.scriptNote" } }
+      ],
+      "scope": { "only": "menus" },
+      "expected": "rejected",
+      "expectedStage": "validate"
+    },
+    {
       "id": "availability-apr17-round-four-missing-first-choice",
       "family": "menuAvailability",
       "description": "Regress round four to the old one-choice condition, ignoring where Tomoya stayed in round two.",
@@ -279,11 +356,14 @@
     {
       "id": "target-rule-tomoyo-0520-wrong-clear-flag",
       "family": "targetRule",
-      "description": "Change tomoyo_0520 targetRule.clear from 15 to 14, claiming the wrong clear flag enables the 64HIT combo event.",
+      "description": "Make the combo target and its displayed prerequisite agree on the same incorrect clear flag.",
       "file": "sections/tomoyo.json",
       "patches": [
         { "op": "test", "path": "/nodes/51/id", "value": "tomoyo_0520" },
         { "op": "test", "path": "/nodes/51/targetRule/clear", "value": 15 },
+        { "op": "test", "path": "/nodes/97/id", "value": "tomoyo_0800" },
+        { "op": "test", "path": "/nodes/97/persistentGuard/flag", "value": 15 },
+        { "op": "replace", "path": "/nodes/97/persistentGuard/flag", "value": 14 },
         { "op": "replace", "path": "/nodes/51/targetRule/clear", "value": 14 }
       ],
       "scope": { "only": "planner", "targetId": "tomoyo_0520" },

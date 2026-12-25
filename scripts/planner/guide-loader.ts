@@ -11,7 +11,7 @@ import {
 import type { StoredSection } from '@clannad/core/node-schema'
 import type { PlannerTarget } from '@clannad/core/planner-types'
 import { nodeLabels } from '@clannad/core/node-labels'
-import type { GuidanceRule, Manifest, NodeIndexEntry } from '@clannad/core/types'
+import type { Manifest, NodeIndexEntry, RouteGuidance } from '@clannad/core/types'
 import { formulaRefs } from '@clannad/core/condition-formula'
 import { catalogSchema, type Catalog } from './catalog-schema.ts'
 import { compileRouteGuidance, localizeRouteGuidance } from './route-guidance.ts'
@@ -296,10 +296,12 @@ const saveSchema = z.strictObject({
       fact: z.enum(['master', 'hit64']),
       both: slots.optional(),
       realLive: slots.optional(),
-      counter: z.strictObject({ flag, minimum: flag }).optional(),
+      counter: z.strictObject({ flag, minimum: flag, bonus: z.int().positive(), recordChoice: id }).optional(),
     }),
   ),
 })
+
+export type SaveBindings = z.infer<typeof saveSchema>
 
 export function loadGuide(source: URL | typeof readGuideJson = root) {
   const directory = source instanceof URL ? source : root
@@ -700,8 +702,8 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     if (exit) exits.set(menu.parentId, exit)
   }
   const indexes = new Map<string, Record<string, NodeIndexEntry>>()
-  const guidance = compileRouteGuidance(sections, nodeIndex, optionParents, check)
-  const routeRules = new Map<string, Record<string, GuidanceRule[]>>()
+  const { rules: guidance, counts } = compileRouteGuidance(sections, nodeIndex, optionParents, saves, check)
+  const routeRules = new Map<string, Record<string, RouteGuidance>>()
   for (const lang of languages) {
     function loadChunk(name: string, sectionId?: string) {
       const key = lang + '/' + name
@@ -763,6 +765,12 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
         if (node.choiceRef) {
           check(!Object.hasOwn(values, node.textId), 'duplicate choiceRef text at ' + node.id)
           continue
+        }
+        const count = counts.get(node.textId)
+        if (count) {
+          const slot = '{' + count.slot + '}'
+          check(values[node.textId]?.includes(slot), 'Missing ' + slot + ' in ' + lang + ' ' + node.textId)
+          values[node.textId] = values[node.textId].replaceAll(slot, String(count.value))
         }
         const text = values[node.textId]
         check(text?.trim(), 'missing or blank ' + lang + ' textId ' + node.textId)

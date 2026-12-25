@@ -579,6 +579,8 @@ structure SaveTarget where
 structure SaveCounter where
   flag : Nat
   minimum : Nat
+  bonus : Nat
+  recordChoice : String
   deriving FromJson, Repr, Inhabited, DecidableEq
 
 structure SaveEvent where

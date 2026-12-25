@@ -1,7 +1,7 @@
 import type {
   ConditionFormula,
   GraphNode,
-  GuidanceRule,
+  RouteGuidance,
   NeutralSection,
   NodeIndexEntry,
   Section,
@@ -34,7 +34,7 @@ type SectionLocale = LocaleChunk & {
   liveMenuIds: string[]
   choiceIds: string[]
   derivedAsides?: Record<string, string[]>
-  routeRules?: Record<string, GuidanceRule[]>
+  routeRules?: Record<string, RouteGuidance>
 }
 const sectionLocaleLoaders = import.meta.glob<SectionLocale>('./generated/locales/*/sections/**/*.json', {
   import: 'default',

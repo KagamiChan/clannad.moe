@@ -840,29 +840,6 @@
       "comment": {
         "summaryId": "node.tomoyo_0490.comment.summary",
         "cautionId": "node.tomoyo_0490.comment.caution",
-        "selectId": "node.tomoyo_0490.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0500"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0520"
-          },
-          {
-            "kind": "route",
-            "routeId": "tomoyo",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0800"
-          }
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -929,44 +906,6 @@
       },
       "routeBadges": [],
       "asideNoteIds": [],
-      "comment": {
-        "summaryId": "node.tomoyo_0520.comment.summary",
-        "cautionId": "node.tomoyo_0520.comment.caution",
-        "eventNoteId": "node.tomoyo_0520.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": [],
-        "selectRefs": [
-          {
-            "kind": "route",
-            "routeId": "public",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "tomoyo",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0800"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0500"
-          }
-        ]
-      },
       "scriptPoints": [
         {
           "scene": "seen2511.ss",

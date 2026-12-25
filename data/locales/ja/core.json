@@ -218,6 +218,14 @@
     "routeGuide.encounter": "{0} → {1}と選ぶと{person}と知り合える。{2}を選ぶと両方のルートから外れる。{firstDay}に{helper}との会話で{3}、{secondDay}に隣の教室で{4}を選んだ場合に限り、{0}で{5}の可能性が残る。それ以外では、{person}と知り合っても後の特殊イベントにしか影響しない。",
     "routeGuide.entry": "{0}を選んだ後、翌晩にもう一度選択肢が出るかどうかは、{1}と{2}の進み具合で決まる。",
     "routeGuide.automatic": "{0}と{1}のどちらにも入っていないか、すでに両方から外れていれば、昼間は{2}のまま、夜に自動で{3}に入る。",
-    "routeGuide.manual": "午後にまだ{0}か{1}にいる場合は、{2}の選択肢が出る。{3}を選ぶと{4}に入れる。"
+    "routeGuide.manual": "午後にまだ{0}か{1}にいる場合は、{2}の選択肢が出る。{3}を選ぶと{4}に入れる。",
+    "routeGuide.affection": "{0}の各項目を満たすと{score}が1ずつ上がる。{1}を選んだ後も{minimum}未満なら{2}に進む。そこで{3}を選ぶと{4}になる。",
+    "routeGuide.affectionCheck": "先に{score}が1上がる。{minimum}以上なら{0}を飛ばし、{below}以下ならその選択肢が出る。",
+    "routeGuide.comboRecord": "{0}を選ぶと{bonus}ヒット増える。自己最高記録を更新すると、新しくゲームを始めてもその記録が残る。",
+    "routeGuide.comboStart": "{0}を選ぶと{bonus}ヒット増えて{1}に進む。{minimum}ヒットには{2}を満たし、連撃の一覧にある追加攻撃をすべて発生させる必要がある。",
+    "routeGuide.comboTotal": "{0}を選んだ後は自動で進む。以下の各項目で{bonus}ヒットずつ増える。{minimum}ヒットには全項目を満たす必要がある。",
+    "routeGuide.comboBonus": "{0}を選ぶと{1}で{bonus}ヒット増える。",
+    "routeGuide.comboEither": "{0}または{1} → {2}（1回のみ）",
+    "routeGuide.comboBoth": "{0}かつ{1} → {2}"
   }
 }

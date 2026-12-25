@@ -192,14 +192,6 @@
         "summaryId": "node.apr18_0080.comment.summary",
         "cautionId": "node.apr18_0080.comment.caution",
         "eventNoteId": "node.apr18_0080.comment.eventNote",
-        "selectId": "node.apr18_0080.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0090"
-          }
-        ],
         "events": [
           false,
           false,

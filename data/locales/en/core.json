@@ -218,6 +218,14 @@
     "routeGuide.encounter": "Choose {0} → {1} to get to know {person}. Choosing {2} closes both routes. To keep {5} open with {0}, you must have chosen {3} when talking to {helper} on {firstDay}, then {4} in the classroom next door on {secondDay}. Otherwise, getting to know {person} only affects later special events.",
     "routeGuide.entry": "After you choose {0}, your progress on {1} and {2} determines whether you need to choose again tomorrow evening.",
     "routeGuide.automatic": "If neither {0} nor {1} is active, you stay on the {2} during the day and automatically enter {3} that evening.",
-    "routeGuide.manual": "If you are still on {0} or {1} that afternoon, the {2} menu appears. Choose {3} to enter {4}."
+    "routeGuide.manual": "If you are still on {0} or {1} that afternoon, the {2} menu appears. Choose {3} to enter {4}.",
+    "routeGuide.affection": "Each item in {0} adds 1 point to {score}. If you have fewer than {minimum} points after choosing {1}, you reach {2}. Choosing {3} there leads to {4}.",
+    "routeGuide.affectionCheck": "Add 1 point to {score} before the check. With {minimum} or more, you skip {0}. With {below} or less, you face that choice.",
+    "routeGuide.comboRecord": "Choose {0} for {bonus} extra hits. Beating your best saves the higher hit count, even when you start a new game.",
+    "routeGuide.comboStart": "Choose {0} for {bonus} more hits and continue to {1}. To reach {minimum} hits, you also need {2} and every bonus on the combo checklist.",
+    "routeGuide.comboTotal": "After {0}, the combo plays out automatically. Each item below adds {bonus} hits. You need all of them to reach {minimum}.",
+    "routeGuide.comboBonus": "Choose {0} to add {bonus} hits to {1}.",
+    "routeGuide.comboEither": "{0} or {1} → {2} (once only)",
+    "routeGuide.comboBoth": "{0} and {1} → {2}"
   }
 }

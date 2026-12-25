@@ -397,6 +397,7 @@ structure FormulaHit where
   cursor : Cursor
   branch : Option Bool
   events : FormulaEvents
+  impression : Int
   deriving Inhabited
 
 /-- Chronological evidence produced only by legal VM transitions. Keep global
@@ -669,7 +670,9 @@ private def menuArrival (p : Program) (pend : PendingOutcome) (cursor : Option C
     for t in levelCards do
       if byPC.formulaArms.contains t.card.id then
         let row : FormulaHit :=
-          ⟨⟨i, i + 1, trace⟩, pos, t.card.site.branch.map (·.2), { events with regs := state.get.regs.filter (·.1.bank == .g) }⟩
+          ⟨⟨i, i + 1, trace⟩, pos, t.card.site.branch.map (·.2),
+            { events with regs := state.get.regs.filter (·.1.bank == .g) },
+            state.get.regs.read ⟨.f,impressionCounter⟩⟩
         db := { db with formulaHits := db.formulaHits.alter t.card.id fun hs => some ((hs.getD #[]).push row) }
     for t in levelCards do
       if byPC.formulaAtoms.contains t.card.id then events := events.record t.card

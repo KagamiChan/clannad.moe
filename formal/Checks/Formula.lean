@@ -96,6 +96,11 @@ def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit 
     | throw (IO.userError "unexpected Kotomi threshold formula")
   reject "kotomi_0650" (.atLeast 5 points)
   reject "kotomi_0650" (.atLeast 7 points)
+  -- A wrong point total can leave the threshold decision unchanged.
+  let high := db.formulaHits["kotomi_0670"]!.map fun h => {h with impression := h.impression + 1}
+  let wrongScore := {db with formulaHits := db.formulaHits.insert "kotomi_0670" high}
+  unless (formulaFindings program c c.nodes["kotomi_0650"]! wrongScore).any (·.status == "ERROR") do
+    throw (IO.userError "accepted an extra affection point above the threshold")
   for id in ["fuuko_1660","nagisa_0980","nagisa_1100","nagisa_1600"] do
     let some f := c.nodes[id]!.conditionFormula | throw (IO.userError id)
     reject id (.not f)
