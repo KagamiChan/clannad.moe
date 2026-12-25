@@ -234,7 +234,7 @@ test('unrelated copy and UI changes do not match verification-inputs', () => {
     'data/skip-causes.json',
     'docs/content-conventions.md',
     'e2e/chart.spec.ts',
-    'scripts/test/guide-validation.test.ts',
+    'scripts/test/guide-core-invariants.test.ts',
     'scripts/web/generate-guide.ts',
   ]
   for (const file of unrelatedFiles) {

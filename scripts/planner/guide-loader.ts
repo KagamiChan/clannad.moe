@@ -174,7 +174,7 @@ const labels = z
   .array(label)
   .min(1)
   .refine((items) => new Set(items).size === items.length)
-const aliasSchema = z.strictObject({
+export const aliasSchema = z.strictObject({
   routes: z.record(id, labels),
   cards: z.array(z.strictObject({ sectionId: id, nodeId: id, aliases: labels, achievementAlias: label.optional() })),
 })
@@ -197,7 +197,7 @@ function validateSearchAliases(value: unknown, routes: ReadonlySet<string>, targ
 }
 
 const manualText = z.strictObject({ id, textId: id })
-const manualSchema = z.strictObject({
+export const manualSchema = z.strictObject({
   schemaVersion: z.literal(2),
   header: z.strictObject({ route: id, routeC: id, routeE: id, dateId: id, dateE: id }),
   contents: z
