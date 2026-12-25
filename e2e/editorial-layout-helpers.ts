@@ -38,6 +38,12 @@ export async function checkViewportGeometry(page: Page, lang: string, width: num
     await expect(page.locator('.home-actions a').first()).toBeInViewport({ ratio: 1 })
     expect(await header.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(100)
   }
+  const editorialLandmarks: Record<string, string> = {
+    timeline: '.release-timeline',
+    buy: '.store-edition',
+    about: 'article.site-prose a[href="/CLANNAD-Visual-GuideBook-refreshed.pdf"]',
+    staff: '.staff-jumps',
+  }
   let bannerLayout: { height: number; titleTop: number } | undefined
   const editorial = width === 390 ? ['timeline'] : ['timeline', 'buy', 'about', 'staff']
   for (const path of [...editorial, 'guide/intro', 'guide/public/apr-20']) {
@@ -46,7 +52,8 @@ export async function checkViewportGeometry(page: Page, lang: string, width: num
       if (width < 960) await header.locator('.menu').click()
       await page.locator(`.nav a[href="${targetUrl}"]`).click()
       await expect(page).toHaveURL(targetUrl)
-      await expect(page.locator('.chart-shell[data-engine="custom"] .node').first()).toBeAttached()
+      await expect(page.locator('[role="status"][aria-busy="true"]')).toHaveCount(0)
+      await expect(page.locator('.chart-shell[data-engine="custom"] .node[data-node="apr20_0010"]')).toBeAttached()
     } else {
       await header.locator(`nav a[href="${targetUrl}"]`).click()
       await expect(page).toHaveURL(targetUrl)
@@ -54,6 +61,7 @@ export async function checkViewportGeometry(page: Page, lang: string, width: num
       if (path === 'guide/intro') {
         await expect(page.locator('.guide-intro')).toBeVisible()
       } else {
+        await expect(page.locator(editorialLandmarks[path]).first()).toBeVisible()
         await expect(page.locator('.editorial-banner h1')).toBeVisible()
         await expect
           .poll(() => page.locator('.editorial-banner').evaluate((el) => el.getBoundingClientRect().height))
