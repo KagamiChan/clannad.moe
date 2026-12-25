@@ -79,6 +79,11 @@ test('checked section resolution rejects conflicting rule and ending declaration
     ['misae_0020', { comment: { ...misaeBase, cautionId: 'node.misae_0020.comment.caution' } }, /shrinkingQuiz/],
     ['misae_0020', { asideNoteIds: ['node.misae_0020.aside.0'] }, /shrinkingQuiz/],
     [
+      misaeQuiz.menus[1],
+      { routeGuidance: guide.nodeIndex.get('apr15_0110')!.node.routeGuidance },
+      /shrinkingQuiz node .*routeGuidance/,
+    ],
+    [
       'misae_0020',
       { shrinkingQuiz: { ...misaeQuiz, goodEnding: misaeQuiz.badEnding, badEnding: misaeQuiz.goodEnding } },
       /invalid shrinkingQuiz endings/,
