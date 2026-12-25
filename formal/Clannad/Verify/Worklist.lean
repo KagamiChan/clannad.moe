@@ -946,47 +946,51 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
   -- capping each group strictly to 192 expansions per round.
   let mut groupOrder : Array (Array Observation × List Cursor) := #[]
   let mut groupData : Std.HashMap (Array Observation × List Cursor)
-      (Array Slice × Std.HashSet Cursor × Array State × Std.HashSet State) := {}
+      (Array Slice × Std.HashSet Cursor × Array (Pending × Nat)) := {}
   let mut readyUncovered : Array (Pending × Option (Array Nat)) := #[]
   for (entry, preRem) in postPoints do
     if entry.task.titleStateOnly && !keyedStateRoots.isEmpty then
       let (entry, plans) := prepareEntryPlans graph ret sliceCache entry
       readyUncovered := readyUncovered.push (entry, preRem)
       let hKey := historyKey entry.task.historySites
-      for (key, _) in keyedStateRoots do
-        if entry.searchedStates.contains key then continue
-        for planIdx in [:plans.size] do
-          if entry.searchedPlanStates.contains (planIdx, key) then continue
-          if let some remArr := preRem then
-            if remArr[planIdx]?.getD 0 == 0 then continue
-          let plan := plans[planIdx]!
-          let cacheKey : SharedSuffixKey := ⟨plan.goals, hKey, key⟩
-          if sharedSuffixCache.contains cacheKey then continue
-          let gKey := (plan.goals, hKey)
-          match groupData[gKey]? with
-          | some (slices, hSites, states, stateSet) =>
-            unless stateSet.contains key do
-              groupData := groupData.insert gKey (slices, hSites, states.push key, stateSet.insert key)
-          | none =>
-            groupOrder := groupOrder.push gKey
-            groupData := groupData.insert gKey (plan.slices, entry.task.historySites, #[key], ({} : Std.HashSet State).insert key)
+      -- Group the plans first. Each worker needs only the roots it reaches
+      -- before its expansion budget runs out.
+      for planIdx in [:plans.size] do
+        if let some remArr := preRem then
+          if remArr[planIdx]?.getD 0 == 0 then continue
+        let plan := plans[planIdx]!
+        let gKey := (plan.goals, hKey)
+        match groupData[gKey]? with
+        | some (slices, hSites, owners) =>
+          groupData := groupData.insert gKey (slices, hSites, owners.push (entry, planIdx))
+        | none =>
+          groupOrder := groupOrder.push gKey
+          groupData := groupData.insert gKey (plan.slices, entry.task.historySites, #[(entry, planIdx)])
     else
       readyUncovered := readyUncovered.push (entry, preRem)
   if !groupOrder.isEmpty then
     let suffixJobs ← groupOrder.mapM fun gKey =>
-      let (slices, hSites, states, _) := groupData[gKey]!
+      let (slices, hSites, owners) := groupData[gKey]!
       IO.asTask (IO.lazyPure fun _ => Id.run do
         let mut results : Array (SharedSuffixKey × SuffixSearchReport) := #[]
+        let mut seen : Std.HashSet State := {}
         let mut rem := 192
-        for key in states do
-          if rem == 0 then break
-          let report := collectTitleSuffixes p graph ret gKey.1 slices key rem hSites
-          if report.exhausted || rem == 192 then
-            results := results.push (⟨gKey.1, gKey.2, key⟩, report)
-          if report.hitExpandedLimit || report.hitPoppedLimit || report.expanded >= rem then
-            rem := 0
-          else
-            rem := rem - report.expanded
+        -- Keep owner order and root order. A root retired by one owner may
+        -- still need a search for another owner in the same group.
+        for (entry, planIdx) in owners do
+          for (key, _) in keyedStateRoots do
+            if rem == 0 then return results
+            if entry.searchedStates.contains key ||
+                entry.searchedPlanStates.contains (planIdx, key) || seen.contains key then continue
+            if sharedSuffixCache.contains ⟨gKey.1, gKey.2, key⟩ then continue
+            seen := seen.insert key
+            let report := collectTitleSuffixes p graph ret gKey.1 slices key rem hSites
+            if report.exhausted || rem == 192 then
+              results := results.push (⟨gKey.1, gKey.2, key⟩, report)
+            if report.hitExpandedLimit || report.hitPoppedLimit || report.expanded >= rem then
+              rem := 0
+            else
+              rem := rem - report.expanded
         return results)
     for job in suffixJobs do
       let results ← IO.wait job >>= IO.ofExcept

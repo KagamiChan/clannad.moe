@@ -754,6 +754,23 @@ def checkSharedSuffixCacheAcrossTasks : IO Unit := do
   | some (path, cut, stop) =>
     unless cut == 2 && stop == 3 && expand path.moves == [.enter 0, .enter 0, .choose 1] do
       throw (IO.userError s!"shared suffix witness had wrong cut/stop/moves: cut={cut}, stop={stop}")
+  -- The menu is dead for the next instruction. Only a plan tracking its
+  -- history enumerates choice 1. Owners sharing that plan still run their
+  -- own checkers, including a rejecting owner before an accepting one.
+  let next : Observation := ⟨⟨1, 1⟩, some .advance, none, none, 0⟩
+  let tracked : Task := {
+    key := ("test", "tracked")
+    plans := [[next]]
+    covered := fun _ => false
+    accepts := fun cert => cert.history == [.enter 0, .choose 1] && checkCertificate p [next] cert
+    historySites := Std.HashSet.ofList [goal.cursor]
+    titleStateOnly := true }
+  let untracked := {tracked with key := ("test", "untracked"), historySites := {}}
+  let rejected := {tracked with key := ("test", "rejected"), accepts := fun _ => false}
+  let together ← discover p (buildGraph p #[next]) #[untracked, rejected, tracked] {} {titles := #[{}]}
+  unless together.proved.contains tracked.key && !together.proved.contains rejected.key &&
+      !together.proved.contains untracked.key do
+    throw (IO.userError "suffix grouping lost history or shared a checker's verdict")
   -- Also verify TitleRoots.advanceIO keys suffixes canonically across non-.g register differences.
   let r1 : Path := { state := { regs := [(⟨.f, 9⟩, 1)] }, moves := [] }
   let r2 : Path := { state := { regs := [(⟨.f, 9⟩, 2)] }, moves := [(.advance, 1)] }
