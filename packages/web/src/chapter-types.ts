@@ -15,12 +15,14 @@ export type ChapterGroup = {
     | GuidanceRule['kind']
     | 'select'
     | 'caution'
+    | 'directOutcome'
     | 'scriptNote'
     | 'source'
     | 'skip'
     | 'basis'
     | 'savePoint'
     | 'commentNote'
+  tier?: 'emphasis' | 'info'
   note?: string
   noteParts?: ChapterPart[]
   annotation?: string
