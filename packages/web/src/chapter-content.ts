@@ -383,10 +383,10 @@ export function buildChapter(
             })
           break
         case 'conditionBasis': {
-          const { basisKey, orbRequirement, showBasisInChapter, showOrbInChapter } = projection.conditionBasis
+          const { basisKey, orbRequirement, showBasisInChapter, showOrbSummary } = projection.conditionBasis
           const items: ChapterItem[] = []
           if (showBasisInChapter && basisKey) items.push(item(m[basisKey]({}, locale)))
-          if (showOrbInChapter && orbRequirement) {
+          if (showOrbSummary && orbRequirement) {
             const cmp =
               'minimum' in orbRequirement
                 ? '≥ ' + orbRequirement.minimum

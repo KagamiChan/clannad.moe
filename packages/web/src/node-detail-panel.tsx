@@ -363,7 +363,6 @@ function NoteSection({
         headerEvents
         comment={comment}
         rules={rules}
-        preserveRuleOrder={Boolean(node.formulaRef || node.conditionFormula)}
         lang={lang}
         optionGroups={paths}
       />
@@ -787,7 +786,8 @@ function ChoiceOptionDetail(props: Props) {
 function ConditionDetail(props: Props) {
   const { lang, navigateNode, projection } = props
   const locale = { locale: lang }
-  const { basisKey, orbRequirement: req } = projection.conditionBasis
+  const { basisKey, orbRequirement, showOrbSummary } = projection.conditionBasis
+  const req = showOrbSummary ? orbRequirement : undefined
   const category = basisKey && m[basisKey]
   const { rules, hint, source, continuations, caution } = props.facts
   const hasCheckSummary = Boolean(category || req)
