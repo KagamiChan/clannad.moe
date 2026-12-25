@@ -40,17 +40,30 @@ private structure ReplayMemo where
   hit : Option Hit
   diag : SearchDiag
 
+private def Hit.unchanged (old hit : Hit) (sameTrace : Array Bool) : Bool :=
+  old.start == hit.start && old.stop == hit.stop && old.trace == hit.trace &&
+    sameTrace[hit.trace]?.getD false
+
 /-- Saved search evidence is reachable only through the exact index supplied by
 the task. There is no unindexed pairing over every visit in the corpus. -/
 private def storedProof (p : Program) (db : Corpus) (cache : TracePrefixCache)
     (task : Task) (hits : Array Hit)
-    (startIdx : Nat := 0) (initDiag : SearchDiag := { checker := some task.key.1 }) :
+    (startIdx : Nat := 0) (initDiag : SearchDiag := { checker := some task.key.1 })
+    (rejected : Array Hit := #[]) (sameTrace : Array Bool := #[]) :
     Option Hit × SearchDiag := Id.run do
   let mut diag : SearchDiag := initDiag
   let mut tried := startIdx
+  let mut prior := 0
   for idx in [startIdx:hits.size] do
     let hit := hits[idx]!
     tried := tried+1
+    -- Concatenated jump indexes can insert new hits between old ones.
+    -- Walk the updated order, skipping only exact, unchanged rejections.
+    if let some old := rejected[prior]? then
+      if old.unchanged hit sameTrace then
+        prior := prior + 1
+        diag := {diag with checkerRejections := diag.checkerRejections+1}
+        continue
     let some run := db.traces[hit.trace]? | do
       diag := {diag with sampleRejection := some "unknown trace", sampleSource := some "replay/extract", checker := none}
       continue
@@ -86,15 +99,18 @@ private def storedProof (p : Program) (db : Corpus) (cache : TracePrefixCache)
         diag := {diag with checkerRejections := diag.checkerRejections+1}
   return (none,{diag with indexedHitsTried := tried})
 
+/-- Never reuse a winner as a rejection. If any interval failed extraction
+we cannot reconstruct its diagnostics from the rejection count alone. -/
+private def ReplayMemo.rejections (m : ReplayMemo) : Array Hit :=
+  let prior := if m.hit.isSome then m.checkedHits.pop else m.checkedHits
+  if prior.size == m.diag.checkerRejections then prior else #[]
+
 /-- Check whether the previously verified hit prefix still matches the current
 hit list and unchanged traces. -/
 private def ReplayMemo.prefixMatches (m : ReplayMemo) (hits : Array Hit) (sameTrace : Array Bool) : Bool :=
   m.checkedHits.size <= hits.size &&
     (Array.range m.checkedHits.size).all fun i =>
-      let old := m.checkedHits[i]!
-      let hit := hits[i]!
-      old.start == hit.start && old.stop == hit.stop && old.trace == hit.trace &&
-        sameTrace[hit.trace]?.getD false
+      m.checkedHits[i]!.unchanged hits[i]! sameTrace
 
 /-- Success depends only on the prefix through its first witness. A miss
 depends on the whole list. Validate the tapes too, since the same trace number
@@ -104,8 +120,12 @@ private def ReplayMemo.matches (m : ReplayMemo) (hits : Array Hit) (sameTrace : 
 
 private abbrev ReplayResult := Proved × Std.HashMap (String × String) SearchDiag
 
+private def isOptionGroupTask (kind : String) : Bool :=
+  kind == "optionGroup" || kind == "optionGroupBypass"
+
 private def isReplayTaskKind (kind : String) : Bool :=
-  ["edge","jump","badge","optionGroup","optionGroupBypass","choiceRef","includesSkipped","persistentOutcome",
+  isOptionGroupTask kind ||
+  ["edge","jump","badge","choiceRef","includesSkipped","persistentOutcome",
    "skippedOnlyWitness","skipEntranceWitness","skipBypassWitness"].contains kind
 
 /-- Maximum number of uncached candidate hits pre-populated per pending replay
@@ -185,7 +205,8 @@ private def replayShard (p : Program) (tasks : Array IndexedTask) (db : Corpus)
         | some m =>
           if m.hit.isNone && m.prefixMatches hits sameTrace then
             storedProof p db cache task hits m.checkedHits.size m.diag
-          else storedProof p db cache task hits
+          else
+            storedProof p db cache task hits (rejected := m.rejections) (sameTrace := sameTrace)
         | none => storedProof p db cache task hits
     if prior.isSome then
       let memo := match cached with
@@ -878,10 +899,21 @@ private def ensureEdgeStarts (p : Program)
     candidates := candidates.push entry
   return (d, candidates, retry)
 
-@[noinline] private def filterUncoveredCandidates (db : Corpus)
+/-- Option group coverage is exactly acceptance of an indexed jump. Once
+the first `checked` traces failed, only jumps on appended traces can change
+that result. Other tasks can have evidence outside their replay index. -/
+private def coveredSince (p : Program) (db : Corpus) (checked : Nat) (task : Task) : Bool := Id.run do
+  if checked > 0 && isOptionGroupTask task.key.1 then
+    if let some index := task.indexed then
+      if db.traces.size == checked then return false
+      let fresh := (index db).filter (·.trace >= checked)
+      return (storedProof p db #[] task fresh).1.isSome
+  return task.covered db
+
+@[noinline] private def filterUncoveredCandidates (p : Program) (db : Corpus) (checked : Nat)
     (candidates : Array Pending) : IO (Array Pending) := do
   let coverJobs ← candidates.mapM fun entry =>
-    IO.asTask (IO.lazyPure fun _ => entry.task.covered db)
+    IO.asTask (IO.lazyPure fun _ => coveredSince p db checked entry.task)
   let mut out := #[]
   for (entry, job) in candidates.zip coverJobs do
     unless (← IO.wait job >>= IO.ofExcept) do
@@ -1042,7 +1074,7 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
 
 @[noinline] private def discoverRound (p : Program) (graph : Graph) (ret : Array Nat)
     (guardMask : TitleGuardMask)
-    (idx : Tags) (c : Catalog) (book : Array Guide.Section) (st : DiscoverState) :
+    (idx : Tags) (c : Catalog) (book : Array Guide.Section) (replayed : Nat) (st : DiscoverState) :
     IO (DiscoverState × Bool) := do
   let round := st.round + 1
   let db := st.d.db
@@ -1074,7 +1106,11 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
   let solveStart ← IO.monoNanosNow
   let (partitioned, candidates, retry) :=
     partitionCandidates d pending stateKey keyedStateRoots roots changed points.isEmpty frontier.limited
-  let uncovered ← if changed then filterUncoveredCandidates db candidates else pure candidates
+  -- All surviving tasks missed the previous snapshot. On the first round
+  -- only a complete proof replay can establish that miss.
+  let uncovered ← if changed then
+      filterUncoveredCandidates p db (st.checkedSize.getD replayed) candidates
+    else pure candidates
   let plansToPrepare := collectPlansToPrepare uncovered
   let mut sliceCache := st.sliceCache
   if !plansToPrepare.isEmpty then
@@ -1111,17 +1147,19 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
   return (nextSt, keepGoing)
 
 /-- Each round reads one snapshot. Unresolved plans keep their slices and
-retry unfinished title searches alongside newly admitted roots and checkpoints. -/
+retry unfinished title searches alongside newly admitted roots and checkpoints.
+When supplied, `proved` must be the complete replay of these tasks on `initial`. -/
 def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (initial : Corpus)
-    (proved : Proved := {}) (c : Catalog := {}) (book : Array Guide.Section := #[])
+    (proved : Option Proved := none) (c : Catalog := {}) (book : Array Guide.Section := #[])
     (diags : Std.HashMap (String × String) SearchDiag := {}) : IO Discovery := do
   let ret := graph.returnDistances
   let guardMask := titleGuardMask p
+  let replayed := if proved.isSome then initial.traces.size else 0
   let mut st : DiscoverState := {
-    d := ⟨initial, proved, diags, 0⟩
+    d := ⟨initial, proved.getD {}, diags, 0⟩
     pending := tasks.map fun t => ({ task := t } : Pending) }
   while !st.pending.isEmpty do
-    let (nextSt, keepGoing) ← discoverRound p graph ret guardMask idx c book st
+    let (nextSt, keepGoing) ← discoverRound p graph ret guardMask idx c book replayed st
     st := nextSt
     unless keepGoing do break
   IO.println s!"Worklist finished after {st.round} rounds with {st.d.db.traces.size} replays, {st.d.withdrawn} unproved derived tasks withdrawn before dispatch after their condition passed, steady advance {st.advanceNanos/1000000} ms, steady solve {st.solveNanos/1000000} ms."
@@ -1193,11 +1231,16 @@ def awaitEntryWave (winners : Array (Option Path))
 
 /-- Search open declarations on a shared snapshot and admit their checked
 continuations in declaration order, independently of worker scheduling.
-Reuses and returns computed phase layers across passes. -/
+When supplied, `proved` must be the complete replay of these tasks on `db`. -/
 def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks : Array Task)
     (idx : Tags) (db : Corpus) (missing : Std.HashSet (String × String)) (pass : EntryPass)
-    (phaseCache : PhaseCache := {}) : IO (Corpus × PhaseCache) := do
-  let pending := tasks.filter fun t => missing.contains t.reportKey && !t.covered db
+    (phaseCache : PhaseCache := {}) (proved : Option Proved := none) : IO (Corpus × PhaseCache) := do
+  -- Inventory searches can themselves append traces before plan admission.
+  let baseTraces := db.traces.size
+  let pending := tasks.filter fun t =>
+    -- A replay hit can belong to a sibling sharing the key. Only reuse misses.
+    let checked := if proved.any (!·.contains t.key) then baseTraces else 0
+    missing.contains t.reportKey && !coveredSince p db checked t
   if pass == .neighbors then
     let sites := pending.toList.flatMap fun t => t.plans.flatten.map (·.cursor)
     return (← neighboringInputs p idx graph db sites, phaseCache)
@@ -1224,13 +1267,15 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
         transferPlansIO p graph db plans accept task.titleStateOnly
     else
       pure (Array.mkArray prepared.size none)
-  if pass == .transfer then
+  let admit := fun (paths : Array (Option Path)) => do
     let mut result := db
-    for ((task, _, _), path?) in prepared.zip transferred do
+    for ((task, _, _), path?) in prepared.zip paths do
       if let some path := path? then
-        unless result.traces.size > db.traces.size && task.covered result do
+        unless result.traces.size > baseTraces && coveredSince p result baseTraces task do
           result ← IO.ofExcept (result.add p idx (continueFork p path))
-    return (result, phaseCache)
+    pure result
+  if pass == .transfer then
+    return (← admit transferred, phaseCache)
   -- Escalate fuel in stages so solvable plans finish before deep searches run.
   let budgets : List Nat :=
     if pass == .finish then [100000, 500000, 5000000]
@@ -1245,54 +1290,50 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
     for plan in plans do
       phaseRequests := phaseRequests.push (plan, sites)
   let passCache ← phaseCache.precomputeIO graph cg phaseRequests
+  let planWaves := openCount < 8
+  let searches ← (prepared.zip transferred).mapM fun ((task, plans, accept), path?) => do
+    if path?.isSome then return #[]
+    let sites := if pass == .inventory || pass == .finish then {} else task.historySites
+    let skip := task.key.1 == "includesSkipped"
+    let plans := plans.toArray
+    let flags ← if planWaves then plans.mapM fun _ => IO.mkRef false else pure #[]
+    plans.zipWithIndex.mapM fun (plan, i) =>
+      let priority := flags[i]?.map fun won => ⟨flags.extract 0 i, won⟩
+      newEntrySearch p graph cg plan db.titles points sites skip accept passCache priority
   let foundPaths : Array (Option Path) ←
-    if openCount < 8 then
-      let planArrays := prepared.map fun (_, plans, _) => plans.toArray
-      let wonFlags ← planArrays.mapM fun plans => plans.mapM fun _ => IO.mkRef false
+    if planWaves then
       let mut winners := transferred
       for tierBudget in budgets do
         let mut planOffset := 0
         while true do
           let mut active := 0
           for idx in [:prepared.size] do
-            if winners[idx]!.isNone && planOffset < planArrays[idx]!.size then
+            if winners[idx]!.isNone && planOffset < searches[idx]!.size then
               active := active + 1
           if active == 0 then break
           let batchSize := max 1 ((4 + active - 1) / active)
           let mut waveJobs : Array (Nat × _root_.Task (Except IO.Error (Option Path))) := #[]
           for off in [:batchSize] do
             let pIdx := planOffset + off
-            for ((task, _, accept), idx) in prepared.zip (Array.range prepared.size) do
+            for idx in [:searches.size] do
               if winners[idx]!.isSome then continue
-              let some plan := planArrays[idx]![pIdx]? | continue
-              let sites := if pass == .inventory || pass == .finish then {} else task.historySites
-              let skip := task.key.1 == "includesSkipped"
-              let flags := wonFlags[idx]!
-              let some ownWon := flags[pIdx]? | continue
-              let job ← IO.asTask (searchEntry p graph cg plan db.titles points sites skip accept
-                tierBudget passCache (some ⟨flags.extract 0 pIdx, ownWon⟩))
+              let some search := searches[idx]![pIdx]? | continue
+              let job ← IO.asTask (search tierBudget)
               waveJobs := waveJobs.push (idx, job)
           winners ← awaitEntryWave winners waveJobs
           planOffset := planOffset + batchSize
       pure winners
     else
-      let taskJobs ← (prepared.zip transferred).mapM fun ((task, plans, accept), path?) => do
+      let taskJobs ← (searches.zip transferred).mapM fun (plans, path?) => do
         if let some path := path? then
           return ← IO.asTask (pure (some path))
-        let sites := if pass == .inventory || pass == .finish then {} else task.historySites
-        let skip := task.key.1 == "includesSkipped"
         IO.asTask do
           for tierBudget in budgets do
-            for plan in plans do
-              if let some path ← searchEntry p graph cg plan db.titles points sites
-                  skip accept tierBudget passCache none then return some path
+            for search in plans do
+              if let some path ← search tierBudget then return some path
           return none
       taskJobs.mapM fun w => IO.wait w >>= IO.ofExcept
-  let mut result := db
-  for ((task, _, _), path?) in prepared.zip foundPaths do
-    if let some path := path? then
-      unless result.traces.size > db.traces.size && task.covered result do
-        result ← IO.ofExcept (result.add p idx (continueFork p path))
+  let result ← admit foundPaths
   return (result, passCache)
 
 def discoverEntries (p : Program) (graph : Graph) (cg : CallGraph) (tasks : Array Task)

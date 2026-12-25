@@ -191,6 +191,31 @@ private def acceptsFromParityTest (sections : Array Guide.Section) (table : Guid
   return s!"Checked acceptsFrom parity across {checkedHits} corpus hits (badge, choiceRef, includesSkipped, persistentOutcome)."
 
 set_option compiler.extract_closed false in
+private def entryCoverageTest : IO Unit := do
+  let menu := Op.menu ⟨.f,0⟩ #[⟨1,some 1⟩,⟨2,some 2⟩,⟨3,some 3⟩]
+  let scene := Scene.mk 1 #[] (.flat #[⟨1,menu⟩,⟨2,.returnmenu⟩])
+  let p := Program.mk [scene] #[⟨1,1,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  let goal := fun i => (⟨⟨1,0⟩,some (.choose i),none,none,0⟩ : Observation)
+  let graph := buildGraph p #[goal 0,goal 1,goal 2]
+  let hits := fun (db : Corpus) => (Array.range db.traces.size).map fun t => (⟨1,2,t⟩ : Hit)
+  let group := fun id i =>
+    let accepts := fun (cert : Certificate) => cert.actions == [.choose i]
+    ({ key := ("optionGroup",id), plans := [[goal i]], accepts, indexed := some hits
+       covered := fun db => (hits db).any fun hit => (extract db p hit).toOption.any accepts } : Task)
+  let some path := (({} : Path).step p (.enter 0)).bind (·.step p (.choose 0))
+    | throw (IO.userError "missing initial choice")
+  let seed ← IO.ofExcept (({} : Corpus).add p {} path)
+  -- A sibling's proof cannot suppress choice 1. Its new hit is insufficient
+  -- for choice 2, whose two independent searches must add just one tape.
+  let fallback := {group "base" 0 with key := ("persistentOutcome","base"), indexed := some fun _ => #[]}
+  let tasks := #[fallback, group "shared" 0, group "shared" 1, group "left" 2, group "right" 2]
+  let proved ← replayProofs p tasks seed
+  let missing := Std.HashSet.ofList (tasks.toList.map (·.reportKey))
+  let (result, _) ← discoverEntriesCached p graph (callGraph p graph) tasks {} seed missing .title {} (some proved)
+  unless result.traces.size == 3 && tasks.all (·.covered result) do
+    throw (IO.userError "entry replay lost a sibling, ignored fallback coverage or duplicated a fresh hit")
+
+set_option compiler.extract_closed false in
 /-- Both source histories reach exactly the same menu state. Searching that
 state from the first history cannot discharge a claim about the other one. -/
 private def slicedHistoryTest : IO Unit := do
@@ -230,6 +255,23 @@ private def slicedHistoryTest : IO Unit := do
     throw (IO.userError "context search lost the earlier choice at a merged state")
   if (← searchEntry p graph contexts [goal] #[{}] #[] relevant true accept).isSome then
     throw (IO.userError "context search crossed an excluded menu")
+
+  -- Stop after each expansion, including a direct successor outside the
+  -- heap and the first rejected history. The limit is cumulative.
+  let resume ← newEntrySearch p graph contexts [goal] #[{}] #[] relevant false accept
+  let mut found := false
+  for budget in [1:7] do
+    let expected ← searchEntry p graph contexts [goal] #[{}] #[] relevant false accept budget
+    let actual ← resume budget
+    unless expected.map (·.moves) == actual.map (·.moves) do
+      throw (IO.userError s!"resumed search changed the witness at budget {budget}")
+    if actual.isSome then
+      found := true
+      break
+    if (← resume budget).isSome then
+      throw (IO.userError "repeating a search limit granted extra fuel")
+  unless found && (← resume 100).isNone do
+    throw (IO.userError "resumed search lost or repeated its winning history")
 
   -- Force reverse completion without relying on worker timing.
   let firstWon ← IO.mkRef false
@@ -296,6 +338,7 @@ def worklistHistoryTest (sections : Array Guide.Section) (table : Guide.Menus) (
     traceStartTests
     sliceCacheTest
     multiHitReplayCacheTest
+    entryCoverageTest
     slicedHistoryTest
     savedProfileTest
     bridgeRunTest

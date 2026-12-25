@@ -151,6 +151,16 @@ private def replayMemoTest : IO Unit := do
   comparePass run task (db traces #[b]) (some 1) -- Suffix outside the checked prefix.
   comparePass run task (db (traces.push (arm 1)) #[⟨1,2,2⟩,b]) (some 2)
   comparePass run task (db #[arm 0,arm 0,arm 0] #[⟨1,2,2⟩,b]) none -- Same hit, different tape.
+  -- A new hit can precede the second half of a concatenated index. The
+  -- old suffix is still a rejection only while its exact tape is unchanged.
+  let inserted ← newProofReplay p #[task]
+  let c : Hit := ⟨1,2,2⟩
+  let d : Hit := ⟨1,2,3⟩
+  comparePass inserted task (db #[arm 0,arm 0] #[a,b]) none
+  comparePass inserted task (db #[arm 0,arm 0,arm 0] #[a,c,b]) none
+  comparePass inserted task (db #[arm 0,arm 1,arm 0,arm 0] #[a,d,c,b]) (some 1)
+  -- A prior winner remains a candidate after a new rejection is inserted.
+  comparePass inserted task (db #[arm 0,arm 1,arm 0,arm 0] #[a,d,c,⟨0,1,1⟩,b]) (some 1)
   let missing ← newProofReplay p #[task]
   comparePass missing task (db #[arm 0] #[b]) none
   comparePass missing task (db traces #[b]) (some 1) -- The formerly unknown trace exists.
