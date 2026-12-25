@@ -1,4 +1,4 @@
-import Clannad.EntryReplay
+import Clannad.NameReplay
 import Clannad.GlobalInvariants
 
 namespace Clannad.EntryBound
@@ -315,5 +315,26 @@ theorem trueEnd_title_minimum : Minimum (fun t => t.regs.read ⟨.g,1007⟩ = 3)
   refine ⟨⟨_, true_run, by decide +kernel⟩, ?_⟩
   rintro names t k ⟨as,run,rfl⟩ h
   exact trueEnd_title_entries run h
+
+/-- Exact cost from a fixed name mode. The lower bound also applies
+outside the domain of the finite profile table. -/
+def MinimumAt (names : NameMode) (goal : State → Prop) (n : Nat) :=
+  (∃ t, Paid {names} t n ∧ goal t) ∧
+  ∀ t k, Paid {names} t k → goal t → n ≤ k
+
+theorem profile_count : Generated.program.nameProfiles.size = 202 := by decide +kernel
+
+theorem custom_minima (i : Nat) (valid : i < 202) :
+    MinimumAt (.custom i) (fun t => 2 ≤ t.regs.read ⟨.g,1007⟩) 10 ∧
+    MinimumAt (.custom i) (fun t => t.regs.read ⟨.g,1007⟩ = 3) 13 := by
+  have hi : i < Generated.program.nameProfiles.size := profile_count.symm ▸ valid
+  have name : NameReplay.Valid (.custom i) :=
+    .inr ⟨i,_,rfl,Array.getElem?_eq_getElem hi⟩
+  have school := NameReplay.chain_sound NameReplay.school_ok name
+  have winter := NameReplay.chain_sound NameReplay.winter_ok name
+  exact ⟨⟨⟨_,school,show 2 ≤ Generated.EntryWitness.state10.regs.read ⟨.g,1007⟩ from by decide +kernel⟩,
+          afterStory_minimum.2 _⟩,
+         ⟨⟨_,school.trans winter,show Generated.EntryWitness.state13.regs.read ⟨.g,1007⟩ = 3 from by decide +kernel⟩,
+          trueEnd_title_minimum.2 _⟩⟩
 
 end Clannad.EntryBound

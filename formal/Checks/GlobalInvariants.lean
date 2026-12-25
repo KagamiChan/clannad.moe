@@ -1,3 +1,4 @@
+import Clannad.HelperSummary
 import Clannad.Endings
 import Clannad.GlobalInvariants
 import Clannad.EntryBound
@@ -22,6 +23,34 @@ private def replaceScene (p : Program) (id : Nat) (sc : Scene) : Program :=
 
 private def syntheticScene (id : Nat) (ops : Array Op) : Scene :=
   Scene.mk id #[] (.flat (ops.map fun op => Instr.mk 1 op))
+
+private def tiny (ops : Array Op) : Program :=
+  { (default : Program) with sceneTable := [syntheticScene 1 ops], nameProfiles := #[1] }
+
+private def beginAt (pc : Nat) : State := {cursor := some ⟨1,pc⟩}
+private def ports := tiny #[.ret,.returnmenu,.nar none,.ret]
+
+-- A return resumes exactly the top caller. A forced title and an
+-- interrupt at the first narration must bypass the continuation.
+#guard replay ports (Ports.frame (beginAt 0) [⟨2,0⟩,⟨3,0⟩]) [.advance] ==
+  some {cursor := some ⟨2,0⟩, stack := [⟨3,0⟩]}
+#guard ((Ports.summary ports (beginAt 0) [] .advance).bind
+  (Ports.Port.bind ⟨2,0⟩ [⟨3,0⟩] some)) !=
+  some {cursor := some ⟨3,0⟩, stack := [⟨2,0⟩]}
+#guard Ports.summary ports (beginAt 1) [] .advance == some (.exit .advance {})
+#guard Ports.summary ports (beginAt 1) [.advance] .advance == none
+#guard Ports.summary ports (beginAt 2) [] .interrupt == some (.exit .interrupt {})
+#guard Ports.summary ports (beginAt 2) [.advance] .interrupt == some .stuck
+
+-- The custom bit takes the fall-through that writes a global. Even
+-- though both paths join, the interval must fail the silent check.
+private def changed := tiny #[.nameCheck ⟨.f,1090⟩ 0 false, .test (.read ⟨.f,1090⟩) 3,
+  .set ⟨.g,42⟩ (.lit 1), .ret]
+#guard (replay changed (beginAt 0) [.advance,.advance]).bind (·.cursor) == some ⟨1,3⟩
+#guard (replay changed {beginAt 0 with names := .custom 0} [.advance,.advance]).bind
+  (·.cursor) == some ⟨1,2⟩
+#guard !EntryBound.NameReplay.cone (changed.sceneList.head!.stream) 3 0
+#guard !EntryBound.NameReplay.safe true (.test (.read ⟨.f,1090⟩) 3)
 
 /-- Positive and negative regression tests for all 4 layers of `Clannad.GlobalInvariants`:
 monotonicity, Steam achievements, Light Orb conservation, and ending/title-mode prerequisites. -/
