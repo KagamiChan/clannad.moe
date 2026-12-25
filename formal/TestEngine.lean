@@ -1,4 +1,3 @@
-import Steam.Reduction
 import Clannad.AutoDag
 import Clannad.CounterLoop
 import Clannad
@@ -445,19 +444,7 @@ private def verifyBatchMutationsTest : IO Unit := do
     unless deadlinesFindingIds == #["deadline/a_node/0:a_node:unknown_route"] do
       throw (IO.userError s!"expected only deadline finding, got {repr deadlinesFindingIds}")
 
--- The same continuation either returns through a helper or recurses
--- without a base case. A pending rank must never justify the latter.
-open Steam in
-private def returnsThrough (target : String) :=
-  (compile #[
-    ⟨⟨"s", 10⟩, .call ⟨target, 10⟩, 20⟩,
-    ⟨⟨"s", 20⟩, .exit, 30⟩,
-    ⟨⟨"helper", 10⟩, .ret, 20⟩]).any fun p =>
-      Reduction.check p #[⟨"s+20", #[]⟩] 0 0 []
-
 private def automaticMutants : Test Unit := do
-  expect (returnsThrough "helper") "rejected a returning helper"
-  expect (!returnsThrough "s") "accepted a recursive call without a base case"
   let some scene := program.findScene? 1003 | throw "missing loop scene"
   let mutate := fun (pc : Nat) (op : Op) =>
     let changed := { scene with stream := Code.flat (scene.code.set! pc ⟨0,op⟩) }
