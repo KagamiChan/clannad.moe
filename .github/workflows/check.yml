@@ -138,22 +138,12 @@ jobs:
           fi
       - name: Run sharded E2E projects
         run: |
-          rm -rf blob-report blob-report-parts
-          mkdir -p blob-report
+          rm -rf blob-report
           status=0
-          for project in http browser chart save; do
-            PLAYWRIGHT_BLOB_OUTPUT_DIR="blob-report-parts/${project}" \
-              pnpm test:e2e \
-                --project="${project}" \
-                --shard=${{ matrix.shard }} \
-                --reporter=dot,blob \
-                --output="test-results/${project}" || status=1
-            for report in "blob-report-parts/${project}"/*.zip; do
-              if [ -f "$report" ]; then
-                cp "$report" "blob-report/${project}-$(basename "$report")"
-              fi
-            done
-          done
+          PLAYWRIGHT_BLOB_OUTPUT_DIR="blob-report" \
+            pnpm test:e2e \
+              --shard=${{ matrix.shard }} \
+              --reporter=dot,blob || status=1
           if [ "$status" -ne 0 ] && compgen -G "blob-report/*.zip" >/dev/null; then
             PLAYWRIGHT_HTML_OPEN=never pnpm exec playwright merge-reports --reporter=html blob-report
           fi

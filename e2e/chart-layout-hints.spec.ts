@@ -26,6 +26,7 @@ if (!saveHints) {
               batch.filter((id) => marked.includes(id)),
               true,
               !touch,
+              { reusePage: true },
             )
           })
         }
