@@ -385,8 +385,10 @@ private structure SkipCorpusScan where
   entranceCandidates : Std.HashMap (String × String) (Array Hit) := {}
   bypassCandidates : Std.HashMap (String × String) (Array (String × Hit)) := {}
 
-private def pushBounded {α : Type} (arr : Array α) (x : α) (limit : Nat := 16) : Array α :=
-  if arr.size < limit then arr.push x else arr
+private def witnessLimit : Nat := 16
+
+private def pushBounded {α : Type} (arr : Array α) (x : α) : Array α :=
+  if arr.size < witnessLimit then arr.push x else arr
 
 private structure BranchInfo where
   node : Guide.Node
@@ -584,60 +586,57 @@ def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.
             (some totalSteps))
   return rows
 
+/-- Hand-built observation fixtures have no tape index. Real corpora merge
+the trace numbers in file order, so pruning cannot change the first hit. -/
+private def candidateTraces (db : Corpus) (id : String) : Array Nat :=
+  if db.cardTraces.isEmpty then Array.range db.observations.size
+  else db.cardTraces[id]?.getD #[]
+
 private def skippedOnlyHitsInObs (nodeId menuId : String) (fromSave : Bool) (db : Corpus) : Array Hit := Id.run do
   let mut out : Array Hit := #[]
-  for traceIdx in [:db.observations.size] do
-    let events := db.observations[traceIdx]!
-    let mut current : Std.HashSet String := {}
-    let mut saved : Option (Std.HashSet String) := none
-    let mut loaded : Option (Std.HashSet String) := none
-    let mut pendingStep : Option Nat := none
-    let mut pendingIds : Array String := #[]
-    for ev in events do
+  for traceIdx in candidateTraces db nodeId do
+    let mut current := false
+    let mut saved : Option Bool := none
+    let mut loaded : Option Bool := none
+    let mut pending : Option Nat := none
+    for ev in db.observations[traceIdx]! do
       match ev with
       | .enter _ =>
-        current := {}; loaded := none; pendingStep := none; pendingIds := #[]
-      | .transfer true =>
-        for id in pendingIds do current := current.insert id
-        pendingStep := none; pendingIds := #[]
-        saved := some current
-      | .transfer false =>
-        for id in pendingIds do current := current.insert id
-        pendingStep := none; pendingIds := #[]
-        loaded := saved
+        current := false
+        loaded := none
+        pending := none
+      | .transfer save =>
+        current := current || pending.isSome
+        pending := none
+        if save then saved := some current else loaded := saved
       | .cards _ ids step =>
-        if pendingStep != some step then
-          for id in pendingIds do current := current.insert id
-          pendingStep := some step; pendingIds := #[]
+        if pending.any (· != step) then current := true
         for id in ids do
-          if id == nodeId then
-            let seen? := if fromSave then loaded else some current
-            if let some seen := seen? then
-              unless seen.contains menuId do
-                out := pushBounded out ⟨step, step + 1, traceIdx⟩
-          pendingIds := pendingIds.push id
+          if id == nodeId && (if fromSave then loaded == some false else !current) then
+            out := out.push ⟨step, step + 1, traceIdx⟩
+            if out.size == witnessLimit then return out
+          if id == menuId then pending := some step
       | _ => pure ()
   return out
 
+/-- The first matching step is enough for a presence test. Several card
+groups can describe one VM instruction, and none precedes another. -/
 private def entranceHitsInObs (menuId entranceId : String) (db : Corpus) : Array Hit := Id.run do
+  let menus := candidateTraces db menuId
+  let entrances := candidateTraces db entranceId
+  let traces := if menus.size ≤ entrances.size then menus else entrances
   let mut out : Array Hit := #[]
-  for traceIdx in [:db.observations.size] do
-    let events := db.observations[traceIdx]!
-    let mut current : Std.HashSet String := {}
-    let mut pendingStep : Option Nat := none
-    let mut pendingIds : Array String := #[]
-    for ev in events do
+  for traceIdx in traces do
+    let mut entered : Option Nat := none
+    for ev in db.observations[traceIdx]! do
       match ev with
-      | .enter _ =>
-        current := {}; pendingStep := none; pendingIds := #[]
+      | .enter _ => entered := none
       | .cards _ ids step =>
-        if pendingStep != some step then
-          for id in pendingIds do current := current.insert id
-          pendingStep := some step; pendingIds := #[]
         for id in ids do
-          if id == menuId && current.contains entranceId then
-            out := pushBounded out ⟨step, step + 1, traceIdx⟩
-          pendingIds := pendingIds.push id
+          if id == menuId && entered.any (· < step) then
+            out := out.push ⟨step, step + 1, traceIdx⟩
+            if out.size == witnessLimit then return out
+          if entered.isNone && id == entranceId then entered := some step
       | _ => pure ()
   return out
 
@@ -645,25 +644,22 @@ private def bypassHitsInObs (menuId : String) (bypass : Guide.SkipBypass)
     (rejoinIds : Array String) (db : Corpus) : Array (String × Hit) := Id.run do
   let rejoinSet := Std.HashSet.ofList rejoinIds.toList
   let mut out : Array (String × Hit) := #[]
-  for traceIdx in [:db.observations.size] do
-    let events := db.observations[traceIdx]!
-    let mut current : Std.HashSet String := {}
-    let mut pendingStep : Option Nat := none
-    let mut pendingIds : Array String := #[]
-    for ev in events do
+  for traceIdx in candidateTraces db bypass.nodeId do
+    let mut taken : Option Nat := none
+    let mut blocked : Option Nat := none
+    for ev in db.observations[traceIdx]! do
       match ev with
       | .enter _ =>
-        current := {}; pendingStep := none; pendingIds := #[]
+        taken := none
+        blocked := none
       | .cards _ ids step =>
-        if pendingStep != some step then
-          for id in pendingIds do current := current.insert id
-          pendingStep := some step; pendingIds := #[]
+        if blocked.any (· < step) then continue
         for id in ids do
-          if rejoinSet.contains id && !current.contains menuId &&
-              current.contains bypass.nodeId &&
-              bypass.skipped.all (fun prev => !current.contains prev) then
-            out := pushBounded out (id, ⟨step, step + 1, traceIdx⟩)
-          pendingIds := pendingIds.push id
+          if taken.any (· < step) && rejoinSet.contains id then
+            out := out.push (id, ⟨step, step + 1, traceIdx⟩)
+            if out.size == witnessLimit then return out
+          if taken.isNone && id == bypass.nodeId then taken := some step
+          if id == menuId || bypass.skipped == some id then blocked := some step
       | _ => pure ()
   return out
 

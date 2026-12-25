@@ -4,44 +4,6 @@ import Clannad.Verify.PlannerHot
 namespace Clannad.Verify.Planner
 open Lean
 
-structure Requirement where
-  kind : String
-  key : Option String := none
-  minimum : Option Int := none
-  maximum : Option Int := none
-  exact : Option Int := none
-  deriving FromJson, Inhabited
-
-structure Gate where
-  kind : String
-  key : Option String
-  accepts : Option (Array (Option String))
-  school : Option Bool
-  flag : Option Nat
-  «matches» : Option Bool
-  requirement : Option Requirement
-  deriving FromJson, Inhabited
-
-structure Edge where
-  to : String
-  gates : Option (Array Gate)
-  unresolved : Option Bool
-  deriving FromJson, Inhabited
-
-structure Award where
-  flag : Nat
-  orbs : Int
-  deriving FromJson, Inhabited
-
-structure Node where
-  id : String
-  gates : Option (Array Gate)
-  edges : Array Edge
-  pick : Option (String × String)
-  seen : Option Bool
-  award : Option Award
-  deriving FromJson, Inhabited
-
 structure Answer where
   flags : Array Nat
   require : Option (Array Nat) := none
@@ -173,40 +135,8 @@ def load (file : System.FilePath := "planner-graph.json") : IO Export := do
     throw (IO.userError s!"missing {file}, run node ../scripts/planner/export-planner-graph.ts {file}")
   IO.ofExcept (Json.parse (← IO.FS.readFile file) >>= fromJson?)
 
-abbrev History := Std.HashMap String String
-abbrev Nodes := Std.HashMap String Node
-abbrev EventFlags := Std.HashMap String Nat
-
 def eventFlagMap (g : Export) : EventFlags :=
   Std.HashMap.ofList (g.events.toList.map fun e => (e.key, e.flag))
-
-structure Frame where
-  current : History := {}
-  school : History := {}
-  regs : Store := []
-  deriving Inhabited
-
-def Frame.g (s : Frame) (i : Nat) := s.regs.read ⟨.g,i⟩
-
-def permits (s : Frame) (gate : Gate) (events : EventFlags := {}) : Bool := Id.run do
-  match gate.kind with
-  | "history" =>
-    let h := if gate.school == some true then s.school else s.current
-    return gate.accepts.any (·.contains h[gate.key.getD ""]?)
-  | "clear" => return gate.flag.any fun i => some (s.g i != 0) == gate.matches
-  | "progress" =>
-    let some r := gate.requirement | return false
-    match r.kind with
-    | "orbs" =>
-      let n := s.g 0
-      return some (r.minimum.all (· ≤ n) && r.maximum.all (n ≤ ·) &&
-        r.exact.all (· == n)) == gate.matches
-    | "event" =>
-      let some k := r.key | return false
-      let some flag := events[k]? | return false
-      return some (s.g flag != 0) == gate.matches
-    | _ => return false
-  | _ => return false
 
 def enabled (nodes : Nodes) (s : Frame) (id : String) (events : EventFlags := {}) : List String := Id.run do
   let some n := nodes[id]? | return []
@@ -1484,16 +1414,6 @@ private def buildKeyDescendants (g : Export) (nodes : Nodes) : Std.HashMap Strin
     desc := desc.insert k (descendantsOfMany nodes ws)
   return desc
 
-private def routeHistoryMap (route : Array Gate) : Std.HashMap String (Array (Option String)) := Id.run do
-  let mut m : Std.HashMap String (Array (Option String)) := {}
-  for gate in route do
-    if gate.kind == "history" && gate.school != some true then
-      if let (some k, some acc) := (gate.key, gate.accepts) then
-        match m[k]? with
-        | some prev => m := m.insert k (prev.filter acc.contains)
-        | none => m := m.insert k acc
-  return m
-
 private def pickTitleState (db : Corpus) (route : Array Gate) (events : EventFlags)
     (unlockFlag : Option Nat) : Option State := Id.run do
   let clearGates := route.filter (·.kind == "clear")
@@ -1581,120 +1501,6 @@ private def routeClearFlags (route : Array Gate) : Array Nat := Id.run do
         unless out.contains f do out := out.push f
   return out
 
-private def checkNonHistoryGates (initFrame : Frame) (events : EventFlags) (gates : Option (Array Gate)) : Bool :=
-  (gates.getD #[]).all fun gate =>
-    if gate.kind == "history" && gate.school != some true then true
-    else permits initFrame gate events
-
-private def intersectHistoryGates (req : Std.HashMap String (Array (Option String)))
-    (gates : Option (Array Gate)) : Option (Std.HashMap String (Array (Option String))) := Id.run do
-  let mut next := req
-  for gate in gates.getD #[] do
-    if gate.kind == "history" && gate.school != some true then
-      if let (some k, some acc) := (gate.key, gate.accepts) then
-        let merged := match next[k]? with
-          | some prev => prev.filter acc.contains
-          | none => acc
-        if merged.isEmpty then return none
-        next := next.insert k merged
-  return some next
-
-private def pruneDeadReqs (keyDesc : Std.HashMap String (Std.HashSet String)) (u : String)
-    (req : Std.HashMap String (Array (Option String))) : Option (Std.HashMap String (Array (Option String))) := Id.run do
-  let mut next := req
-  for (k, acc) in req.toList do
-    let reachable := match keyDesc[k]? with
-      | some d => d.contains u
-      | none => false
-    if !reachable then
-      if !acc.contains none then return none
-      next := next.erase k
-  return some next
-
-private def encodeReqState (u : String) (req : Std.HashMap String (Array (Option String))) :
-    String × List (String × List (Option String)) :=
-  let entries := req.toList.toArray.qsort (·.1 < ·.1) |>.toList.map fun (k, acc) => (k, acc.toList)
-  (u, entries)
-
-/-- Backward constraint-propagating search over the compiled `PlannerGraph`
-from `goal` to `g.roots.school`, returning a planner-valid choice list whose
-history satisfies `route` and (when given) selects `forcePick = (menuKey, choiceVal)`. -/
-private def findPlannedChoices (g : Export) (nodes : Nodes)
-    (rev : Std.HashMap String (Array (String × Edge)))
-    (keyDesc : Std.HashMap String (Std.HashSet String))
-    (fromRoot : Std.HashSet String)
-    (events : EventFlags) (initRegs : Store) (goal : String) (route : Array Gate)
-    (forcePick : Option (String × String) := none) (maxSteps : Nat := 15000) : Option (Array String) := Id.run do
-  let initFrame : Frame := { regs := initRegs }
-  let mut initReq := routeHistoryMap route
-  if let some (fk, fv) := forcePick then
-    match initReq[fk]? with
-    | some acc =>
-      unless acc.contains (some fv) do return none
-      initReq := initReq.insert fk #[some fv]
-    | none =>
-      initReq := initReq.insert fk #[some fv]
-  let some goalNode := nodes[goal]? | return none
-  unless checkNonHistoryGates initFrame events goalNode.gates do return none
-  let mut gReq := initReq
-  let mut gPicks : Array String := #[]
-  if let some (k, val) := goalNode.pick then
-    if let some acc := gReq[k]? then
-      unless acc.contains (some val) do return none
-      gReq := gReq.erase k
-    gPicks := gPicks.push goal
-  if goalNode.seen == some true then
-    if let some acc := gReq[goal]? then
-      unless acc.contains (some goal) do return none
-      gReq := gReq.erase goal
-  let some gReq1 := intersectHistoryGates gReq goalNode.gates | return none
-  let some gReq2 := pruneDeadReqs keyDesc goal gReq1 | return none
-  let startId := g.roots.school
-  let mut stack : Array (String × Std.HashMap String (Array (Option String)) × Array String) :=
-    #[(goal, gReq2, gPicks)]
-  let mut visited : Std.HashSet (String × List (String × List (Option String))) :=
-    ({} : Std.HashSet _).insert (encodeReqState goal gReq2)
-  let mut budget := maxSteps
-  while !stack.isEmpty && budget > 0 do
-    budget := budget - 1
-    let (u, req, picks) := stack.back!
-    stack := stack.pop
-    if u == startId then
-      if req.toList.all (fun (_, acc) => acc.contains none) then
-        return some picks.reverse
-      continue
-    for (p, edge) in rev[u]?.getD #[] do
-      if !fromRoot.contains p then continue
-      unless checkNonHistoryGates initFrame events edge.gates do continue
-      let some r1 := intersectHistoryGates req edge.gates | continue
-      let some r1 := pruneDeadReqs keyDesc p r1 | continue
-      let some pNode := nodes[p]? | continue
-      unless checkNonHistoryGates initFrame events pNode.gates do continue
-      let mut r2 := r1
-      let mut ok := true
-      let mut nextPicks := picks
-      if let some (k, val) := pNode.pick then
-        if let some acc := r2[k]? then
-          if acc.contains (some val) then
-            r2 := r2.erase k
-          else
-            ok := false
-        nextPicks := nextPicks.push p
-      if !ok then continue
-      if pNode.seen == some true then
-        if let some acc := r2[p]? then
-          if acc.contains (some p) then
-            r2 := r2.erase p
-          else
-            ok := false
-      if !ok then continue
-      let some r3 := intersectHistoryGates r2 pNode.gates | continue
-      let vkey := encodeReqState p r3
-      if !visited.contains vkey then
-        visited := visited.insert vkey
-        stack := stack.push (p, r3, nextPicks)
-  return none
-
 private def substituteChoice (nodes : Nodes) (baseChoices : Array String) (mk altId : String) : Array String := Id.run do
   let mut out : Array String := #[]
   let mut replaced := false
@@ -1774,13 +1580,14 @@ private def verifyCounterfactualLockout (prep : PreparedCorpus) (nodes : Nodes)
         return .gap lastGap
     return .gap res
 
-private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Option String := none) : Results := Id.run do
+private def buildTargetIndex (g : Export) (nodes : Nodes) : TargetIndex :=
+  ⟨g.roots.school, nodes, reverseAdjEdges g, buildKeyDescendants g nodes,
+    descendantsOfMany nodes #[g.roots.school], eventFlagMap g⟩
+
+private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Option String := none)
+    (index : TargetIndex := buildTargetIndex g (buildNodes g)) : Results := Id.run do
   let mut out : Results := {}
-  let nodes := buildNodes g
-  let events := eventFlagMap g
-  let rev := reverseAdjEdges g
-  let keyDesc := buildKeyDescendants g nodes
-  let fromRoot := descendantsOfMany nodes #[g.roots.school]
+  let ⟨_, nodes, rev, keyDesc, fromRoot, events⟩ := index
   let mut targetsById : Std.HashMap String Target := {}
   for t in g.targets do
     if !targetsById.contains t.id || t.routes.isSome then
@@ -1883,7 +1690,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
       let some title := pickTitleState prep.db route events unlockFlag |
         gapMsg := some s!"no reachable title state satisfying route #{rIdx} clear gates"
         break
-      let some choices := findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id route none 15000 |
+      let some choices := findPlannedChoices index title.regs id route none 15000 |
         allOk := false
         errMsg := s!"no planner-valid path for route #{rIdx}"
         break
@@ -1930,7 +1737,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
             if probedUnconstrained.contains (mk, altId) then continue
             probedUnconstrained := probedUnconstrained.insert (mk, altId)
             let some altChoices :=
-              findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id route (some (mk, altVal)) 6000 | continue
+              findPlannedChoices index title.regs id route (some (mk, altVal)) 6000 | continue
             let altRes := guidedTarget prep.program prep.catalog prep.idx title altChoices targetSites unlockFlag
             let altFrame := replayTargetFrame nodes prep.picks title.regs altRes.taken
             let tookAlt := altFrame.current[mk]? == some altVal || altRes.taken.contains altId
@@ -1996,7 +1803,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
             let some cfTitle := pickCounterfactualTitleState prep.db route cf events unlockFlag | continue
             let cfRoute := route.filter fun gate => !(gate.kind == "clear" && gate.flag == some cf)
             let cfChoices :=
-              (findPlannedChoices g nodes rev keyDesc fromRoot events cfTitle.regs id cfRoute none 6000).getD
+              (findPlannedChoices index cfTitle.regs id cfRoute none 6000).getD
                 baseChoices
             let res := guidedTarget prep.program prep.catalog prep.idx cfTitle cfChoices targetSites unlockFlag
             match verifyCounterfactualLockout prep nodes cfTitle cfChoices targetSites unlockFlag res with
@@ -2031,7 +1838,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
                 let (title, choices, _) := witnessedChoices[rIdx]!
                 let cfRoute := overrideRouteHistory route (({} : Std.HashMap _ _).insert mk #[some exclVal])
                 let altChoices :=
-                  (findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id cfRoute (some (mk, exclVal)) 6000).getD
+                  (findPlannedChoices index title.regs id cfRoute (some (mk, exclVal)) 6000).getD
                     (substituteChoice nodes choices mk exclId)
                 let res := guidedTarget prep.program prep.catalog prep.idx title altChoices targetSites unlockFlag
                 let vmNote := if !res.reachedCard || !res.wroteFlag then s!"VM lockout ({res.detail})" else s!"VM result ({res.detail})"
@@ -2045,13 +1852,13 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
               if !allOk || established then break
               let (title, choices, _) := witnessedChoices[rIdx]!
               let cfRoute := overrideRouteHistory route (({} : Std.HashMap _ _).insert mk #[some exclVal])
-              let cfExact := findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id cfRoute (some (mk, exclVal)) 15000
+              let cfExact := findPlannedChoices index title.regs id cfRoute (some (mk, exclVal)) 15000
               let preRoute := routeForSubgoal keyDesc exclId cfRoute
               let altChoices :=
                 match cfExact with
                 | some c => c
                 | none =>
-                  match findPlannedChoices g nodes rev keyDesc fromRoot events title.regs exclId preRoute (some (mk, exclVal)) 6000 with
+                  match findPlannedChoices index title.regs exclId preRoute (some (mk, exclVal)) 6000 with
                   | some pre => mergeChoicePrefix nodes pre choices
                   | none => substituteChoice nodes choices mk exclId
               let res := guidedTarget prep.program prep.catalog prep.idx title altChoices targetSites unlockFlag
@@ -2062,7 +1869,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
                   match verifyCounterfactualLockout prep nodes title altChoices targetSites unlockFlag res with
                   | .gap gRes =>
                     if cfExact.isNone then
-                      match findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id preRoute (some (mk, exclVal)) 15000 with
+                      match findPlannedChoices index title.regs id preRoute (some (mk, exclVal)) 15000 with
                       | some postGuided =>
                         let res2 := guidedTarget prep.program prep.catalog prep.idx title postGuided targetSites unlockFlag
                         let cfFrame2 := replayTargetFrame nodes prep.picks title.regs res2.taken
@@ -2139,7 +1946,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
                             c := substituteChoice nodes c otherMk otherAlt
                         return c
                       let altChoices :=
-                        (findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id cfRoute (some (mk, altVal)) 6000).getD
+                        (findPlannedChoices index title.regs id cfRoute (some (mk, altVal)) 6000).getD
                           fallbackChoices
                       let res := guidedTarget prep.program prep.catalog prep.idx title altChoices targetSites unlockFlag
                       let cfFrame := replayTargetFrame nodes prep.picks title.regs res.taken
@@ -2188,7 +1995,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
                         let cfRoute := overrideRouteHistory route bothOverrides
                         let fallbackChoices := substituteChoice nodes (substituteChoice nodes choices mkA aId) mkB bId
                         let altChoices :=
-                          (findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id cfRoute none 6000).getD
+                          (findPlannedChoices index title.regs id cfRoute none 6000).getD
                             fallbackChoices
                         let res := guidedTarget prep.program prep.catalog prep.idx title altChoices targetSites unlockFlag
                         let cfFrame := replayTargetFrame nodes prep.picks title.regs res.taken
@@ -2228,7 +2035,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
                               let fallbackChoices :=
                                 substituteChoice nodes (substituteChoice nodes choices mkA altA) mkB altB
                               let altChoices :=
-                                (findPlannedChoices g nodes rev keyDesc fromRoot events title.regs id cfRoute none 6000).getD
+                                (findPlannedChoices index title.regs id cfRoute none 6000).getD
                                   fallbackChoices
                               let res := guidedTarget prep.program prep.catalog prep.idx title altChoices targetSites unlockFlag
                               let cfFrame := replayTargetFrame nodes prep.picks title.regs res.taken
@@ -2605,6 +2412,15 @@ private def collectTargetIds (book : Array Guide.Section) (g : Export) : Array S
       ids := ids.push t.id
   return ids
 
+private def launchTargetTasks (prep : PreparedCorpus) (g : Export) (nodes : Nodes) :
+    IO (Array (_root_.Task (Except IO.Error Results))) := do
+  let ids := collectTargetIds prep.book g
+  if ids.isEmpty then return #[]
+  let index := buildTargetIndex g nodes
+  let cfg := prep.targetCfg.orElse fun _ => buildTargetCfg prep.program prep.catalog prep.book
+  let prep := {prep with targetCfg := cfg}
+  ids.mapM fun id => IO.asTask (IO.lazyPure fun _ => evalTargets prep g (some id) index)
+
 def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
     (scope : EvalScope := .all) : IO (Array Finding) := do
   unless parallel do return evaluatePure prep g scope
@@ -2637,9 +2453,7 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
   | .all =>
     let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
     let awardTask ← IO.asTask (IO.lazyPure fun _ => evalAwardsFiltered prep nodes (eventFlagMap g) none)
-    let targetIds := collectTargetIds prep.book g
-    let targetTasks ← targetIds.mapM fun tid =>
-      IO.asTask (IO.lazyPure fun _ => evalTargets prep g (some tid))
+    let targetTasks ← launchTargetTasks prep g nodes
     let deadlineTask ← IO.asTask (IO.lazyPure fun _ => deadlineFindings prep.book nodes prep.db g.roots.school)
     let n := prep.db.observations.size
     let chunkSize := max 1 ((n + 7) / 8)
@@ -2679,7 +2493,7 @@ structure ComparePhase1 where
   awardPrepTasks : Array (_root_.Task (Except IO.Error PreparedAward))
   hintTasks : Array (_root_.Task (Except IO.Error Solver.Path))
   obsTasks : Array (_root_.Task (Except IO.Error Results))
-  targetTask : _root_.Task (Except IO.Error Results)
+  targetTasks : Array (_root_.Task (Except IO.Error Results))
 
 structure ComparePhase2 where
   book : Array Guide.Section
@@ -2691,7 +2505,7 @@ structure ComparePhase2 where
   awardEvalTask : _root_.Task (Except IO.Error Results)
   deadlineTask : _root_.Task (Except IO.Error Results)
   forkTasks : Array (_root_.Task (Except IO.Error Results))
-  targetTask : _root_.Task (Except IO.Error Results)
+  targetTasks : Array (_root_.Task (Except IO.Error Results))
 
 /-- Launch all Phase 1 planner leaf tasks (suggestion chunks, award prep, guided
 hints, and observation chunks). All `IO.wait` calls stay on the main thread. -/
@@ -2709,7 +2523,7 @@ def launchComparePhase1 (p : Program) (c : Catalog) (g : Export) (book : Array G
   let hintTasks ← if claims.isEmpty then pure #[] else
     (g.hints.filter (!·.isEmpty)).mapM fun choices =>
       IO.asTask (IO.lazyPure fun _ => guided p c choices)
-  let targetTask ← IO.asTask (IO.lazyPure fun _ => evalTargets stubPrep g none)
+  let targetTasks ← launchTargetTasks stubPrep g nodes
   let n := db.observations.size
   let chunkSize := max 1 ((n + 7) / 8)
   let mut obsTasks := #[]
@@ -2721,7 +2535,7 @@ def launchComparePhase1 (p : Program) (c : Catalog) (g : Export) (book : Array G
       evalObservationRange stubPrep g nodes flags endings resumesByStart start stop))
     pos := stop
   return ⟨p,c,g,book,table,db,picks,idx,clearAwards,nodes,baseOut,claims,
-    suggestionTasks,awardPrepTasks,hintTasks,obsTasks,targetTask⟩
+    suggestionTasks,awardPrepTasks,hintTasks,obsTasks,targetTasks⟩
 
 /-- Join Phase 1 planner prep tasks on the main thread and launch Phase 2 leaf
 tasks (`evalAwardsFiltered` and `evalForkGroup` workers). -/
@@ -2747,7 +2561,7 @@ def advanceComparePhase2 (ph1 : ComparePhase1) : IO ComparePhase2 := do
       IO.asTask (IO.lazyPure fun _ =>
         evalForkGroup ph1.program ph1.catalog ph1.exportData ph1.clearAwards extra ph1.db tapes group)
   let deadlineTask ← IO.asTask (IO.lazyPure fun _ => deadlineFindings ph1.book ph1.nodes ph1.db ph1.exportData.roots.school)
-  return ⟨ph1.book, ph1.exportData, ph1.nodes, ph1.baseOut, ph1.claims, ph1.obsTasks, awardEvalTask, deadlineTask, forkTasks, ph1.targetTask⟩
+  return ⟨ph1.book, ph1.exportData, ph1.nodes, ph1.baseOut, ph1.claims, ph1.obsTasks, awardEvalTask, deadlineTask, forkTasks, ph1.targetTasks⟩
 
 /-- Join all remaining planner leaf tasks on the main thread and assemble sorted findings. -/
 def joinCompare (ph2 : ComparePhase2) : IO (Array Finding) := do
@@ -2760,7 +2574,8 @@ def joinCompare (ph2 : ComparePhase2) : IO (Array Finding) := do
   for task in ph2.forkTasks do
     forkOut := mergeResults forkOut (← IO.wait task >>= IO.ofExcept)
   out := mergeResults out forkOut
-  out := mergeResults out (← IO.wait ph2.targetTask >>= IO.ofExcept)
+  for task in ph2.targetTasks do
+    out := mergeResults out (← IO.wait task >>= IO.ofExcept)
   let endings := Std.HashMap.ofList ph2.exportData.endings.toList
   out := evalEndingSummaries ph2.book ph2.exportData ph2.nodes endings out
   return sortFindings out

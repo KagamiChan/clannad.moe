@@ -301,4 +301,185 @@ def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choic
     firstFallbackTaken, firstFallbackPos, leftTargetSceneNoFallback, taken,
     s!"reachedCard={reachedCard}{flagMsg}, stop={reprStr stop}, fallbacks={fallbackChoices}{fbMsg}"⟩
 
+open Lean (FromJson)
+
+structure Requirement where
+  kind : String
+  key : Option String := none
+  minimum : Option Int := none
+  maximum : Option Int := none
+  exact : Option Int := none
+  deriving FromJson, Inhabited
+
+structure Gate where
+  kind : String
+  key : Option String
+  accepts : Option (Array (Option String))
+  school : Option Bool
+  flag : Option Nat
+  «matches» : Option Bool
+  requirement : Option Requirement
+  deriving FromJson, Inhabited
+
+structure Edge where
+  to : String
+  gates : Option (Array Gate)
+  unresolved : Option Bool
+  deriving FromJson, Inhabited
+
+structure Award where
+  flag : Nat
+  orbs : Int
+  deriving FromJson, Inhabited
+
+structure Node where
+  id : String
+  gates : Option (Array Gate)
+  edges : Array Edge
+  pick : Option (String × String)
+  seen : Option Bool
+  award : Option Award
+  deriving FromJson, Inhabited
+
+abbrev History := Std.HashMap String String
+abbrev Nodes := Std.HashMap String Node
+abbrev EventFlags := Std.HashMap String Nat
+
+structure Frame where
+  current : History := {}
+  school : History := {}
+  regs : Store := []
+  deriving Inhabited
+
+def Frame.g (s : Frame) (i : Nat) := s.regs.read ⟨.g,i⟩
+
+def permits (s : Frame) (gate : Gate) (events : EventFlags := {}) : Bool := Id.run do
+  match gate.kind with
+  | "history" =>
+    let h := if gate.school == some true then s.school else s.current
+    return gate.accepts.any (·.contains h[gate.key.getD ""]?)
+  | "clear" => return gate.flag.any fun i => some (s.g i != 0) == gate.matches
+  | "progress" =>
+    let some r := gate.requirement | return false
+    match r.kind with
+    | "orbs" =>
+      let n := s.g 0
+      return some (r.minimum.all (· ≤ n) && r.maximum.all (n ≤ ·) &&
+        r.exact.all (· == n)) == gate.matches
+    | "event" =>
+      let some k := r.key | return false
+      let some flag := events[k]? | return false
+      return some (s.g flag != 0) == gate.matches
+    | _ => return false
+  | _ => return false
+
+def routeHistoryMap (route : Array Gate) : Std.HashMap String (Array (Option String)) := Id.run do
+  let mut m : Std.HashMap String (Array (Option String)) := {}
+  for gate in route do
+    if gate.kind == "history" && gate.school != some true then
+      if let (some k, some acc) := (gate.key, gate.accepts) then
+        match m[k]? with
+        | some prev => m := m.insert k (prev.filter acc.contains)
+        | none => m := m.insert k acc
+  return m
+
+private def checkNonHistoryGates (initFrame : Frame) (events : EventFlags) (gates : Option (Array Gate)) : Bool :=
+  (gates.getD #[]).all fun gate =>
+    if gate.kind == "history" && gate.school != some true then true
+    else permits initFrame gate events
+
+/-- Reverse search data shared by all target checks for one export. -/
+structure TargetIndex where
+  root : String
+  nodes : Nodes
+  rev : Std.HashMap String (Array (String × Edge))
+  keyDesc : Std.HashMap String (Std.HashSet String)
+  fromRoot : Std.HashSet String
+  events : EventFlags
+
+/-- Sorted by history key. Each intersection preserves the previous value
+order so this is also the exact visited-state key. -/
+private abbrev Requirements := List (String × Array (Option String))
+
+private def restrictKey (key : String) (accepted : Array (Option String)) :
+    Requirements → Option Requirements
+  | [] => some [(key, accepted)]
+  | row :: rest => do
+    if key == row.1 then
+      let values := row.2.filter accepted.contains
+      guard (!values.isEmpty)
+      return (key, values) :: rest
+    if key < row.1 then return (key, accepted) :: row :: rest
+    return row :: (← restrictKey key accepted rest)
+
+private def intersectHistoryGates (req : Requirements) (gates : Option (Array Gate)) :
+    Option Requirements := do
+  let mut next := req
+  for gate in gates.getD #[] do
+    if gate.kind == "history" && gate.school != some true then
+      if let (some k, some acc) := (gate.key, gate.accepts) then
+        guard (!acc.isEmpty)
+        next ← restrictKey k acc next
+  return next
+
+private def pruneDeadReqs (idx : TargetIndex) (u : String) (req : Requirements) :
+    Option Requirements :=
+  req.filterM fun (k, acc) =>
+    if idx.keyDesc[k]?.any (·.contains u) then some true
+    else if acc.contains none then some false
+    else none
+
+private def consumeValue (k v : String) : Requirements → Option Requirements
+  | [] => some []
+  | row :: rest => do
+    if k == row.1 then
+      guard (row.2.contains (some v))
+      return rest
+    if k < row.1 then return row :: rest
+    return row :: (← consumeValue k v rest)
+
+private def crossNode (idx : TargetIndex) (frame : Frame) (u : String)
+    (req : Requirements) (picks : Array String) : Option (Requirements × Array String) := do
+  let node ← idx.nodes[u]?
+  guard (checkNonHistoryGates frame idx.events node.gates)
+  let mut req := req
+  let mut picks := picks
+  if let some (k, v) := node.pick then
+    req ← consumeValue k v req
+    picks := picks.push u
+  if node.seen == some true then req ← consumeValue u u req
+  return (← intersectHistoryGates req node.gates, picks)
+
+/-- Search backwards to the school root. The stack order and step budget
+determine which witness is tried first on the VM. -/
+def findPlannedChoices (idx : TargetIndex) (initRegs : Store) (goal : String) (route : Array Gate)
+    (forcePick : Option (String × String) := none) (maxSteps : Nat := 15000) : Option (Array String) := do
+  let frame : Frame := {regs := initRegs}
+  let mut init := routeHistoryMap route
+  if let some (k, v) := forcePick then
+    if let some acc := init[k]? then guard (acc.contains (some v))
+    init := init.insert k #[some v]
+  let (req, picks) ← crossNode idx frame goal (init.toList.mergeSort (·.1 ≤ ·.1)) #[]
+  let req ← pruneDeadReqs idx goal req
+  let mut stack := #[(goal, req, picks)]
+  let mut visited : Std.HashSet (String × Requirements) := ({} : Std.HashSet _).insert (goal, req)
+  let mut budget := maxSteps
+  while !stack.isEmpty && budget > 0 do
+    budget := budget - 1
+    let (u, req, picks) := stack.back!
+    stack := stack.pop
+    if u == idx.root then
+      if req.all (fun (_, acc) => acc.contains none) then return picks.reverse
+      continue
+    for (p, edge) in idx.rev[u]?.getD #[] do
+      if !idx.fromRoot.contains p then continue
+      unless checkNonHistoryGates frame idx.events edge.gates do continue
+      let some req := intersectHistoryGates req edge.gates | continue
+      let some req := pruneDeadReqs idx p req | continue
+      let some (req, nextPicks) := crossNode idx frame p req picks | continue
+      unless visited.contains (p, req) do
+        visited := visited.insert (p, req)
+        stack := stack.push (p, req, nextPicks)
+  none
+
 end Clannad.Verify.Planner
