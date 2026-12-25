@@ -834,6 +834,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           state.clears +
           '|' +
           state.checked +
+          (!knownStart ? '|' + initial.orbs + '|' + initial.clears : '') +
           '|' +
           (state.orbOptions === allCounts ? '' : state.orbOptions.join(',')) +
           '|' +
