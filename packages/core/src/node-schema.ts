@@ -93,6 +93,10 @@ export function nodeSchemas(zod: typeof z, options?: { commentRulesAllowlist?: R
       z.strictObject({
         choices: z.array(z.strictObject({ style: z.enum(['+', '-']), choiceRef: ref })).min(1),
         events: flags,
+        eventRoles: z
+          .array(z.strictObject({ event: id, role: z.enum(['required', 'requiredIfVisited']) }))
+          .min(1)
+          .optional(),
         eventNoteId: id.optional(),
       }),
     ),

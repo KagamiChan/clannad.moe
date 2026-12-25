@@ -161,7 +161,8 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
     some <$> IO.asTask (IO.lazyPure fun _ =>
       chapters.flatMap fun ch =>
         badgeFindings ch d.proved ++ commitExclusivityFindings ch d.db ++
-          endingExclusionFindings ch d.db ++ optionGroupFindings ch d.proved)
+          endingExclusionFindings ch d.db ++ optionGroupFindings ch d.proved ++
+          eventRoleFindings p graph c ch d.proved)
   else pure none
   let formulaTask ← if opts.includes .history then
     some <$> IO.asTask (IO.lazyPure fun _ =>

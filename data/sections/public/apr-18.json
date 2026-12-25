@@ -820,7 +820,13 @@
               true,
               false
             ],
-            "eventNoteId": "node.apr18_0290.comment.optionNote.0"
+            "eventNoteId": "node.apr18_0290.comment.optionNote.0",
+            "eventRoles": [
+              {
+                "event": "Master",
+                "role": "required"
+              }
+            ]
           }
         ],
         "rules": [

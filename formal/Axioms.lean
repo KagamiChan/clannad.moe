@@ -179,6 +179,7 @@ run_cmd do
     ``Clannad.Verify.checkBadgeEnter_sound,
     ``Clannad.Verify.checkBadgeExit_sound,
     ``Clannad.Verify.checkOptionGroup_sound,
+    ``Clannad.Verify.EventNecessity.eval_sound,
     ``Clannad.Verify.siblingSkipCheck_sound,
     ``Clannad.Ending.all_presentations,
     ``Clannad.Ending.every_presentation_reachable,

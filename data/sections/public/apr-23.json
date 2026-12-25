@@ -1632,7 +1632,13 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr23_0900.comment.optionNote.0"
+            "eventNoteId": "node.apr23_0900.comment.optionNote.0",
+            "eventRoles": [
+              {
+                "event": "Master",
+                "role": "required"
+              }
+            ]
           }
         ],
         "selectRefs": [
@@ -1858,7 +1864,13 @@
               true,
               false
             ],
-            "eventNoteId": "node.apr23_1100.comment.optionNote.1"
+            "eventNoteId": "node.apr23_1100.comment.optionNote.1",
+            "eventRoles": [
+              {
+                "event": "Baseball",
+                "role": "required"
+              }
+            ]
           }
         ],
         "selectRefs": [
