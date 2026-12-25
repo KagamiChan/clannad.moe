@@ -44,6 +44,20 @@ def run : IO Unit := do
   let badMode := { base with mode := ⟨.g, 1⟩ }
   expect (!checkMonotone badMode) "checkMonotone must reject title mode targeting monotone G[1]"
 
+  -- Scene 4800 nests an achievement award inside an outstanding orb gain.
+  -- Keep the original guards and mutate one instruction at a time.
+  let some source := base.sceneList.find? (·.id == 4800)
+    | throw (IO.userError "Missing nested award scene")
+  let rows := source.code
+  let flat := { source with stream := Code.flat rows }
+  expect (checkSceneAch flat && checkSceneOrb flat) "unmodified nested awards must pass"
+  let mutate := fun (pc : Nat) (op : Op) =>
+    { source with stream := Code.flat (rows.set! pc ⟨rows[pc]!.line, op⟩) }
+  expect (!checkSceneAch (mutate 95 (.set ⟨.g,123⟩ (.bin .add (.read ⟨.g,123⟩) (.lit 2)))))
+    "double achievement increment must fail"
+  expect (!checkSceneOrb (mutate 90 (.go 98))) "jump past the orb guard and award must fail"
+  expect (!checkSceneOrb (mutate 98 (.nar none))) "interrupt while an orb is pending must fail"
+
   -- 3. Layer 2 (Steam Achievements) negative regressions
   let jumpAchInterior := withExtraScene base (syntheticScene 99004 #[.jump 4800 94])
   expect (!checkAchievements jumpAchInterior) "checkAchievements must reject external jump into achievement interior 4800:94"
