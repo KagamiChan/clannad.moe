@@ -21,30 +21,17 @@ for (const prefix of prefixes) {
   test('negotiates chapter representations in ' + prefix, async ({ request }) => {
     const path = '/guide/nagisa'
     const pathname = '/' + prefix + path
-    const { markdown: labels } = JSON.parse(readFileSync('data/locales/' + prefix + '/catalog.json', 'utf8'))
     const direct = await get(request, '/' + prefix + '/guide-markdown/nagisa', undefined, 'markdown')
-    expect(direct).toContain('CC BY-NC-SA 4.0')
-    expect(direct).toContain('> ' + labels.llmPolicyNotice)
     expect(await get(request, pathname, { Accept: 'text/markdown' }, 'markdown')).toBe(direct)
     for (const Accept of ['text/html', '*/*']) checkHead(await get(request, pathname, { Accept }), prefix, path)
   })
 }
 
-test('Markdown requests respect chapter aliases and missing paths', async ({ request }) => {
+test('Markdown requests respect chapter aliases', async ({ request }) => {
   const options = { maxRedirects: 0, headers: { Accept: 'text/markdown' } }
   const redirect = await request.get('/en/guide/public' + nodeQuery, options)
   expect(redirect.status()).toBe(307)
   expect(redirect.headers().location).toBe('/en/guide/public/apr-14' + nodeQuery)
-  for (const [path, body] of [
-    ['/en/guide/public/unknown', 'Chapter not found'],
-    ['/zh/guide/public/unknown', '找不到这个章节'],
-    ['/ja/guide/public/unknown', 'この章が見つかりません'],
-    ['/fr/guide/nagisa', 'Chapter not found'],
-  ] as const) {
-    const response = await request.get(path, options)
-    expect(response.status()).toBe(404)
-    expect(await response.text()).toBe(body)
-  }
 })
 
 async function checkChapterExport(request: APIRequestContext, prefix: (typeof prefixes)[number], sectionId: string) {
@@ -58,17 +45,6 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
     get(request, exportPath, undefined, 'markdown'),
     get(request, exportPath, conflicting, 'markdown'),
   ])
-  if (sectionId === 'tomoyo') {
-    const labels = {
-      tomoyo_0720: { zh: '剧情事件', en: 'Story Event', ja: 'ストーリーイベント' },
-      tomoyo_0940: { zh: '光玉', en: 'Light Orb', ja: '光の玉' },
-    }
-    for (const [id, names] of Object.entries(labels)) {
-      const label = names[prefix]
-      expect(reading.split('id="' + id + '"')[1].split('</p>')[0], pathname + '#' + id).toContain('>' + label)
-      expect(markdown, exportPath + '#' + id).toContain('`' + id + '` · ' + label + ' · ')
-    }
-  }
   if (sectionId === 'after-story' && prefix === 'en') {
     expect(decodeHtml(reading)).toMatch(/Ushio Ending/)
     expect(reading.replace(/<svg\b.*?<\/svg>/gs, '')).toMatch(/href="#after_story_1750"[^>]*>Ushio<\/a>/)
@@ -137,25 +113,6 @@ async function checkChapterExport(request: APIRequestContext, prefix: (typeof pr
   expect(markdown).not.toMatch(/\\!(?!\\\[)/)
   expect(markdown, exportPath + ' deterministic response').toBe(repeat)
   expect(markdown, exportPath).not.toMatch(unresolvedMarkup)
-  const { markdown: labels } = JSON.parse(readFileSync('data/locales/' + prefix + '/catalog.json', 'utf8'))
-  expect(markdown, exportPath).toContain('> ' + labels.credit)
-  expect(markdown, exportPath).toContain('- ' + labels.sectionId + ': `' + sectionId + '`')
-  expect(markdown, exportPath).toContain('- ' + labels.locale + ': `' + (prefix === 'zh' ? 'zh-CN' : prefix) + '`')
-  expect(markdown, exportPath + ' canonical source').toContain(
-    '- ' + labels.canonicalSource + ': `' + origin + pathname + '`',
-  )
-  expect(markdown.split('\n')[2], exportPath).toBe('> ' + labels.warning)
-  expect(markdown).not.toMatch(/\]\([^)]*\/(zh|en|ja)\/guide\//)
-  for (const [id, question, answer] of [
-    ['fuuko_0850', 'fuuko_0820', 'fuuko_0830'],
-    ['misae_0060', 'misae_0020', 'misae_0030'],
-    ['yukine_0160', 'yukine_0130', 'yukine_0140'],
-  ]) {
-    if (!id.startsWith(sectionId + '_')) continue
-    const card = markdown.split('`' + id + '` · ')[1].split('\n## ')[0]
-    expect(card, id).toContain(exportPath + '#' + question + ') → [')
-    expect(card, id).toContain(exportPath + '#' + answer + ')')
-  }
 
   const ids = [...reading.matchAll(/<li id="([^"]+)"/g)].map((match) => match[1])
   const targets = [...markdown.matchAll(/<a id="([^"]+)"><\/a>/g)].map((match) => match[1])

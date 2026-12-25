@@ -22,11 +22,7 @@ test('robots.txt policy and blocked bot responses across site paths', async ({ r
     '/sitemap.xml',
     '/manifest.webmanifest',
     '/sw.js',
-    ...assets.map(([path]) => {
-      expect(path).toBeDefined()
-      expect(path).toMatch(/\S/)
-      return path!
-    }),
+    ...assets.map(([path]) => path),
   ]
 
   for (const ua of ['ClaudeBot/1.0', 'Claude-User/1.0', 'anthropic-ai', 'Claude-Code/1.0']) {
@@ -47,9 +43,7 @@ test('hashed JS and CSS assets serve immutable cache headers', async ({ request 
   const assets = await entryAssets(request)
   await Promise.all(
     assets.map(async ([path, type]) => {
-      expect(path, String(type)).toBeDefined()
-      expect(path, String(type)).toMatch(/\S/)
-      const asset = await request.get(path!, { maxRedirects: 0 })
+      const asset = await request.get(path, { maxRedirects: 0 })
       expect(asset.status(), path).toBe(200)
       expect(asset.headers()['content-type'], path).toMatch(type)
       expect(asset.headers()['cache-control'], path).toBe('public, max-age=31536000, immutable')

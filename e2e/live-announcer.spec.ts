@@ -10,7 +10,7 @@ test('static Alert notices and interactive reset banner omit live roles while Li
   companion,
 }) => {
   await page.goto('/en/buy')
-  const buyAlert = page.locator('main .rounded-xl', { hasText: 'Dangopedia' }).first()
+  const buyAlert = page.getByRole('main').getByText('Only the English text includes the Dangopedia glossary.')
   await expect(buyAlert).toBeVisible()
   await expect(buyAlert).not.toHaveAttribute('role')
 

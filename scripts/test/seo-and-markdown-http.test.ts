@@ -64,6 +64,23 @@ test('Markdown pairs local answers with their fork in each language', async () =
   }
 })
 
+test('chapter Markdown localizes node-kind labels for event and orb cards', async () => {
+  const { chapterMarkdown } = await server.ssrLoadModule('/src/chapter-http.server.ts')
+  const labels = {
+    tomoyo_0720: { zh: '剧情事件', en: 'Story Event', ja: 'ストーリーイベント' },
+    tomoyo_0940: { zh: '光玉', en: 'Light Orb', ja: '光の玉' },
+  }
+  for (const prefix of ['zh', 'en', 'ja'] as const) {
+    const response: Response = await chapterMarkdown(prefix, 'tomoyo')
+    assert.equal(response.status, 200)
+    const output = await response.text()
+    for (const [id, names] of Object.entries(labels)) {
+      const label = names[prefix]
+      assert.ok(output.includes('`' + id + '` · ' + label + ' · '), prefix + ' ' + id + ' -> ' + label)
+    }
+  }
+})
+
 test('history and search labels use the locale separator', () => {
   const node = { kind: 'option' as const, sectionId: 's', nodeId: 'n', text: 'A' }
   const hit = { ...node, routeLabel: 'R', sectionTitle: 'S', parent: 'P' }
