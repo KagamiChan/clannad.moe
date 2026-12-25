@@ -428,10 +428,53 @@ export function buildChapter(
           if (caution)
             groups.push({
               kind: 'caution',
+              tier: 'emphasis',
               label: m.ui_caution({}, locale),
               items: proseItems(caution.segments ? commentParts(caution.segments) : plain(caution.text)),
             })
           break
+        case 'directOutcome': {
+          const direct = projection.directOutcome
+          if (!direct) break
+          const items: ChapterItem[] = []
+          for (const jump of direct.replayJumps) {
+            if (!sectionExists(jump.target.sectionId)) continue
+            const label =
+              jump.kind === 'menuReturn'
+                ? returnLabels
+                  ? returnLabels[0]
+                  : m.ui_chapter_return({}, locale)
+                : jumpLabels[jump.kind]({}, locale)
+            items.push({ parts: [{ text: label + sep }, nodeLink(jump.target)] })
+          }
+          if (direct.reduced) {
+            items.push({
+              id: direct.reduced.id,
+              parts: [{ text: m.ui_reduced_return({}, locale) + sep }, nodeLink(direct.reduced.parent)],
+            })
+          }
+          if (direct.parentRetry) {
+            const label =
+              direct.parentRetry.kind === 'conditional-retry'
+                ? m.ui_conditional_retry({}, locale)
+                : m.ui_retry_menu({}, locale)
+            items.push({
+              parts: [
+                { text: label + sep },
+                localLink(direct.parentRetry.parentId),
+                { text: sep + direct.parentRetry.trigger },
+              ],
+            })
+          }
+          if (items.length) {
+            groups.push({
+              kind: 'directOutcome',
+              label: m.ui_option_direct_outcome({}, locale),
+              items,
+            })
+          }
+          break
+        }
         case 'branches': {
           const destinations = continuations.filter(
             (target) => !covered.has(target.nodeId) || branchLabels.has(target.nodeId),
@@ -450,20 +493,25 @@ export function buildChapter(
             const prefix = returnLabels?.[1] ?? branchLabels.get(target.nodeId)
             return { parts: prefix ? [{ text: prefix + sep }, nodeLink(target)] : [nodeLink(target)] }
           })
-          if (reduced)
-            branches.unshift({
-              id: reduced.id,
-              parts: [{ text: m.ui_reduced_return({}, locale) + sep }, nodeLink(reduced.parent)],
-            })
-          for (const target of returns) {
-            if (returnLabels) branches.unshift({ parts: [{ text: returnLabels[0] + sep }, nodeLink(target)] })
-            else branches.push({ parts: [{ text: m.ui_chapter_return({}, locale) + sep }, nodeLink(target)] })
+          if (!projection.directOutcome) {
+            if (reduced)
+              branches.unshift({
+                id: reduced.id,
+                parts: [{ text: m.ui_reduced_return({}, locale) + sep }, nodeLink(reduced.parent)],
+              })
+            for (const target of returns) {
+              if (returnLabels) branches.unshift({ parts: [{ text: returnLabels[0] + sep }, nodeLink(target)] })
+              else branches.push({ parts: [{ text: m.ui_chapter_return({}, locale) + sep }, nodeLink(target)] })
+            }
           }
           if (branches.length) groups.push({ label: m.ui_chapter_branches({}, locale), items: branches })
           break
         }
         case 'jumps': {
-          const jumps = facts.jumps.filter((jump) => jump.kind !== 'menuReturn' && sectionExists(jump.target.sectionId))
+          const remainingJumps = projection.directOutcome
+            ? projection.replay.transitionJumps
+            : facts.jumps.filter((jump) => jump.kind !== 'menuReturn')
+          const jumps = remainingJumps.filter((jump) => sectionExists(jump.target.sectionId))
           if (jumps.length) {
             groups.push({
               label: m.ui_chapter_jumps({}, locale),

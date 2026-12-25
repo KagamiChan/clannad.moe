@@ -123,21 +123,6 @@ function AsideNotes({ asideNotes, lang }: { asideNotes: ReturnType<typeof nodeFa
   ))
 }
 
-function replayOutcomeData(props: Props) {
-  const { steamMenusLoading } = props
-  const { reduced, parentRetry, jumps, returns } = props.facts
-  const waitingReturnLabels = Boolean(steamMenusLoading && returns.length > 0)
-  const visibleJumps = jumps.filter(
-    (jump) =>
-      !(jump.kind === 'retry' && jump.target.nodeId === parentRetry?.parentId) &&
-      !(waitingReturnLabels && jump.kind === 'menuReturn'),
-  )
-  const replayJumps = visibleJumps.filter((jump) => jump.kind !== 'transition')
-  const transitionJumps = visibleJumps.filter((jump) => jump.kind === 'transition')
-  const hasReplayOutcomes = replayJumps.length > 0 || Boolean(reduced || parentRetry)
-  return { waitingReturnLabels, replayJumps, transitionJumps, hasReplayOutcomes }
-}
-
 function JumpButton({ props, jump }: { props: Props; jump: Props['facts']['jumps'][number] }) {
   const { lang, jumpToNode } = props
   const { returnLabels } = props.facts
@@ -169,7 +154,7 @@ function ReplayOutcomes(props: Props) {
   const locale = { locale: lang }
   const { sectionId } = data
   const { reduced, parentRetry } = props.facts
-  const { replayJumps } = replayOutcomeData(props)
+  const { replayJumps } = props.projection.replay
   return (
     <>
       {replayJumps.map((jump) => (
@@ -214,7 +199,7 @@ function NodeDetailShell({ kind, children, ...props }: Props & { kind: SemanticN
   const { lang, detailLoadFailed, steamMenusLoading, navigateNode } = props
   const locale = { locale: lang }
   const { reduced, returnLabels, jumps, continuations } = props.facts
-  const { waitingReturnLabels, transitionJumps, hasReplayOutcomes } = replayOutcomeData(props)
+  const { waitingReturnLabels, transitionJumps, hasReplayOutcomes } = props.projection.replay
   const showContinuations = Boolean(reduced || jumps.some((jump) => jump.kind !== 'transition'))
   const visibleContinuations = !waitingReturnLabels && showContinuations ? continuations : []
   const showFooterReplay = kind !== 'choice-option' && hasReplayOutcomes
@@ -667,7 +652,6 @@ function ChoiceOptionDetail(props: Props) {
   const { node: n, lang, projection } = props
   const locale = { locale: lang }
   const { borrowed, attributed, parentMenus } = props.facts
-  const { hasReplayOutcomes } = replayOutcomeData(props)
   const optionPaths = borrowed?.optionPaths ?? []
   const eventGroups = attributed.filter((group) => group.eventNote)
   const parentLink = projection.parentContext
@@ -680,7 +664,7 @@ function ChoiceOptionDetail(props: Props) {
       )}
       <AsideNotes asideNotes={props.facts.asideNotes} lang={lang} />
       <DetailNotes {...props} includeEventGroups={false} />
-      {hasReplayOutcomes && (
+      {projection.directOutcome && (
         <Card data-detail-card data-option-direct-outcome className={card}>
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_option_direct_outcome({}, locale)}</h3>
           <div className="grid gap-2">
@@ -896,7 +880,11 @@ export function NodeDetailPanel(input: PanelProps) {
   )
   const qualifiedTitle = qualify(node.id, node.text)
   const facts = nodeFacts(data, node, lang, { ...input, skipExplanation })
-  const projection = projectNodeSemantics(data, node, facts, { qualifiedTitle, savePoint })
+  const projection = projectNodeSemantics(data, node, facts, {
+    qualifiedTitle,
+    savePoint,
+    steamMenusLoading: input.steamMenusLoading,
+  })
   const { model } = facts
   const menu =
     model.semanticKind === 'choice-option'

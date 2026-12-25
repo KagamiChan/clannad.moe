@@ -310,6 +310,19 @@ export type ParentContextProjection =
       condition?: { sectionId: string; nodeId: string }
     }
 
+export type DirectOutcomeProjection = {
+  parentRetry?: NonNullable<ReturnType<typeof nodeFacts>['parentRetry']>
+  reduced?: NonNullable<ReturnType<typeof nodeFacts>['reduced']>
+  replayJumps: GraphNode['jumps']
+}
+
+export type ReplayProjection = {
+  waitingReturnLabels: boolean
+  replayJumps: GraphNode['jumps']
+  transitionJumps: GraphNode['jumps']
+  hasReplayOutcomes: boolean
+}
+
 export type SemanticBlockKind =
   | 'menus'
   | 'savePoint'
@@ -319,6 +332,7 @@ export type SemanticBlockKind =
   | 'rules'
   | 'hint'
   | 'caution'
+  | 'directOutcome'
   | 'branches'
   | 'jumps'
   | 'routes'
@@ -345,6 +359,8 @@ export type NodeSemanticProjection = {
     showOrbSummary: boolean
   }
   savePoint?: ActiveSavePoint
+  replay: ReplayProjection
+  directOutcome?: DirectOutcomeProjection
   blocks: SemanticBlockKind[]
 }
 
@@ -360,7 +376,12 @@ export function projectNodeSemantics(
   section: Section,
   node: GraphNode,
   facts: ReturnType<typeof nodeFacts>,
-  options: { qualifiedTitle: string; savePoint?: ActiveSavePoint; counterFlags?: ReadonlySet<number> },
+  options: {
+    qualifiedTitle: string
+    savePoint?: ActiveSavePoint
+    counterFlags?: ReadonlySet<number>
+    steamMenusLoading?: boolean
+  },
 ): NodeSemanticProjection {
   const { model } = facts
   const { qualifiedTitle, savePoint } = options
@@ -417,6 +438,30 @@ export function projectNodeSemantics(
     ),
   }
 
+  const waitingReturnLabels = Boolean(options.steamMenusLoading && facts.returns.length > 0)
+  const visibleJumps = facts.jumps.filter(
+    (jump) =>
+      !(jump.kind === 'retry' && jump.target.nodeId === facts.parentRetry?.parentId) &&
+      !(waitingReturnLabels && jump.kind === 'menuReturn'),
+  )
+  const replayJumps = visibleJumps.filter((jump) => jump.kind !== 'transition')
+  const transitionJumps = visibleJumps.filter((jump) => jump.kind === 'transition')
+  const hasReplayOutcomes = replayJumps.length > 0 || Boolean(facts.reduced || facts.parentRetry)
+  const replay: ReplayProjection = {
+    waitingReturnLabels,
+    replayJumps,
+    transitionJumps,
+    hasReplayOutcomes,
+  }
+  const directOutcome: DirectOutcomeProjection | undefined =
+    model.semanticKind === 'choice-option' && hasReplayOutcomes
+      ? {
+          parentRetry: facts.parentRetry,
+          reduced: facts.reduced,
+          replayJumps,
+        }
+      : undefined
+
   const tail: SemanticBlockKind[] = ['jumps', 'routes', 'commentNote', 'paths', 'events', 'referenced']
   const blocks: SemanticBlockKind[] =
     model.semanticKind === 'condition'
@@ -438,6 +483,7 @@ export function projectNodeSemantics(
           ...(savePoint ? (['savePoint'] as const) : []),
           'source',
           'explanation',
+          ...(directOutcome ? (['directOutcome'] as const) : []),
           'branches',
           ...tail,
           'rules',
@@ -451,6 +497,8 @@ export function projectNodeSemantics(
     parentContext,
     conditionBasis,
     savePoint,
+    replay,
+    directOutcome,
     blocks,
   }
 }
