@@ -12,6 +12,8 @@
 import { boundMenus } from '@clannad/core/menu-table'
 import { loadGuide } from '../planner/guide-loader.ts'
 import { generateSearchIndexes } from './generate-search.ts'
+import { generateGraph } from '../planner/generate-planner.ts'
+import { localizedNodeIndexes } from '../planner/guide-index.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -49,9 +51,6 @@ interface SectionNode {
   id: string
   textId: string
   choiceRef?: { sectionId: string; nodeId: string }
-  endingMeta?: {
-    guideNoteRefs?: CommentSelectRef[]
-  }
   comment?: {
     selectRefs?: CommentSelectRef[]
     optionGroups?: { choices: CommentChoice[] }[]
@@ -61,11 +60,6 @@ interface SectionNode {
 interface Section {
   sectionId: string
   nodes: SectionNode[]
-}
-
-interface NodeIndexEntry {
-  sectionId: string
-  text: string
 }
 
 const [depot] = process.argv.slice(2)
@@ -156,10 +150,7 @@ const choicesByNode: Record<Language, Map<string, Set<string>>> = {
   en: new Map(),
 }
 const guide = loadGuide()
-const nodeIndexes = Object.fromEntries(languages.map((lang) => [lang, guide.buildNodeIndex(lang)])) as Record<
-  Language,
-  Record<string, NodeIndexEntry>
->
+const nodeIndexes = localizedNodeIndexes(guide, generateGraph(guide).graph.endingSummaries)
 const menus = boundMenus(guide.menuTable)
 const catalog = Object.fromEntries(languages.map((lang) => [lang, guide.chunkValues(lang, 'menus')])) as Record<
   Language,
@@ -306,10 +297,10 @@ for (const section of sections) {
     if (node.choiceRef) choiceRefNodes.push({ sectionId: section.sectionId, node })
   }
 }
-const searchIndexes = generateSearchIndexes(guide)
+const searchIndexes = generateSearchIndexes(guide, undefined, nodeIndexes)
 
 for (const lang of languages) {
-  const nodeIndex = guide.buildNodeIndex(lang)
+  const nodeIndex = nodeIndexes[lang]
   const searchLabels = new Map(searchIndexes[lang].docs.map((doc) => [doc.nodeId, doc.text]))
   const catalogs = new Map(
     sections.map(({ sectionId }) => [sectionId, guide.chunkValues(lang, 'sections/' + sectionId)]),
@@ -383,20 +374,22 @@ for (const lang of languages) {
     for (const node of section.nodes) {
       // A linkable comment reference resolves live from node-index, so the
       // target label itself must match the official Steam choice text.
-      for (const [label, refs] of [
-        ['comment selectRef', node.comment?.selectRefs ?? []],
-        ['ending guideNoteRef', node.endingMeta?.guideNoteRefs ?? []],
-      ] as const) {
-        for (const [index, ref] of refs.entries()) {
-          if (ref.kind !== 'node' || !ref.nodeId) continue
-          const expected = choicesByNode[lang].get(ref.nodeId)
-          if (!expected) continue
-          const id = `${lang} ${label} ${section.sectionId}/${node.id}[${index}] -> ${ref.nodeId}`
-          selectRefsChecked[lang]++
-          const canonical = normalize(nodeIndex[ref.nodeId]?.text)
-          if (!canonical) gaps.push(id)
-          else if (!expected.has(canonical)) differences.push(id)
-        }
+      function checkRef(label: string, index: number, nodeId: string, text?: string) {
+        const expected = choicesByNode[lang].get(nodeId)
+        if (!expected) return
+        const id = `${lang} ${label} ${section.sectionId}/${node.id}[${index}] -> ${nodeId}`
+        selectRefsChecked[lang]++
+        const actual = normalize(text)
+        if (!actual) gaps.push(id)
+        else if (!expected.has(actual)) differences.push(id)
+      }
+      for (const [index, ref] of (node.comment?.selectRefs ?? []).entries()) {
+        if (ref.kind === 'node' && ref.nodeId)
+          checkRef('comment selectRef', index, ref.nodeId, nodeIndex[ref.nodeId]?.text)
+      }
+      for (const [index, segment] of (nodeIndex[node.id]?.endingMeta?.guideNoteSegments ?? []).entries()) {
+        if (segment.kind === 'ref' && segment.ref.kind === 'node')
+          checkRef('ending summary link', index, segment.ref.nodeId, segment.text)
       }
       // Choice-path chips read the target option's canonical label too.
       for (const group of node.comment?.optionGroups ?? []) {
@@ -423,7 +416,7 @@ console.log(`Menu labels compared: ${JSON.stringify(checked)}`)
 console.log(`Shared P52 practice labels compared: ${JSON.stringify(sharedPracticeChecked)}`)
 console.log(`Choice cards compared across the chart, node index and search: ${JSON.stringify(chartChecked)}`)
 console.log(`ChoiceRef cards resolved via canonical target: ${JSON.stringify(choiceRefChecked)}`)
-console.log(`Comment select refs resolved from their node: ${JSON.stringify(selectRefsChecked)}`)
+console.log(`Comment and ending summary choice references: ${JSON.stringify(selectRefsChecked)}`)
 console.log(`Choice path chips resolved from their node: ${JSON.stringify(optionChipsChecked)}`)
 for (const id of gaps) console.log(`EVIDENCE_GAP ${id}`)
 for (const id of differences) console.log(`ERROR ${id}`)

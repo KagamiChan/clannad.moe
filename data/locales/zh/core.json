@@ -189,6 +189,23 @@
     "option.sisters.special": "杏会参与{0}，有机会触发杏的仓库剧情 B（特殊版）。在{1}中不能再选椋。",
     "option.sisters.standard": "杏会参与{0}，有机会触发杏的仓库剧情 A（普通版）。椋会参与{1}。",
     "option.peopleSep": "和",
-    "option.storage": "{0}"
+    "option.storage": "{0}",
+    "endingSummary.repeatOnly": "首次通关获得光玉后，再次通关才会进入本结局。光玉只能获得一次。",
+    "endingSummary.clearRequired": "已达成{target}",
+    "endingSummary.clearAbsent": "尚未达成{target}",
+    "endingSummary.choiceAt": "{menu} → {options}",
+    "endingSummary.choiceOrSkip": "若出现{menu} → {options}",
+    "endingSummary.skipMenu": "未出现选项 · {menu}",
+    "endingSummary.observed": "已触发{node}",
+    "endingSummary.notObserved": "未触发{node}",
+    "endingSummary.conditionBranch": "自动判定 · {card} → {branch}",
+    "endingSummary.anyPath": "至少满足下列一项\n– {items}",
+    "endingSummary.firstClear": "首次通关可获得{items}。",
+    "endingSummary.conditional": "可额外获得（每颗限一次） · {items}",
+    "endingSummary.collectLater": "达成本结局后，可在前往{ending}的途中获得{orb}。",
+    "endingSummary.spend": "只能许愿一次，消耗 1 颗光玉。",
+    "endingSummary.automatic": "首次满足这些条件时，自动进入本结局。",
+    "endingSummary.onReplay": "再次游玩时 · {path}",
+    "endingSummary.afterEnding": "达成{ending} 后再次游玩 · {path}"
   }
 }

@@ -50,6 +50,7 @@ export type PlannerNode = {
 }
 type PlannerPreferences = { preferred: string[]; explore: string[]; schoolOrder: number[] }
 export type PlannerData = PlannerGraph & {
+  endingSummaries: EndingSummaryProjection[]
   completionKeys: Record<string, string[]>
   preferences: PlannerPreferences
   saveDates: Record<string, string>
@@ -72,6 +73,8 @@ export type EndingSummaryAward = {
   spend?: boolean
   firstClearOnly?: boolean
   conditional?: boolean
+  requiredEnding?: string
+  via?: [from: string, to: string][]
 }
 
 export type EndingSummaryConditionCard = {

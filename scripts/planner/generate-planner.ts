@@ -29,8 +29,7 @@ function clear(flag: number, matches = true): PersistentGate {
 
 export function generatePlanner(guide = loadGuide()): PlannerData {
   const { graph } = generateGraph(guide)
-  const withTransfers = { ...graph, transfers: historySets(graph).schoolTransfers() }
-  const compiled = { ...withTransfers, endingSummaries: projectEndingSummaries(withTransfers, guide.sections.values()) }
+  const compiled = { ...graph, transfers: historySets(graph).schoolTransfers() }
   const completionKeys: PlannerData['completionKeys'] = {}
   for (const target of graph.targets) {
     completionKeys[target.id] = [target.eventKey ?? target.id]
@@ -516,7 +515,7 @@ export function generateGraph(guide = loadGuide()) {
     replayClear,
     spend,
   }
-  return { graph, source }
+  return { graph: { ...graph, endingSummaries: projectEndingSummaries(graph, source) }, source }
 }
 
 function deriveSavePoints(graph: PlannerGraph) {
