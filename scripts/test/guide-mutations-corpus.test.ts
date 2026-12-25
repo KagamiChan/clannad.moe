@@ -257,8 +257,12 @@ test('mutation corpus, scope gating, and worker concurrency bounds reject invali
 
     const corpus = loadMutationCorpus()
     assert.deepEqual(
-      corpus.mutations.filter((m) => shouldRunPlannerExport(m)).map((m) => m.id),
-      ['target-rule-tomoyo-0520-wrong-clear-flag', 'route-deadline-apr15-0050-false-last-chance'],
+      new Set(corpus.mutations.filter((m) => shouldRunPlannerExport(m)).map((m) => m.id)),
+      new Set([
+        'combo-conflicting-clear',
+        'target-rule-tomoyo-0520-wrong-clear-flag',
+        'route-deadline-apr15-0050-false-last-chance',
+      ]),
     )
     assert.equal(needsPlannerGraph({ scope: {} }), true)
     assert.equal(needsPlannerGraph({ scope: { only: 'planner' } }), true)
