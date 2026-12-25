@@ -768,6 +768,27 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       }
       return cached
     }
+    const historyKeys = new WeakMap<History, string>()
+    const historyKey = (history: History) => {
+      let cached = historyKeys.get(history)
+      if (cached === undefined) {
+        const names = Object.keys(history)
+        if (!names.length) {
+          cached = ''
+        } else {
+          names.sort()
+          let out = ''
+          for (const name of names) {
+            const value = history[name]
+            if (value === undefined) continue
+            out += '\0' + name + (value === null ? '!' : '=' + value)
+          }
+          cached = out
+        }
+        historyKeys.set(history, cached)
+      }
+      return cached
+    }
     const baseKey = (id: string, state: State) => {
       let result = id + '|' + state.orbs + '|' + state.clears + '|' + state.checked
       if (!knownStart) result += '|' + initial.orbs + '|' + initial.clears
@@ -803,11 +824,45 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       let budget = Infinity
       let replaying = false
       let work = 0
+      const replayCache = hooks?.replayCacheHits ? new Map<string, Visit | undefined>() : undefined
+      function fullStateKey(id: string, state: State) {
+        let key =
+          id +
+          '|' +
+          state.orbs +
+          '|' +
+          state.clears +
+          '|' +
+          state.checked +
+          (!knownStart ? '|' + initial.orbs + '|' + initial.clears : '') +
+          '|' +
+          (state.orbOptions === allCounts ? '' : state.orbOptions.join(',')) +
+          '|' +
+          evidenceKey(state.evidence) +
+          '|c:' +
+          historyKey(state.current) +
+          '|s:' +
+          historyKey(state.school)
+        const scc = cycleFacts.get(id)
+        if (scc && inStack.size) {
+          const stack: string[] = []
+          for (const frameKey of inStack.keys()) {
+            const sep = frameKey.indexOf('|')
+            const frameNode = sep === -1 ? frameKey : frameKey.slice(0, sep)
+            if (cycleFacts.get(frameNode) === scc) stack.push(frameKey)
+          }
+          if (stack.length) key += '|k:' + stack.sort().join('\0')
+        }
+        return key
+      }
       function uncachedVisit(id: string, previous: State) {
         const remaining = budget
+        const outerActive = active
         replaying = true
         budget = Infinity
+        active = undefined
         const verified = solve(id, previous)
+        active = outerActive
         budget = remaining
         replaying = false
         return verified
@@ -867,6 +922,8 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       }
       function solve(id: string, previous: State): Visit | undefined {
         if (--budget < 0 || id === skip || forbidden?.has(id) || !relevant.has(id)) return
+        const replayKey = replaying && replayCache ? fullStateKey(id, previous) : undefined
+        if (replayKey !== undefined && replayCache!.has(replayKey)) return replayCache!.get(replayKey)
         const parent = active
         const depth = inStack.size
         const frame = { depth, low: depth, reads: 0n, written: 0n, pre: 0n }
@@ -880,6 +937,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           hooks.unreachable(targetId, skip, id, previous, keys, routes, forbidden, after)
         ) {
           active = parent
+          if (replayKey !== undefined) replayCache!.set(replayKey, undefined)
           return
         }
         const result = explore(id, previous, frame)
@@ -888,6 +946,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           parent.low = Math.min(parent.low, frame.low)
           parent.reads |= frame.pre | (frame.reads & ~frame.written)
         }
+        if (replayKey !== undefined) replayCache!.set(replayKey, result)
         return result
       }
       function explore(id: string, previous: State, frame: SearchFrame): Visit | undefined {

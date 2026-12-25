@@ -4,6 +4,6 @@ import {
   partitionReversingRankingTargets,
 } from './planner-reversing-ranking-helper.ts'
 
-test('reversing ranking preserves feasibility across school-life targets and starting states', () => {
-  assertReversingRankingPreservesFeasibility(partitionReversingRankingTargets().school)
+test('reversing ranking preserves feasibility across school-life targets and starting states (part 1)', () => {
+  assertReversingRankingPreservesFeasibility(partitionReversingRankingTargets().schoolHalves[0])
 })

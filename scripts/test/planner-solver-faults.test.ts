@@ -245,3 +245,45 @@ test('mid-game resume keeps join caches bounded, canonicalizes join keys, and re
   assert.equal(joinMisses, joinsSize)
   assert.ok((joinsSize ?? 99) <= 3, `expected canonical joins reuse, got ${joinsSize}`)
 })
+
+test('replay cache isolates non-root start candidates with different initial persistent state', () => {
+  const eventGate = (key: string) => ({
+    kind: 'progress' as const,
+    requirement: { kind: 'event' as const, key },
+    matches: true,
+  })
+  const graph = fixture([
+    { id: 'X', section: 0, menu: true, edges: [{ to: 'A' }, { to: 'B' }] },
+    { id: 'A', section: 0, pick: ['M1', 'A'], edges: [{ to: 'C' }] },
+    { id: 'B', section: 0, pick: ['M1', 'B'], award: { flag: 1, orbs: 0 }, edges: [{ to: 'D' }] },
+    { id: 'C', section: 0, pick: ['M2', 'C'], edges: [{ to: 'R' }] },
+    { id: 'D', section: 0, pick: ['M2', 'D'], edges: [{ to: 'R' }] },
+    {
+      id: 'R',
+      section: 0,
+      menu: true,
+      gates: [{ kind: 'progress', requirement: { kind: 'orbs', exact: 0 }, matches: true }],
+      award: { flag: 1, orbs: 0 },
+      edges: [{ to: 'P1' }, { to: 'P2' }],
+    },
+    { id: 'P1', section: 0, gates: [eventGate('evt1'), eventGate('evt2')], edges: [{ to: 'M' }] },
+    { id: 'P2', section: 0, gates: [eventGate('evt1')], edges: [{ to: 'M' }] },
+    {
+      id: 'M',
+      section: 0,
+      edges: [
+        { to: 'end', gates: [accepts('M1', 'B')] },
+        { to: 'bad', gates: [accepts('M1', 'A')] },
+      ],
+    },
+    { id: 'bad', section: 0, edges: [{ to: 'end', gates: [accepts('M2', 'D')] }] },
+    endNode,
+  ])
+  graph.questions = { M1: ['A', 'B'], M2: ['C', 'D'] }
+
+  const expected = uncached(graph).plan('end', [], { start: 'R' })
+  const actual = createPathPlanner(graph, 'normal', { replayCacheHits: true }).plan('end', [], { start: 'R' })
+  assert.equal(expected.status, 'blocked')
+  assert.deepEqual(expected.missing, [eventGate('evt1'), accepts('M1', 'B')])
+  assert.deepEqual(actual, expected)
+})
