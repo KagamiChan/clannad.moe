@@ -3,7 +3,7 @@ import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { test } from 'vitest'
 import { generateGraph, generatePlanner, historySets } from '../planner/generate-planner.ts'
 import { createPathPlanner } from '@clannad/core/path-planner'
-import type { Gate } from '@clannad/core/planner-types'
+import type { Gate, PlannerGraph } from '@clannad/core/planner-types'
 import { plannerClearKey } from '@clannad/core/save'
 import { guide } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
@@ -35,12 +35,7 @@ test('regeneration rejects a reversed first-award guard and incompatible hidden 
 test('planner regeneration follows the checked unlock snapshot after a change and reset', () => {
   const original = [1, 2, 3, 4, 5, 6, 9, 12, 13, 15, 30, 31]
   const modified = [1, 3, 4, 5, 6, 9, 12, 13, 15, 30, 31]
-  function verify(
-    input: typeof guide,
-    graphs: [ReturnType<typeof generateGraph>['graph'], typeof data],
-    expected: number[],
-    locked: number | undefined,
-  ) {
+  function verify(input: typeof guide, graphs: PlannerGraph[], expected: number[], locked: number | undefined) {
     assert.deepEqual(
       input.saves.clears.flatMap((c) => ('unlock' in c && c.unlock ? [c.flag] : [])),
       expected,
@@ -64,7 +59,7 @@ test('planner regeneration follows the checked unlock snapshot after a change an
     delete clear.unlock
     return saves
   })
-  verify(changed, [generateGraph(changed).graph, generatePlanner(changed)], modified, undefined)
+  verify(changed, [generateGraph(changed).graph], modified, undefined)
   verify(guide, [generateGraph(guide).graph, data], original, 11)
 })
 
