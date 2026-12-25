@@ -9,13 +9,13 @@ import type { PlannerData } from '@clannad/core/planner-types'
 import { loadGuide } from './guide-loader.ts'
 
 type FaultCase = {
-  readonly file?: string
-  readonly original?: string
-  readonly replacement?: string
-  readonly mutateGraph?: (graph: PlannerData) => PlannerData
+  readonly file: string
+  readonly original: string
+  readonly replacement: string
   // True when the fault can affect generatePlanner(guide) output (including derived graph fields);
-  // false when strictly confined to post-compilation export or a single-node graph patch.
+  // false only when strictly confined to post-compilation export.
   readonly recompilesGraph: boolean
+  // Only valid for pure post-compilation export faults (recompilesGraph: false) that do not affect resumes or hints.
   readonly skipHintsAndResumes?: boolean
 }
 
@@ -34,27 +34,17 @@ const cases: Record<string, FaultCase> = {
     recompilesGraph: true,
   },
   repeat: {
-    mutateGraph(graph) {
-      return {
-        ...graph,
-        nodes: graph.nodes.map((n) => (n.id === 'tomoyo_0923' ? { ...n, edges: [] } : n)),
-      }
-    },
-    recompilesGraph: false,
-    skipHintsAndResumes: true,
+    file: 'generate-planner.ts',
+    original: 'const graph = {',
+    replacement: "nodes.find((n) => n.id === 'tomoyo_0923')!.edges = []; const graph = {",
+    recompilesGraph: true,
   },
   // Use a flag still clear on the witnessed repeat, so the update really increments.
   'repeat-orb': {
-    mutateGraph(graph) {
-      return {
-        ...graph,
-        nodes: graph.nodes.map((n) =>
-          n.id === 'tomoyo_0923' ? { ...n, award: { flag: graph.replayClear, orbs: 1 } } : n,
-        ),
-      }
-    },
-    recompilesGraph: false,
-    skipHintsAndResumes: true,
+    file: 'generate-planner.ts',
+    original: 'const graph = {',
+    replacement: "nodes.find((n) => n.id === 'tomoyo_0923')!.award = { flag: replayClear, orbs: 1 }; const graph = {",
+    recompilesGraph: true,
   },
   scope: {
     file: 'generate-planner.ts',
@@ -67,7 +57,7 @@ const cases: Record<string, FaultCase> = {
     file: 'path-planner.ts',
     original: '.filter(([key]) => !after || sectionOf(key) === sectionOf(start))',
     replacement: '.filter(([key, value]) => value !== null && (!after || sectionOf(key) === sectionOf(start)))',
-    recompilesGraph: false,
+    recompilesGraph: true,
   },
   'fuuko-exclude': {
     file: 'generate-planner.ts',
@@ -75,14 +65,12 @@ const cases: Record<string, FaultCase> = {
     replacement:
       "const excluded = target.id === 'fuuko_0850' ? [] : (rule.exclude ?? []).flatMap((id) => not(picked(id))(true)[0])",
     recompilesGraph: true,
-    skipHintsAndResumes: true,
   },
   'tomoyo-clear': {
     file: 'generate-planner.ts',
     original: 'const flag = rule.clear',
     replacement: "const flag = target.id === 'tomoyo_0520' ? undefined : rule.clear",
     recompilesGraph: true,
-    skipHintsAndResumes: true,
   },
   'tomoyo-group': {
     file: 'generate-planner.ts',
@@ -90,21 +78,18 @@ const cases: Record<string, FaultCase> = {
     replacement:
       "const tests = (target.id === 'tomoyo_0520' ? rule.groups.slice(1) : rule.groups).map((group) => any(...group.map(picked)))",
     recompilesGraph: true,
-    skipHintsAndResumes: true,
   },
   'apr22-exactly-one': {
     file: 'generate-planner.ts',
     original: 'if (rule.exactlyOne) {',
     replacement: "if (rule.exactlyOne && target.id !== 'apr22_0870') {",
     recompilesGraph: true,
-    skipHintsAndResumes: true,
   },
   'apr22-exclude': {
     file: 'generate-planner.ts',
     original: 'for (const id of rule.exclude ?? []) tests.push(not(picked(id)))',
     replacement: "for (const id of target.id === 'apr22_0870' ? [] : (rule.exclude ?? [])) tests.push(not(picked(id)))",
     recompilesGraph: true,
-    skipHintsAndResumes: true,
   },
   'event-key': {
     file: 'export-planner-graph.ts',
@@ -134,7 +119,7 @@ function installHooks() {
       const url = new URL(resolved.url)
       if (
         url.protocol === 'file:' &&
-        ((file && url.pathname.endsWith('/' + file)) ||
+        (url.pathname.endsWith('/' + file) ||
           url.pathname.endsWith('/export-planner-graph.ts') ||
           url.pathname.endsWith('/generate-planner.ts'))
       ) {
@@ -150,9 +135,7 @@ function installHooks() {
       const entry = cases[fault]
       if (!entry) throw Error('Unknown planner fault: ' + fault)
       const { file, original, replacement } = entry
-      if (!file || original === undefined || replacement === undefined || !parsed.pathname.endsWith('/' + file)) {
-        return next(url, context)
-      }
+      if (!parsed.pathname.endsWith('/' + file)) return next(url, context)
       parsed.search = ''
       const source = readFileSync(parsed, 'utf8')
       if (source.split(original).length !== 2) throw Error('Expected one mutation site in ' + file)
@@ -201,12 +184,12 @@ async function runFault(
   const entry = cases[fault]
   if (!entry) throw Error('Unknown planner fault: ' + fault)
   const exporterUrl = new URL('./export-planner-graph.ts', import.meta.url)
-  if (entry.file) exporterUrl.searchParams.set('fault', fault)
+  exporterUrl.searchParams.set('fault', fault)
   const { buildPlannerExport } = (await import(exporterUrl.href)) as typeof import('./export-planner-graph.ts')
-  const skipHintsAndResumes = Boolean(entry.skipHintsAndResumes)
-  const options = skipHintsAndResumes ? { skipHintsAndResumes: true } : {}
-  const graph = entry.recompilesGraph ? undefined : entry.mutateGraph ? entry.mutateGraph(baseGraph) : baseGraph
-  const exported = buildPlannerExport(guide, graph, options)
+  const skipHintsAndResumes = !entry.recompilesGraph && Boolean(entry.skipHintsAndResumes)
+  const exported = entry.recompilesGraph
+    ? buildPlannerExport(guide)
+    : buildPlannerExport(guide, baseGraph, skipHintsAndResumes ? { skipHintsAndResumes: true } : {})
   const json = JSON.stringify(exported) + '\n'
   assert.notDeepEqual(
     compiled(JSON.parse(json) as Record<string, unknown>, skipHintsAndResumes),
