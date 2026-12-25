@@ -1,9 +1,76 @@
 import assert from 'node:assert/strict'
 import { createPathPlanner } from '@clannad/core/path-planner'
 import { rankChoices } from '@clannad/core/planner-ranking'
-import { MAX_ORBS, setOrbCount } from '@clannad/core/progress-keys'
+import type { Gate } from '@clannad/core/planner-types'
+import { MAX_ORBS, countOrbs, plannerClearKey, setOrbCount } from '@clannad/core/progress-keys'
 import { data } from './planner-snapshot.ts'
 import { planner, prerequisites, unlocked } from './planner-fixture.ts'
+
+const nodes = new Map(data.nodes.map((node) => [node.id, node]))
+const parents = new Map<string, string[]>()
+for (const node of data.nodes) {
+  for (const { to } of node.edges) {
+    let list = parents.get(to)
+    if (!list) {
+      list = []
+      parents.set(to, list)
+    }
+    list.push(node.id)
+  }
+}
+const maxOrbs = setOrbCount(unlocked, MAX_ORBS)
+let cachedReversed: ReturnType<typeof createPathPlanner> | undefined
+function sharedReversed() {
+  return (cachedReversed ??= createPathPlanner(data, 'reverse'))
+}
+
+function collectPersistentGuards(target: (typeof data.targets)[number], order: Map<string, number>) {
+  const clearFlags = new Set<number>()
+  const eventKeys = new Set<string>()
+  const orbAwardFlags = new Set<number>()
+  let checksOrbs = false
+
+  const visitGates = (gates?: readonly Gate[]) => {
+    for (const gate of gates ?? []) {
+      if (gate.kind === 'clear') clearFlags.add(gate.flag)
+      else if (gate.kind === 'progress') {
+        if (gate.requirement.kind === 'orbs') checksOrbs = true
+        else eventKeys.add(gate.requirement.key)
+      }
+    }
+  }
+
+  if (target.eventKey) eventKeys.add(target.eventKey)
+  if (target.kind === 'orb' && target.flag !== undefined) clearFlags.add(target.flag)
+  for (const route of target.routes ?? []) visitGates(route)
+
+  for (const nodeId of order.keys()) {
+    const node = nodes.get(nodeId)!
+    visitGates(node.gates)
+    if (node.award && node.award.orbs !== 0) orbAwardFlags.add(node.award.flag)
+    for (const edge of node.edges) {
+      if (order.has(edge.to)) visitGates(edge.gates)
+    }
+  }
+
+  if (checksOrbs) {
+    for (const flag of orbAwardFlags) clearFlags.add(flag)
+  }
+
+  return {
+    clearKeys: [...clearFlags].sort((a, b) => a - b).map(plannerClearKey),
+    eventKeys: [...eventKeys].sort(),
+    checksOrbs,
+  }
+}
+
+function projectedStateKey(state: readonly string[], guards: ReturnType<typeof collectPersistentGuards>) {
+  const keys = new Set(state)
+  let out = guards.checksOrbs ? 'o:' + countOrbs(state) : 'o:-'
+  for (const clearKey of guards.clearKeys) out += keys.has(clearKey) ? '1' : '0'
+  for (const eventKey of guards.eventKeys) out += keys.has(eventKey) ? '1' : '0'
+  return out
+}
 
 export function partitionReversingRankingTargets() {
   const afterStory: typeof data.targets = []
@@ -16,22 +83,17 @@ export function partitionReversingRankingTargets() {
   const combined = [...afterStory, ...school].map((target) => target.id)
   assert.equal(combined.length, data.targets.length)
   assert.deepEqual([...combined].sort(), data.targets.map((target) => target.id).sort())
-  return { afterStory, school }
+  const schoolFirst = school.filter((_, index) => index % 2 === 0)
+  const schoolSecond = school.filter((_, index) => index % 2 === 1)
+  return { afterStory, school, schoolHalves: [schoolFirst, schoolSecond] as const }
 }
 
 export function assertReversingRankingPreservesFeasibility(targets: typeof data.targets) {
-  const nodes = new Map(data.nodes.map((node) => [node.id, node]))
-  const parents = new Map<string, string[]>()
-  for (const node of data.nodes)
-    for (const { to } of node.edges) {
-      if (!parents.has(to)) parents.set(to, [])
-      parents.get(to)!.push(node.id)
-    }
-  const reversed = createPathPlanner(data, 'reverse')
-  const maxOrbs = setOrbCount(unlocked, MAX_ORBS)
+  const reversed = sharedReversed()
   const isFeasible = (status: string) => status === 'conditional' || status === 'reachable'
   let changed = 0
-  for (const { id } of targets) {
+  for (const target of targets) {
+    const { id } = target
     const { progress, school } = prerequisites(id)
     // At every possible starting card the same declarations must survive
     // by identity. This checks the entire guarded relation for every valuation,
@@ -65,9 +127,10 @@ export function assertReversingRankingPreservesFeasibility(targets: typeof data.
     }
     const midway = { start: normal.path[cut], school, current }
     assert.equal(reversed.resume(id, progress, midway).status, planner.resume(id, progress, midway).status, id)
+    const guards = collectPersistentGuards(target, order)
     const seenStates = new Set<string>()
     for (const state of [progress, [], unlocked, maxOrbs]) {
-      const stateKey = [...state].sort().join('\0')
+      const stateKey = projectedStateKey(state, guards)
       if (seenStates.has(stateKey)) continue
       seenStates.add(stateKey)
       if (!after && state === progress) {

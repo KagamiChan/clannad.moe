@@ -14,18 +14,18 @@ function partitionTargets(targets: typeof data.targets, count: number): (typeof 
   const nodes = new Map(data.nodes.map((node) => [node.id, node]))
   const shards: (typeof data.targets)[] = Array.from({ length: count }, () => [])
   // Shard 0 also runs the fixed resume history checks below, so start it with a base load.
-  const loads = Array.from({ length: count }, (_, index) => (index === 0 ? 30 : 0))
+  const loads = Array.from({ length: count }, (_, index) => (index === 0 ? 22 : 0))
   const weighted = targets.map((target, index) => {
     const section = data.sections[nodes.get(target.id)!.section]
     const weight =
       section !== 'after-story'
         ? 1
         : target.kind === 'ending'
-          ? 150
+          ? 4
           : target.kind === 'true'
-            ? 100
+            ? 3
             : target.kind === 'orb'
-              ? 10
+              ? 2
               : 1
     return { target, index, weight }
   })
@@ -133,7 +133,7 @@ test('cached plans and recovery agree with uncached replay across the corpus and
   const unreachable = unreachableFactory()
   const referenceOptions = {
     replayCacheHits: true,
-    unreachableThreshold: 1000,
+    unreachableThreshold: 0,
     unreachable,
     disableRecoveryWorkspace: true,
     disableWitnessCache: true,

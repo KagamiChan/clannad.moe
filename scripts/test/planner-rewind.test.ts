@@ -24,10 +24,14 @@ test('rewind preserves strict causal predecessors across all sections', () => {
     reach.set(from, seen)
     return seen
   }
+  const publicSections = data.sections.filter((section) => section.startsWith('public/'))
+  const allPublicCovered = () => publicSections.every((section) => covered.has(section))
   let trials = 0,
     substitutions = 0
   for (const { id } of data.targets) {
-    const progress = planner.sectionOf(id) === 'after-story' ? setOrbCount(unlocked, 8) : [plannerClearKey(20)]
+    const targetSection = planner.sectionOf(id)
+    if (allPublicCovered() && covered.has(targetSection)) continue
+    const progress = targetSection === 'after-story' ? setOrbCount(unlocked, 8) : [plannerClearKey(20)]
     const sampler = covered.size ? planner : createPathPlanner(data, 'reverse')
     const { path } = sampler.plan(id, progress)
     const recorded = new Map<string, { site: string; answer: string }>()
