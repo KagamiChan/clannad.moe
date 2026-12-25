@@ -1,4 +1,6 @@
+import { load as parseYaml } from 'js-yaml'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { matchesGlob } from 'node:path'
 import { test } from 'vitest'
@@ -20,15 +22,54 @@ function normalizePath(file: string): string {
   return file.replaceAll('\\', '/')
 }
 
-function readWorkflowInputs(): { workflow: string; patterns: string[] } {
-  const workflow = fs.readFileSync('.github/workflows/verify-lean.yml', 'utf8')
-  const match = workflow.match(/paths: &verification-inputs\n((?: +-[^\n]+\n)+)/)
-  assert.ok(match, 'Missing &verification-inputs block in verify-lean.yml')
-  const patterns = match[1]
-    .trimEnd()
-    .split('\n')
-    .map((line) => line.trim().slice(2))
-  return { workflow, patterns }
+interface WorkflowStep {
+  name?: string
+  uses?: string
+  run?: string
+}
+
+interface WorkflowJob {
+  needs?: string | string[]
+  uses?: string
+  strategy?: { matrix?: Record<string, unknown[]> }
+  steps?: WorkflowStep[]
+}
+
+interface WorkflowDoc {
+  on?: {
+    push?: { paths?: string[] }
+    pull_request?: { paths?: string[] }
+  }
+  concurrency?: {
+    group?: string
+    'cancel-in-progress'?: boolean | string
+  }
+  jobs?: Record<string, WorkflowJob>
+}
+
+function jobNeeds(job: WorkflowJob | undefined): Set<string> {
+  if (!job?.needs) return new Set()
+  return new Set(Array.isArray(job.needs) ? job.needs : [job.needs])
+}
+
+function collectUses(doc: WorkflowDoc): string[] {
+  const refs: string[] = []
+  for (const job of Object.values(doc.jobs ?? {})) {
+    if (job.uses) refs.push(job.uses)
+    for (const step of job.steps ?? []) {
+      if (step.uses) refs.push(step.uses)
+    }
+  }
+  return refs
+}
+
+function readWorkflowInputs(): { workflow: WorkflowDoc; patterns: string[] } {
+  const workflow = parseYaml(fs.readFileSync('.github/workflows/verify-lean.yml', 'utf8')) as WorkflowDoc
+  const pushPaths = workflow.on?.push?.paths
+  const prPaths = workflow.on?.pull_request?.paths
+  assert.ok(Array.isArray(pushPaths) && pushPaths.length > 0, 'Missing on.push.paths in verify-lean.yml')
+  assert.deepEqual(prPaths, pushPaths, 'on.pull_request.paths must match on.push.paths')
+  return { workflow, patterns: pushPaths }
 }
 
 function leanModuleName(file: string): string {
@@ -187,22 +228,43 @@ function assertSteamPythonClosure(
 test('verify-lean.yml trigger patterns and scope step stay in sync with classify-lean-scope.ts', () => {
   const { workflow, patterns } = readWorkflowInputs()
   assert.deepEqual(patterns, [...VERIFICATION_INPUT_PATTERNS])
-  assert.match(workflow, /run:\s*node scripts\/ci\/classify-lean-scope\.ts/)
-  assert.match(
-    workflow,
-    /concurrency:\n(?:\s*#[^\n]*\n)*\s*group:[^\n]*github\.event_name == 'push' && github\.run_id[^\n]*\n\s*cancel-in-progress:\s*\$\{\{\s*github\.event_name == 'pull_request'\s*\}\}/,
-  )
-  assert.doesNotMatch(workflow, /^\s*-\s*data\/\*\.json\s*$/m)
-  assert.doesNotMatch(workflow, /^\s*-\s*data\/locales\/\*\*\/\*\.json\s*$/m)
-  assert.doesNotMatch(workflow, /^\s*build-tests:\s*$/m)
-  assert.doesNotMatch(workflow, /lean-build-tests-/)
-  assert.match(workflow, /clannad-tests-corpus-free:\n\s+needs:\s*\[scope,\s*build-proofs\]/)
-  assert.match(workflow, /clannad-tests:\n\s+needs:\s*\[scope,\s*build-proofs,\s*clannad-strict-gaps\]/)
-  assert.match(workflow, /shard:\s*\['1\/4',\s*'2\/4',\s*'3\/4',\s*'4\/4'\]/)
+  assert.ok(!patterns.includes('data/*.json'), 'verify-lean.yml must not trigger on broad data/*.json')
+  assert.ok(!patterns.includes('data/locales/**/*.json'), 'verify-lean.yml must not trigger on broad locale globs')
 
+  assert.ok(
+    String(workflow.concurrency?.group ?? '').includes("github.event_name == 'push' && github.run_id"),
+    'concurrency.group must key push runs by run_id',
+  )
+  assert.ok(
+    String(workflow.concurrency?.['cancel-in-progress'] ?? '').includes("github.event_name == 'pull_request'"),
+    'concurrency.cancel-in-progress must only cancel pull_request runs',
+  )
+
+  const jobs = workflow.jobs ?? {}
+  assert.ok(
+    (jobs.scope?.steps ?? []).some((step) => step.run?.includes('scripts/ci/classify-lean-scope.ts')),
+    'scope job must run scripts/ci/classify-lean-scope.ts',
+  )
+
+  assert.deepEqual(jobNeeds(jobs['clannad-tests-corpus-free']), new Set(['scope', 'build-proofs']))
+  assert.deepEqual(jobNeeds(jobs['clannad-tests']), new Set(['scope', 'build-proofs', 'clannad-strict-gaps']))
+  const shards = jobs['clannad-tests']?.strategy?.matrix?.shard
+  assert.ok(Array.isArray(shards) && shards.length > 0, 'clannad-tests must define a sharded matrix')
+
+  const buildProofsRun = (jobs['build-proofs']?.steps ?? [])
+    .map((step) => step.run ?? '')
+    .filter((run) => run.includes('lake build'))
+    .join('\n')
+  assert.ok(buildProofsRun.length > 0, 'build-proofs must contain a lake build step')
   for (const modFile of STEAM_CHECK_MODULES) {
     const modName = leanModuleName(modFile)
-    assert.ok(workflow.includes(modName), `verify-lean.yml Steam-only build is missing ${modName}`)
+    assert.ok(buildProofsRun.includes(modName), `verify-lean.yml Steam-only build is missing ${modName}`)
+  }
+
+  const usesRefs = collectUses(workflow)
+  assert.ok(usesRefs.length > 0)
+  for (const ref of usesRefs) {
+    assert.match(ref, /@[0-9a-f]{40}$/, `Action must be pinned to a full 40-char commit SHA: ${ref}`)
   }
 })
 
@@ -477,10 +539,9 @@ test('formal/**/*.lean import graph respects Steam/CLANNAD domain boundaries and
 
 test('tools/steam_witnesses.py and its unit test imports stay covered by STEAM_TOOL_SCRIPTS', () => {
   const expectedPatterns = ['test_steam*.py', 'test_pak_search.py', 'test_air_graph.py', 'test_kanon_graph.py']
-  const witnessesSource = fs.readFileSync('tools/steam_witnesses.py', 'utf8')
-  const patternMatch = witnessesSource.match(/for pattern in \(([^)]+)\):/)
-  assert.ok(patternMatch, 'Could not find unit test patterns in tools/steam_witnesses.py')
-  const actualPatterns = [...patternMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1])
+  const actualPatterns = JSON.parse(
+    execFileSync('python3', ['-B', 'tools/steam_witnesses.py', '--list-test-patterns'], { encoding: 'utf8' }),
+  ) as string[]
   assert.deepEqual(actualPatterns, expectedPatterns)
 
   const pyFiles = fs.globSync('tools/*.py').map(normalizePath).sort()

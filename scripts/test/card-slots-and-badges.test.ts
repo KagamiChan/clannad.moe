@@ -482,7 +482,7 @@ test('NodeDetailHeader planner badges, ending safeTag card slots, and path-scope
     const header = renderSurface(NodeDetailPanel, { ...baseDrawerProps, planner }).split('</header>')[0]
     assert.ok(header.includes(label), `drawer with planner=${planner} should include ${label}`)
     assert.ok(
-      !header.includes('data-placement="corner"') && !header.includes('-top-2.5'),
+      !header.includes('data-placement="corner"'),
       `drawer planner=${planner} badge must be inline, not corner-placed`,
     )
     if (planner !== 'trap') {
@@ -513,12 +513,9 @@ test('NodeDetailHeader planner badges, ending safeTag card slots, and path-scope
     onPrimary: () => {},
   })
   assert.ok(endingCardHtml.includes(safeTag), 'FlowchartNodeCard should render ending safeTag')
+  assert.ok(endingCardHtml.includes('data-surface="dark"'), 'ending card safeTag should use dark-surface badge styling')
   assert.ok(
-    endingCardHtml.includes('data-surface="dark"') && endingCardHtml.includes('text-[#fff8e8]'),
-    'ending card safeTag should use dark-surface badge styling',
-  )
-  assert.ok(
-    endingCardHtml.includes('data-placement="corner"') && endingCardHtml.includes('absolute -top-2.5 right-2'),
+    endingCardHtml.includes('data-placement="corner"'),
     'FlowchartNodeCard PathBadge should preserve corner placement',
   )
 

@@ -14,6 +14,7 @@ from steam_references import references
 
 
 ROOT = Path(__file__).resolve().parents[1]
+UNIT_TEST_PATTERNS = ("test_steam*.py", "test_pak_search.py", "test_air_graph.py", "test_kanon_graph.py")
 
 
 def with_scores(rows, roots, gains):
@@ -70,7 +71,7 @@ def run_tests():
     tools_dir = str(Path(__file__).resolve().parent)
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
-    for pattern in ("test_steam*.py", "test_pak_search.py", "test_air_graph.py", "test_kanon_graph.py"):
+    for pattern in UNIT_TEST_PATTERNS:
         suite.addTests(loader.discover(tools_dir, pattern=pattern))
     result = unittest.TextTestRunner(stream=sys.stderr, verbosity=1).run(suite)
     if not result.wasSuccessful():
@@ -83,9 +84,14 @@ def main(argv=None):
                         help="Run Steam Python unit tests before emitting witnesses in the same process.")
     parser.add_argument("--test-only", action="store_true",
                         help="Run Steam Python unit tests and exit without emitting witnesses.")
+    parser.add_argument("--list-test-patterns", action="store_true",
+                        help="Print the Steam Python unit test filename patterns as JSON and exit.")
     parser.add_argument("--output", type=Path,
                         help="Write the witness JSON bundle to a file instead of stdout.")
     args = parser.parse_args(argv)
+    if args.list_test_patterns:
+        print(json.dumps(list(UNIT_TEST_PATTERNS)))
+        return
     if args.test or args.test_only:
         run_tests()
     if args.test_only:

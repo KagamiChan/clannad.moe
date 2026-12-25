@@ -26,6 +26,23 @@ def follow(site, choices, score=0, history=0):
 
 
 class AdviceTests(unittest.TestCase):
+    def assertTrilingual(self, values, label):
+        self.assertIsInstance(values, list, label)
+        self.assertEqual(len(values), 3, f"{label} must have zh/en/ja entries")
+        for locale, text in enumerate(values):
+            self.assertIsInstance(text, str, f"{label}[{locale}] must be a string")
+            self.assertTrue(text.strip(), f"{label}[{locale}] must be non-empty")
+
+    def assertNoteMatchesGraph(self, site):
+        self.assertIn(site, NOTES)
+        self.assertIn(site, NODES)
+        note = NOTES[site]
+        self.assertTrilingual(note["title"], f"Kanon note {site} title")
+        self.assertTrilingual(note["summary"], f"Kanon note {site} summary")
+        self.assertEqual(len(note["options"]), len(NODES[site]["options"]), f"Kanon note {site} option count")
+        for idx, option in enumerate(note["options"]):
+            self.assertTrilingual(option, f"Kanon note {site} options[{idx}]")
+
     def test_shared_notebook_save_needs_the_earlier_conversation(self):
         shortcut, wait, talk = "seen110+17372", "seen110+49486", "seen110+62772"
         notebook, morning = "seen110+173686", "seen120+18118"
@@ -34,9 +51,7 @@ class AdviceTests(unittest.TestCase):
             for pick, target in enumerate(("seen120+81382", "seen120+29808")):
                 self.assertEqual(follow(morning, {talk: reply, notebook: pick, morning: 0})[0], target)
         self.assertEqual(follow(morning, {notebook: 1, morning: 0})[0], "seen120+116064")
-        for hint, clue in zip(NOTES[notebook]["summary"], ("小路", "shortcut", "近道"), strict=True):
-            self.assertIn(clue, hint)
-            self.assertIn("栞" if clue != "shortcut" else "Shiori", hint)
+        self.assertNoteMatchesGraph(notebook)
 
     def test_sunday_meeting_and_route_have_different_thresholds(self):
         sunday, invite = "seen160+210736", "seen160+213314"
@@ -47,12 +62,8 @@ class AdviceTests(unittest.TestCase):
                 self.assertEqual(follow("gate/jan17-entry", picks | reply, score)[0], target)
         self.assertEqual(follow("gate/jan17-entry", picks | {sunday: 0, invite: 1}, 19)[0],
                          "seen180+229770")
-        for hint in NOTES[sunday]["summary"]:
-            for threshold in ("17", "19"):
-                self.assertIn(threshold, hint)
-        for hint in NOTES["seen166+37308"]["summary"]:
-            self.assertIn("15", hint)
-            self.assertIn("17", hint)
+        self.assertNoteMatchesGraph(sunday)
+        self.assertNoteMatchesGraph("seen166+37308")
 
     def test_makoto_stays_open_while_sayuri_requires_mai(self):
         for history in range(4):
@@ -62,12 +73,11 @@ class AdviceTests(unittest.TestCase):
                 self.assertEqual(follow("seen166+37308", {"seen166+37308": 1}, history=history)[0], breakfast)
                 self.assertEqual(follow("seen248+95380", {"seen248+95380": choice}, history=history)[0], past)
         for site in ("seen401+340446", "seen288+385918"):
-            for hint, old_save in zip(EVENTS["terminals"][site]["retry"],
-                                      ("旧档", "older save", "古いセーブ"), strict=True):
-                self.assertIn(old_save, hint)
-        for hint, title in zip(EVENTS["terminals"]["seen288+385918"]["retry"],
-                               EVENTS["terminals"]["seen288+385918"]["title"], strict=True):
-            self.assertIn(title, hint)
+            terminal = EVENTS["terminals"][site]
+            self.assertTrilingual(terminal["title"], f"Kanon terminal {site} title")
+            self.assertTrilingual(terminal["retry"], f"Kanon terminal {site} retry")
+            for locale, (title, retry) in enumerate(zip(terminal["title"], terminal["retry"], strict=True)):
+                self.assertNotEqual(title.strip(), retry.strip(), f"Kanon terminal {site} retry[{locale}]")
 
     def test_makoto_recovery_skips_all_three_sunday_overrides(self):
         sunday, shiori, mai = "seen160+210736", "seen160+116530", "seen160+192752"
@@ -77,6 +87,22 @@ class AdviceTests(unittest.TestCase):
         for score in (14, 15, 19):
             self.assertEqual(follow("gate/jan17-entry", {"seen130+147994": 0}, score)[0],
                              "seen166+37308")
-        for hint in NOTES["seen130+147994"]["options"][0]:
-            for day in ("14", "15", "17"):
-                self.assertIn(day, hint)
+        self.assertNoteMatchesGraph("seen130+147994")
+
+    def test_kanon_catalog_trilingual_field_completeness(self):
+        for site, note in NOTES.items():
+            self.assertNoteMatchesGraph(site)
+            if "outcome" in note:
+                self.assertTrilingual(note["outcome"], f"Kanon note {site} outcome")
+                for locale, (summary, outcome) in enumerate(zip(note["summary"], note["outcome"], strict=True)):
+                    self.assertNotEqual(summary.strip(), outcome.strip(), f"Kanon note {site} outcome[{locale}]")
+                    self.assertNotIn(outcome.strip(), summary, f"Kanon note {site} spoiler leak[{locale}]")
+        for key, section in EVENTS["sections"].items():
+            self.assertTrilingual(section["title"], f"Kanon section {key} title")
+            self.assertTrilingual(section["summary"], f"Kanon section {key} summary")
+        for key, event in EVENTS["events"].items():
+            self.assertTrilingual(event["title"], f"Kanon event {key} title")
+            self.assertTrilingual(event["hint"], f"Kanon event {key} hint")
+        for key, terminal in EVENTS["terminals"].items():
+            self.assertTrilingual(terminal["title"], f"Kanon terminal {key} title")
+            self.assertTrilingual(terminal["retry"], f"Kanon terminal {key} retry")

@@ -267,6 +267,9 @@ catalogs:
     jotai:
       specifier: ^3.1.0
       version: 3.1.0
+    js-yaml:
+      specifier: ^4.3.2
+      version: 4.3.2
     lucide-react:
       specifier: ^1.94.0
       version: 1.94.0
@@ -338,6 +341,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      js-yaml:
+        specifier: 'catalog:'
+        version: 4.3.2
       oxc-parser:
         specifier: 'catalog:'
         version: 0.163.0

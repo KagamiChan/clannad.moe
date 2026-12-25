@@ -28,6 +28,7 @@
     "@clannad/core": "workspace:*",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
+    "js-yaml": "catalog:",
     "oxc-parser": "catalog:",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
