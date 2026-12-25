@@ -80,35 +80,40 @@ export function RouteSidebar({
     <aside
       ref={navRef}
       className={cn(
-        'nav relative row-start-3 flex flex-col gap-0.5 overflow-x-hidden overflow-y-auto border-r border-[var(--border-soft)] bg-[var(--bg-sidebar)] py-3.5 guide-compact:hidden',
+        'nav relative row-start-3 h-full min-h-0 flex flex-col gap-0.5 overflow-x-hidden overflow-y-auto border-r border-[var(--border-soft)] bg-[var(--bg-sidebar)] py-3.5 guide-compact:hidden',
         collapsed ? 'items-center px-1.5' : 'px-2.5',
       )}
       aria-label={m.ui_routes({}, locale)}
     >
-      <div className={cn('mb-1.5 flex items-center', collapsed ? 'justify-center' : 'justify-between px-2')}>
-        {!collapsed && (
-          <h2 className="m-0 text-[0.7rem] font-semibold tracking-[0.16em] uppercase text-[var(--ink-muted)]">
-            {m.ui_routes({}, locale)}
-          </h2>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="sidebar-collapse-btn hidden h-7 w-7 p-0 text-muted-foreground hover:bg-[var(--accent-sky-soft)] hover:text-[var(--ink-primary)] guide-wide:inline-flex"
-          aria-expanded={!collapsed}
-          aria-label={collapsed ? m.ui_sidebar_expand({}, locale) : m.ui_sidebar_collapse({}, locale)}
-          title={collapsed ? m.ui_sidebar_expand({}, locale) : m.ui_sidebar_collapse({}, locale)}
-          onClick={onToggle}
-        >
-          {collapsed ? (
-            <PanelLeftOpen size={15} strokeWidth={2} aria-hidden="true" />
-          ) : (
-            <PanelLeftClose size={15} strokeWidth={2} aria-hidden="true" />
-          )}
-        </Button>
-      </div>
+      {collapsed && <SidebarToggle lang={navigation.lang} collapsed onToggle={onToggle} />}
       <RouteLinks {...navigation} rail={rail} />
     </aside>
+  )
+}
+
+export function SidebarToggle({
+  lang,
+  collapsed = false,
+  onToggle,
+}: {
+  lang: Lang
+  collapsed?: boolean
+  onToggle: () => void
+}) {
+  const label = (collapsed ? m.ui_sidebar_expand : m.ui_sidebar_collapse)({}, { locale: lang })
+  const Icon = collapsed ? PanelLeftOpen : PanelLeftClose
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="sidebar-collapse-btn h-7 w-7 shrink-0 p-0 text-muted-foreground hover:bg-[var(--accent-sky-soft)] hover:text-[var(--ink-primary)]"
+      aria-expanded={!collapsed}
+      aria-label={label}
+      title={label}
+      onClick={onToggle}
+    >
+      <Icon size={15} aria-hidden />
+    </Button>
   )
 }
 

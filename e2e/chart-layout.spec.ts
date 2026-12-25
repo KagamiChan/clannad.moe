@@ -52,6 +52,7 @@ for (const { name, width, height, touch } of viewports) {
           test.slow()
           await guide.gotoChapter(lang, 'intro')
           await guide.toggleSaveHints()
+          if (touch) await page.locator('.site-header .menu').click()
           const markers = page.locator('.nav a:has([data-save-count])')
           await expect(markers.first()).toBeAttached()
           const marked = await markers.evaluateAll((links) =>
@@ -78,11 +79,13 @@ async function inspectChapters(guide: GuidePage, lang: string, chapters: string[
       await guide.gotoChapter(lang, section)
       await expect(page.locator('.chart-shell[data-engine="custom"] .node').first()).toBeAttached()
       if (hints) {
+        if (!desktop) await page.locator('.site-header .menu').click()
         await expect(page.locator('.nav [data-save-count]').first()).toBeAttached()
         const count = await page
           .locator('.nav [aria-current=page] [data-save-count]')
           .first()
           .evaluateAll((markers) => Number(markers[0]?.getAttribute('data-save-count') ?? 0))
+        if (!desktop) await page.keyboard.press('Escape')
         await expect(page.locator('.node-actions .save-point-pill')).toHaveCount(count)
       }
       await page.evaluate(async () => {

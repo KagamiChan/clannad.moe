@@ -51,7 +51,7 @@ async function gotoSection(
   await companion.open('progress')
   await expect(companion.orbSummary, `localized orb summary in ${lang.prefix}`).toContainText(lang.orbLabel)
   await expect(companion.orbSummary).toHaveAttribute('data-summary-orbs', String(orbs))
-  await companion.trigger.click()
+  await companion.close()
   await expect(companion.panel).toBeHidden()
 }
 

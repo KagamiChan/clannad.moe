@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { SideSheetBody } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { ArrowLeft, Check, Compass, FileUp, GraduationCap, ListChecks, Pin, Sparkles, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -47,6 +47,14 @@ import {
   type CompanionTab,
 } from './state'
 
+type Sidebar = {
+  routes: ReactNode
+  toggle: ReactNode
+  showRoutes: boolean
+  onRoutes: () => void
+  onOpen: () => void
+}
+
 type GuideCompanionProps = Pick<
   PlannerControls,
   | 'focus'
@@ -60,6 +68,7 @@ type GuideCompanionProps = Pick<
   | 'steamMenus'
 > & {
   lang: Lang
+  sidebar?: Sidebar
   companion?: CompanionBundle
   initialPreview?: OrbPreview
   onFindScene: () => void
@@ -67,6 +76,7 @@ type GuideCompanionProps = Pick<
 }
 
 export function GuideCompanion({
+  sidebar,
   lang,
   companion,
   retry,
@@ -99,7 +109,11 @@ export function GuideCompanion({
       initialPreview={initialPreview}
       retry={retry}
       tab={tab}
-      onTabChange={onTabChange}
+      sidebar={sidebar}
+      onTabChange={(next) => {
+        onTabChange(next)
+        sidebar?.onOpen()
+      }}
       tracking={{ progress, update }}
       save={save}
       planner={{
@@ -120,6 +134,7 @@ export function GuideCompanion({
 }
 
 export function CompanionTabs({
+  sidebar,
   lang,
   tab,
   onTabChange,
@@ -132,6 +147,7 @@ export function CompanionTabs({
   initialPreview,
 }: {
   lang: Lang
+  sidebar?: Sidebar
   tab: CompanionTab
   onTabChange: (next: CompanionTab) => void
   companion?: CompanionBundle
@@ -249,10 +265,11 @@ export function CompanionTabs({
 
   return (
     <Tabs
-      value={tab}
-      onValueChange={(value) => onTabChange(value as CompanionTab)}
+      value={sidebar?.showRoutes ? 'routes' : tab}
+      onValueChange={(value) => (value === 'routes' ? sidebar?.onRoutes() : onTabChange(value as CompanionTab))}
       className={cn(
-        'companion-panel min-h-0 flex-1 text-[0.84rem] transition-colors',
+        !sidebar?.showRoutes && 'companion-panel',
+        'min-h-0 flex-1 text-[0.84rem] transition-colors',
         dragging && 'ring-2 ring-inset ring-[var(--accent-gold)]',
       )}
       onDragOver={(event) => {
@@ -271,9 +288,24 @@ export function CompanionTabs({
         void save.onImportSave(droppedSaves(event.dataTransfer))
       }}
     >
-      {/* Two primary tabs in a fixed flex slot above the scrollable body */}
-      <div className="shrink-0 border-b border-[var(--border-soft)] bg-white px-5 py-2 guide-mobile:px-3 guide-mobile:py-1.5">
-        <TabsList aria-label={m.ui_companion_title({}, locale)}>
+      <div
+        className={cn(
+          'shrink-0 border-b border-[var(--border-soft)] bg-white py-2 guide-mobile:py-1.5',
+          sidebar ? 'flex flex-row-reverse items-center gap-1 px-2' : 'px-5 guide-mobile:px-3',
+        )}
+      >
+        {sidebar?.toggle}
+        <TabsList
+          className={
+            sidebar ? 'min-w-0 flex-1 [&>button]:flex-auto [&>button]:px-1 [&>button]:whitespace-nowrap' : undefined
+          }
+          aria-label={m.ui_companion_title({}, locale)}
+        >
+          {sidebar && (
+            <TabsTrigger value="routes" data-companion-tab="routes">
+              {m.ui_routes({}, locale)}
+            </TabsTrigger>
+          )}
           {(
             [
               ['plan', Compass, m.ui_companion_tab_plan],
@@ -281,12 +313,17 @@ export function CompanionTabs({
             ] as const
           ).map(([value, Icon, label]) => (
             <TabsTrigger key={value} value={value} data-companion-tab={value}>
-              <Icon size={14} strokeWidth={2} aria-hidden="true" />
-              <span>{label({}, locale)}</span>
+              {!sidebar && <Icon size={14} strokeWidth={2} aria-hidden="true" />}
+              <span>{(sidebar && value === 'plan' ? m.ui_companion_title : label)({}, locale)}</span>
             </TabsTrigger>
           ))}
         </TabsList>
       </div>
+      {sidebar && (
+        <TabsContent value="routes" forceMount className={cn('min-h-0 flex-1', !sidebar.showRoutes && 'hidden')}>
+          {sidebar.routes}
+        </TabsContent>
+      )}
 
       {dragging && tab === 'plan' && (
         <div className="shrink-0 px-5 pt-2 guide-mobile:px-3">
@@ -296,7 +333,15 @@ export function CompanionTabs({
         </div>
       )}
 
-      <SideSheetBody ref={body} flush className="flex flex-col gap-2 pt-2 guide-mobile:gap-1 guide-mobile:pt-1.5">
+      <SideSheetBody
+        ref={body}
+        flush
+        className={cn(
+          'flex flex-col gap-2 pt-2 guide-mobile:gap-1 guide-mobile:pt-1.5',
+          sidebar && 'px-3',
+          sidebar?.showRoutes && 'hidden',
+        )}
+      >
         {tab === 'progress' && (
           <Card variant="warm" className="companion-summary flex flex-wrap items-center gap-2.5 p-3">
             <div className="grid min-w-0 flex-1 basis-36 gap-2 text-xs font-medium tabular-nums">
@@ -335,6 +380,7 @@ export function CompanionTabs({
 
         <TabsContent
           value="plan"
+          forceMount={tab === 'plan' || undefined}
           className="planner-panel min-w-0 space-y-2 guide-mobile:space-y-1"
           data-active-target={picking ? undefined : chosen.id}
           data-plan-status={picking ? 'idle' : (planner.plan?.status ?? 'idle')}
@@ -460,7 +506,11 @@ export function CompanionTabs({
             />
           )}
         </TabsContent>
-        <TabsContent value="progress" className="progress-panel flex min-w-0 flex-col gap-2">
+        <TabsContent
+          value="progress"
+          forceMount={tab === 'progress' || undefined}
+          className="progress-panel flex min-w-0 flex-col gap-2"
+        >
           <ProgressTab model={model} save={save} dragging={dragging} />
         </TabsContent>
       </SideSheetBody>

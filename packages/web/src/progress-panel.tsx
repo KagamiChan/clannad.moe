@@ -735,11 +735,11 @@ function ResetProgressControl({ lang, save }: { lang: Lang; save: SaveControls }
 
   useEffect(() => {
     if (!confirmReset) return
-    const sheet = cancelRef.current?.closest('[role="dialog"]')
+    const sheet = cancelRef.current?.closest('.companion-panel')
     if (!sheet) return
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== 'Escape' || isImeKey(event) || event.cancelBubble) return
-      if (!(event.target instanceof Element) || event.target.closest('[role="dialog"]') !== sheet) return
+      if (!(event.target instanceof Element) || event.target.closest('.companion-panel') !== sheet) return
       event.preventDefault()
       event.stopPropagation()
       setConfirmReset(false)

@@ -15,29 +15,39 @@ for (const width of [390, 1024, 1440]) {
     await guide.openNode('apr18_0010')
     const detail = page.locator('[data-node-sheet]')
     await expect(detail).toBeVisible()
-    if (width === 390) await expect(companion.panel).toBeHidden()
+    if (width < 1280) await expect(companion.panel).toBeHidden()
     else {
       await expect(companion.panel).toBeVisible()
-      const a = await page.locator('[data-companion-sheet]').boundingBox()
+      const a = await page.locator('.guide-sidebar').boundingBox()
       const b = await detail.boundingBox()
-      expect(a!.x + a!.width <= b!.x || a!.y + a!.height <= b!.y).toBeTruthy()
+      expect(b!.x - (a!.x + a!.width)).toBeGreaterThanOrEqual(600)
       const map = await page.locator('.minimap').boundingBox()
       const zoom = await page.locator('.zoom').boundingBox()
-      expect(map!.y + map!.height).toBeLessThanOrEqual(zoom!.y)
+      expect(zoom!.x + zoom!.width <= map!.x || map!.y + map!.height <= zoom!.y).toBeTruthy()
     }
     await detail.locator('.close').click()
     await expect(detail).not.toBeAttached()
+    if (width === 390) {
+      await expect(companion.panel).toBeHidden()
+      await companion.open('progress')
+    }
     await expect(list.getByRole('listitem').first()).toBeInViewport()
     if (width === 1440) {
-      await page.locator('a[href="/zh/guide/public/apr-19"]:visible').first().click()
-      await expect(page).toHaveURL(/apr-19$/)
-      await expect(list.getByRole('listitem').first()).toBeInViewport()
-      await page.goBack()
-      await expect(list.getByRole('listitem').first()).toBeInViewport()
       await guide.openNode('apr18_0010')
       await companion.tab('progress').press('Escape')
-      await expect(companion.panel).not.toBeAttached()
+      await expect(detail).not.toBeAttached()
+      await expect(list.getByRole('listitem').first()).toBeInViewport()
+      await guide.openNode('apr18_0010')
+      await companion.close()
       await expect(detail).toBeVisible()
+      await page.locator('a[href="/zh/guide/public/apr-19"]:visible').first().click()
+      await expect(page).toHaveURL(/apr-19$/)
+      await expect(detail).not.toBeAttached()
+      await companion.open('progress')
+      await expect(list.getByRole('listitem').first()).toBeInViewport()
+      await page.goBack()
+      await expect(detail).toBeVisible()
+      await expect(list.getByRole('listitem').first()).toBeInViewport()
     }
   })
 }
@@ -478,8 +488,8 @@ test('Shift+Tab keeps focused controls unobstructed in chapter reading and My Gu
   // 2. My Guide drawer: Plan tab & Progress tab
   await companion.open('plan')
   await companion.openCatalog()
-  const sheetBodySelector = '.drawer .companion-panel .overflow-auto'
-  const tabHeaderSelector = '.drawer .companion-panel > div:first-child'
+  const sheetBodySelector = '.companion-panel .overflow-auto'
+  const tabHeaderSelector = '.companion-panel > div:first-child'
   await expect(companion.panel.locator('[data-pick-target]').first()).toBeVisible()
 
   const lastPlanControl = page.locator(sheetBodySelector).locator('button, a, input, select, summary').last()

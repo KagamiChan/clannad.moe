@@ -519,8 +519,7 @@ export function Chart({
     if (embedded || !el || !layout) return
     const center = () => {
       const request = pendingFocus.current
-      const splitSelection = desktopSheet && request?.select && focus && sheet?.dataset.split === 'true'
-      if (request?.view && !splitSelection) {
+      if (request?.view) {
         const { left, top } = request.view
         el.scrollTo({ left, top, behavior: 'instant' })
         return
@@ -528,8 +527,8 @@ export function Chart({
       const node = request && layout.nodes[request.id]
       const anchor = zoomAnchor.current
       if (!anchor && !node) return
-      // A second sheet can cover the selected card. Keep single-sheet pointer selection fixed.
-      if (request?.select && desktopSheet && !splitSelection) return
+      // Keep desktop pointer selection fixed.
+      if (request?.select && desktopSheet) return
       if (!request?.locate) setCameraGutters(el, 0, 0)
       const width = visibleWidth(el)
       const height = visibleHeight(el)

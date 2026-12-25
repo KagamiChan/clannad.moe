@@ -26,7 +26,8 @@ test('chart region, tab stops, keyboard pan and drawer focus', async ({ page, gu
   }
   await companion.open()
   await expect(companion.panel).toBeVisible()
-  await checkDrawer()
+  await expect(guide.drawer).not.toBeAttached()
+  await companion.close()
 
   const tabStops = await viewport.locator('.node button').evaluateAll((buttons) => {
     const active = buttons.filter((button) => button.tabIndex === 0)
@@ -283,7 +284,7 @@ test('deep links center cards at saved zoom across locales and drawer widths', a
           const book = document.querySelector('.book')!.getBoundingClientRect()
           return (
             getComputedStyle(el).position !== 'fixed' &&
-            sheet.right === book.right &&
+            (innerWidth >= 960 && innerWidth < 1280 ? sheet.right === book.left : sheet.right === book.right) &&
             sheet.top === book.top &&
             sheet.bottom === book.bottom
           )

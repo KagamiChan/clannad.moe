@@ -11,7 +11,12 @@ export class CompanionPanel {
   }
 
   get trigger() {
-    return this.page.locator('.companion-btn')
+    return this.page.locator('.companion-btn:visible, .guide-sidebar [data-companion-tab=plan]:visible')
+  }
+  async close() {
+    const routes = this.page.locator('[data-companion-tab=routes]')
+    if (await routes.isVisible()) await routes.click()
+    else await this.trigger.click()
   }
   get panel() {
     return this.page.locator('.companion-panel')
@@ -49,7 +54,11 @@ export class CompanionPanel {
   }
 
   async open(tab?: 'plan' | 'progress') {
-    if (!(await this.panel.isVisible())) await this.trigger.click()
+    if (!(await this.panel.isVisible())) {
+      const progress = this.page.locator('.guide-sidebar [data-companion-tab=progress]')
+      if (tab === 'progress' && (await progress.isVisible())) await progress.click()
+      else await this.trigger.click()
+    }
     await expect(this.panel).toBeVisible()
     if (tab && (await this.tab(tab).getAttribute('aria-selected')) !== 'true') await this.tab(tab).click()
     if (tab === 'progress') await expect(this.orbSummary).toBeVisible()

@@ -288,7 +288,7 @@ test('saved clears unlock AFTER STORY and replay restores step checks', async ({
   await expect(card).toContainText('0/12')
   await expect(active.locator('li:visible')).toHaveCount(0)
   await expect(card.locator('[data-plan-pivot]')).toHaveCount(12)
-  await expect(page.locator('.companion-active-dot')).toHaveCount(0)
+  await expect(page.locator('.planner-target-pill')).toHaveCount(0)
   await expect(card.locator('details[open]')).toHaveCount(0)
   const fields = new Array<number>(120).fill(0)
   for (const flag of AFTER_STORY_CLEAR_FLAGS) fields[flag] = 1
@@ -305,7 +305,7 @@ test('saved clears unlock AFTER STORY and replay restores step checks', async ({
   await companion.openChecklist()
   await expect(tick).toBeVisible()
   await expect(panel.locator('[data-plan-history], [data-plan-from-card]')).toHaveCount(0)
-  await expect(page.locator('.companion-active-dot')).toBeVisible()
+  await expect(page.locator('.planner-target-pill')).toBeVisible()
   await expect(active.locator('[data-plan-step]')).toHaveCount(3)
   expect(
     await active
@@ -320,7 +320,7 @@ test('saved clears unlock AFTER STORY and replay restores step checks', async ({
   await expect(tick).toBeChecked()
   await panel.locator('[data-plan-completion]').click()
   await expect(panel.locator('[data-plan-status=collected]')).toBeVisible()
-  await expect(page.locator('.companion-active-dot')).toHaveCount(0)
+  await expect(page.locator('.planner-target-pill')).toHaveCount(0)
   await companion.status.getByRole('button').click()
   await expect(tick).not.toBeChecked()
   await panel.locator('[data-plan-completion]').click()
@@ -414,6 +414,8 @@ test('import recommendations retain manual answers and flag orb discrepancies', 
   await active.locator('[data-plan-from-title]').click()
   await expect(active.locator('[data-answer=nagisa_1780]')).toBeVisible()
   await page.keyboard.press('Escape')
+  await expect(panel).toBeVisible()
+  await companion.close()
   await expect(panel).toBeHidden()
   await expect(page.locator('.drawer:visible')).toHaveCount(0)
 
@@ -800,7 +802,7 @@ test('blocked target pivots to a conditional plan with linked route notes', asyn
   const pathEdge = page.locator('[data-planner-edge=path]').first()
   const trapEdge = page.locator('[data-planner-edge=trap]').first()
   await expect(active.locator('[data-view-chart]')).toBeHidden()
-  await companion.trigger.click()
+  await companion.close()
   await expect(companion.panel).toBeHidden()
   await expect(page.locator('[data-node-sheet]')).toBeVisible()
   await expect(page).toHaveURL('/en/guide/misae?node=misae_0030')
@@ -831,6 +833,7 @@ test('blocked target pivots to a conditional plan with linked route notes', asyn
     [390, 844],
   ]) {
     await page.setViewportSize({ width, height })
+    await companion.open('plan')
     await expect(page.locator('.planner-panel')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
   }
@@ -1152,7 +1155,7 @@ async function assertStepCentered(page: Page, id: string) {
     const pane = document.querySelector<HTMLElement>('.viewport')!
     const card = pane.querySelector(`.node.focused[data-node="${nodeId}"]`)!.getBoundingClientRect()
     const bounds = pane.getBoundingClientRect()
-    const sheet = document.querySelector('.drawer')
+    const sheet = document.querySelector('.guide-sheets[data-inline=false]:not([hidden])')
     const bottom =
       sheet && innerWidth <= 760 ? Math.min(bounds.bottom, sheet.getBoundingClientRect().top) : bounds.bottom
     const right = sheet && innerWidth > 760 ? sheet.getBoundingClientRect().left : bounds.right
