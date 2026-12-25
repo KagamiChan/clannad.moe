@@ -71,7 +71,8 @@ def suffixTape (p : Program) (start : State) (actions : List Action) :
 /-- Fill only missing visits. Always choosing zero at a newly encountered
 menu can loop forever (e.g. basketball recruitment). This is a candidate
 generator only: both arms are checked again against the same completed tape. -/
-def completeTape (p : Program) (start : State) (recorded : InputTape) (pivot : Option Cursor := none) : InputTape := Id.run do
+def completeTape (p : Program) (start : State) (recorded : InputTape)
+    (pivot : Option Cursor := none) : InputTape := Id.run do
   let mut tape := recorded
   let mut counts : VisitCounts := {}
   let mut s := start
@@ -80,7 +81,9 @@ def completeTape (p : Program) (start : State) (recorded : InputTape) (pivot : O
     if let some (.menu _ opts) := (p.fetch pos).map Instr.op then
       let entries := tape[pos]?.getD #[]
       let n := counts[pos]?.getD 0
-      if n == entries.size then tape := tape.insert pos (entries.push (.choose ((n + (if pivot == some pos then 1 else 0)) % opts.size)))
+      if n == entries.size then
+        let offset := if pivot == some pos then 1 else 0
+        tape := tape.insert pos (entries.push (.choose ((n + offset) % opts.size)))
     let some (a,next) := inputAt p tape counts pos | break
     let some t := transition p s a | break
     counts := next
@@ -657,7 +660,6 @@ private def runSchoolToTransferTitle (p : Program) (tape : InputTape) (sInit : S
       s := t
   return none
 
-
 /-- Complete the ceremony through the first subsequent menu. Neither a
 failed transfer nor a premature return to the title establishes absence. -/
 private def ceremony (p : Program) (c : Catalog) (guest : GraduationEffect) (tape : InputTape)
@@ -678,7 +680,7 @@ private def ceremony (p : Program) (c : Catalog) (guest : GraduationEffect) (tap
 
 /-- Both arms use the same inputs by position and visit count, including
 any new menus encountered after the intervention. -/
-private def guestDifference (p : Program) (c : Catalog) (guest : GraduationEffect) (story : Bool)
+def guestDifference (p : Program) (c : Catalog) (guest : GraduationEffect) (story : Bool)
     (left right : State) (schoolTape storyTape : InputTape) : Bool := Id.run do
   let run := fun (s : State) => do
     let init ← if story then some s else do

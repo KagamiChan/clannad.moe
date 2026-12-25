@@ -43,6 +43,58 @@ private def stillReaches (p : Program) (c : Catalog) (cert : Certificate) : Bool
     cut := cut+1
   return false
 
+/-- Put a fork in front of an actual Graduation replay. Both siblings keep
+Tomoyo's invitation, but the second returns to the title before the ceremony. -/
+private def guestAttributionTests (c : Catalog) (s : State) : IO Unit := do
+  let some pos := s.cursor | throw (IO.userError "missing ceremony cursor")
+  let fork : Scene := ⟨9999, #[], .flat #[
+    ⟨1, .menu ⟨.f,1089⟩ #[⟨2,none⟩,⟨3,none⟩]⟩,
+    ⟨4, .test (.read ⟨.f,1089⟩) 3⟩,
+    ⟨5, .returnmenu⟩, ⟨6, .jump pos.scene pos.pc⟩]⟩
+  let p := {program with sceneTable := SceneTable.ofList (fork :: program.sceneList)}
+  let before := {s with cursor := some ⟨9999,0⟩}
+  let some left := transition p before (.choose 0) | throw (IO.userError "invalid ceremony fork")
+  let some right := transition p before (.choose 1) | throw (IO.userError "invalid ceremony sibling")
+  let without := {s with regs := s.regs.write ⟨.f,826⟩ 0}
+  let compare := fun alt => guestDifference p c .tomoyo true left alt {} {}
+  unless compare without && !compare right && !compare s do
+    throw (IO.userError "guest attribution needs a completed ceremony with a changed invitation")
+  let together := fun (st : State) => {st with regs := st.regs.write ⟨.f,14⟩ 1}
+  if guestDifference p c .twins true (together left) (together without) {} {} then
+    throw (IO.userError "Tomoyo's invitation was credited to the co-attending twins")
+
+private def eventRequirementTests (sections : Array Guide.Section) (c : Catalog)
+    (tasks : Array Task) (proved : Proved) (db : Corpus) : IO Unit := do
+  let graph := (tags program sections c).graph program
+  let groups := sections.flatMap optionGroupClaims
+  let get := fun (node : String) => do
+    let some claim := groups.find? (·.nodeId == node)
+      | throw (IO.userError s!"missing event claim {node}")
+    pure claim.group.choices
+  let required := EventNecessity.check program graph c
+  for (node, event) in #[("apr22_0120", "Baseball"), ("apr24_0780", "Master")] do
+    let choices ← get node
+    unless required choices event true && !required choices event false do
+      throw (IO.userError s!"requirement at {node} must be conditional on visiting its menu")
+  let pair ← get "apr15_0170"
+  unless required pair "Graduation" false && !required pair.reverse "Graduation" false do
+    throw (IO.userError "reversed Graduation choices accepted")
+  if required (← get "apr19_0120") "64HIT" false then
+    throw (IO.userError "64 HIT can bypass the April 19 menu")
+  -- Removing the Koumura clear still permits the scene, but loses the final hit.
+  let key := ("optionGroup", "tomoyo_0490/0:64HIT")
+  let cert ← IO.ofExcept (extract db program proved[key]!)
+  let some start := replayStart program cert.names cert.history false
+    | throw (IO.userError "invalid combo prefix")
+  let some check := (tasks.find? (·.key == key)).bind (·.acceptsFrom)
+    | throw (IO.userError "missing combo task")
+  let removeClear := fun (st : State) => {st with regs := st.regs.write ⟨.g,15⟩ 0}
+  let short := {start with state := removeClear start.state}
+  let target := removeClear cert.target
+  unless checkOptionGroupFrom program c (← get "tomoyo_0490") (eventTargets "64HIT")
+      cert.names short cert.actions target && !check cert.names short cert.actions target do
+    throw (IO.userError "reaching the scene alone must not certify a 64 HIT requirement")
+
 def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus) : IO Unit := do
   let c ← IO.ofExcept (catalog program sections table)
   let tasks := sections.flatMap (badgeTasks program c)
@@ -121,6 +173,8 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
     throw (IO.userError "Graduation must witness the claimed guest after the ceremony starts")
   let some start := replayStart program cert.names cert.history false
     | throw (IO.userError "missing Graduation history")
+  guestAttributionTests c start.state
+  eventRequirementTests sections c ogTasks ogProved db
   let some checkFrom := tomoyo.acceptsFrom | throw (IO.userError "missing Graduation replay checker")
   let missingSave := {start with choices := {start.choices with loaded := none}}
   if checkFrom cert.names missingSave cert.actions cert.target then

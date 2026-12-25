@@ -303,6 +303,23 @@ test('permuting event marks and their bit vectors preserves attribution and all 
   assert.deepEqual(generateSearchIndexes(reversed), generateSearchIndexes(guide))
 })
 
+test('event requirements must be unique and refer to a marked event', () => {
+  for (const event of ['Baseball', '64HIT']) {
+    assert.throws(
+      () =>
+        loadGuide((file) => {
+          const raw = readGuideJson(file)
+          if (file === 'sections/public/apr-15.json') {
+            const node = (raw as NeutralSection).nodes.find((n) => n.id === 'apr15_0170')!
+            node.comment!.optionGroups[0].eventRoles!.push({ event, role: 'required' })
+          }
+          return raw
+        }),
+      /invalid or duplicate event role/,
+    )
+  }
+})
+
 test('checked loader rejects redundant comment.eventNoteId or comment.events on optionGroups nodes', () => {
   for (const field of ['eventNoteId', 'events'] as const) {
     assert.throws(
