@@ -7,7 +7,7 @@ become goals, and every candidate must pass the checker for its claim. -/
 structure Task where
   key : String × String
   /-- The report row this task supports. Derived witness and choice tasks point
-  at their parent `conditionRef`; every other task reports under its own key. -/
+  at their parent `conditionRef`. Bypass tasks support an `optionGroupRole`. -/
   reportKey : String × String := key
   plans : List (List Observation)
   covered : Corpus → Bool

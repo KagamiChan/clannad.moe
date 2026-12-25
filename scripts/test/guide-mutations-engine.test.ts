@@ -215,12 +215,13 @@ test('runMutationSuite batches Lean cases into one manifest, isolates errors, an
   })
 })
 
-test('runMutationSuite runs Stage 2 planner export lazily and forwards targetId with skipHintsAndResumes', async () => {
+test('runMutationSuite runs Stage 2 planner export lazily and forwards targetId/deadlines with skipHintsAndResumes', async () => {
   await withTempDir('clannad-mutation-lazy-planner-test-', async (tmpDir) => {
     const dataDir = makeFixtureDataDir(tmpDir)
     const cases: MutationCase[] = [
       makeCase('case-history-only', 1, { sectionId: 'tomoyo', only: 'history' }, 'known-gap'),
       makeCase('case-planner-target', 2, { only: 'planner', targetId: 'tomoyo_0520' }, 'known-gap'),
+      makeCase('case-deadlines-only', 3, { only: 'deadlines' }, 'known-gap'),
     ]
 
     const exportCalls: Array<{ outputPath: string; planner: unknown; options: unknown }> = []
@@ -253,14 +254,18 @@ test('runMutationSuite runs Stage 2 planner export lazily and forwards targetId 
       },
     })
 
-    assert.equal(exportCalls.length, 1)
+    assert.equal(exportCalls.length, 2)
     assert.ok(exportCalls[0].outputPath.includes('case-planner-target'))
+    assert.ok(exportCalls[1].outputPath.includes('case-deadlines-only'))
     assert.equal(exportCalls[0].planner, undefined)
     assert.deepEqual(exportCalls[0].options, { skipHintsAndResumes: true })
+    assert.deepEqual(exportCalls[1].options, { skipHintsAndResumes: true })
     assert.deepEqual([capturedManifest?.cases[1].only, capturedManifest?.cases[1].targetId], ['planner', 'tomoyo_0520'])
+    assert.equal(capturedManifest?.cases[2].only, 'deadlines')
+    assert.ok(capturedManifest?.cases[2].plannerGraph?.endsWith('planner-graph.json'))
     assert.deepEqual(
       results.map((r) => r.actual),
-      ['passed', 'passed'],
+      ['passed', 'passed', 'passed'],
     )
 
     const guide = {

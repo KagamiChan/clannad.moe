@@ -34,7 +34,16 @@ export const DECLARATION_FAMILIES = [
 
 export type DeclarationFamily = (typeof DECLARATION_FAMILIES)[number]
 
-export const VERIFY_DOMAINS = ['graph', 'history', 'persistent', 'menus', 'jumps', 'badges', 'planner'] as const
+export const VERIFY_DOMAINS = [
+  'graph',
+  'history',
+  'persistent',
+  'menus',
+  'jumps',
+  'badges',
+  'planner',
+  'deadlines',
+] as const
 export type VerifyDomain = (typeof VERIFY_DOMAINS)[number]
 
 export const FAILURE_STAGES = ['validate', 'planner-export', 'lean-verify'] as const
@@ -64,6 +73,9 @@ const mutationCaseSchema = z
       })
       .refine((s) => !(s.only === 'planner' && s.sectionId !== undefined), {
         message: "scope.only === 'planner' cannot be combined with scope.sectionId",
+      })
+      .refine((s) => !(s.only === 'deadlines' && s.sectionId !== undefined), {
+        message: "scope.only === 'deadlines' cannot be combined with scope.sectionId",
       })
       .refine((s) => !(s.targetId !== undefined && s.only !== 'planner'), {
         message: "scope.targetId requires scope.only === 'planner'",
@@ -322,7 +334,9 @@ export function getMutationConcurrency(caseCount: number, parallelism = os.avail
 }
 
 export function needsPlannerGraph(entry: Pick<MutationCase, 'scope'>): boolean {
-  return entry.scope.only === 'planner' || (!entry.scope.only && !entry.scope.sectionId)
+  return (
+    entry.scope.only === 'planner' || entry.scope.only === 'deadlines' || (!entry.scope.only && !entry.scope.sectionId)
+  )
 }
 
 export function shouldRunPlannerExport(entry: Pick<MutationCase, 'scope' | 'expectedStage'>): boolean {
@@ -627,7 +641,8 @@ function executeStage1And2(
   const includePlannerGraph = needsPlannerGraph(entry)
   const plannerGraphPath = path.join(caseDir, 'planner-graph.json')
   if (shouldRunPlannerExport(entry)) {
-    const exportOptions = entry.scope.targetId ? { skipHintsAndResumes: true } : undefined
+    const exportOptions =
+      entry.scope.targetId || entry.scope.only === 'deadlines' ? { skipHintsAndResumes: true } : undefined
     const plannerExport = runPlannerExport(guide!, plannerGraphPath, undefined, exportOptions)
     if (plannerExport.status !== 'passed') {
       return { kind: 'done', index, result: makeStageResult(entry, 'planner-export', plannerExport, start) }
@@ -713,6 +728,9 @@ export async function runMutationSuite(
   for (const entry of entries) {
     if (entry.scope.only === 'planner' && entry.scope.sectionId !== undefined) {
       throw new Error(`Invalid scope in ${entry.id}: --only planner cannot be combined with --section`)
+    }
+    if (entry.scope.only === 'deadlines' && entry.scope.sectionId !== undefined) {
+      throw new Error(`Invalid scope in ${entry.id}: --only deadlines cannot be combined with --section`)
     }
     if (entry.scope.targetId !== undefined && entry.scope.only !== 'planner') {
       throw new Error(`Invalid scope in ${entry.id}: --target requires --only planner`)

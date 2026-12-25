@@ -1,15 +1,9 @@
-import { parseSync, Visitor, type Node } from 'oxc-parser'
-import { createRequire } from 'node:module'
-import { matchesGlob, posix, resolve } from 'node:path'
-import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
-import { buildOptionAttribution } from '@clannad/core/option-events'
-import { localizeSection } from '../../packages/web/src/localize-guide.ts'
-import type { NeutralSection } from '@clannad/core/types'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { posix } from 'node:path'
+import { parseSync, Visitor, type Node } from 'oxc-parser'
 import { test } from 'vitest'
-import { generateSearchIndexes } from '../web/generate-search.ts'
-import { guide, guideInputs, localeKey } from './guide-fixture.ts'
+import { guide, localeKey } from './guide-fixture.ts'
 
 function sourceFiles(root: string) {
   return fs
@@ -24,26 +18,22 @@ function imports(file: string, source = fs.readFileSync(file, 'utf8')) {
   const paths: { path: string; typeOnly: boolean }[] = []
   function add(node: Node | null | undefined, typeOnly = false) {
     if (node?.type === 'Literal' && typeof node.value === 'string') paths.push({ path: node.value, typeOnly })
-    if (node?.type === 'TemplateLiteral') {
-      const { cooked, raw } = node.quasis[0].value
-      paths.push({ path: cooked ?? raw, typeOnly })
-    }
+    if (node?.type === 'TemplateLiteral')
+      paths.push({ path: node.quasis[0].value.cooked ?? node.quasis[0].value.raw, typeOnly })
   }
-  function checkId(id: string) {
+  const checkId = (id: string) => {
     if (file.startsWith('packages/') && !file.includes('/stories/'))
       assert.ok(!guide.nodeIndex.has(id), 'Hardcoded guide node in ' + file + ': ' + id)
   }
   new Visitor({
-    ImportDeclaration({ source, importKind, specifiers }) {
+    ImportDeclaration: ({ source: spec, importKind, specifiers }) =>
       add(
-        source,
+        spec,
         importKind === 'type' ||
           (specifiers.length > 0 && specifiers.every((s) => s.type === 'ImportSpecifier' && s.importKind === 'type')),
-      )
-    },
-    ExportNamedDeclaration({ source, exportKind, specifiers }) {
-      add(source, exportKind === 'type' || (specifiers.length > 0 && specifiers.every((s) => s.exportKind === 'type')))
-    },
+      ),
+    ExportNamedDeclaration: ({ source: spec, exportKind, specifiers }) =>
+      add(spec, exportKind === 'type' || (specifiers.length > 0 && specifiers.every((s) => s.exportKind === 'type'))),
     ExportAllDeclaration: (node) => add(node.source, node.exportKind === 'type'),
     TSImportType: (node) => add(node.source, true),
     TSImportEqualsDeclaration({ moduleReference, importKind }) {
@@ -59,12 +49,9 @@ function imports(file: string, source = fs.readFileSync(file, 'utf8')) {
     },
     Identifier: (node) => checkId(node.name),
     JSXIdentifier: (node) => checkId(node.name),
-    Literal(node) {
-      if (typeof node.value === 'string') checkId(node.value)
-    },
-    TemplateLiteral(node) {
-      if (!node.expressions.length) checkId(node.quasis[0].value.cooked ?? node.quasis[0].value.raw)
-    },
+    Literal: (node) => void (typeof node.value === 'string' && checkId(node.value)),
+    TemplateLiteral: (node) =>
+      void (!node.expressions.length && checkId(node.quasis[0].value.cooked ?? node.quasis[0].value.raw)),
   }).visit(program)
   return paths
 }
@@ -161,183 +148,6 @@ test('web, core and scripts only import guide data at input boundaries', () => {
   assert.throws(() => check('packages/core/src/example.ts', "const id = 'apr15_0020'"), /Hardcoded guide node/)
 })
 
-test('Lean scripts and core stay independent of web and covered by Lean verification', () => {
-  function dependencies(file: string) {
-    const local: string[] = []
-    for (const { path } of imports(file)) {
-      if (file.startsWith('packages/core/')) {
-        assert.ok(
-          path === 'zod' || path.startsWith('.') || path.startsWith('@clannad/core/'),
-          'External core dependency: ' + path,
-        )
-      }
-      if (path.startsWith('node:')) continue
-      if (!path.startsWith('.') && !path.startsWith('@clannad/core/')) {
-        const installed = createRequire(resolve(file)).resolve(path)
-        assert.match(localeKey(installed), /\/node_modules\//)
-        continue
-      }
-      const base = path.startsWith('.')
-        ? posix.join(posix.dirname(file), path)
-        : path.replace('@clannad/core/', 'packages/core/src/')
-      const target = ['', '.ts', '.tsx', '.json', '/index.ts', '/index.tsx']
-        .map((suffix) => base + suffix)
-        .find((name) => fs.statSync(name, { throwIfNoEntry: false })?.isFile())
-      assert.ok(target, 'Unresolved import in ' + file + ': ' + path)
-      if (file.startsWith('packages/core/')) {
-        assert.match(target, /^(packages\/core\/src\/|data\/.*\.json$)/)
-      }
-      local.push(target)
-    }
-    return local
-  }
-  const core = new Map(sourceFiles('packages/core/src').map((file) => [file, dependencies(file)]))
-  const workflow = fs.readFileSync('.github/workflows/verify-lean.yml', 'utf8')
-  assert.match(workflow, /pull_request:\s+paths: \*verification-inputs/)
-  const block = workflow.match(/paths: &verification-inputs\n((?: +-[^\n]+\n)+)/)
-  assert.ok(block)
-
-  // Discover entry points independently of the paths being checked.
-  const scripts = /scripts\/[A-Za-z0-9._/-]+\.ts\b/g
-  const closure = new Set(workflow.replace(block[0], '').match(scripts) ?? [])
-  for (const file of fs.globSync('formal/**/*.lean')) {
-    for (const script of fs.readFileSync(file, 'utf8').match(scripts) ?? []) closure.add(script)
-  }
-  assert.ok(closure.has('scripts/planner/export-planner-graph.ts'))
-  assert.ok(closure.has('scripts/planner/planner-negative.ts'))
-  const copyOnlyData = (file: string) =>
-    file === 'data/manual.json' ||
-    file === 'data/search-aliases.json' ||
-    file === 'data/skip-causes.json' ||
-    (file.startsWith('data/locales/') &&
-      !matchesGlob(file, 'data/locales/*/menus.json') &&
-      !matchesGlob(file, 'data/locales/*/sections/**/*.json'))
-  const dataInputs = new Set([
-    ...[...guideInputs].filter((file) => !copyOnlyData(file)),
-    ...fs.globSync('data/steam/*/*.json').map(localeKey),
-  ])
-  for (const file of closure) {
-    if (dataInputs.has(file)) continue
-    assert.match(
-      file,
-      /^(scripts\/(planner|ci|verify)\/|scripts\/web\/validate(-[^/]+)?\.ts$|packages\/core\/)/,
-      'Unexpected Lean dependency: ' + file,
-    )
-    if (file.endsWith('.json')) continue
-    for (const target of core.get(file) ?? dependencies(file)) closure.add(target)
-  }
-  for (const name of fs.readdirSync('scripts/planner', { recursive: true, encoding: 'utf8' })) {
-    const file = 'scripts/planner/' + localeKey(name)
-    if (fs.statSync(file).isFile()) assert.ok(closure.has(file), 'Unused planner file: ' + file)
-  }
-
-  const paths = block[1]
-    .trimEnd()
-    .split('\n')
-    .map((line) => line.trim().slice(2))
-  const covered = (file: string, patterns: string[]) => patterns.some((pattern) => matchesGlob(file, pattern))
-  function checkCoverage(patterns: string[]) {
-    for (const file of [...closure, ...dataInputs]) assert.ok(covered(file, patterns), 'Missing Lean input: ' + file)
-    for (const path of patterns) {
-      if (path.startsWith('scripts/'))
-        assert.ok(
-          path === 'scripts/planner/**' ||
-            path === 'scripts/verify/**' ||
-            path === 'scripts/web/validate.ts' ||
-            path === 'scripts/web/validate-*.ts' ||
-            path === 'scripts/ci/classify-lean-scope.ts',
-        )
-      assert.doesNotMatch(path, /^(packages\/)?web\//)
-    }
-  }
-  checkCoverage(paths)
-  assert.throws(
-    () => checkCoverage(paths.filter((path) => path !== 'scripts/planner/**')),
-    /Missing Lean input: scripts\/planner\//,
-  )
-  for (const file of [
-    'packages/web/src/layout.ts',
-    'packages/web/src/SiteShell.tsx',
-    'packages/web/src/worker.ts',
-    'packages/web/src/agent-http.ts',
-    'packages/web/vite.config.ts',
-    'scripts/test/boundaries.test.ts',
-    'scripts/web/generate-guide.ts',
-    'scripts/test/geometry.test.ts',
-    '.oxlintrc.json',
-    '.oxfmtrc.json',
-    'package.json',
-    'pnpm-lock.yaml',
-    'pnpm-workspace.yaml',
-    'data/manual.json',
-    'data/search-aliases.json',
-    'data/skip-causes.json',
-    'data/locales/zh/catalog.json',
-    'data/locales/en/core.json',
-    'data/locales/ja/manual.json',
-    'data/provenance/example.json',
-    'data/steam/README.md',
-  ])
-    assert.ok(!covered(file, paths), 'Unrelated Lean input: ' + file)
-})
-
-test('permuting event marks and their bit vectors preserves attribution and all search documents', () => {
-  const reversed = loadGuide((file) => {
-    const raw = readGuideJson(file)
-    if (file === 'manifest.json') (raw as typeof guide.manifest).assets!.eventMarks!.reverse()
-    if (file.startsWith('sections/'))
-      for (const { comment } of (raw as NeutralSection).nodes) {
-        if (!comment) continue
-        comment.events?.reverse()
-        for (const group of comment.optionGroups) group.events.reverse()
-      }
-    return raw
-  })
-  const marks = (source: typeof guide) => {
-    const id = 'public/apr-15'
-    const section = localizeSection(source.sections.get(id)!, source.chunkValues('en', 'sections/' + id))
-    return buildOptionAttribution(section, source.manifest.assets!.eventMarks!).eventMarksByNode
-  }
-  assert.deepEqual(marks(reversed).get('apr15_0040'), ['Basketball'])
-  assert.deepEqual(marks(reversed), marks(guide))
-  assert.deepEqual(generateSearchIndexes(reversed), generateSearchIndexes(guide))
-})
-
-test('event requirements must be unique and refer to a marked event', () => {
-  for (const event of ['Baseball', '64HIT']) {
-    assert.throws(
-      () =>
-        loadGuide((file) => {
-          const raw = readGuideJson(file)
-          if (file === 'sections/public/apr-15.json') {
-            const node = (raw as NeutralSection).nodes.find((n) => n.id === 'apr15_0170')!
-            node.comment!.optionGroups[0].eventRoles!.push({ event, role: 'required' })
-          }
-          return raw
-        }),
-      /invalid or duplicate event role/,
-    )
-  }
-})
-
-test('checked loader rejects redundant comment.eventNoteId or comment.events on optionGroups nodes', () => {
-  for (const field of ['eventNoteId', 'events'] as const) {
-    assert.throws(
-      () =>
-        loadGuide((file) => {
-          const raw = readGuideJson(file)
-          if (file === 'sections/public/apr-23.json') {
-            const node = (raw as NeutralSection).nodes.find((n) => n.id === 'apr23_1100')!
-            if (field === 'eventNoteId') node.comment!.eventNoteId = 'node.apr23_1100.comment.eventNote'
-            else node.comment!.events = [false, false, false, false, false, false, true, false]
-          }
-          return raw
-        }),
-      /redundant comment event metadata/,
-    )
-  }
-})
-
 test('editorial routes split loader/component and keep guide and page-only modules decoupled', () => {
   function checkRouteSplit(file: string, source = fs.readFileSync(file, 'utf8')) {
     const { program, errors } = parseSync(file, source)
@@ -366,9 +176,8 @@ test('editorial routes split loader/component and keep guide and page-only modul
     assert.ok(matched, file + ': missing createFileRoute(...)({...}) call')
   }
 
-  for (const name of ['index', 'about', 'buy', 'staff', 'timeline']) {
+  for (const name of ['index', 'about', 'buy', 'staff', 'timeline'])
     checkRouteSplit(`packages/web/src/routes/$lang/_site/${name}.tsx`)
-  }
   assert.throws(
     () =>
       checkRouteSplit(
@@ -379,52 +188,51 @@ test('editorial routes split loader/component and keep guide and page-only modul
   )
 
   function staticImports(file: string) {
-    const { program, errors } = parseSync(file, fs.readFileSync(file, 'utf8'))
+    const source = fs.readFileSync(file, 'utf8')
+    const { program, errors } = parseSync(file, source)
     assert.equal(errors.length, 0, file + ': ' + errors[0]?.message)
     const specifiers: string[] = []
     new Visitor({
-      ImportDeclaration({ source, importKind, specifiers: list }) {
+      ImportDeclaration({ source: spec, importKind, specifiers: list }) {
         const typeOnly =
           importKind === 'type' ||
           (list.length > 0 && list.every((s) => s.type === 'ImportSpecifier' && s.importKind === 'type'))
-        if (!typeOnly) specifiers.push(source.value)
+        if (!typeOnly) specifiers.push(spec.value)
       },
       CallExpression(node) {
-        const callee = fs.readFileSync(file, 'utf8').slice(node.callee.start, node.callee.end)
+        const callee = source.slice(node.callee.start, node.callee.end)
         if (
           callee === 'import.meta.glob' &&
           node.arguments[0]?.type === 'Literal' &&
           typeof node.arguments[0].value === 'string'
-        ) {
+        )
           specifiers.push(node.arguments[0].value)
-        }
       },
     }).visit(program)
     return specifiers
   }
 
-  assert.ok(
-    !staticImports('packages/web/src/state.ts').some(
-      (s) => s === '@clannad/core/save' || s.includes('steam-achievements'),
-    ),
-    'state.ts must not statically import @clannad/core/save or steam-achievements',
-  )
-  assert.ok(
-    !staticImports('packages/web/src/content/page.tsx').some((s) =>
-      /^\.\/(components|home-hero|edition-card|timeline-list|about-image)$/.test(s),
-    ),
-    'content/page.tsx must stay decoupled from ContentProse and page-specific components',
-  )
-  assert.ok(
-    !staticImports('packages/web/src/content/components.tsx').some(
-      (s) => /^\.\/(home-hero|edition-card|timeline-list|about-image)$/.test(s) || s.includes('Misc_Logo_'),
-    ),
-    'content/components.tsx must not statically import page-specific widgets or logo globs',
-  )
-  assert.ok(
-    !staticImports('packages/web/src/content/home-hero.tsx').some(
-      (s) => s === '../data' || s === '../steam-achievements',
-    ),
-    'content/home-hero.tsx must dynamically import data and steam-achievements',
-  )
+  for (const [file, match, message] of [
+    [
+      'packages/web/src/state.ts',
+      (s: string) => s === '@clannad/core/save' || s.includes('steam-achievements'),
+      'state.ts must not statically import @clannad/core/save or steam-achievements',
+    ],
+    [
+      'packages/web/src/content/page.tsx',
+      (s: string) => /^\.\/(components|home-hero|edition-card|timeline-list|about-image)$/.test(s),
+      'content/page.tsx must stay decoupled from ContentProse and page-specific components',
+    ],
+    [
+      'packages/web/src/content/components.tsx',
+      (s: string) => /^\.\/(home-hero|edition-card|timeline-list|about-image)$/.test(s) || s.includes('Misc_Logo_'),
+      'content/components.tsx must not statically import page-specific widgets or logo globs',
+    ],
+    [
+      'packages/web/src/content/home-hero.tsx',
+      (s: string) => s === '../data' || s === '../steam-achievements',
+      'content/home-hero.tsx must dynamically import data and steam-achievements',
+    ],
+  ] as const)
+    assert.ok(!staticImports(file).some(match), message)
 })

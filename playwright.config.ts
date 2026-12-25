@@ -25,8 +25,8 @@ export default defineConfig({
   },
   projects: [
     { name: 'http', testMatch: '**/http.spec.ts' },
-    { name: 'browser', testIgnore: '**/{http,chart-layout,save}.spec.ts' },
-    { name: 'chart', testMatch: '**/chart-layout.spec.ts' },
+    { name: 'browser', testIgnore: ['**/http.spec.ts', '**/chart-layout-*.spec.ts', '**/save.spec.ts'] },
+    { name: 'chart', testMatch: '**/chart-layout-*.spec.ts' },
     { name: 'save', testMatch: '**/save.spec.ts' },
   ],
 })

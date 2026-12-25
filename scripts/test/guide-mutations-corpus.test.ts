@@ -209,7 +209,16 @@ test('mutation corpus, scope gating, and worker concurrency bounds reject invali
       /scope\.only === 'planner' cannot be combined/,
     )
     assert.throws(
+      () =>
+        loadMutationCorpus(writeCorpus('deadlines-section.json', { sectionId: 'public/apr-15', only: 'deadlines' })),
+      /scope\.only === 'deadlines' cannot be combined with scope\.sectionId/,
+    )
+    assert.throws(
       () => loadMutationCorpus(writeCorpus('target-history.json', { only: 'history', targetId: 'tomoyo_0520' })),
+      /scope\.targetId requires scope\.only === 'planner'/,
+    )
+    assert.throws(
+      () => loadMutationCorpus(writeCorpus('target-deadlines.json', { only: 'deadlines', targetId: 'apr15_0050' })),
       /scope\.targetId requires scope\.only === 'planner'/,
     )
     assert.throws(
@@ -234,6 +243,17 @@ test('mutation corpus, scope gating, and worker concurrency bounds reject invali
         }),
       /--target requires --only planner/,
     )
+    await assert.rejects(
+      () =>
+        runMutationSuite(
+          [{ ...badTargetCase, id: 'bad-deadlines', scope: { sectionId: 'tomoyo', only: 'deadlines' } }],
+          {
+            corpusPath: '/tmp/nonexistent-corpus.json',
+            verifyBin: '/tmp/nonexistent-bin',
+          },
+        ),
+      /--only deadlines cannot be combined with --section/,
+    )
 
     const corpus = loadMutationCorpus()
     assert.deepEqual(
@@ -242,6 +262,8 @@ test('mutation corpus, scope gating, and worker concurrency bounds reject invali
     )
     assert.equal(needsPlannerGraph({ scope: {} }), true)
     assert.equal(needsPlannerGraph({ scope: { only: 'planner' } }), true)
+    assert.equal(needsPlannerGraph({ scope: { only: 'deadlines' } }), true)
+    assert.equal(shouldRunPlannerExport({ scope: { only: 'deadlines' } }), true)
     assert.equal(needsPlannerGraph({ scope: { sectionId: 'after-story', only: 'history' } }), false)
     assert.equal(
       shouldRunPlannerExport({ scope: { sectionId: 'after-story', only: 'history' }, expectedStage: 'planner-export' }),

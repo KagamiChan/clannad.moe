@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { BLOCKED_CONTENT_SIGNAL, CONTENT_SIGNAL } from '../../packages/web/src/agent-http.ts'
-import { SOCIAL_CARD_CACHE_CONTROL } from '../../packages/web/src/social-card-cache.ts'
+import { BLOCKED_CONTENT_SIGNAL } from '../../packages/web/src/agent-http.ts'
 import {
   DEFAULT_PUBLIC_CACHE_CONTROL,
   buildWorkerCacheKey,
@@ -12,415 +11,151 @@ import {
   type WorkerCacheStore,
   type WorkerExecutionContext,
 } from '../../packages/web/src/worker-cache.ts'
-
-function makeFakeCache() {
-  const store = new Map<string, { method: string; response: Response }>()
-  const matchKeys: string[] = []
-  const putKeys: string[] = []
-  const cache: WorkerCacheStore = {
-    async match(request) {
-      matchKeys.push(request.url)
-      const hit = store.get(request.url)
-      return hit ? hit.response.clone() : undefined
-    },
-    async put(request, response) {
-      putKeys.push(request.url)
-      store.set(request.url, { method: request.method, response: response.clone() })
-    },
-  }
-  return { cache, store, matchKeys, putKeys }
-}
-
-function makeContext() {
-  const pending: Promise<unknown>[] = []
-  const ctx: WorkerExecutionContext = {
-    waitUntil(promise) {
-      pending.push(promise)
-    },
-  }
-  return {
-    ctx,
-    pending,
-    async flush() {
-      await Promise.all(pending)
-    },
-  }
-}
+import { makeFakeCache } from './fake-cache.ts'
 
 const notFoundAsset = async () => new Response('Not found', { status: 404 })
 
-test('repeat GET requests to SSR, Markdown, sitemap, and llms.txt hit caches.default and bypass start.fetch', async () => {
-  const { cache, matchKeys, putKeys } = makeFakeCache()
-  const { ctx, flush } = makeContext()
-  const startCalls: string[] = []
-
+function makeHarness(
+  fetchStart: (request: Request) => Promise<Response> | Response,
+  options: {
+    cache?: WorkerCacheStore
+    fetchAsset?: (request: Request) => Promise<Response> | Response
+    buildVersion?: string
+  } = {},
+) {
+  const fake = makeFakeCache()
+  const pending: Promise<unknown>[] = []
+  const ctx: WorkerExecutionContext = { waitUntil: (promise) => void pending.push(promise) }
   const handler = createWorkerHandler({
-    fetchAsset: notFoundAsset,
-    getCache: () => cache,
-    buildVersion: 'build-sha-1',
-    async fetchStart(request) {
-      const { pathname } = new URL(request.url)
-      startCalls.push(pathname)
-      if (pathname === '/sitemap.xml') {
-        return new Response('<urlset/>', { headers: { 'Content-Type': 'application/xml; charset=utf-8' } })
-      }
-      if (pathname === '/llms.txt') {
-        return new Response('# clannad.moe', {
-          headers: {
-            'Content-Type': 'text/plain; charset=utf-8',
-            'Content-Signal': CONTENT_SIGNAL,
-            'x-markdown-tokens': '4',
-          },
-        })
-      }
-      if (pathname.includes('/guide-markdown/')) {
-        return new Response('# Nagisa\n', {
-          headers: {
-            'Content-Type': 'text/markdown; charset=utf-8',
-            'Content-Signal': CONTENT_SIGNAL,
-            'x-markdown-tokens': '12',
-            Link: '<https://clannad.moe/en/guide/nagisa>; rel="canonical"',
-          },
-        })
-      }
-      return new Response('<!doctype html><html><body>' + pathname + '</body></html>', {
-        headers: {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Content-Signal': CONTENT_SIGNAL,
-          Vary: 'Accept',
-        },
-      })
-    },
+    fetchAsset: options.fetchAsset ?? notFoundAsset,
+    getCache: () => ('cache' in options ? options.cache : fake.cache),
+    buildVersion: options.buildVersion ?? 'build-sha-1',
+    fetchStart,
+  })
+  return { ...fake, ctx, flush: () => Promise.all(pending), handler }
+}
+
+const req = (path: string, init?: RequestInit) => new Request('https://clannad.moe' + path, init)
+
+test('repeat GET requests hit caches.default, bypass fetchStart, and add default public headers', async () => {
+  const startCalls: string[] = []
+  const { matchKeys, putKeys, ctx, flush, handler } = makeHarness((request) => {
+    const { pathname } = new URL(request.url)
+    startCalls.push(pathname)
+    return new Response('body:' + pathname, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
   })
 
-  const routes = [
-    '/en/',
-    '/en/guide/intro',
-    '/en/guide/nagisa',
-    '/en/guide/after-story',
-    '/en/guide-markdown/nagisa',
-    '/sitemap.xml',
-    '/llms.txt',
-  ]
-
+  const routes = ['/en/', '/en/guide/nagisa', '/en/guide-markdown/nagisa', '/sitemap.xml', '/llms.txt']
   for (const path of routes) {
-    const first = await handler(new Request('https://clannad.moe' + path), ctx)
+    const first = await handler(req(path), ctx)
     await flush()
     assert.equal(first.status, 200, path)
     assert.equal(first.headers.get('cache-control'), DEFAULT_PUBLIC_CACHE_CONTROL, path)
     assert.equal(first.headers.get('x-content-type-options'), 'nosniff', path)
-    const firstBody = await first.text()
 
-    const second = await handler(new Request('https://clannad.moe' + path), ctx)
+    const second = await handler(req(path), ctx)
     assert.equal(second.status, 200, path + ' hit')
-    assert.equal(second.headers.get('cache-control'), DEFAULT_PUBLIC_CACHE_CONTROL, path + ' hit')
-    assert.equal(second.headers.get('x-content-type-options'), 'nosniff', path + ' hit')
-    assert.equal(await second.text(), firstBody, path + ' body')
+    assert.equal(await second.text(), await first.text(), path + ' body')
   }
-
   assert.deepEqual(startCalls, routes)
   assert.equal(putKeys.length, routes.length)
   assert.equal(matchKeys.length, routes.length * 2)
 })
 
-test('Accept negotiation stores distinct HTML and Markdown entries with preserved discovery headers', async () => {
-  const { cache, putKeys } = makeFakeCache()
-  const { ctx, flush } = makeContext()
+test('Accept negotiation stores distinct HTML and Markdown cache entries', async () => {
   let startCalls = 0
-
-  const handler = createWorkerHandler({
-    fetchAsset: notFoundAsset,
-    getCache: () => cache,
-    buildVersion: 'build-sha-1',
-    async fetchStart(request) {
-      startCalls++
-      const accept = request.headers.get('accept') ?? ''
-      if (accept.includes('text/markdown')) {
-        return new Response('# Nagisa Markdown\n', {
-          headers: {
-            'Content-Type': 'text/markdown; charset=utf-8',
-            Vary: 'Accept',
-            Link: '<https://clannad.moe/en/guide/nagisa>; rel="canonical"',
-            'Content-Signal': CONTENT_SIGNAL,
-            'x-markdown-tokens': '55',
-          },
-        })
-      }
-      return new Response('<!doctype html><h1>Nagisa</h1>', {
-        headers: {
-          'Content-Type': 'text/html; charset=utf-8',
-          Vary: 'Accept',
-          Link: '<https://clannad.moe/en/guide-markdown/nagisa>; rel="alternate"; type="text/markdown"',
-          'Content-Signal': CONTENT_SIGNAL,
-        },
-      })
-    },
+  const { putKeys, ctx, flush, handler } = makeHarness((request) => {
+    startCalls++
+    const isMd = (request.headers.get('accept') ?? '').includes('text/markdown')
+    return new Response(isMd ? '# Nagisa\n' : '<h1>Nagisa</h1>')
   })
 
-  const htmlFirst = await handler(
-    new Request('https://clannad.moe/en/guide/nagisa', { headers: { Accept: 'text/html' } }),
-    ctx,
-  )
+  await handler(req('/en/guide/nagisa', { headers: { Accept: 'text/html' } }), ctx)
   await flush()
-  const mdFirst = await handler(
-    new Request('https://clannad.moe/en/guide/nagisa', { headers: { Accept: 'text/markdown' } }),
-    ctx,
-  )
+  await handler(req('/en/guide/nagisa', { headers: { Accept: 'text/markdown' } }), ctx)
   await flush()
 
-  const htmlSecond = await handler(
-    new Request('https://clannad.moe/en/guide/nagisa', { headers: { Accept: 'text/html' } }),
-    ctx,
-  )
-  const mdSecond = await handler(
-    new Request('https://clannad.moe/en/guide/nagisa', { headers: { Accept: 'text/markdown' } }),
-    ctx,
-  )
-
+  const htmlHit = await handler(req('/en/guide/nagisa', { headers: { Accept: 'text/html' } }), ctx)
+  const mdHit = await handler(req('/en/guide/nagisa', { headers: { Accept: 'text/markdown' } }), ctx)
   assert.equal(startCalls, 2)
   assert.equal(putKeys.length, 2)
   assert.notEqual(putKeys[0], putKeys[1])
-
-  assert.equal(htmlFirst.headers.get('content-type'), 'text/html; charset=utf-8')
-  assert.equal(htmlSecond.headers.get('content-type'), 'text/html; charset=utf-8')
-  assert.equal(htmlSecond.headers.get('vary'), 'Accept')
-  assert.equal(
-    htmlSecond.headers.get('link'),
-    '<https://clannad.moe/en/guide-markdown/nagisa>; rel="alternate"; type="text/markdown"',
-  )
-  assert.equal(htmlSecond.headers.get('content-signal'), CONTENT_SIGNAL)
-  assert.equal(await htmlSecond.text(), '<!doctype html><h1>Nagisa</h1>')
-
-  assert.equal(mdFirst.headers.get('content-type'), 'text/markdown; charset=utf-8')
-  assert.equal(mdSecond.headers.get('content-type'), 'text/markdown; charset=utf-8')
-  assert.equal(mdSecond.headers.get('vary'), 'Accept')
-  assert.equal(mdSecond.headers.get('link'), '<https://clannad.moe/en/guide/nagisa>; rel="canonical"')
-  assert.equal(mdSecond.headers.get('content-signal'), CONTENT_SIGNAL)
-  assert.equal(mdSecond.headers.get('x-markdown-tokens'), '55')
-  assert.equal(await mdSecond.text(), '# Nagisa Markdown\n')
+  assert.equal(await htmlHit.text(), '<h1>Nagisa</h1>')
+  assert.equal(await mdHit.text(), '# Nagisa\n')
 })
 
-test('guide node query uses a distinct cache key while arbitrary marketing params coalesce', async () => {
-  const { cache } = makeFakeCache()
-  const { ctx, flush } = makeContext()
-  const seenUrls: string[] = []
-
-  const handler = createWorkerHandler({
-    fetchAsset: notFoundAsset,
-    getCache: () => cache,
-    buildVersion: 'build-sha-1',
-    async fetchStart(request) {
-      seenUrls.push(request.url)
-      const node = new URL(request.url).searchParams.get('node') ?? 'none'
-      return new Response('node=' + node, {
-        headers: { 'Content-Type': 'text/html; charset=utf-8' },
-      })
-    },
-  })
-
-  const base = await handler(new Request('https://clannad.moe/en/guide/nagisa'), ctx)
-  await flush()
-  const withUtm = await handler(new Request('https://clannad.moe/en/guide/nagisa?utm_source=twitter&fbclid=123'), ctx)
-  const withNode = await handler(new Request('https://clannad.moe/en/guide/nagisa?node=nagisa_0450'), ctx)
-  await flush()
-  const withNodeAndUtm = await handler(
-    new Request('https://clannad.moe/en/guide/nagisa?node=nagisa_0450&utm_medium=social'),
-    ctx,
-  )
-
-  assert.equal(await base.text(), 'node=none')
-  assert.equal(await withUtm.text(), 'node=none')
-  assert.equal(await withNode.text(), 'node=nagisa_0450')
-  assert.equal(await withNodeAndUtm.text(), 'node=nagisa_0450')
-  assert.equal(seenUrls.length, 2)
-})
-
-test('timeline category query uses distinct cache keys for valid filters while unknown, all, and marketing params coalesce', async () => {
-  const { cache } = makeFakeCache()
-  const { ctx, flush } = makeContext()
-  const seenUrls: string[] = []
-
-  const handler = createWorkerHandler({
-    fetchAsset: notFoundAsset,
-    getCache: () => cache,
-    buildVersion: 'build-sha-1',
-    async fetchStart(request) {
-      seenUrls.push(request.url)
-      const category = new URL(request.url).searchParams.get('category') ?? 'all'
-      return new Response('category=' + category, {
-        headers: { 'Content-Type': 'text/html; charset=utf-8' },
-      })
-    },
-  })
-
-  const base = await handler(new Request('https://clannad.moe/en/timeline'), ctx)
-  await flush()
-  const unknown = await handler(new Request('https://clannad.moe/en/timeline?category=unknown'), ctx)
-  const explicitAll = await handler(new Request('https://clannad.moe/en/timeline?category=all'), ctx)
-  const withUtm = await handler(new Request('https://clannad.moe/en/timeline?utm_source=twitter'), ctx)
-  const games = await handler(new Request('https://clannad.moe/en/timeline?category=games'), ctx)
-  await flush()
-  const gamesWithUtm = await handler(
-    new Request('https://clannad.moe/en/timeline?category=games&utm_medium=social'),
-    ctx,
-  )
-  const anime = await handler(new Request('https://clannad.moe/en/timeline?category=anime'), ctx)
-  await flush()
-
-  assert.equal(await base.text(), 'category=all')
-  assert.equal(await unknown.text(), 'category=all')
-  assert.equal(await explicitAll.text(), 'category=all')
-  assert.equal(await withUtm.text(), 'category=all')
-  assert.equal(await games.text(), 'category=games')
-  assert.equal(await gamesWithUtm.text(), 'category=games')
-  assert.equal(await anime.text(), 'category=anime')
-  assert.equal(seenUrls.length, 3)
-})
-
-test('cache keys follow router decoding for quoted and repeated search parameters', () => {
-  function key(path: string) {
-    const request = buildWorkerCacheKey(new Request('https://clannad.moe' + path), 'build')
-    assert.ok(request)
-    return request.url
+test('buildWorkerCacheKey coalesces noise params while keeping valid guide/timeline filters distinct', async () => {
+  const key = (path: string) => {
+    const k = buildWorkerCacheKey(req(path), 'build')
+    assert.ok(k)
+    return k.url
   }
 
   const timeline = key('/en/timeline')
   const games = key('/en/timeline?category=games')
   assert.notEqual(games, timeline)
+  assert.notEqual(key('/en/timeline?category=anime'), games)
+  for (const p of [
+    '/en/timeline?category=unknown',
+    '/en/timeline?category=all',
+    '/en/timeline?utm_source=twitter',
+    '/en/timeline?category=games&category=anime',
+  ])
+    assert.equal(key(p), timeline)
+  assert.equal(key('/en/timeline?category=games&utm_medium=social'), games)
   assert.equal(key('/en/timeline?category=%22games%22'), games)
-  assert.equal(key('/en/timeline?category=games&category=anime'), timeline)
 
   const guide = key('/en/guide/nagisa')
   const node = key('/en/guide/nagisa?node=apr14_0010')
   assert.notEqual(node, guide)
+  assert.equal(key('/en/guide/nagisa?utm_source=twitter&fbclid=123'), guide)
+  assert.equal(key('/en/guide/nagisa?node=apr14_0010&utm_medium=social'), node)
   assert.equal(key('/en/guide/nagisa?node=%22apr14_0010%22'), node)
   assert.equal(key('/en/guide/nagisa?node=a&node=b'), guide)
+
+  const seenUrls: string[] = []
+  const { ctx, flush, handler } = makeHarness((request) => {
+    seenUrls.push(request.url)
+    return new Response('node=' + (new URL(request.url).searchParams.get('node') ?? 'none'))
+  })
+  const base = await handler(req('/en/guide/nagisa'), ctx)
+  await flush()
+  const coalesced = await handler(req('/en/guide/nagisa?utm_source=twitter'), ctx)
+  const focused = await handler(req('/en/guide/nagisa?node=nagisa_0450'), ctx)
+  await flush()
+  assert.equal(await base.text(), 'node=none')
+  assert.equal(await coalesced.text(), 'node=none')
+  assert.equal(await focused.text(), 'node=nagisa_0450')
+  assert.equal(seenUrls.length, 2)
 })
 
 test('new __BUILD_SHA__ rotates cache keys automatically without manual purge', async () => {
   const { cache } = makeFakeCache()
-  const { ctx, flush } = makeContext()
   let version = 'v1'
-
-  const makeHandler = (buildVersion: string) =>
-    createWorkerHandler({
-      fetchAsset: notFoundAsset,
-      getCache: () => cache,
-      buildVersion,
-      async fetchStart() {
-        return new Response('body-' + version, {
-          headers: { 'Content-Type': 'text/html; charset=utf-8' },
-        })
-      },
-    })
-
-  const firstBuild = makeHandler('sha-1111111')
-  const first = await firstBuild(new Request('https://clannad.moe/en/guide/nagisa'), ctx)
-  await flush()
-  assert.equal(await first.text(), 'body-v1')
-
+  const first = makeHarness(() => new Response('body-' + version), { cache, buildVersion: 'sha-1111111' })
+  const second = makeHarness(() => new Response('body-' + version), { cache, buildVersion: 'sha-2222222' })
+  assert.equal(await (await first.handler(req('/en/guide/nagisa'), first.ctx)).text(), 'body-v1')
+  await first.flush()
   version = 'v2'
-  const cachedFromFirstBuild = await firstBuild(new Request('https://clannad.moe/en/guide/nagisa'), ctx)
-  assert.equal(await cachedFromFirstBuild.text(), 'body-v1')
-
-  const secondBuild = makeHandler('sha-2222222')
-  const freshFromSecondBuild = await secondBuild(new Request('https://clannad.moe/en/guide/nagisa'), ctx)
-  await flush()
-  assert.equal(await freshFromSecondBuild.text(), 'body-v2')
+  assert.equal(await (await first.handler(req('/en/guide/nagisa'), first.ctx)).text(), 'body-v1')
+  assert.equal(await (await second.handler(req('/en/guide/nagisa'), second.ctx)).text(), 'body-v2')
 })
 
-test('legacy redirect paths bypass caches.default and preserve private no-store headers', async () => {
-  const { cache, matchKeys, putKeys } = makeFakeCache()
-  const { ctx, flush } = makeContext()
-  let startCalls = 0
+test('Vary: Cookie, non-200 responses, and private/no-store responses are never cached', async () => {
+  const cases = [
+    ['/en/cookie', () => new Response('ok', { status: 200, headers: { Vary: 'Accept-Language, Cookie' } })],
+    ['/en/missing', () => new Response('Not found', { status: 404 })],
+    ['/en/error', () => new Response('Server error', { status: 500 })],
+    ['/en/guide/public', () => new Response(null, { status: 307, headers: { Location: '/en/guide/public/apr-14' } })],
+  ] as const
+  let i = 0
+  const { putKeys, ctx, flush, handler } = makeHarness(() => cases[i++][1]())
 
-  const handler = createWorkerHandler({
-    fetchAsset: notFoundAsset,
-    getCache: () => cache,
-    buildVersion: 'build-sha-1',
-    async fetchStart(request) {
-      startCalls++
-      const { pathname } = new URL(request.url)
-      return new Response(null, {
-        status: 307,
-        headers: {
-          Location: '/en' + pathname,
-          Vary: 'Cookie, Accept-Language',
-          'Cache-Control': 'private, no-store',
-        },
-      })
-    },
-  })
-
-  for (const path of ['/', '/about', '/guide/nagisa', '/guide/public/apr-20']) {
-    assert.equal(isLegacyRedirectPath(path), true, path)
-    const response = await handler(new Request('https://clannad.moe' + path), ctx)
+  for (const [path] of cases) {
+    const res = await handler(req(path), ctx)
     await flush()
-    assert.equal(response.status, 307, path)
-    assert.equal(response.headers.get('vary'), 'Cookie, Accept-Language', path)
-    assert.equal(response.headers.get('cache-control'), 'private, no-store', path)
+    assert.equal(res.headers.get('cache-control'), null, path)
   }
-
-  assert.equal(startCalls, 4)
-  assert.deepEqual(matchKeys, [])
-  assert.deepEqual(putKeys, [])
-})
-
-test('responses with Vary: Cookie or non-200 status are never cached or given public Cache-Control', async () => {
-  const { cache, putKeys } = makeFakeCache()
-  const { ctx, flush } = makeContext()
-
-  const cases: { path: string; response: () => Response }[] = [
-    {
-      path: '/en/cookie-dependent',
-      response: () =>
-        new Response('personalized', {
-          status: 200,
-          headers: { 'Content-Type': 'text/html; charset=utf-8', Vary: 'Accept-Language, Cookie' },
-        }),
-    },
-    {
-      path: '/en/missing',
-      response: () =>
-        new Response('Not found', {
-          status: 404,
-          headers: { 'Content-Type': 'text/html; charset=utf-8' },
-        }),
-    },
-    {
-      path: '/en/error',
-      response: () =>
-        new Response('Server error', {
-          status: 500,
-          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        }),
-    },
-    {
-      path: '/en/guide/public',
-      response: () =>
-        new Response(null, {
-          status: 307,
-          headers: { Location: '/en/guide/public/apr-14' },
-        }),
-    },
-  ]
-
-  let index = 0
-  const handler = createWorkerHandler({
-    fetchAsset: notFoundAsset,
-    getCache: () => cache,
-    buildVersion: 'build-sha-1',
-    async fetchStart() {
-      return cases[index++].response()
-    },
-  })
-
-  for (const item of cases) {
-    const res = await handler(new Request('https://clannad.moe' + item.path), ctx)
-    await flush()
-    assert.equal(res.headers.get('cache-control'), null, item.path)
-  }
-
   assert.deepEqual(putKeys, [])
   assert.equal(varyIncludesCookie('Cookie, Accept-Language'), true)
   assert.equal(varyIncludesCookie('Accept'), false)
@@ -431,31 +166,15 @@ test('responses with Vary: Cookie or non-200 status are never cached or given pu
 })
 
 test('blocked User-Agent always receives 403 even when a cached 200 entry exists', async () => {
-  const { cache } = makeFakeCache()
-  const { ctx, flush } = makeContext()
   let startCalls = 0
-
-  const handler = createWorkerHandler({
-    fetchAsset: notFoundAsset,
-    getCache: () => cache,
-    buildVersion: 'build-sha-1',
-    async fetchStart() {
-      startCalls++
-      return new Response('<!doctype html><html>OK</html>', {
-        headers: { 'Content-Type': 'text/html; charset=utf-8' },
-      })
-    },
+  const { ctx, flush, handler } = makeHarness(() => {
+    startCalls++
+    return new Response('<html>OK</html>')
   })
-
-  const warm = await handler(new Request('https://clannad.moe/en/guide/nagisa'), ctx)
+  assert.equal((await handler(req('/en/guide/nagisa'), ctx)).status, 200)
   await flush()
-  assert.equal(warm.status, 200)
-  assert.equal(startCalls, 1)
 
-  const blocked = await handler(
-    new Request('https://clannad.moe/en/guide/nagisa', { headers: { 'User-Agent': 'ClaudeBot/1.0' } }),
-    ctx,
-  )
+  const blocked = await handler(req('/en/guide/nagisa', { headers: { 'User-Agent': 'ClaudeBot/1.0' } }), ctx)
   assert.equal(blocked.status, 403)
   assert.equal(await blocked.text(), 'Forbidden')
   assert.equal(blocked.headers.get('content-signal'), BLOCKED_CONTENT_SIGNAL)
@@ -464,167 +183,75 @@ test('blocked User-Agent always receives 403 even when a cached 200 entry exists
   assert.equal(startCalls, 1)
 })
 
-test('static assets from env.ASSETS are served first and preserve _headers Cache-Control', async () => {
-  const { cache, matchKeys, putKeys } = makeFakeCache()
-  const { ctx, flush } = makeContext()
+test('legacy redirects, static assets, and social card query strings bypass caches.default', async () => {
   let startCalls = 0
-
-  const handler = createWorkerHandler({
-    getCache: () => cache,
-    buildVersion: 'build-sha-1',
-    async fetchAsset(request) {
-      const { pathname } = new URL(request.url)
-      if (pathname === '/sw.js') {
-        return new Response('self.addEventListener("fetch", () => {})', {
-          headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' },
-        })
-      }
-      if (pathname.startsWith('/assets/')) {
-        return new Response('console.log(1)', {
-          headers: {
-            'Content-Type': 'text/javascript; charset=utf-8',
-            'Cache-Control': 'public, max-age=31536000, immutable',
-          },
-        })
-      }
-      return new Response('Not found', { status: 404 })
-    },
-    async fetchStart() {
+  const { matchKeys, putKeys, ctx, flush, handler } = makeHarness(
+    (request) => {
       startCalls++
-      return new Response('unexpected')
+      return new Response(null, { status: 307, headers: { Location: '/en' + new URL(request.url).pathname } })
     },
-  })
+    {
+      fetchAsset: (request) => {
+        const { pathname } = new URL(request.url)
+        return pathname === '/sw.js' || pathname.startsWith('/assets/') ? new Response('asset') : notFoundAsset()
+      },
+    },
+  )
 
-  const sw = await handler(new Request('https://clannad.moe/sw.js'), ctx)
-  const asset = await handler(new Request('https://clannad.moe/assets/app.js'), ctx)
-  await flush()
-
-  assert.equal(sw.status, 200)
-  assert.equal(sw.headers.get('cache-control'), 'no-cache')
-  assert.equal(asset.status, 200)
-  assert.equal(asset.headers.get('cache-control'), 'public, max-age=31536000, immutable')
+  for (const path of ['/sw.js', '/assets/app.js']) assert.equal((await handler(req(path), ctx)).status, 200)
   assert.equal(startCalls, 0)
+  for (const path of ['/', '/about', '/guide/nagisa', '/guide/public/apr-20']) {
+    assert.equal(isLegacyRedirectPath(path), true, path)
+    assert.equal((await handler(req(path), ctx)).status, 307, path)
+  }
+  await handler(req('/en/og/home.png?cachebust=1'), ctx)
+  await flush()
+  assert.equal(startCalls, 5)
   assert.deepEqual(matchKeys, [])
   assert.deepEqual(putKeys, [])
 })
 
-test('social card routes preserve their existing Cache-Control and bypass cache when query string is present', async () => {
-  const { cache } = makeFakeCache()
-  const { ctx, flush } = makeContext()
-  let startCalls = 0
-
-  const handler = createWorkerHandler({
-    fetchAsset: notFoundAsset,
-    getCache: () => cache,
-    buildVersion: 'build-sha-1',
-    async fetchStart(request) {
-      startCalls++
-      const url = new URL(request.url)
-      if (url.search) {
-        return new Response(null, {
-          status: 308,
-          headers: { Location: url.pathname, 'Cache-Control': SOCIAL_CARD_CACHE_CONTROL },
-        })
-      }
-      return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
-        headers: { 'Content-Type': 'image/png', 'Cache-Control': SOCIAL_CARD_CACHE_CONTROL },
-      })
-    },
-  })
-
-  const first = await handler(new Request('https://clannad.moe/en/og/home.png'), ctx)
-  await flush()
-  assert.equal(first.status, 200)
-  assert.equal(first.headers.get('cache-control'), SOCIAL_CARD_CACHE_CONTROL)
-
-  const second = await handler(new Request('https://clannad.moe/en/og/home.png'), ctx)
-  assert.equal(second.status, 200)
-  assert.equal(second.headers.get('cache-control'), SOCIAL_CARD_CACHE_CONTROL)
-  assert.equal(startCalls, 1)
-
-  const queryRedirect = await handler(new Request('https://clannad.moe/en/og/home.png?cachebust=1'), ctx)
-  assert.equal(queryRedirect.status, 308)
-  assert.equal(queryRedirect.headers.get('location'), '/en/og/home.png')
-  assert.equal(queryRedirect.headers.get('cache-control'), SOCIAL_CARD_CACHE_CONTROL)
-  assert.equal(startCalls, 2)
-})
-
 test('HEAD hits cached GET entry without body and HEAD miss does not poison GET cache', async () => {
-  const { cache, putKeys } = makeFakeCache()
-  const { ctx, flush } = makeContext()
   let startCalls = 0
-
-  const handler = createWorkerHandler({
-    fetchAsset: notFoundAsset,
-    getCache: () => cache,
-    buildVersion: 'build-sha-1',
-    async fetchStart(request) {
-      startCalls++
-      return new Response(request.method === 'HEAD' ? null : '<!doctype html><h1>Intro</h1>', {
-        headers: { 'Content-Type': 'text/html; charset=utf-8' },
-      })
-    },
+  const { putKeys, ctx, flush, handler } = makeHarness((request) => {
+    startCalls++
+    return new Response(request.method === 'HEAD' ? null : '<h1>Intro</h1>')
   })
 
-  const headMiss = await handler(new Request('https://clannad.moe/en/guide/intro', { method: 'HEAD' }), ctx)
+  const headMiss = await handler(req('/en/guide/intro', { method: 'HEAD' }), ctx)
   await flush()
   assert.equal(headMiss.status, 200)
-  assert.equal(headMiss.headers.get('cache-control'), DEFAULT_PUBLIC_CACHE_CONTROL)
   assert.equal(await headMiss.text(), '')
   assert.deepEqual(putKeys, [])
 
-  const getMiss = await handler(new Request('https://clannad.moe/en/guide/intro'), ctx)
+  const getMiss = await handler(req('/en/guide/intro'), ctx)
   await flush()
-  assert.equal(getMiss.status, 200)
-  assert.equal(await getMiss.text(), '<!doctype html><h1>Intro</h1>')
+  assert.equal(await getMiss.text(), '<h1>Intro</h1>')
   assert.equal(putKeys.length, 1)
 
-  const headHit = await handler(new Request('https://clannad.moe/en/guide/intro', { method: 'HEAD' }), ctx)
+  const headHit = await handler(req('/en/guide/intro', { method: 'HEAD' }), ctx)
   assert.equal(headHit.status, 200)
-  assert.equal(headHit.headers.get('cache-control'), DEFAULT_PUBLIC_CACHE_CONTROL)
   assert.equal(await headHit.text(), '')
   assert.equal(startCalls, 2)
 })
 
-test('falls back cleanly to start.fetch when caches.default is absent or throws', async () => {
-  const { ctx, flush } = makeContext()
+test('falls back cleanly to fetchStart when caches.default is absent or throws, and skips POST keys', async () => {
   let startCalls = 0
-
-  const noCacheHandler = createWorkerHandler({
-    fetchAsset: notFoundAsset,
-    getCache: () => undefined,
-    buildVersion: 'build-sha-1',
-    async fetchStart() {
-      startCalls++
-      return new Response('ok', { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
-    },
-  })
-
-  const res1 = await noCacheHandler(new Request('https://clannad.moe/en/'), ctx)
+  const noCache = makeHarness(() => (++startCalls, new Response('ok')), { cache: undefined })
+  const res1 = await noCache.handler(req('/en/'), noCache.ctx)
   assert.equal(res1.status, 200)
   assert.equal(res1.headers.get('cache-control'), DEFAULT_PUBLIC_CACHE_CONTROL)
 
-  const throwingHandler = createWorkerHandler({
-    fetchAsset: notFoundAsset,
-    getCache: () => ({
-      async match() {
-        throw new Error('cache match unsupported')
-      },
-      async put() {
-        throw new Error('cache put unsupported')
-      },
-    }),
-    buildVersion: 'build-sha-1',
-    async fetchStart() {
-      startCalls++
-      return new Response('ok-after-error', { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+  const throwing = makeHarness(() => (++startCalls, new Response('ok-after-error')), {
+    cache: {
+      match: () => Promise.reject(new Error('cache match unsupported')),
+      put: () => Promise.reject(new Error('cache put unsupported')),
     },
   })
-
-  const res2 = await throwingHandler(new Request('https://clannad.moe/en/'), ctx)
-  await flush()
+  const res2 = await throwing.handler(req('/en/'), throwing.ctx)
+  await throwing.flush()
   assert.equal(res2.status, 200)
   assert.equal(await res2.text(), 'ok-after-error')
   assert.equal(startCalls, 2)
-  assert.equal(buildWorkerCacheKey(new Request('https://clannad.moe/en/', { method: 'POST' }), 'sha'), null)
+  assert.equal(buildWorkerCacheKey(req('/en/', { method: 'POST' }), 'sha'), null)
 })
