@@ -25,7 +25,13 @@ export function loadGuideChapter({
   return loadGuideRoute(context.lang, params.route, params.page, deps.node)
 }
 
-export async function loadGuideRoute(lang: Lang, routeId: string, page: string | undefined, nodeId: string) {
+export async function loadGuideRoute(
+  lang: Lang,
+  routeId: string,
+  page: string | undefined,
+  nodeId: string,
+  ssr = import.meta.env.SSR,
+) {
   const resolved = resolveGuideUrl(routeId, page)
   if (!resolved) throw notFound()
   if (resolved.redirect) {
@@ -41,7 +47,7 @@ export async function loadGuideRoute(lang: Lang, routeId: string, page: string |
   const { sectionId } = resolved
   let section: Section
   let content: ChapterContent | null
-  if (import.meta.env.SSR) {
+  if (ssr) {
     const chapter = await loadChapter(sectionId, lang)
     if (!chapter) throw notFound()
     section = chapter.section
@@ -57,7 +63,7 @@ export async function loadGuideRoute(lang: Lang, routeId: string, page: string |
   let nodeIndex: NodeIndex | null = null
   if (nodeId) {
     const node = section.nodes.find((candidate) => candidate.id === nodeId)
-    if (node && import.meta.env.SSR) {
+    if (node && ssr) {
       const [steam, index] = await Promise.all([loadSteamMenus(node, lang), loadNodeIndex(lang)])
       steamMenus = steam
       nodeIndex = sliceNodeIndex(section, node, steam, index)

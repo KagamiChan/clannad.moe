@@ -11,7 +11,7 @@ import type { GraphNode } from '@clannad/core/types'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { afterAll, beforeAll, test } from 'vitest'
-import { presentationServer } from '../../packages/web/presentation-test.ts'
+import { presentationServer, renderSurface } from '../../packages/web/presentation-test.ts'
 import { renderChapterMarkdown } from '../../packages/web/src/chapter-markdown.ts'
 import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
 import {
@@ -331,31 +331,72 @@ test('English count messages use singular and plural MF2 forms', async () => {
   assert.equal(m.ui_event_count({ count: 2 }, locale), '+2 events')
 })
 
-test('brand dango mark and favicon stay lineless, flat, and geometrically synced', () => {
-  const favicon = fs.readFileSync('packages/web/public/favicon.svg', 'utf8')
-  const brand = fs.readFileSync('packages/web/src/brand.tsx', 'utf8')
-  const dangoBlock = brand.slice(brand.indexOf('export function DangoSvg'))
-  for (const [name, src] of [
-    ['favicon.svg', favicon],
-    ['DangoSvg', dangoBlock],
-  ]) {
-    assert.doesNotMatch(src, /\bstroke\b|stroke-/i, `${name} must stay lineless`)
-    assert.doesNotMatch(src, /Gradient|clipPath/i, `${name} must stay flat without gradients or clip paths`)
+interface SvgElement {
+  tag: string
+  attrs: Record<string, string>
+}
+
+function parseSvgElements(markup: string): SvgElement[] {
+  const elements: SvgElement[] = []
+  for (const match of markup.matchAll(/<([A-Za-z][A-Za-z0-9:_-]*)([^>]*?)\/?\s*>/g)) {
+    const tag = match[1]
+    const attrs: Record<string, string> = {}
+    for (const attr of match[2].matchAll(/([A-Za-z_:][A-Za-z0-9:._-]*)\s*=\s*"([^"]*)"/g)) {
+      attrs[attr[1]] = attr[2]
+    }
+    elements.push({ tag, attrs })
   }
-  const paths = (src: string) => [...src.matchAll(/\bd="([^"]+)"/g)].map((match) => match[1])
-  const ellipses = (src: string) =>
-    [...src.matchAll(/<ellipse\s+cx="([^"]+)"\s+cy="([^"]+)"\s+rx="([^"]+)"\s+ry="([^"]+)"/g)].map((m) => m.slice(1, 5))
-  assert.deepEqual(paths(favicon), paths(dangoBlock))
-  assert.equal(paths(favicon).length, 4)
-  assert.deepEqual(ellipses(favicon), ellipses(dangoBlock))
-  assert.equal(ellipses(favicon).length, 2)
-  const sakura = brand.match(/sakura:\s*\{([^}]+)\}/)?.[1] ?? ''
-  const sakuraHexes = [...sakura.matchAll(/#[0-9a-f]{6}/gi)].map((m) => m[0].toLowerCase())
-  const faviconDangoHexes = [...favicon.slice(favicon.indexOf('<g ')).matchAll(/fill="(#[0-9a-f]{6})"/gi)].map((m) =>
-    m[1].toLowerCase(),
-  )
-  assert.equal(sakuraHexes.length, 4)
-  assert.deepEqual([...new Set(faviconDangoHexes)], sakuraHexes)
+  return elements
+}
+
+function innerGroupMarkup(svgMarkup: string): string {
+  const match = svgMarkup.match(/<g\b[^>]*>([\s\S]*?)<\/g>/)
+  assert.ok(match, 'Expected a <g> element containing dango geometry')
+  return match[1]
+}
+
+test('brand dango mark and favicon stay lineless, flat, and geometrically synced', async () => {
+  const favicon = fs.readFileSync('packages/web/public/favicon.svg', 'utf8')
+  const { DangoSvg } = await server.ssrLoadModule('/src/brand.tsx')
+  const renderedDango = renderSurface(DangoSvg, { id: 'test', size: 32, tone: 'sakura' })
+
+  for (const [name, markup] of [
+    ['favicon.svg', favicon],
+    ['DangoSvg', renderedDango],
+  ] as const) {
+    const allElements = parseSvgElements(markup)
+    assert.ok(allElements.length > 0, `${name} must contain SVG elements`)
+    for (const el of allElements) {
+      assert.ok(!/gradient|clippath/i.test(el.tag), `${name} must stay flat without <${el.tag}>`)
+      for (const attrName of Object.keys(el.attrs)) {
+        assert.ok(!/^stroke(?:-|$)/i.test(attrName), `${name} must stay lineless (found ${attrName})`)
+      }
+    }
+  }
+
+  const faviconDango = parseSvgElements(innerGroupMarkup(favicon))
+  const renderedDangoEls = parseSvgElements(innerGroupMarkup(renderedDango))
+
+  const pathDs = (els: SvgElement[]) => els.filter((el) => el.tag === 'path').map((el) => el.attrs.d)
+  const ellipses = (els: SvgElement[]) =>
+    els
+      .filter((el) => el.tag === 'ellipse')
+      .map((el) => ({ cx: el.attrs.cx, cy: el.attrs.cy, rx: el.attrs.rx, ry: el.attrs.ry }))
+  const fills = (els: SvgElement[]) =>
+    els.filter((el) => el.tag === 'path' || el.tag === 'ellipse').map((el) => (el.attrs.fill ?? '').toLowerCase())
+
+  assert.equal(pathDs(faviconDango).length, 4)
+  assert.deepEqual(pathDs(renderedDangoEls), pathDs(faviconDango))
+  assert.equal(ellipses(faviconDango).length, 2)
+  assert.deepEqual(ellipses(renderedDangoEls), ellipses(faviconDango))
+
+  const faviconFills = fills(faviconDango)
+  const renderedFills = fills(renderedDangoEls)
+  assert.deepEqual(renderedFills, faviconFills)
+  assert.equal(new Set(renderedFills).size, 4)
+  for (const color of renderedFills) {
+    assert.match(color, /^#[0-9a-f]{6}$/)
+  }
 })
 
 test('localized exits fall back only for missing destinations and variants follow choice indices', () => {

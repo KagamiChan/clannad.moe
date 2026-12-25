@@ -1266,7 +1266,18 @@ export function contractHiddenNodes(section: Section): Section {
   return { ...section, nodes, edges }
 }
 
+let computeLayoutCalls = 0
+
+export function getComputeLayoutCallCount() {
+  return computeLayoutCalls
+}
+
+export function resetComputeLayoutCallCount() {
+  computeLayoutCalls = 0
+}
+
 export function computeLayout(input: Section, options: LayoutOptions): LayoutResult {
+  computeLayoutCalls += 1
   return prepareLayout(input)(options)
 }
 

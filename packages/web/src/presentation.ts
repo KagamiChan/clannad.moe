@@ -561,9 +561,20 @@ export function chapterTitles(
   return { nodes, kindById, qualify }
 }
 
+let presentChapterCalls = 0
+
+export function getPresentChapterCallCount() {
+  return presentChapterCalls
+}
+
+export function resetPresentChapterCallCount() {
+  presentChapterCalls = 0
+}
+
 // Read each fork with its immediate answers, then follow their paths in
 // chart order. A shared destination waits for the last incoming path.
 export function presentChapter(section: Section, eventMarks: readonly string[]) {
+  presentChapterCalls += 1
   const attribution = buildOptionAttribution(section, eventMarks)
   const { nodes: positions } = computeLayout(section, { attribution })
   const { nodes, edges } = contractHiddenNodes(section)

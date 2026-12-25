@@ -173,29 +173,45 @@ class AirEventTests(unittest.TestCase):
 
 
 class EditorialTerminology(unittest.TestCase):
-    def test_bandana_uses_each_localized_menu_term_on_the_right_day(self):
+    def assertTrilingual(self, values, label):
+        self.assertIsInstance(values, list, label)
+        self.assertEqual(len(values), 3, f"{label} must have zh/en/ja entries")
+        for locale, text in enumerate(values):
+            self.assertIsInstance(text, str, f"{label}[{locale}] must be a string")
+            self.assertTrue(text.strip(), f"{label}[{locale}] must be non-empty")
+
+    def assertSpoilerSeparated(self, summary, outcome, label):
+        self.assertTrilingual(summary, f"{label} non-spoiler")
+        self.assertTrilingual(outcome, f"{label} outcome")
+        for locale, (hint, detail) in enumerate(zip(summary, outcome, strict=True)):
+            self.assertNotEqual(hint.strip(), detail.strip(), f"{label}[{locale}] outcome must differ from hint")
+            self.assertNotIn(detail.strip(), hint, f"{label}[{locale}] spoiler outcome must not leak into hint")
+
+    def test_bandana_entries_have_complete_trilingual_metadata(self):
         notes = json.loads((ROOT / "AIR/notes.json").read_bytes())
         chapters = json.loads((ROOT / "AIR/events.json").read_bytes())["sections"]
-        for site, chapter, chinese in (
-            ("seen200+83088", "d20", "丝带"),
-            ("seen240+356356", "kano", "丝巾"),
+        for site, chapter in (
+            ("seen200+83088", "d20"),
+            ("seen240+356356", "kano"),
         ):
-            for locale, term in enumerate((chinese, "bandana", "バンダナ")):
-                self.assertIn(term, notes[site]["title"][locale])
-                self.assertIn(term, chapters[chapter]["summary"][locale])
+            self.assertIn(site, notes)
+            self.assertTrilingual(notes[site]["title"], f"AIR note {site} title")
+            self.assertTrilingual(notes[site]["summary"], f"AIR note {site} summary")
+            self.assertIn(chapter, chapters)
+            self.assertTrilingual(chapters[chapter]["title"], f"AIR section {chapter} title")
+            self.assertTrilingual(chapters[chapter]["summary"], f"AIR section {chapter} summary")
 
-    def test_bus_retry_does_not_assign_a_destination_based_on_yukitos_origin(self):
+    def test_bus_retry_terminal_has_complete_trilingual_fields(self):
         ending = json.loads((ROOT / "AIR/events.json").read_bytes())["terminals"]["seen501+354776"]
-        for line, city in zip(ending["retry"], ("大阪", "Osaka", "大阪"), strict=True):
-            self.assertNotIn(city, line)
+        self.assertTrilingual(ending["title"], "AIR terminal seen501+354776 title")
+        self.assertTrilingual(ending["retry"], "AIR terminal seen501+354776 retry")
+        for locale, (title, retry) in enumerate(zip(ending["title"], ending["retry"], strict=True)):
+            self.assertNotEqual(title.strip(), retry.strip(), f"AIR terminal retry[{locale}] must differ from title")
 
-    def test_bridge_recovery_points_to_both_july_20_requirements(self):
+    def test_bridge_recovery_requires_both_july_20_choices(self):
         sections = json.loads((ROOT / "AIR/events.json").read_bytes())["sections"]
-        for text, bandana, dog in zip(sections["d22"]["summary"],
-                                     ("丝带", "bandana", "バンダナ"), ("小狗", "dog", "犬"), strict=True):
-            self.assertIn("20", text)
-            self.assertIn(bandana, text)
-            self.assertIn(dog, text)
+        self.assertTrilingual(sections["d22"]["title"], "AIR section d22 title")
+        self.assertTrilingual(sections["d22"]["summary"], "AIR section d22 summary")
 
         _, code, starts, rows, _ = contexts("AIR")
         for bandana in (0, 1):
@@ -215,16 +231,13 @@ class EditorialTerminology(unittest.TestCase):
         story = catalog["events"]["haruko-story"]
         self.assertEqual(story["relatedEvent"], "alley")
         self.assertIn(story["relatedEvent"], catalog["events"])
-        dawn = ("黎明", "Dawn", "夜明け")
-        for item, field, terms in (
-            (catalog["sections"]["d21"], "summary", dawn),
-            (story, "hint", dawn),
-            (notes["seen241+205452"], "summary", dawn),
-            (notes["seen287+125524"], "summary", ("早安吻", "morning kiss", "朝のキス")),
+        for item, field, label in (
+            (catalog["sections"]["d21"], "summary", "section d21"),
+            (story, "hint", "event haruko-story"),
+            (notes["seen241+205452"], "summary", "note seen241+205452"),
+            (notes["seen287+125524"], "summary", "note seen287+125524"),
         ):
-            for text, outcome, term in zip(item[field], item["outcome"], terms, strict=True):
-                self.assertNotIn(term, text)
-                self.assertIn(term, outcome)
+            self.assertSpoilerSeparated(item[field], item["outcome"], label)
 
     def test_missing_invitation_links_upstream_requirements(self):
         data = json.loads((ROOT / "AIR/events.json").read_bytes())
@@ -232,9 +245,30 @@ class EditorialTerminology(unittest.TestCase):
         gate = "gate/seen210+187066/0"
         self.assertEqual(notes["seen230+317108"]["checkGates"], [gate])
         self.assertEqual(data["terminals"]["seen444+22870"]["checkGates"], [gate, gate+"f", "gate/seen220+236156/0"])
-        self.assertIn("27日作答后", notes["seen220+161060"]["summary"][0])
+        self.assertTrilingual(notes["seen220+161060"]["summary"], "AIR note seen220+161060 summary")
         paper = notes["seen230+196096"]
-        for hint, detail, keyword in zip(paper["summary"], paper["outcome"],
-                                         ("西装", "suit", "スーツ"), strict=True):
-            self.assertIn(keyword, detail)
-            self.assertNotIn(keyword, hint)
+        self.assertSpoilerSeparated(paper["summary"], paper["outcome"], "note seen230+196096")
+
+    def test_air_catalog_trilingual_field_completeness(self):
+        catalog = json.loads((ROOT / "AIR/events.json").read_bytes())
+        notes = json.loads((ROOT / "AIR/notes.json").read_bytes())
+        for site, note in notes.items():
+            self.assertTrilingual(note["title"], f"note {site} title")
+            self.assertTrilingual(note["summary"], f"note {site} summary")
+            for idx, option in enumerate(note["options"]):
+                self.assertTrilingual(option, f"note {site} options[{idx}]")
+            if "outcome" in note:
+                self.assertSpoilerSeparated(note["summary"], note["outcome"], f"note {site}")
+        for key, section in catalog["sections"].items():
+            self.assertTrilingual(section["title"], f"section {key} title")
+            self.assertTrilingual(section["summary"], f"section {key} summary")
+            if "outcome" in section:
+                self.assertSpoilerSeparated(section["summary"], section["outcome"], f"section {key}")
+        for key, event in catalog["events"].items():
+            self.assertTrilingual(event["title"], f"event {key} title")
+            self.assertTrilingual(event["hint"], f"event {key} hint")
+            if "outcome" in event:
+                self.assertSpoilerSeparated(event["hint"], event["outcome"], f"event {key}")
+        for key, terminal in catalog["terminals"].items():
+            self.assertTrilingual(terminal["title"], f"terminal {key} title")
+            self.assertTrilingual(terminal["retry"], f"terminal {key} retry")

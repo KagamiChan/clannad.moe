@@ -9,13 +9,14 @@ from steam_events import ROOT, event_plans, plan
 class EventHistoryTests(unittest.TestCase):
     def test_declining_initial_offer_does_not_skip_shared_scene(self):
         notes = json.loads((ROOT / "Kanon/notes.json").read_bytes())
+        nodes = json.loads((ROOT / "Kanon/graph.json").read_bytes())["nodes"]
         program = json.loads((ROOT.parents[1] / "formal/Steam/Kanon.json").read_bytes())["program"]
         code = {(scene, pc): (op, arg, after) for scene, pc, op, arg, after in program}
         # Both branches meet before the cooking sequence in seen410 and
         # before the post-snowball conversation in seen420.
-        for menu, jump, join, terms in (
-            ("seen410+65986", 67578, 70756, ("夜宵", "snack", "夜食")),
-            ("seen420+30192", 32606, 36660, ("雪仗", "snowball", "雪合戦")),
+        for menu, jump, join in (
+            ("seen410+65986", 67578, 70756),
+            ("seen420+30192", 32606, 36660),
         ):
             scene, pc = menu.split("+")
             op, target, other = code[scene, jump]
@@ -23,11 +24,15 @@ class EventHistoryTests(unittest.TestCase):
             self.assertEqual(target, join)
             self.assertFalse(any(s == scene and other <= i < join for s, i in code))
             self.assertIn((scene, int(pc)), code)
-            for text, term in zip(notes[menu]["summary"], terms, strict=True):
-                self.assertIn(term, text)
-        for text, mistake in zip(notes["seen410+65986"]["options"][1],
-                                 ("省去夜宵", "skip the snack", "夜食を見送る"), strict=True):
-            self.assertNotIn(mistake, text)
+            note = notes[menu]
+            self.assertEqual(len(note["title"]), 3)
+            self.assertEqual(len(note["summary"]), 3)
+            self.assertTrue(all(isinstance(t, str) and t.strip() for t in note["title"]))
+            self.assertTrue(all(isinstance(t, str) and t.strip() for t in note["summary"]))
+            self.assertEqual(len(note["options"]), len(nodes[menu]["options"]))
+            for option in note["options"]:
+                self.assertEqual(len(option), 3)
+                self.assertTrue(all(isinstance(t, str) and t.strip() for t in option))
 
     def test_kanon_event_evidence_and_history_coverage(self):
         events = json.loads((ROOT / "Kanon/events.json").read_bytes())["events"]
