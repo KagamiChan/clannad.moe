@@ -1918,19 +1918,49 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
     -- for exclusions, clear gates, choice groups, and exactlyOne constraints.
     if allOk then
       -- 1. Independent clear-gate necessity for all clear gates declared on rule or routes.
-      let mut clearFlagsToCheck : Array Nat := #[]
       if let some (.choices _ (some cf) _ _) := targetRules[id]? then
-        clearFlagsToCheck := clearFlagsToCheck.push cf
         for (rIdx, route) in routes.toList.enum do
           unless routeHasClearGate route cf do
             allOk := false
             errMsg := s!"route #{rIdx} omits required clear gate G[{cf}]"
             break
       if allOk then
-        for route in routes do
-          for cf in routeClearFlags route do
+        -- A second reachable save can lose several correlated flags at once.
+        -- First isolate each flag on the passing replay, keeping all other inputs
+        -- fixed. This intervention does not establish reachability of a save.
+        let mut clearFlagsToCheck : Array Nat := #[]
+        for (rIdx, route) in routes.toList.enum do
+          if !allOk then break
+          let flags := routeClearFlags route
+          if flags.isEmpty then continue
+          let (title, choices, _) := witnessedChoices[rIdx]!
+          for cf in flags do
             unless clearFlagsToCheck.contains cf do
               clearFlagsToCheck := clearFlagsToCheck.push cf
+            let isolated := {title with regs := title.regs.write ⟨.g, cf⟩ 0}
+            let res := guidedTarget prep.program prep.catalog prep.idx isolated choices targetSites unlockFlag
+            match verifyCounterfactualLockout prep nodes isolated choices targetSites unlockFlag res with
+            | .unlocked u =>
+              allOk := false
+              errMsg := s!"clear gate G[{cf}] is not necessary: route #{rIdx} still unlocked {id} after clearing only G[{cf}] ({u.detail})"
+              break
+            | .lockedOut _ => pure ()
+            | .gap gRes =>
+              gapMsg := some s!"unestablished isolated clear gate G[{cf}] necessity for {id} route #{rIdx}: {gRes.detail}"
+          if !allOk then break
+          -- The same inputs must also work without help from undeclared clears.
+          let regs := title.regs.filter fun (slot, _) =>
+            slot.bank != .g || flags.contains slot.index || !g.clears.contains (toString slot.index)
+          if regs != title.regs then
+            let res := guidedTarget prep.program prep.catalog prep.idx {title with regs} choices targetSites unlockFlag
+            let frame := replayTargetFrame nodes prep.picks regs res.taken
+            unless res.reachedCard && res.wroteFlag && route.all (permits frame · events) do
+              if isWitnessedLockout res || (res.reachedCard && res.wroteFlag) then
+                allOk := false
+                errMsg := s!"route #{rIdx} for {id} failed with only its declared clear gates ({res.detail})"
+              else
+                gapMsg := some s!"unestablished clear-gate sufficiency for {id} route #{rIdx}: {res.detail}"
+        -- Separately require a lockout from a reachable title.
         for cf in clearFlagsToCheck do
           if !allOk then break
           let mut established := false
