@@ -197,9 +197,9 @@ test('detail panel aligns orb gating, rule order, and non-condition note order w
   // 2. Non-condition multi-rule menus keep summary and paths before premise-first rules (no outcome hoisting).
   for (const [sectionId, id, expectedKinds] of [
     ['misae', 'misae_0020', ['case', 'case', 'outcome']],
-    ['public/apr-15', 'apr15_0110', ['checklist', 'outcome', 'outcome']],
-    ['public/apr-17', 'apr17_0450', ['case', 'checklist', 'outcome']],
-    ['nagisa', 'nagisa_0290', ['case', 'case', 'case', 'case', 'case', 'outcome']],
+    ['public/apr-15', 'apr15_0110', ['checklist', 'outcome', 'outcome', 'outcome']],
+    ['public/apr-17', 'apr17_0450', ['case', 'checklist', 'outcome', 'outcome']],
+    ['nagisa', 'nagisa_0290', ['case', 'case', 'case', 'case', 'case', 'outcome', 'outcome']],
   ] as const) {
     const { node, facts, html } = await renderDrawer(sectionId, id)
     assert.deepEqual(

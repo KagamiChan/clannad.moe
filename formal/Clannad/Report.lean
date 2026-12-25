@@ -160,7 +160,7 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
   let lights := opts.lights book
   let badgesTask ← if opts.includes .badges then
     some <$> IO.asTask (IO.lazyPure fun _ =>
-      routeGuidanceFindings p graph c book d.db opts.sectionId ++
+      routeGuidanceFindings p graph c book table d.db opts.sectionId ++
       chapters.flatMap fun ch =>
         badgeFindings ch d.proved ++ commitExclusivityFindings ch d.db ++
           endingExclusionFindings ch d.db ++ optionGroupFindings ch d.proved ++
@@ -353,7 +353,7 @@ def openGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array 
   let mut jobs : Array (_root_.Task (Except IO.Error (Array (String × String)))) := #[]
   if opts.includes .badges then
     jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
-      (routeGuidanceFindings p graph c book db opts.sectionId ++ chapters.flatMap fun ch =>
+      (routeGuidanceFindings p graph c book table db opts.sectionId ++ chapters.flatMap fun ch =>
         badgeFindings ch proved ++ commitExclusivityFindings ch db ++
           endingExclusionFindings ch db ++ optionGroupFindings ch proved ++
           eventRoleFindings p graph c ch proved).filterMap fun f =>
@@ -591,7 +591,7 @@ def refreshOpenGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters :
     Std.HashSet.ofList ((chapters.flatMap fun ch => eventRoleFindings p graph c ch proved).toList.filterMap fun f =>
       if f.status == "EVIDENCE_GAP" then some f.id else none)
   let guidanceGaps := Thunk.mk fun _ =>
-    Std.HashSet.ofList ((routeGuidanceFindings p graph c book db opts.sectionId).toList.filterMap fun f =>
+    Std.HashSet.ofList ((routeGuidanceFindings p graph c book table db opts.sectionId).toList.filterMap fun f =>
       if f.status == "EVIDENCE_GAP" then some f.id else none)
   let saveBindingsGaps : Thunk (Std.HashSet (String × String)) := Thunk.mk fun _ =>
     if opts.sectionId.isNone then

@@ -696,8 +696,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "summaryId": "node.apr23_0240.comment.summary",
-        "cautionId": "node.apr23_0240.comment.caution",
         "optionGroups": [
           {
             "choices": [
@@ -744,28 +742,6 @@
             ],
             "spellScene": "storage",
             "sistersScene": "standard"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "yukine",
-            "nodeId": "yukine_0380"
-          },
-          {
-            "kind": "node",
-            "sectionId": "yukine",
-            "nodeId": "yukine_0400"
-          },
-          {
-            "kind": "node",
-            "sectionId": "yukine",
-            "nodeId": "yukine_0050"
           }
         ]
       }
@@ -1356,8 +1332,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "summaryId": "node.apr23_0630.comment.summary",
-        "cautionId": "node.apr23_0630.comment.caution",
         "optionGroups": [
           {
             "choices": [
@@ -1380,43 +1354,6 @@
               false
             ],
             "spellScene": "spell"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0060"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0640"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0820"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0770"
-          },
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
           }
         ]
       }

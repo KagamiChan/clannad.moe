@@ -233,6 +233,7 @@ export const manualSchema = z.strictObject({
       manualText.extend({
         comment: schemas.comment.omit({ selectRefs: true }).extend({
           titleId: id,
+          summaryId: id,
           optionGroups: z.array(
             schemas.comment.shape.optionGroups.element.extend({
               choices: z.array(z.strictObject({ style: z.enum(['+', '-']), textId: id })).min(1),
@@ -711,7 +712,22 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     if (exit) exits.set(menu.parentId, exit)
   }
   const indexes = new Map<string, Record<string, NodeIndexEntry>>()
-  const { rules: guidance, counts } = compileRouteGuidance(sections, nodeIndex, optionParents, saves, menuTable, check)
+  const { rules: guidance, counts } = compileRouteGuidance(
+    sections,
+    nodeIndex,
+    optionParents,
+    saves,
+    menuTable,
+    optionLinks,
+    check,
+  )
+  for (const { node } of nodeIndex.values()) {
+    if (node.comment && !node.comment.summaryId)
+      check(
+        guidance.get(node.id)?.some((row) => row.kind === 'summary'),
+        'Missing comment summary at ' + node.id,
+      )
+  }
   const routeRules = new Map<string, Record<string, RouteGuidance>>()
   for (const lang of languages) {
     function loadChunk(name: string, sectionId?: string) {

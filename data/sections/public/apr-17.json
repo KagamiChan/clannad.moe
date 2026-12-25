@@ -1113,14 +1113,6 @@
       "comment": {
         "titleId": "node.apr17_0450.comment.title",
         "summaryId": "node.apr17_0450.comment.summary",
-        "cautionId": "node.apr17_0450.comment.caution",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "yukine",
-            "nodeId": "yukine_0050"
-          }
-        ],
         "optionGroups": [
           {
             "choices": [

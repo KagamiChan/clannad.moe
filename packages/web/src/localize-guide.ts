@@ -220,7 +220,7 @@ export function localizeComment(
     const eventNote = text(values, id)
     return { eventNote, eventNoteSegments: optionalSegments(eventNote) }
   }
-  const summary = text(values, comment.summaryId)
+  const summary = comment.summaryId ? text(values, comment.summaryId) : ''
   const caution = comment.cautionId ? text(values, comment.cautionId) : ''
   return {
     title: resolveCommentTitle(values, comment, nodeText),
@@ -805,7 +805,8 @@ export function localizeSection(
         ...base,
         jumps: jumps.map((jump) => (jump.kind === 'retry' && retry ? { ...jump, retry } : jump)),
         ...nodeLabels({ endingMeta }, values, context.nodeIndex?.get(node.id)?.endingMeta),
-        derivedRules: formulaRules ?? derivedQuiz?.rules ?? rules,
+        derivedRules:
+          formulaRules && rules ? [...formulaRules, ...rules] : (formulaRules ?? derivedQuiz?.rules ?? rules),
         sourceKind: context.nodeIndex?.get((node.choiceRef ?? node.conditionRef)?.nodeId ?? '')?.sourceKind,
         optionStyle:
           node.kind === 'option' && context.choices ? optionStyle(section, node.id, context.choices) : undefined,

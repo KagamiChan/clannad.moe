@@ -151,7 +151,7 @@ export type EventRole =
 // Stored graph nodes refer to text in the matching section locale.
 export type NeutralComment = {
   titleId?: string
-  summaryId: string
+  summaryId?: string
   cautionId?: string
   eventNoteId?: string
   selectId?: string
