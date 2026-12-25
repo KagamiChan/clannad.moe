@@ -150,7 +150,8 @@ export function attachRetryOutcomes(menus: SteamMenu[], nodes: readonly GraphNod
 export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context: FactContext) {
   const { attribution, steamMenus, nodeIndex, skipExplanation } = context
   const explanation = nodeIndex && skipExplanation(node, nodeIndex, lang)
-  const model = classifyDetailNode(node, section, new Set(section.liveMenuIds))
+  const liveMenuIds = new Set(section.liveMenuIds)
+  const model = classifyDetailNode(node, section, liveMenuIds)
   const table = steamMenus?.menus ?? []
   const detail = steamMenus?.nodes[node.id]
   const menus = attachRetryOutcomes(menusForNode(node, table), section.nodes)
@@ -252,9 +253,9 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   const coveredSelectNodeIds = new Set(selectNodeIds)
   if (selectNodeIds.size > 0) {
     coveredSelectNodeIds.add(node.id)
-    for (const menu of table) {
-      if (menu.role === 'live-choice' && menu.choices.some((c) => c.nodeId && selectNodeIds.has(c.nodeId))) {
-        coveredSelectNodeIds.add(menu.parentId)
+    for (const edge of section.edges) {
+      if (liveMenuIds.has(edge.from) && selectNodeIds.has(edge.to)) {
+        coveredSelectNodeIds.add(edge.from)
       }
     }
   }
