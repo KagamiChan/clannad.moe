@@ -176,16 +176,22 @@ test('check.yml wires scope gate, non-web-checks, build-once dist artifact, brow
   const scopeSteps = scopeJob.steps ?? []
   const checkoutStep = scopeSteps.find((step) => step.uses?.startsWith('actions/checkout@'))
   assert.ok(checkoutStep, 'scope job must check out repository')
-  assert.ok(
-    String(checkoutStep.with?.['fetch-depth'] ?? '').includes("github.event_name == 'pull_request'"),
+  assert.match(
+    String(checkoutStep.with?.['fetch-depth'] ?? ''),
+    /github\.event_name == 'pull_request'\s*&&\s*2\s*\|\|\s*1/,
     'scope checkout must fetch 2 commits on pull_request for merge diff',
   )
+  const classifyStep = scopeSteps.find((step) => step.run?.includes('scripts/ci/classify-check-scope.ts'))
+  assert.ok(classifyStep, 'scope job must run scripts/ci/classify-check-scope.ts')
+  assert.equal(classifyStep.id, 'scope', 'classify-check-scope step must have id "scope"')
   assert.ok(
-    scopeSteps.some((step) => step.run?.includes('scripts/ci/classify-check-scope.ts')),
-    'scope job must run scripts/ci/classify-check-scope.ts',
+    String(scopeJob.outputs?.['run-web'] ?? '').includes('steps.scope.outputs.run-web'),
+    'scope job run-web output must map to steps.scope.outputs.run-web',
   )
-  assert.ok(scopeJob.outputs?.['run-web'], 'scope job must expose run-web output')
-  assert.ok(scopeJob.outputs?.['run-non-web-checks'], 'scope job must expose run-non-web-checks output')
+  assert.ok(
+    String(scopeJob.outputs?.['run-non-web-checks'] ?? '').includes('steps.scope.outputs.run-non-web-checks'),
+    'scope job run-non-web-checks output must map to steps.scope.outputs.run-non-web-checks',
+  )
 
   // non-web-checks job
   const nonWebChecks = jobs['non-web-checks']
@@ -200,10 +206,21 @@ test('check.yml wires scope gate, non-web-checks, build-once dist artifact, brow
     nonWebSteps.some((step) => step.run?.includes('tsc -p tsconfig.scripts.json --noEmit')),
     'non-web-checks must typecheck scripts',
   )
-  assert.ok(
-    nonWebSteps.some((step) => step.run?.includes('vitest run')),
-    'non-web-checks must run script invariant tests',
-  )
+  const nonWebVitestRun = nonWebSteps
+    .map((step) => step.run ?? '')
+    .filter((run) => run.includes('vitest run'))
+    .join('\n')
+  assert.ok(nonWebVitestRun.length > 0, 'non-web-checks must run script invariant tests')
+  const expectedNonWebTests = [
+    'scripts/test/boundaries.test.ts',
+    'scripts/test/lean-boundaries.test.ts',
+    'scripts/test/lean-scope-classifier.test.ts',
+    'scripts/test/guide-mutations-corpus.test.ts',
+    'scripts/test/guide-mutations-engine.test.ts',
+  ]
+  for (const testPath of expectedNonWebTests) {
+    assert.ok(nonWebVitestRun.includes(testPath), `non-web-checks vitest run must include ${testPath}`)
+  }
 
   // lint-build job: build once, check bundle before uploading web-dist
   const lintBuild = jobs['lint-build']
@@ -242,7 +259,7 @@ test('check.yml wires scope gate, non-web-checks, build-once dist artifact, brow
   assert.ok(e2e, 'Missing e2e job')
   assert.deepEqual(jobNeeds(e2e), new Set(['scope', 'lint-build']))
   const shards = e2e.strategy?.matrix?.shard
-  assert.ok(Array.isArray(shards) && shards.length > 0, 'e2e job must define a sharded matrix')
+  assert.deepEqual(shards, ['1/3', '2/3', '3/3'], 'e2e job must define complete 3-way shard matrix 1/3..3/3')
   const e2eSteps = e2e.steps ?? []
   const downloadDist = e2eSteps.find(
     (step) => step.uses?.startsWith('actions/download-artifact@') && step.with?.name === 'web-dist',
@@ -257,9 +274,22 @@ test('check.yml wires scope gate, non-web-checks, build-once dist artifact, brow
     e2eSteps.some((step) => step.run?.includes('playwright install')),
     'e2e job must install Playwright Chromium when needed',
   )
+  const e2eRunStep = e2eSteps.find((step) => step.run?.includes('pnpm test:e2e'))
+  assert.ok(e2eRunStep?.run, 'e2e job must run sharded Playwright E2E tests')
+  const e2eRun = e2eRunStep.run
+  assert.ok(e2eRun.includes('--project='), 'e2e run step must pass --project= to Playwright')
+  assert.match(e2eRun, /--shard=["']?\$\{\{\s*matrix\.shard\s*\}\}["']?/, 'e2e run step must shard by matrix.shard')
+  for (const project of ['http', 'browser', 'chart', 'save']) {
+    assert.match(e2eRun, new RegExp(`\\b${project}\\b`), `e2e run step must include E2E project "${project}"`)
+  }
   assert.ok(
-    e2eSteps.some((step) => step.run?.includes('--shard=') && step.run?.includes('pnpm test:e2e')),
-    'e2e job must run sharded Playwright E2E tests',
+    e2eRun.includes('PLAYWRIGHT_BLOB_OUTPUT_DIR'),
+    'e2e run step must set PLAYWRIGHT_BLOB_OUTPUT_DIR for per-project blob collection',
+  )
+  assert.match(e2eRun, /--reporter=[^\s]*blob/, 'e2e run step must emit Playwright blob reports')
+  assert.ok(
+    e2eRun.includes('playwright merge-reports') && e2eRun.includes('blob-report'),
+    'e2e run step must merge blob reports on failure',
   )
 
   // Aggregate check job

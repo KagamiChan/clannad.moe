@@ -249,7 +249,11 @@ test('verify-lean.yml trigger patterns and scope step stay in sync with classify
   assert.deepEqual(jobNeeds(jobs['clannad-tests-corpus-free']), new Set(['scope', 'build-proofs']))
   assert.deepEqual(jobNeeds(jobs['clannad-tests']), new Set(['scope', 'build-proofs', 'clannad-strict-gaps']))
   const shards = jobs['clannad-tests']?.strategy?.matrix?.shard
-  assert.ok(Array.isArray(shards) && shards.length > 0, 'clannad-tests must define a sharded matrix')
+  assert.deepEqual(
+    shards,
+    ['1/4', '2/4', '3/4', '4/4'],
+    'clannad-tests must define complete 4-way shard matrix 1/4..4/4',
+  )
 
   const buildProofsRun = (jobs['build-proofs']?.steps ?? [])
     .map((step) => step.run ?? '')
