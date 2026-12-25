@@ -22,7 +22,7 @@ for (const width of [390, 1024, 1440]) {
       expect(b!.x - (a!.x + a!.width)).toBeGreaterThanOrEqual(600)
       const map = await page.locator('.minimap').boundingBox()
       const zoom = await page.locator('.zoom').boundingBox()
-      expect(zoom!.x + zoom!.width <= map!.x || map!.y + map!.height <= zoom!.y).toBeTruthy()
+      expect(zoom!.x + zoom!.width <= map!.x || map!.y + map!.height <= zoom!.y).toBe(true)
     }
     await detail.locator('.close').click()
     await expect(detail).not.toBeAttached()
@@ -197,4 +197,28 @@ test('AFTER STORY badges, references, and companion orbs stay linked', async ({ 
   await expect(orbList.getByRole('listitem')).toHaveCount(14)
   await expect(orbList.getByRole('checkbox')).toHaveCount(0)
   await expect(orbList.getByRole('button').first()).toBeVisible()
+})
+
+test('choice positions follow path order even when successive choices share a style', async ({ guide }) => {
+  await guide.gotoChapter('en', 'after-story', 'after_story_0670')
+  const choices = guide.drawer.locator('a.choice')
+  await expect(choices).toHaveCount(3)
+  for (const [index, position] of ['A', 'B', 'C'].entries()) {
+    const choice = choices.nth(index)
+    const marker = choice.locator('span[aria-hidden=true]')
+    await expect(marker).toBeVisible()
+    await expect(marker).toHaveText(position)
+    await expect(choice).toHaveAccessibleName(new RegExp('\\b' + position + '\\s+\\S'))
+    await expect(choice).toHaveCSS('text-decoration-line', 'underline')
+  }
+})
+
+test('a single choice carries its event note without a position marker', async ({ guide }) => {
+  // Single-choice groups are attributed to the corresponding option card.
+  await guide.gotoChapter('en', 'nagisa', 'nagisa_0030')
+  await expect(guide.drawer.locator('li[aria-current=true]')).toBeVisible()
+  const note = guide.drawer.locator('.eventflags[role=group] > p')
+  await expect(note).toBeVisible()
+  await expect(note).toHaveText(/\S/)
+  await expect(guide.drawer.locator('.choices .choice > span[aria-hidden], .choices .choice > .sr-only')).toHaveCount(0)
 })

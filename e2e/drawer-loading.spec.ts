@@ -110,7 +110,7 @@ test.describe(() => {
     })
     await guide.openNode('apr20_0360')
     await expect(page.locator('.load-error')).toBeVisible()
-    expect(failed, 'The node index chunk must fail once').toBeTruthy()
+    expect(failed, 'The node index chunk must fail once').toBe(true)
     const failedUrl = page.url()
     expect(failedUrl).toMatch(/node=apr20_0360/)
     await page.unroute(nodeIndexChunk)

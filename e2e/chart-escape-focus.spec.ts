@@ -24,7 +24,7 @@ test.describe(() => {
     await page.keyboard.press('ArrowDown')
     const options = ['apr24_0700', 'apr24_0710', 'apr24_0720', 'apr24_0730']
     const start = options.indexOf((await focused())!)
-    expect(start >= 0, 'Down follows the prank menu edge').toBeTruthy()
+    expect(start, 'Down follows the prank menu edge').toBeGreaterThanOrEqual(0)
     for (let i = start; i > 0; i--) await page.keyboard.press('ArrowLeft')
     expect(await focused()).toBe(options[0])
     for (const id of options.slice(1)) {
@@ -75,7 +75,9 @@ test('rail popover fits beneath the heading and restores focus', async ({ page, 
   await expect(page.locator('.rail-public-popover a').first().and(page.locator(':focus'))).toBeVisible()
   const popover = await page.locator('.rail-public-popover').boundingBox()
   const heading = await page.locator('.chapter h1').boundingBox()
-  expect(popover && heading && popover.y >= heading.y + heading.height).toBeTruthy()
+  expect(popover).not.toBeNull()
+  expect(heading).not.toBeNull()
+  expect(popover!.y).toBeGreaterThanOrEqual(heading!.y + heading!.height)
   await page.keyboard.press('Escape')
   await expect(page.locator('.rail-public-btn:focus[aria-expanded=false]')).toBeVisible()
   await page.locator('.sidebar-collapse-btn').click()

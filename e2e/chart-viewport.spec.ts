@@ -91,7 +91,7 @@ test('reading follows chapter fragments without the previous query', async ({ pa
   await page.locator('.chapter-reading a[href="/en/guide/kotomi#kotomi_0010"]').click()
   await expect(page).toHaveURL('/en/guide/kotomi?node=kotomi_0010')
   await expect(guide.drawer).toBeVisible()
-  expect(await chapterShell.evaluate((el) => el.isConnected)).toBeTruthy()
+  expect(await chapterShell.evaluate((el) => el.isConnected)).toBe(true)
 })
 
 test('gunfight return focuses the original menu', async ({ guide }) => {
@@ -113,10 +113,10 @@ test('deep links center cards at saved zoom across locales and drawer widths', a
   await expect(guide.drawer.getByRole('button', { name: 'フローチャートで表示' })).toBeVisible()
   await assertCentered(page, 'apr20_0360')
   const beforeClose = await page.locator('.viewport').evaluate((el) => el.scrollTop)
-  expect(beforeClose > 300).toBeTruthy()
+  expect(beforeClose).toBeGreaterThan(300)
   await guide.closeDrawer()
   await expect(guide.drawer).not.toBeAttached()
-  expect(Math.abs((await page.locator('.viewport').evaluate((el) => el.scrollTop)) - beforeClose) < 3).toBeTruthy()
+  expect(Math.abs((await page.locator('.viewport').evaluate((el) => el.scrollTop)) - beforeClose)).toBeLessThan(3)
   await guide.gotoChapter('en', 'public/apr-14', 'fuuko_0800')
   await expect(page).toHaveURL('/en/guide/fuuko?node=fuuko_0800')
   await assertCentered(page, 'fuuko_0800')
@@ -134,19 +134,23 @@ test('deep links center cards at saved zoom across locales and drawer widths', a
       width === 760,
     )
     if (width > 760) {
-      expect(
-        await guide.drawer.evaluate((el) => {
-          const sheet = el.getBoundingClientRect()
-          const book = document.querySelector('.book')!.getBoundingClientRect()
-          return (
-            getComputedStyle(el).position !== 'fixed' &&
-            (innerWidth >= 960 && innerWidth < 1280 ? sheet.right === book.left : sheet.right === book.right) &&
-            sheet.top === book.top &&
-            sheet.bottom === book.bottom
-          )
-        }),
-        'Drawer shares the book row at ' + width + 'px',
-      ).toBeTruthy()
+      const drawerLayout = await guide.drawer.evaluate((el) => {
+        const sheet = el.getBoundingClientRect()
+        const book = document.querySelector('.book')!.getBoundingClientRect()
+        return {
+          position: getComputedStyle(el).position,
+          sheetRight: sheet.right,
+          expectedRight: innerWidth >= 960 && innerWidth < 1280 ? book.left : book.right,
+          sheetTop: sheet.top,
+          bookTop: book.top,
+          sheetBottom: sheet.bottom,
+          bookBottom: book.bottom,
+        }
+      })
+      expect(drawerLayout.position, 'Drawer is not fixed at ' + width + 'px').not.toBe('fixed')
+      expect(drawerLayout.sheetRight, 'Drawer right edge at ' + width + 'px').toBe(drawerLayout.expectedRight)
+      expect(drawerLayout.sheetTop, 'Drawer top edge at ' + width + 'px').toBe(drawerLayout.bookTop)
+      expect(drawerLayout.sheetBottom, 'Drawer bottom edge at ' + width + 'px').toBe(drawerLayout.bookBottom)
     }
   }
 })

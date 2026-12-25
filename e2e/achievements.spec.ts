@@ -74,7 +74,9 @@ test.describe(() => {
     await row('ACH_ALL_LIGHTS').click()
     await expect(page.locator('[data-active-target] [role=progressbar]')).toHaveAttribute('aria-valuemax', '13')
     const orbs = page.locator('[data-plan-pivot]')
-    expect((await orbs.count()) > 0 && (await orbs.count()) <= 3).toBeTruthy()
+    const orbCount = await orbs.count()
+    expect(orbCount).toBeGreaterThan(0)
+    expect(orbCount).toBeLessThanOrEqual(3)
     await toggle.click()
     await expect(orbs).toHaveCount(0)
     await toggle.click()
@@ -110,16 +112,18 @@ test.describe(() => {
       const picker = companion.achievements
       await expect(picker).toBeVisible()
       await expect(page.locator('[data-category]')).toHaveCount(4)
-      expect(
-        await page
-          .locator('.planner-panel')
-          .evaluate(
-            (el) =>
-              el.scrollWidth <= el.clientWidth &&
-              document.documentElement.scrollWidth <= innerWidth &&
-              [...el.querySelectorAll('[data-category]')].every((button) => button.scrollWidth <= button.clientWidth),
-          ),
-      ).toBeTruthy()
+      const mobileFit = await page.locator('.planner-panel').evaluate((el) => ({
+        panelScrollWidth: el.scrollWidth,
+        panelClientWidth: el.clientWidth,
+        docScrollWidth: document.documentElement.scrollWidth,
+        innerWidth,
+        overflowingCategories: [...el.querySelectorAll('[data-category]')].filter(
+          (button) => button.scrollWidth > button.clientWidth,
+        ).length,
+      }))
+      expect(mobileFit.panelScrollWidth).toBeLessThanOrEqual(mobileFit.panelClientWidth)
+      expect(mobileFit.docScrollWidth).toBeLessThanOrEqual(mobileFit.innerWidth)
+      expect(mobileFit.overflowingCategories).toBe(0)
       const ending = companion.body.locator('[data-category=ending]')
       await ending.evaluate((el) => el.scrollIntoView({ block: 'start' }))
       expect(await companion.body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)

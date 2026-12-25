@@ -31,22 +31,31 @@ test.describe(() => {
       await expect(title).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
       if (prefix === 'en') await expect(title).toHaveText(/May 11$/, { useInnerText: true })
-      expect(
-        await title.evaluate((el) => {
-          const box = el.getBoundingClientRect()
-          const close = el.parentElement!.querySelector('button')!.getBoundingClientRect()
-          return (
-            el.scrollWidth <= el.clientWidth &&
-            el.scrollHeight <= el.clientHeight &&
-            box.left >= 0 &&
-            box.right <= close.left &&
-            close.right <= innerWidth &&
-            box.top >= 0 &&
-            box.bottom <= innerHeight
-          )
-        }),
-        prefix,
-      ).toBeTruthy()
+      const titleFit = await title.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        const close = el.parentElement!.querySelector('button')!.getBoundingClientRect()
+        return {
+          scrollWidth: el.scrollWidth,
+          clientWidth: el.clientWidth,
+          scrollHeight: el.scrollHeight,
+          clientHeight: el.clientHeight,
+          boxLeft: box.left,
+          boxRight: box.right,
+          closeLeft: close.left,
+          closeRight: close.right,
+          boxTop: box.top,
+          boxBottom: box.bottom,
+          innerWidth,
+          innerHeight,
+        }
+      })
+      expect(titleFit.scrollWidth, prefix).toBeLessThanOrEqual(titleFit.clientWidth)
+      expect(titleFit.scrollHeight, prefix).toBeLessThanOrEqual(titleFit.clientHeight)
+      expect(titleFit.boxLeft, prefix).toBeGreaterThanOrEqual(0)
+      expect(titleFit.boxRight, prefix).toBeLessThanOrEqual(titleFit.closeLeft)
+      expect(titleFit.closeRight, prefix).toBeLessThanOrEqual(titleFit.innerWidth)
+      expect(titleFit.boxTop, prefix).toBeGreaterThanOrEqual(0)
+      expect(titleFit.boxBottom, prefix).toBeLessThanOrEqual(titleFit.innerHeight)
     }
   })
 })
@@ -66,22 +75,26 @@ test.describe(() => {
       expect(box.x + box.width).toBeLessThanOrEqual(320)
     }
     const openingZoom = await reset.innerText()
-    const checkZoomBar = async () =>
-      expect(
-        await page.locator('.zoom').evaluate((bar) => {
-          const bounds = bar.getBoundingClientRect()
-          return (
-            bounds.left >= 0 &&
-            bounds.right <= innerWidth &&
-            bar.scrollWidth <= bar.clientWidth &&
-            [...bar.querySelectorAll('button, select')].every((button) => {
-              const rect = button.getBoundingClientRect()
-              return rect.height >= 36 && rect.width >= 36 && rect.top >= bounds.top && rect.bottom <= bounds.bottom
-            })
-          )
-        }),
-        'Mobile zoom controls fit the viewport with comfortable touch targets',
-      ).toBeTruthy()
+    const checkZoomBar = async () => {
+      const barFit = await page.locator('.zoom').evaluate((bar) => {
+        const bounds = bar.getBoundingClientRect()
+        return {
+          left: bounds.left,
+          right: bounds.right,
+          innerWidth,
+          scrollWidth: bar.scrollWidth,
+          clientWidth: bar.clientWidth,
+          badControls: [...bar.querySelectorAll('button, select')].filter((button) => {
+            const rect = button.getBoundingClientRect()
+            return rect.height < 36 || rect.width < 36 || rect.top < bounds.top || rect.bottom > bounds.bottom
+          }).length,
+        }
+      })
+      expect(barFit.left).toBeGreaterThanOrEqual(0)
+      expect(barFit.right).toBeLessThanOrEqual(barFit.innerWidth)
+      expect(barFit.scrollWidth).toBeLessThanOrEqual(barFit.clientWidth)
+      expect(barFit.badControls, 'Mobile zoom controls fit the viewport with comfortable touch targets').toBe(0)
+    }
     await checkZoomBar()
     await expect(page.locator('.zoom select')).toHaveCount(0)
     const storedZoom = () => page.evaluate(() => localStorage.getItem('clannad:zoom'))
@@ -89,7 +102,8 @@ test.describe(() => {
     await page.locator('.zoom-fit').click()
     const fitted = parseInt(await reset.innerText(), 10)
     await expect(reset).toHaveAttribute('aria-label', fitted + '% · Reset zoom to 100%')
-    expect(fitted >= 35 && fitted < 100, 'Tall chapters fit at a legible scale').toBeTruthy()
+    expect(fitted, 'Tall chapters fit at a legible scale').toBeGreaterThanOrEqual(35)
+    expect(fitted, 'Tall chapters fit below 100%').toBeLessThan(100)
     expect(await storedZoom()).toBe(manualZoom)
     await page.reload()
     await waitForHydration(page)
@@ -122,19 +136,21 @@ test.describe(() => {
     await expect(dialog).toBeVisible()
     for (const tab of await tabs.all()) {
       await tab.click()
-      expect(
-        await dialog.getByRole('tabpanel').evaluate((el) => {
-          el.scrollTop = el.scrollHeight
-          return (
-            el.scrollWidth <= el.clientWidth &&
-            el.scrollHeight <= el.clientHeight + el.scrollTop + 1 &&
-            [...el.querySelectorAll('.node, dt, dd, li')].every(
-              (item) => item.scrollWidth <= item.clientWidth + 1 && item.scrollHeight <= item.clientHeight + 1,
-            )
-          )
-        }),
-        'Every mobile legend row fits and the last one is reachable',
-      ).toBeTruthy()
+      const legendFit = await dialog.getByRole('tabpanel').evaluate((el) => {
+        el.scrollTop = el.scrollHeight
+        return {
+          scrollWidth: el.scrollWidth,
+          clientWidth: el.clientWidth,
+          scrollHeight: el.scrollHeight,
+          reachableHeight: el.clientHeight + el.scrollTop + 1,
+          overflowingItems: [...el.querySelectorAll('.node, dt, dd, li')].filter(
+            (item) => item.scrollWidth > item.clientWidth + 1 || item.scrollHeight > item.clientHeight + 1,
+          ).length,
+        }
+      })
+      expect(legendFit.scrollWidth).toBeLessThanOrEqual(legendFit.clientWidth)
+      expect(legendFit.scrollHeight).toBeLessThanOrEqual(legendFit.reachableHeight)
+      expect(legendFit.overflowingItems, 'Every mobile legend row fits and the last one is reachable').toBe(0)
     }
     await expect(dialog.locator('.event-legend li')).toHaveCount(8)
     await page.keyboard.press('Escape')
@@ -205,23 +221,22 @@ test.describe(() => {
         zoomFit: zoomFit?.textContent,
       }
     })
-    expect(mobile.searchWidth > 200, 'Mobile search trigger must be usable').toBeTruthy()
-    expect(mobile.skip.top < 0, 'Skip link stays out of the layout until focused').toBeTruthy()
+    expect(mobile.searchWidth, 'Mobile search trigger must be usable').toBeGreaterThan(200)
+    expect(mobile.skip.top, 'Skip link stays out of the layout until focused').toBeLessThan(0)
     expect(mobile.zoomFit).toBe('适宽')
     await page.locator('.skip-link').focus()
     await expect(page.locator('.skip-link')).toBeInViewport({ ratio: 1 })
     await guide.switchLanguage('en')
     await expect(page.locator('.zoom button').last()).toHaveText('Fit width', { useInnerText: true })
-    expect((await page.evaluate(() => document.documentElement.scrollWidth)) <= 320).toBeTruthy()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
     await search.open()
     await enSearch.fill('massage her nose')
     const narrowResults = search.results
     await expect(narrowResults.getByRole('option').first()).toBeVisible()
     const resultsBox = await narrowResults.boundingBox()
-    expect(
-      resultsBox && resultsBox.x >= 0 && resultsBox.x + resultsBox.width <= 320,
-      'Search results fit at 320px',
-    ).toBeTruthy()
+    expect(resultsBox, 'Search results fit at 320px').not.toBeNull()
+    expect(resultsBox!.x, 'Search results left bound').toBeGreaterThanOrEqual(0)
+    expect(resultsBox!.x + resultsBox!.width, 'Search results right bound').toBeLessThanOrEqual(320)
     await narrowResults.getByRole('option').first().click()
     await expect(page).toHaveURL('/en/guide/fuuko?node=fuuko_0800')
     await assertCentered(page, 'fuuko_0800')

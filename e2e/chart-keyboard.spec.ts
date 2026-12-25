@@ -10,10 +10,10 @@ test('chart region, tab stops, keyboard pan and drawer focus', async ({ page, gu
   expect(
     await viewport.evaluate((element) => {
       const id = element.getAttribute('aria-describedby')
-      return id && document.getElementById(id)?.textContent?.trim()
+      return id ? (document.getElementById(id)?.textContent ?? '') : ''
     }),
     'The flowchart region describes keyboard navigation',
-  ).toBeTruthy()
+  ).toMatch(/\S/)
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(await page.evaluate(() => innerHeight))
   const checkDrawer = async () => {
     await expect(page.locator('div.drawer[role=dialog]')).toBeVisible()
@@ -36,7 +36,8 @@ test('chart region, tab stops, keyboard pan and drawer focus', async ({ page, gu
     }
   })
   expect(tabStops.cards).toBe(1)
-  expect(tabStops.count <= 4 && tabStops.skipped > 100).toBeTruthy()
+  expect(tabStops.count).toBeLessThanOrEqual(4)
+  expect(tabStops.skipped).toBeGreaterThan(100)
   const activeCard = viewport.locator('.node-main[tabindex="0"]')
   const firstId = await viewport
     .locator('[data-node]')
@@ -46,21 +47,27 @@ test('chart region, tab stops, keyboard pan and drawer focus', async ({ page, gu
   await viewport.focus()
   await page.keyboard.press('Tab')
   await expect(firstCard).toBeFocused()
-  expect(
-    await viewport.evaluate((element) => {
-      const hint = document.getElementById(element.getAttribute('aria-describedby')!)!
-      const rect = hint.getBoundingClientRect()
-      const zoom = document.querySelector('.zoom')!.getBoundingClientRect()
-      return (
-        rect.width > 1 &&
-        rect.height > 1 &&
-        getComputedStyle(hint).clip === 'auto' &&
-        rect.bottom <= zoom.top &&
-        document.documentElement.scrollHeight === innerHeight
-      )
-    }),
-    'Tab reveals the keyboard hint without overlapping zoom controls or extending the page',
-  ).toBeTruthy()
+  const hintGeometry = await viewport.evaluate((element) => {
+    const hint = document.getElementById(element.getAttribute('aria-describedby')!)!
+    const rect = hint.getBoundingClientRect()
+    const zoom = document.querySelector('.zoom')!.getBoundingClientRect()
+    return {
+      width: rect.width,
+      height: rect.height,
+      clip: getComputedStyle(hint).clip,
+      hintBottom: rect.bottom,
+      zoomTop: zoom.top,
+      scrollHeight: document.documentElement.scrollHeight,
+      innerHeight,
+    }
+  })
+  expect(hintGeometry.width).toBeGreaterThan(1)
+  expect(hintGeometry.height).toBeGreaterThan(1)
+  expect(hintGeometry.clip).toBe('auto')
+  expect(hintGeometry.hintBottom, 'Tab reveals the keyboard hint above zoom controls').toBeLessThanOrEqual(
+    hintGeometry.zoomTop,
+  )
+  expect(hintGeometry.scrollHeight, 'Keyboard hint does not extend the page').toBe(hintGeometry.innerHeight)
   await page.keyboard.press('ArrowDown')
   await expect(viewport.locator('.node-main[tabindex="0"]:focus')).toBeVisible()
   await expect(firstCard).toHaveJSProperty('tabIndex', -1)
@@ -79,19 +86,26 @@ test('chart region, tab stops, keyboard pan and drawer focus', async ({ page, gu
     const previous = await activeCard.elementHandle()
     await page.keyboard.press(key)
     expect(await previous.evaluate((button) => button.tabIndex), key).toBe(-1)
-    expect(
-      await viewport.evaluate((element) => {
-        const card = element.querySelector('.node:has(.node-main:focus)')!.getBoundingClientRect()
-        const bounds = element.getBoundingClientRect()
-        const sheet = document.querySelector('.drawer')!.getBoundingClientRect()
-        return (
-          card.top >= bounds.top &&
-          card.bottom <= Math.min(bounds.bottom, sheet.top) &&
-          document.documentElement.scrollHeight === innerHeight
-        )
-      }),
-      key + ' keeps the focused card visible above the mobile drawer',
-    ).toBeTruthy()
+    const mobileCard = await viewport.evaluate((element) => {
+      const card = element.querySelector('.node:has(.node-main:focus)')!.getBoundingClientRect()
+      const bounds = element.getBoundingClientRect()
+      const sheet = document.querySelector('.drawer')!.getBoundingClientRect()
+      return {
+        cardTop: card.top,
+        cardBottom: card.bottom,
+        boundsTop: bounds.top,
+        visibleBottom: Math.min(bounds.bottom, sheet.top),
+        scrollHeight: document.documentElement.scrollHeight,
+        innerHeight,
+      }
+    })
+    expect(mobileCard.cardTop, key + ' keeps the focused card below top edge').toBeGreaterThanOrEqual(
+      mobileCard.boundsTop,
+    )
+    expect(mobileCard.cardBottom, key + ' keeps the focused card above mobile drawer').toBeLessThanOrEqual(
+      mobileCard.visibleBottom,
+    )
+    expect(mobileCard.scrollHeight, key + ' does not extend document height').toBe(mobileCard.innerHeight)
   }
   await guide.closeDrawer()
 })

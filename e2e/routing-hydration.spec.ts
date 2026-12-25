@@ -78,8 +78,8 @@ test('chapter list and browser back navigation', async ({ page, guide }) => {
   await expect(page.locator('.nav > a'), 'Introduction and single-section routes').toHaveCount(12)
   await expect(page.locator('.nav a[href*="/guide/public/"]')).toHaveCount(13)
   await expect(page.locator('.nav a').first()).toHaveAttribute('href', '/zh/guide/intro')
-  expect((await page.locator('.node').count()) > 0).toBeTruthy()
-  expect((await page.locator('.chapter h1').innerText()).length > 0).toBeTruthy()
+  expect(await page.locator('.node').count()).toBeGreaterThan(0)
+  expect(await page.locator('.chapter h1').innerText()).toMatch(/\S/)
 
   // Browser history still returns to the previous chapter.
   await page.locator('.nav a[href="/zh/guide/public/apr-21"]').click()
@@ -129,7 +129,7 @@ test.describe(() => {
         const status = page.locator('.book [role=status][aria-busy=true]')
         await expect(status).toBeVisible()
         await expect(status).toHaveText(/\S/)
-        expect(await shell.evaluate((el) => el.isConnected)).toBeTruthy()
+        expect(await shell.evaluate((el) => el.isConnected)).toBe(true)
         await expect(page.locator('.site-header')).toBeVisible()
         await expect(target).toBeVisible()
         await expect(target).toHaveAttribute('aria-current', 'page')
@@ -140,7 +140,7 @@ test.describe(() => {
         release()
         await expect(page.locator('[data-node=apr14_0020] .node-main')).toBeVisible()
         await expect(status).not.toBeAttached()
-        expect(await shell.evaluate((el) => el.isConnected)).toBeTruthy()
+        expect(await shell.evaluate((el) => el.isConnected)).toBe(true)
       } finally {
         release()
       }
