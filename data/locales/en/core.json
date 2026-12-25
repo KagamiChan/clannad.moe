@@ -265,6 +265,15 @@
     "routeGuide.tomoyoGuest": "To have Tomoyo attend {2}, choose “{0}” on April 22 and make sure you reach “{1}”.",
     "routeGuide.misaeGuest": "If you chose “{1}” at “{0}” on April 15, choose “{2}” to pass on Yukine. You can then choose “{4}” at “{3}”. Recruiting Misae secures her place at {5}.",
     "routeGuide.koumuraCombo": "Koumura joins {2} only if you choose “{0}” and meet the condition “{1}”.",
-    "routeGuide.yoshinoStory": "Even if you met the condition “{1}” in School Life, you still need to choose “{0}” to continue Yoshino’s story and earn {2}."
+    "routeGuide.yoshinoStory": "Even if you met the condition “{1}” in School Life, you still need to choose “{0}” to continue Yoshino’s story and earn {2}.",
+    "routeGuide.helpYoshino": "On April 20, choose “{0}” → “{1}” → “{2}” for {3} and {4}. You can still enter {7} if you choose “{10}”. On April 21, choose “{5}” at “{6}”. See “{8}” for the remaining requirements.\nTo see Yoshino’s story in AFTER STORY, choose “{2}” on {9} as well. Otherwise you miss {12}, even after the {13}. See “{11}”.",
+    "routeGuide.lodging": "At “{0}”, choosing “{1}” leads to {2}. Choosing “{3}” leads to {4}.",
+    "routeGuide.afterPass": "With any teammate, if you pass the ball (for example, “{0}”), the result depends on “{1}”. If you met that condition, you reach {2}. Otherwise you reach {3}.",
+    "routeGuide.baseballSkips": "Skipping “{0}” or choosing “{1}” on April 18 hides “{4}” on April 28. Choosing “{3}” at “{2}” on April 28 also skips it.\nSkipping “{5}” or choosing “{6}” on April 20 hides “{7}” on April 28.",
+    "routeGuide.forbiddenPath": "Choosing “{0}” for the drama club on April 16 rules out “{1}” in the empty classroom on April 17. On April 18 you need “{2}” and “{3}”, so you miss the reference room that day. On April 19, choose “{4}” → “{5}”.\nIf the result here is “{6}”, choose “{8}” at “{7}” to reach the {9}.",
+    "routeGuide.embrace": "Choosing “{0}” starts a relationship with Nagisa, keeps you on {1} and skips {2} on April 25. For {4}, choose “{3}” if this menu appears. Skipping the menu also satisfies this requirement.",
+    "routeGuide.hallway": "Choose “{0}” to enter {1}, which later branches toward Nagisa or Koumura. Choose “{2}” to enter {3}. For {4}, you must have called out to Fuko in the hall at least once. The only chances are “{6}” at “{5}” on April 23 and “{8}” at “{7}” on April 24. Missing both leads to {9}. Other choices can still lead there even if you called out to her.",
+    "routeGuide.cat": "On April 15, choose “{1}” at “{0}”. On April 17, choose “{3}” at “{2}”. On April 18, choose “{5}” at “{4}”.\nOn April 20, choose “{6}” or pick “{8}” at “{7}”. If you chose “{9}”, pick “{11}” at “{10}”. If you chose “{12}” instead, pick “{14}” at “{13}”.\nIf you have reached {15}, choose “{16}” here to earn {17} if you haven’t collected it yet.",
+    "routeGuide.confession": "Choose “{0}” on April 28, “{1}” on May 3, “{2}” on May 4 and “{3}” on May 5. Then choose “{4}” on May 7 to reach {5}. Choosing “{6}” or missing any earlier step leads to {7} on May 13."
   }
 }

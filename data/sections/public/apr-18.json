@@ -719,7 +719,6 @@
       "asideNoteIds": [],
       "comment": {
         "summaryId": "node.apr18_0290.comment.summary",
-        "cautionId": "node.apr18_0290.comment.caution",
         "optionGroups": [
           {
             "choices": [
@@ -1518,7 +1517,6 @@
       "asideNoteIds": [],
       "comment": {
         "summaryId": "node.apr18_0810.comment.summary",
-        "cautionId": "node.apr18_0810.comment.caution",
         "eventNoteId": "node.apr18_0810.comment.eventNote",
         "events": [
           false,

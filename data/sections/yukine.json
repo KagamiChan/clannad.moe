@@ -607,7 +607,6 @@
       "asideNoteIds": [],
       "comment": {
         "summaryId": "node.yukine_0160.comment.summary",
-        "cautionId": "node.yukine_0160.comment.caution",
         "eventNoteId": "node.yukine_0160.comment.eventNote",
         "events": [
           false,

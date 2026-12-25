@@ -2347,32 +2347,8 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "aside.lastShot"
-      ],
+      "asideNoteIds": [],
       "eventMark": "Basketball",
-      "asideRefs": [
-        {
-          "kind": "route",
-          "routeId": "nagisa",
-          "effect": "enter"
-        },
-        {
-          "kind": "node",
-          "sectionId": "nagisa",
-          "nodeId": "nagisa_1700"
-        },
-        {
-          "kind": "node",
-          "sectionId": "nagisa",
-          "nodeId": "nagisa_1660"
-        },
-        {
-          "kind": "node",
-          "sectionId": "nagisa",
-          "nodeId": "nagisa_1710"
-        }
-      ],
       "endingExclusions": [
         {
           "choiceId": "nagisa_1640",
@@ -2471,7 +2447,6 @@
       "asideNoteIds": [],
       "comment": {
         "summaryId": "node.nagisa_1660.comment.summary",
-        "cautionId": "node.nagisa_1660.comment.caution",
         "eventNoteId": "node.nagisa_1660.comment.eventNote",
         "events": [
           false,
@@ -3914,7 +3889,6 @@
       ],
       "comment": {
         "summaryId": "node.nagisa_0540.comment.summary",
-        "cautionId": "node.nagisa_0540.comment.caution",
         "eventNoteId": "node.nagisa_0540.comment.eventNote",
         "events": [
           false,
@@ -4235,7 +4209,6 @@
       ],
       "comment": {
         "summaryId": "node.nagisa_0690.comment.summary",
-        "cautionId": "node.nagisa_0690.comment.caution",
         "eventNoteId": "node.nagisa_0690.comment.eventNote",
         "events": [
           false,
@@ -4499,7 +4472,6 @@
       ],
       "comment": {
         "summaryId": "node.nagisa_0800.comment.summary",
-        "cautionId": "node.nagisa_0800.comment.caution",
         "eventNoteId": "node.nagisa_0800.comment.eventNote",
         "events": [
           false,

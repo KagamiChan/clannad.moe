@@ -25,7 +25,6 @@
     "node.apr23_0470.text": "22日：智代を見て慌てる生徒たち",
     "node.apr23_0500.text": "禁断ルートの条件を満たしたか",
     "node.apr23_0500.comment.summary": "",
-    "node.apr23_0500.comment.caution": "{0}から{1}へ進み、{2}を選ぶと{3}へ。4月16日に演劇部を手伝う約束と4月17日の空き教室の代替ルートは同時に成立しない。4月18日に{4}でことみに会うと、その日は資料室に行けない。有紀寧に会うなら19日に{5}を選ぶ。禁断ルートの他の条件を満たすには18日に図書室へ行く必要があるため、資料室に行けるのは19日だけ。",
     "node.apr23_0500.comment.eventNote": "",
     "node.apr23_0510.text": "はい",
     "node.apr23_0520.text": "いいえ",
@@ -36,7 +35,6 @@
     "node.apr23_0560.safeTag": "4/23・春原の思いつき",
     "node.apr23_0570.text": "4月21日か22日：春原が有紀寧と知り合ったか",
     "node.apr23_0570.comment.summary": "",
-    "node.apr23_0570.comment.caution": "",
     "node.apr23_0570.comment.eventNote": "",
     "node.apr23_0580.text": "はい",
     "node.apr23_0590.text": "いいえ",
@@ -115,7 +113,6 @@
     "node.apr23_1062.text": "はい",
     "node.apr23_1063.text": "いいえ",
     "node.apr23_0011.comment.summary": "",
-    "node.apr23_0011.comment.caution": "",
     "node.apr23_0011.comment.eventNote": ""
   }
 }

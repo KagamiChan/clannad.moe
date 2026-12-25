@@ -37,6 +37,21 @@ test('route hints only bind the committing answer when a sibling can enter anoth
   }
 })
 
+test('a selection hint leaves both reachable ending links intact even when their labels collide', () => {
+  const context = commentContext('en')
+  const endings = ['kappei_0250', 'kappei_0260']
+  for (const id of endings) context.nodeIndex.get(id)!.text = '≡'
+  const id = 'public/apr-20'
+  const section = localizeSection(guide.sections.get(id)!, readLocale('en', `sections/${id}.json`).values, context)
+  const choice = section.nodes.find((n) => n.id === 'apr20_0120')!
+  assert.ok(choice.comment?.selectSegments.length)
+  const links = choice.asideNoteSegments?.flatMap(
+    (line) =>
+      line?.flatMap((s) => (s.kind === 'ref' && s.ref.kind === 'node' && s.text === '≡' ? [s.ref.nodeId] : [])) ?? [],
+  )
+  assert.deepEqual(links, endings)
+})
+
 test('School Life guidance keeps the dated paths, scoped visits and route alternatives in all locales', () => {
   const expected = [
     [
@@ -214,28 +229,26 @@ test('cascaded condition formulaRef derives shared downstream outcomes instead o
   assert.ok(!outcomeText.includes('Keep watching'), outcomeText)
 })
 
-test('nagisa_1630 and apr20 Kappei option asides preserve linked ending mappings across all locales', () => {
+test('exclusion asides keep each answer linked to its own ending and explain the deciding condition', () => {
   for (const lang of searchLocales) {
-    const localizedNagisa = localize('nagisa', lang)
-    const nagisa1630 = localizedNagisa.nodes.find((item) => item.id === 'nagisa_1630')!
-    assert.equal(nagisa1630.asideNotes?.length, 1, `${lang} nagisa_1630 should have its linked manual aside`)
-    const nagisaLinkedIds = (nagisa1630.asideNoteSegments?.[0] ?? []).flatMap((seg) =>
-      seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
-    )
-    for (const id of ['nagisa_1660', 'nagisa_1700', 'nagisa_1710']) {
-      assert.ok(nagisaLinkedIds.includes(id), `${lang} nagisa_1630 aside should link ${id}`)
+    function links(section: Section, id: string) {
+      return section.nodes
+        .find((n) => n.id === id)!
+        .asideNoteSegments?.map(
+          (line) => new Set(line?.flatMap((s) => (s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : []))),
+        )
     }
-
-    const localizedApr20 = localize('public/apr-20', lang)
-    for (const nodeId of ['apr20_0170', 'apr20_0190', 'apr20_0230']) {
-      const node = localizedApr20.nodes.find((item) => item.id === nodeId)!
-      assert.equal(node.asideNotes?.length, 1, `${lang} ${nodeId} should have its linked manual aside`)
-      const linkedIds = (node.asideNoteSegments?.[0] ?? []).flatMap((seg) =>
-        seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
-      )
-      for (const id of ['kappei_0270', 'kappei_0250', 'kappei_0260', 'kappei_0180', 'kappei_0200', 'kappei_0190']) {
-        assert.ok(linkedIds.includes(id), `${lang} ${nodeId} aside should link ${id}`)
-      }
+    assert.deepEqual(links(localize('nagisa', lang), 'nagisa_1630'), [
+      new Set(['nagisa_1640', 'nagisa_2010', 'nagisa_1700', 'nagisa_1710']),
+      new Set(['nagisa_1650', 'nagisa_1710', 'nagisa_2010']),
+      new Set(['nagisa_1640', 'nagisa_1660', 'nagisa_1710', 'nagisa_1700']),
+    ])
+    const april = localize('public/apr-20', lang)
+    for (const id of ['apr20_0170', 'apr20_0190', 'apr20_0230']) {
+      assert.deepEqual(links(april, id), [
+        new Set(['kappei_0270', 'kappei_0250', 'kappei_0260']),
+        new Set(['kappei_0180', 'kappei_0200', 'kappei_0250', 'kappei_0190', 'kappei_0260']),
+      ])
     }
   }
 })

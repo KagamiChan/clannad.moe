@@ -1,4 +1,5 @@
 import Clannad.Verify.EventCast
+import Clannad.Verify.EndingGuidance
 
 namespace Clannad.Verify
 namespace RouteGuidance
@@ -193,7 +194,7 @@ open RouteGuidance in
 def routeGuidanceFindings (p : Program) (g : Solver.Graph) (c : Catalog)
     (book : Array Guide.Section) (table : Guide.Menus) (db : Corpus) (sectionId : Option String) : Array Finding := Id.run do
   let ev : RouteGuidance.Evidence := ⟨p, g, c, db⟩
-  let mut rows := EventCast.findings ev table sectionId
+  let mut rows := EventCast.findings ev table sectionId ++ EndingGuidance.findings ev table sectionId
   for ch in book do
     for n in ch.nodes do
       let some spec := n.routeGuidance | continue

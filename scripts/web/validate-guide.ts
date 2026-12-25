@@ -3,7 +3,6 @@
 // scripts/test/guide-canonical-validation.test.ts (Vitest).
 import { checkSkipCauses } from './validate-skip-causes.ts'
 import { boundMenus, choiceParents, findRouteCommit } from '@clannad/core/menu-table'
-import { isDisplayableFormula } from '@clannad/core/condition-formula'
 import { endingSummaryNodeRefs } from '@clannad/core/ending-projection'
 import { localizedNodeIndexes } from '../planner/guide-index.ts'
 import fs from 'node:fs'
@@ -24,6 +23,7 @@ import {
 import {
   validCommentTarget,
   checkConditionFormula,
+  checkDerivedNotes,
   checkFormulaRef,
   checkMenuBranch,
   checkRouteRequiredFields,
@@ -686,21 +686,8 @@ export function validateLocalesAndUi(
             }
           }
         }
+        checkDerivedNotes(node, check)
         if (node.endingExclusions?.length) {
-          const hasMultiTargetBranch = node.endingExclusions.some((ex) => ex.reachableTargets.length > 1)
-          if (!node.comment?.selectId) {
-            if (hasMultiTargetBranch && node.asideNoteIds.length > 0) {
-              check(
-                (node.asideRefs?.length ?? 0) > 0,
-                `node ${node.id} overrides multi-target endingExclusions with manual asideNoteIds and must bind structured asideRefs`,
-              )
-            } else {
-              check(
-                node.asideNoteIds.length === 0,
-                `node ${node.id} derives ending-exclusion notes from endingExclusions and must not carry manual asideNoteIds`,
-              )
-            }
-          }
           for (const ex of node.endingExclusions) {
             if (ex.choiceId) {
               const childOption = section.edges.some((edge) => edge.from === node.id && edge.to === ex.choiceId)
@@ -724,16 +711,6 @@ export function validateLocalesAndUi(
         }
         if (node.comment?.selectId) {
           commentSelectKeys.add(node.comment.selectId)
-          if (
-            node.conditionFormula &&
-            isDisplayableFormula(node.conditionFormula) &&
-            (node.comment.selectRefs?.length ?? 0) > 0
-          ) {
-            check(
-              false,
-              `node ${node.id} derives rules from conditionFormula and must not carry manual comment.selectId`,
-            )
-          }
           if (findRouteCommit(section, node)) {
             check(
               false,

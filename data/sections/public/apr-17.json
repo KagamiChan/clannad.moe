@@ -286,7 +286,6 @@
       "asideNoteIds": [],
       "comment": {
         "summaryId": "node.apr17_0140.comment.summary",
-        "cautionId": "node.apr17_0140.comment.caution",
         "eventNoteId": "node.apr17_0140.comment.eventNote",
         "events": [
           false,

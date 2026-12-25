@@ -54,7 +54,6 @@
     "node.fujibayashi_0500.text": "5月7日",
     "node.fujibayashi_0510.text": "杏が春原に告白",
     "node.fujibayashi_0510.comment.summary": "違和感を覚えた朋也が放課後に中庭へ行くと、杏が春原に告白している。",
-    "node.fujibayashi_0510.comment.caution": "",
     "node.fujibayashi_0510.comment.eventNote": "",
     "node.fujibayashi_0520.text": "飛び出す",
     "node.fujibayashi_0530.text": "立ち去る",
@@ -69,7 +68,6 @@
     "node.fujibayashi_0670.text": "共通バッドエンド 1",
     "node.fujibayashi_0670.safeTag": "5/7・中庭",
     "node.fujibayashi_0680.text": "杏グッドエンド",
-    "node.fujibayashi_0680.safeTag": "5/7・杏の分岐",
-    "node.fujibayashi_0510.comment.select": "• 5月7日に{0}を選び、4月28日と5月3～5日の判定をすべて通れば{2}へ。\n• {1}を選ぶか判定に一つでも失敗すると5月13日に{3}へ。"
+    "node.fujibayashi_0680.safeTag": "5/7・杏の分岐"
   }
 }

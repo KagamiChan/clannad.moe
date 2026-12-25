@@ -40,6 +40,7 @@ export type GuidanceRule = {
 export type RouteGuidance = {
   rules?: GuidanceRule[]
   retry?: RetryRule
+  aside?: CommentSelectSegment[]
   summary?: CommentSelectSegment[]
   select?: CommentSelectSegment[]
   caution?: CommentSelectSegment[]

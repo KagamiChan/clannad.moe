@@ -6,7 +6,6 @@
     "node.apr20_0010.text": "4月20日",
     "node.apr20_0020.text": "已进入渚线或风子线",
     "node.apr20_0020.comment.summary": "",
-    "node.apr20_0020.comment.caution": "",
     "node.apr20_0020.comment.eventNote": "",
     "node.apr20_0030.text": "是",
     "node.apr20_0040.text": "否",
@@ -15,7 +14,6 @@
     "node.apr20_0070.text": "早苗阿姨呢？",
     "node.apr20_0080.text": "18日，和琴美一起吃午饭",
     "node.apr20_0080.comment.summary": "",
-    "node.apr20_0080.comment.caution": "",
     "node.apr20_0080.comment.eventNote": "",
     "node.apr20_0090.text": "否",
     "node.apr20_0100.text": "是",
@@ -25,7 +23,6 @@
     "node.apr20_0110.comment.eventNote": "",
     "node.apr20_0120.text": "去宿舍的路上，被陌生男子叫住",
     "node.apr20_0120.comment.summary": "朋也在找春原的路上被一个不认识的人叫住了，他似乎有很重要的事……",
-    "node.apr20_0120.comment.caution": "",
     "node.apr20_0130.text": "离开图书室",
     "node.apr20_0140.text": "询问她自己能不能留下",
     "node.apr20_0150.text": "完全进入琴美线",
@@ -41,11 +38,9 @@
     "node.apr20_0240.text": "18日，宿舍走廊遇见美佐枝",
     "node.apr20_0270.text": "离开美佐枝的房间",
     "node.apr20_0270.comment.summary": "帮忙找回猫的朋也被美佐枝邀请到她的房间做客，现在朋也将离开这里……",
-    "node.apr20_0270.comment.caution": "",
     "node.apr20_0270.comment.eventNote": "",
     "node.apr20_0280.text": "符合这里是心跳☆学园触发条件",
     "node.apr20_0280.comment.summary": "",
-    "node.apr20_0280.comment.caution": "",
     "node.apr20_0280.comment.eventNote": "",
     "node.apr20_0290.text": "询问是否能再来这里",
     "node.apr20_0300.text": "再也不来了",
@@ -62,7 +57,6 @@
     "node.apr20_0360.comment.caution": "",
     "node.apr20_0360.comment.eventNote": "",
     "subgraph.group_apr20_0240.label": "A",
-    "node.apr20_0120.comment.select": "• 4月20日 {0} → {1} → {2}，其中{2}是达成{5}的必要条件。\n• 4月21日在{12}选{3}才能继续{6}。\n• 选{8}就无法达成{5}或获得{13}，但仍可进入{6}，走向{9}。\n• 在{7}，4月20日必须在{4}选{2}，才能在 AFTER STORY 中看到芳野的选项并有机会获得{14}。即使已达成{10}，选{8}仍会跳过芳野的全部选项。详见{11}。",
     "node.apr20_0330.comment.select": "选{0}进入隐藏剧情{1}。是否触发及其中的选择都不影响后续主线。",
     "node.apr20_0360.comment.select": "4月20日上午须满足{0}。遇到{1}、选{2}锁定{4}或选{3}帮芳野都会跳过此剧情。这里的选择不影响后续主线。",
     "node.apr20_0370.text": "校门前等雪野",
@@ -112,7 +106,6 @@
     "node.apr20_0780.comment.eventNote": "",
     "node.apr20_0790.text": "Game Over 10",
     "subgraph.group_apr20_0370.label": "这里是心跳☆学园",
-    "node.apr20_0810.text": "已找回美佐枝的猫（记录）",
-    "aside.kappeiGoodEnding": "仍可进入{0}，但无法达成{1}。在{4}选{5}会进入{2}，选{6}则进入{3}。"
+    "node.apr20_0810.text": "已找回美佐枝的猫（记录）"
   }
 }

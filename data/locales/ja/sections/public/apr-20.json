@@ -6,7 +6,6 @@
     "node.apr20_0010.text": "4月20日",
     "node.apr20_0020.text": "渚または風子ルートに入っているか",
     "node.apr20_0020.comment.summary": "",
-    "node.apr20_0020.comment.caution": "",
     "node.apr20_0020.comment.eventNote": "",
     "node.apr20_0030.text": "はい",
     "node.apr20_0040.text": "いいえ",
@@ -15,7 +14,6 @@
     "node.apr20_0070.text": "早苗さんは？",
     "node.apr20_0080.text": "18日、ことみと昼食を取ったか",
     "node.apr20_0080.comment.summary": "",
-    "node.apr20_0080.comment.caution": "",
     "node.apr20_0080.comment.eventNote": "",
     "node.apr20_0090.text": "いいえ",
     "node.apr20_0100.text": "はい",
@@ -25,7 +23,6 @@
     "node.apr20_0110.comment.eventNote": "",
     "node.apr20_0120.text": "寮へ向かう途中、見知らぬ男に呼び止められる",
     "node.apr20_0120.comment.summary": "春原を捜しに向かう途中、朋也は見知らぬ人に呼び止められる。何か大切な用があるようだ……。",
-    "node.apr20_0120.comment.caution": "",
     "node.apr20_0130.text": "図書室から立ち去る",
     "node.apr20_0140.text": "ここにいていいか訊ねる",
     "node.apr20_0150.text": "ことみルート確定",
@@ -41,11 +38,9 @@
     "node.apr20_0240.text": "18日、寮の廊下で美佐枝に会う",
     "node.apr20_0270.text": "美佐枝の部屋を後にする",
     "node.apr20_0270.comment.summary": "猫捜しを手伝った朋也は美佐枝の部屋に招かれる。そろそろおいとまする時間だが……。",
-    "node.apr20_0270.comment.caution": "",
     "node.apr20_0270.comment.eventNote": "",
     "node.apr20_0280.text": "こちらときめき☆学園の発生条件を満たしたか",
     "node.apr20_0280.comment.summary": "",
-    "node.apr20_0280.comment.caution": "",
     "node.apr20_0280.comment.eventNote": "",
     "node.apr20_0290.text": "また来ていいか訊く",
     "node.apr20_0300.text": "もう来ない",
@@ -62,7 +57,6 @@
     "node.apr20_0360.comment.caution": "",
     "node.apr20_0360.comment.eventNote": "",
     "subgraph.group_apr20_0240.label": "A",
-    "node.apr20_0120.comment.select": "• 4月20日 {0} → {1} → {2}。{5}には{2}が必須。\n• 4月21日の{12}で{3}を選ぶと{6}を続けられる。\n• {8}では{5}にも{13}にも届かないが、{6}に入って{9}に進むことはできる。\n• AFTER STORY で芳野の選択肢に進み、{14}を手に入れるには、{7}の4月20日に{4}で{2}を選ぶ必要がある。{10}達成後でも、{8}を選ぶと芳野の選択肢は一つも出ない。詳しくは{11}を参照。",
     "node.apr20_0330.comment.select": "{0}で隠しイベント{1}へ。イベントの発生の有無や、そこでの選択は本編の展開に影響しない。",
     "node.apr20_0360.comment.select": "4月20日午前に{0}を確認。{1}が発生するか、{2}で{4}を確定するか、{3}で芳野を手伝うとこの場面は飛ばされる。ここでの選択は本編の展開に影響しない。",
     "node.apr20_0370.text": "校門で雪野を待つ",
@@ -112,7 +106,6 @@
     "node.apr20_0780.comment.eventNote": "",
     "node.apr20_0790.text": "Game Over 10",
     "subgraph.group_apr20_0370.label": "こちらときめき☆学園",
-    "node.apr20_0810.text": "美佐枝の猫を発見済み（記録）",
-    "aside.kappeiGoodEnding": "{0}には進めるが、{1}には到達できない。{4}で{5}を選ぶと{2}、{6}を選ぶと{3}になる。"
+    "node.apr20_0810.text": "美佐枝の猫を発見済み（記録）"
   }
 }

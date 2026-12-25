@@ -460,41 +460,7 @@
       "asideNoteIds": [],
       "comment": {
         "summaryId": "node.apr26_0110.comment.summary",
-        "cautionId": "node.apr26_0110.comment.caution",
         "eventNoteId": "node.apr26_0110.comment.eventNote",
-        "selectId": "node.apr26_0110.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-26",
-            "nodeId": "apr26_0150"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-26",
-            "nodeId": "apr26_0160"
-          },
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1700"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1870"
-          }
-        ],
         "events": [
           false,
           false,

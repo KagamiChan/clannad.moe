@@ -98,6 +98,53 @@ def answer (c : Catalog) (n : Guide.Node) (s : State) (mem : Choices) : Check Ac
     return Action.choose i
   one actions s!"physical answer for {n.id}"
 
+/-- Identify the effect by its Steam instruction, independently of the guide label. -/
+def pos (ev : Evidence) (scene line : Nat) : Check Cursor :=
+  (atLine ev.p scene line).mapError fun msg => ("ERROR", msg)
+
+def atSite (ev : Evidence) (n : Guide.Node) (scene line : Nat)
+    (choice : Option Nat := none) : Check Unit := do
+  let site ← pos ev scene line
+  unless (ev.c.goals[n.id]?.getD #[]).any (fun o =>
+      o.cursor == site && choice.all (fun i => o.action == some (.choose i))) do
+    invalid s!"{n.id} does not match the script effect at {scene}:{line} {choice}"
+
+def role (ev : Evidence) (kind : String) (scene line : Nat) : Check Guide.Node := do
+  let site ← pos ev scene line
+  one (ev.c.nodes.toArray.filterMap fun (id,n) =>
+    if n.kind == kind && (ev.c.goals[id]?.getD #[]).any (·.cursor == site) then some n else none)
+    s!"{kind} at {scene}:{line}"
+
+def earlier (c : Catalog) (n : Guide.Node) : Check Guide.Node := do
+  let some r := n.choiceRef <|> n.conditionRef | invalid s!"missing earlier choice at {n.id}"
+  resolve c r
+
+def branch (c : Catalog) (n : Guide.Node) (yes : Bool) : Check Guide.Node := do
+  let active := if n.conditionMatch == some .inverted then !yes else yes
+  one ((adjacent c n).filter fun arm =>
+    (arm.scriptPoints.getD #[]).any (·.branch == some active)) s!"branch {yes} at {n.id}"
+
+def reach (ev : Evidence) (s : State) (n : Guide.Node) : Check State := do
+  let sites := ev.c.goals[n.id]?.getD #[]
+  advanceTo ev s (fun t => sites.any fun o => t.cursor == some o.cursor) n.id
+
+def states (ev : Evidence) (scene line : Nat) : Check (Array Checkpoint) := do
+  let checkpoints := ev.db.pool[← pos ev scene line]?.getD #[]
+  if checkpoints.isEmpty then gap s!"no replay at {scene}:{line}"
+  return checkpoints
+
+def flag (s : State) (k : Nat) : Bool := s.regs.read ⟨.f,k⟩ == 1
+
+def choose (ev : Evidence) (cp : Checkpoint) (n : Guide.Node) : Check State := do
+  let s := cp.path.state
+  let a ← answer ev.c n s cp.memory
+  let some next := transition ev.p s a | invalid s!"invalid guide choice at {n.id}"
+  return next
+
+def picked (c : Catalog) (cp : Checkpoint) (n : Guide.Node) : Bool :=
+  cp.memory.current.any fun (s,i) =>
+    (c.goals[n.id]?.getD #[]).any fun o => s.cursor == some o.cursor && o.action == some (.choose i)
+
 def report (id : String) (r : Check String) : Finding :=
   match r with
   | .ok message => finding "routeGuidance" id "PASS" message none

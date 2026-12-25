@@ -54,7 +54,6 @@
     "node.fujibayashi_0500.text": "5月7日",
     "node.fujibayashi_0510.text": "杏向春原告白",
     "node.fujibayashi_0510.comment.summary": "感觉奇怪的朋也在放学后前去中庭看看情况，发现杏正在向春原告白。",
-    "node.fujibayashi_0510.comment.caution": "",
     "node.fujibayashi_0510.comment.eventNote": "",
     "node.fujibayashi_0520.text": "冲出去",
     "node.fujibayashi_0530.text": "转身离开",
@@ -69,7 +68,6 @@
     "node.fujibayashi_0670.text": "公共 Bad Ending 1",
     "node.fujibayashi_0670.safeTag": "5/7 · 中庭",
     "node.fujibayashi_0680.text": "杏 Good Ending",
-    "node.fujibayashi_0680.safeTag": "5/7 · 杏的分支",
-    "node.fujibayashi_0510.comment.select": "• 5月7日选{0}，并通过4月28日及5月3日至5日的全部判定，进入{2}。\n• 选{1}或任一判定未通过，5月13日进入{3}。"
+    "node.fujibayashi_0680.safeTag": "5/7 · 杏的分支"
   }
 }
