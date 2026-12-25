@@ -84,14 +84,11 @@
     "menu.1005:125.prompt": "(Well, gotta do something to warn her...)",
     "menu.1006:52.choice.04013310.outcome": "Leaves the menu (quit)",
     "menu.1006:52.choice.04013310.text": "Just leave it",
-    "menu.1006:52.note": "Choose one prank. A failed attempt returns you here. “Just leave it” exits.",
     "menu.1006:52.prompt": "Well, gotta do something to warn her...",
     "menu.1008:21.choice.04015080.outcome": "Leaves the menu (quit)",
-    "menu.1008:21.note": "Choose one prank. A failed attempt returns you here. “Just leave it” exits.",
     "menu.1008:21.prompt": "Well, gotta do something to warn her...",
     "menu.1009:54.choice.04016300.outcome": "Special prank (bread)",
     "menu.1009:54.choice.17001030.outcome": "Advance / level up",
-    "menu.1009:54.note": "April 29 · Give Fuko Sanae’s bread for the special prank. Failed attempts return here.",
     "menu.1009:54.prompt": "Since I'm not at school, I have to find a different approach...",
     "menu.1009:9.prompt": "...I guess it's just a waste of time trying to talk to her now.",
     "menu.1417:75.prompt": "(Well, then, what should I do now...)",
@@ -327,7 +324,6 @@
     "menu.7600:3293.prompt": "W-Well, I can't help it.",
     "menu.7600:86.prompt": "Nah... perhaps it's for the best if I just pretend this never happened, and walk away...",
     "node.apr23_0500.availabilityOutcome": "Necessary (not sufficient on its own) for the Forbidden Route; the April 16 drama club promise rules out the April 17 empty-classroom alternative",
-    "node.apr23_0570.availabilityOutcome": "Restores Nagisa as a Fake Girlfriend candidate",
-    "node.fuuko_0150.scriptNote": "All three branches reach Fuko Master (6) on April 26. If you played a prank on April 24, the event offers the choices listed in the details. Otherwise it returns immediately. Both paths continue to April 27."
+    "node.apr23_0570.availabilityOutcome": "Restores Nagisa as a Fake Girlfriend candidate"
   }
 }

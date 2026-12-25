@@ -9672,7 +9672,6 @@
       "scriptMenuId": "1006:52",
       "parentId": "fuuko_0190",
       "role": "live-choice",
-      "noteId": "menu.1006:52.note",
       "choiceNodes": [
         "fuuko_0200",
         "fuuko_0210",
@@ -9752,7 +9751,6 @@
       "scriptMenuId": "1008:21",
       "parentId": "fuuko_0490",
       "role": "live-choice",
-      "noteId": "menu.1008:21.note",
       "choiceNodes": [
         "fuuko_0500",
         "fuuko_0510",
@@ -9765,7 +9763,6 @@
       "scriptMenuId": "1009:54",
       "parentId": "fuuko_0660",
       "role": "live-choice",
-      "noteId": "menu.1009:54.note",
       "choiceNodes": [
         "fuuko_0680",
         "fuuko_0690",
@@ -11021,9 +11018,6 @@
       "menuRefs": [
         "1006:52"
       ]
-    },
-    "fuuko_0150": {
-      "scriptNoteId": "node.fuuko_0150.scriptNote"
     },
     "fuuko_1600": {
       "availability": {

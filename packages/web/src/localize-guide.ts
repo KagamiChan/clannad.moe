@@ -762,7 +762,7 @@ export function localizeSection(
               cautionSegments: derivedQuiz.cautionSegments ?? localizedComment.cautionSegments,
             }
           : localizedComment
-      const { rules, caution } = context.routeRules?.[node.id] ?? {}
+      const { rules, summary, select, caution, retry } = context.routeRules?.[node.id] ?? {}
       function ensureComment() {
         return (comment ??= {
           title: nodeText,
@@ -775,12 +775,18 @@ export function localizeSection(
         })
       }
       if (rules?.length) ensureComment()
+      if (summary) {
+        const target = ensureComment()
+        target.summary = selectSegmentText(summary)
+        target.summarySegments = summary
+      }
       if (caution) {
         const target = ensureComment()
         target.caution = selectSegmentText(caution)
         target.cautionSegments = caution
       }
-      if (!node.comment?.selectId) {
+      if (select) ensureComment().selectSegments = select
+      else if (!node.comment?.selectId) {
         const derivedSegments =
           loopHint(node.id) ??
           deriveDeadlineHint(section, node, label, context, core) ??
@@ -797,9 +803,7 @@ export function localizeSection(
       }
       return {
         ...base,
-        jumps: jumps.map(({ retry, ...jump }) =>
-          retry ? { ...jump, retry: { kind: retry.kind, text: text(values, retry.textId) } } : jump,
-        ),
+        jumps: jumps.map((jump) => (jump.kind === 'retry' && retry ? { ...jump, retry } : jump)),
         ...nodeLabels({ endingMeta }, values, context.nodeIndex?.get(node.id)?.endingMeta),
         derivedRules: formulaRules ?? derivedQuiz?.rules ?? rules,
         sourceKind: context.nodeIndex?.get((node.choiceRef ?? node.conditionRef)?.nodeId ?? '')?.sourceKind,
@@ -856,6 +860,13 @@ function localizeMenu(
     rawNote && menu.noteRefs && /\{\d+\}/.test(rawNote)
       ? parseSelectTemplate(rawNote, menu.noteRefs, resolveRef)
       : undefined
+  const exit = menu.choices.find((c) => c.outcome?.kind === 'exit')
+  if (exit) {
+    const label = resolveChoiceLabel(values, nodeIndex, exit)!
+    noteSegments = renderTemplateSegments(text(core, 'loop.prankExit'), [{ kind: 'text', text: label }])
+  } else if (menu.choices.some((c) => c.outcome?.kind === 'advance')) {
+    noteSegments = [{ kind: 'text', text: text(core, 'loop.prankSpecial') }]
+  }
   if (!rawNote && menu.alternatePrompts?.length && nodeIndex) {
     const parts: CommentSelectSegment[] = []
     const prefix = core['formula.altPrompt'] ?? ''
@@ -952,9 +963,8 @@ export function localizeMenus(
   return {
     nodes: Object.fromEntries(
       Object.entries(table.nodes).map(([id, node]) => {
-        const rawScriptNote = node.scriptNoteId ? text(values, node.scriptNoteId) : null
         let scriptNoteSegments: CommentSelectSegment[] | undefined
-        if (!rawScriptNote && node.availability && enrichedIndex) {
+        if (node.availability && enrichedIndex) {
           const segments: CommentSelectSegment[] = formatAvailabilityFormula(
             node.availability,
             lang,
@@ -995,7 +1005,7 @@ export function localizeMenus(
                   (choice) => `${choice.index + 1} ${text(values, choice.textId!)}`,
                 )
               : undefined,
-            scriptNote: scriptNoteSegments ? selectSegmentText(scriptNoteSegments) : rawScriptNote,
+            scriptNote: scriptNoteSegments ? selectSegmentText(scriptNoteSegments) : null,
             scriptNoteSegments,
             scriptNoteDerived: Boolean(scriptNoteSegments) || undefined,
             availabilityRole: node.availabilityRole,

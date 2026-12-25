@@ -168,7 +168,9 @@ private def menuDeclarationTest (sections : Array Guide.Section) (physical : Gui
   let mutateRetry := fun (change : Guide.Jump → Guide.Jump) =>
     sections.map fun ch => {ch with nodes := ch.nodes.map fun n =>
       if n.id != "fuuko_0210" then n else {n with jumps := n.jumps.map change}}
-  let (deleted,deletedLocale) ← loadMenuOutcomes "../data/locales" (mutateRetry fun j => {j with retry := none}) physical
+  let removed := sections.map fun ch => {ch with nodes := ch.nodes.map fun n =>
+    if n.id != "fuuko_0210" then n else {n with jumps := #[]}}
+  let (deleted,deletedLocale) ← loadMenuOutcomes "../data/locales" removed physical
   if covered (menuOutcomeFindings program deleted {} deletedLocale languages) then
     throw (IO.userError "deleting a canonical retry was accepted")
   let wrongTarget := mutateRetry fun j => {j with target := {j.target with nodeId := "fuuko_0490"}}
@@ -233,11 +235,8 @@ private def menuDeclarationTest (sections : Array Guide.Section) (physical : Gui
     throw (IO.userError "diagnose lost the localized outcome without a witness")
   IO.FS.withTempDir fun dir => do
     for lang in languages do
-      IO.FS.createDirAll (dir / lang / "sections")
-      for chapter in sections do
-        if chapter.nodes.any (fun n => n.jumps.any (·.retry.isSome)) then
-          let file := System.FilePath.mk lang / "sections" / (chapter.sectionId ++ ".json")
-          IO.FS.writeFile (dir / file) (← IO.FS.readFile ("../data/locales" / file))
+      IO.FS.createDirAll (dir / lang)
+      IO.FS.writeFile (dir / lang / "core.json") (← IO.FS.readFile ("../data/locales" / lang / "core.json"))
       let source ← IO.FS.readFile ("../data/locales" / lang / "menus.json")
       let changed ← if lang != "en" then pure source else do
         let doc ← IO.ofExcept (Json.parse source)
@@ -252,6 +251,13 @@ private def menuDeclarationTest (sections : Array Guide.Section) (physical : Gui
     unless (← diagnostic dir).any (fun row =>
         row.status == "ERROR" && has row.message "rendered outcome text in en") do
       throw (IO.userError "diagnose accepted the locale-only exit-to-retry mutation")
+  let inverted := locale.map fun row =>
+    if row.scriptMenuId == "1006:52" && row.serial == "17001020" && row.lang == "en" then
+      {row with rendered := "Leaves the menu after {minimum} successes."}
+    else row
+  unless (menuOutcomeFindings program table {} inverted languages).any
+      (fun r => r.id == "1006:52/17001020" && r.status == "ERROR") do
+    throw (IO.userError "an inverted retry template with the correct placeholder passed")
   let expectSwap := fun (name menu left right : String) (langs : Array String) => do
     let swapped := locale.map fun row =>
       if row.scriptMenuId == menu && langs.contains row.lang && [left,right].contains row.serial then
@@ -264,9 +270,12 @@ private def menuDeclarationTest (sections : Array Guide.Section) (physical : Gui
       let id := s!"{menu}/{serial}"
       unless results.any (fun r => r.id == id && r.status == "ERROR") do
         throw (IO.userError s!"{name}: {id} did not reject the swapped phrase")
-  expectSwap "English conditional" "1006:52" "17001020" "17001030" #["en"]
-  expectSwap "trilingual conditional" "1006:52" "17001020" "17001030" languages
-  expectSwap "after-scene/failure" "1008:21" "17001030" "17001040" #["en"]
+  -- Options with identical transitions now share one template. Swap each
+  -- trigger with a different one so both sides still have to fail.
+  expectSwap "English conditional" "1006:52" "17001020" "17001040" #["en"]
+  expectSwap "trilingual conditional" "1006:52" "17001030" "17001050" languages
+  expectSwap "after-scene/level" "1008:21" "17001030" "17001020" #["en"]
+  expectSwap "failure/level" "1008:21" "17001040" "17001050" languages
   expectSwap "bread/advance" "1009:54" "17001030" "04016300" #["en"]
 
 private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menus)
@@ -330,7 +339,7 @@ private def auditMenuProgram : Program :=
   Program.mk [caller,menu] #[⟨1,1,.lit 1⟩] ⟨.g,0⟩ #[] #[]
 
 private def auditMenuSection (retry : Bool) : Array Guide.Section :=
-  let target := if retry then [⟨.retry,{sectionId := "audit",nodeId := "pmenu"},some true,none⟩] else []
+  let target := if retry then [⟨.retry,{sectionId := "audit",nodeId := "pmenu"},some true⟩] else []
   let node0 : Guide.Node := {(default : Guide.Node) with
     id := "opt0", kind := "option", jumps := target.toArray}
   let node1 : Guide.Node := {(default : Guide.Node) with
@@ -350,15 +359,15 @@ private def menuLoopTest : IO Unit := do
     | throw (IO.userError "diagnose lost the menu-loop report kind")
   unless good.any (fun f => f.id == "0002:1" && f.status == "PASS") do
     throw (IO.userError "a recorded first-decision retry with a chapter retry edge was rejected")
-  let noEdge := menuLoopFindings p (auditMenuSection false) table db
+  let noEdge := menuLoopFindings p {} (auditMenuSection false) table db
   unless noEdge.any (fun f => f.id == "0002:1" && f.status == "ERROR") do
     throw (IO.userError "a recorded retry without a chapter retry edge was accepted")
   let mistarget : Array Guide.Section :=
     let bad := auditMenuSection true
     bad.map fun ch => {ch with nodes := ch.nodes.map fun n =>
       if n.id != "opt0" then n else
-        {n with jumps := #[⟨.retry,{sectionId := "audit",nodeId := "opt1"},some true,none⟩]}}
-  unless (menuLoopFindings p mistarget table db).any
+        {n with jumps := #[⟨.retry,{sectionId := "audit",nodeId := "opt1"},some true⟩]}}
+  unless (menuLoopFindings p {} mistarget table db).any
       (fun f => f.id == "0002:1" && f.status == "ERROR") do
     throw (IO.userError "a retry edge pointing at another option covered the loop")
 
@@ -998,7 +1007,15 @@ def auditCorpusTests (sections : Array Guide.Section) (table : Guide.Menus) (db 
   let missing := sections.map fun ch =>
     if ch.sectionId != "kappei" then ch else
       {ch with nodes := ch.nodes.map fun n => {n with jumps := n.jumps.filter (·.kind != .retry)}}
-  let rows := menuLoopFindings program missing table db
+  let context ← IO.ofExcept (catalog program sections table)
+  let route := {table with
+    bindings := table.bindings.filter fun m => context.sectionsByNode[m.parentId]? == some "fuuko"
+    hidden := table.hidden.filter (·.sectionId == "fuuko")}
+  let routeRows := menuLoopFindings program context sections route db (some "fuuko") (scopedMenus program route true)
+  unless routeRows.any (fun f => f.id == "1006:52" && f.status == "PASS") &&
+      !routeRows.any (·.id == "1004:292") do
+    throw (IO.userError "a historical menu imported another panel from its scene into the scoped audit")
+  let rows := menuLoopFindings program context missing table db
   unless rows.any (fun f => f.id == "master/kappei_0150" && f.status == "ERROR") do
     throw (IO.userError "a shared panel covered a missing Master retry in a different chapter")
   addedClaimTest sections table db

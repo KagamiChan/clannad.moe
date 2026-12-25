@@ -157,6 +157,9 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) (table : Guide
           if e.fromId == n.id then formulaArms := formulaArms.insert e.to
       for pos in nodeHistorySites c n do
         historySites := historySites.insert pos
+      if let some (.skills _ room _) := n.targetRule then
+        for visit in c.goals[room.nodeId]?.getD #[] do
+          historySites := historySites.insert visit.cursor
       let some ref := n.conditionRef | continue
       let children := (ch.edges.filter (·.fromId == n.id)).filterMap fun e => c.nodes[e.to]?
       if children.isEmpty || children.any (·.choiceRef.isSome) then continue
