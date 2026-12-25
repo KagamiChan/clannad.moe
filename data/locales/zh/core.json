@@ -96,7 +96,7 @@
     "formula.altPrompt": "替代提示：",
     "formula.atLeastOutcome": "满足以上 {total} 项中的至少 {minimum} 项 → 进入「{yes}」，不足 → 进入「{no}」。",
     "formula.atLeastPoint": "{event}上升1点",
-    "formula.flag.2": "已达成风子 True Ending / Good Ending / Normal Ending",
+    "formula.flag.2": "已达成风子 True Ending、Good Ending 1 或 Good Ending 2",
     "formula.flag.32": "此前已为风子许愿",
     "formula.flag.absent.32": "此前未曾为风子许愿",
     "formula.orbs.minimum": "持有至少 {count} 颗光玉",

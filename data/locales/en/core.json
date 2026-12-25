@@ -96,7 +96,7 @@
     "formula.altPrompt": "Alternate prompt · ",
     "formula.atLeastOutcome": "If at least {minimum} of the {total} conditions above are met, follow “{yes}”; otherwise follow “{no}”.",
     "formula.atLeastPoint": "{event} rises by 1",
-    "formula.flag.2": "Reached Fuko True, Good, or Normal Ending",
+    "formula.flag.2": "Reached Fuko’s True Ending, Good Ending 1, or Good Ending 2",
     "formula.flag.32": "Previously wished for Fuko",
     "formula.flag.absent.32": "Have not wished for Fuko before",
     "formula.orbs.minimum": "Hold at least {count} Light Orb(s)",

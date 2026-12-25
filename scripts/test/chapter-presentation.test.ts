@@ -521,7 +521,15 @@ test('sources, retries, reduced menus, borrowed notes, rules, and ending notes m
             )
           }
         }
-        const hint = Number(!!raw.comment?.selectId)
+        const hasSelectHint = (target: typeof raw) =>
+          Boolean(
+            target.comment?.selectId ||
+            (target.selectionHint &&
+              (target.selectionHint.kind === 'routeCommit' ||
+                target.selectionHint.kind === 'lastChance' ||
+                (target.selectionHint.surface ?? 'select') === 'select')),
+          )
+        const hint = Number(hasSelectHint(raw))
         if (raw.kind === 'option') optionHints += hint
         assert.equal(count(html, ui.ui_choice_hint), hint, id)
         assert.equal(count(card, '**' + ui.ui_choice_hint + '**'), hint, id)
@@ -529,7 +537,7 @@ test('sources, retries, reduced menus, borrowed notes, rules, and ending notes m
           raw.kind === 'option' &&
           parent &&
           liveChoices.has(parent.id) &&
-          guide.nodeIndex.get(parent.id)!.node.comment?.selectId
+          hasSelectHint(guide.nodeIndex.get(parent.id)!.node)
         assert.equal(count(drawer, ui.ui_choice_hint), hint + Number(!!borrowed), id)
         if (facts.model.semanticKind === 'choice-option') {
           const hasReplayOutcomes = Boolean(

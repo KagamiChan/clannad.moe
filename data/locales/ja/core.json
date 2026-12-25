@@ -96,7 +96,7 @@
     "formula.altPrompt": "別台詞：",
     "formula.atLeastOutcome": "上記{total}項目のうち{minimum}つ以上を満たせば「{yes}」、満たさなければ「{no}」へ進む。",
     "formula.atLeastPoint": "{event}が1上がる",
-    "formula.flag.2": "風子 True / Good / Normal Ending 到達済み",
+    "formula.flag.2": "風子トゥルーエンド・グッドエンド 1・グッドエンド 2のいずれかをクリア済み",
     "formula.flag.32": "以前に風子へ願いをかけた",
     "formula.flag.absent.32": "以前に風子へ願いをかけていない",
     "formula.orbs.minimum": "光の玉を{count}個以上所持",
