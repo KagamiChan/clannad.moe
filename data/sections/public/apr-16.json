@@ -406,7 +406,13 @@
               true,
               true
             ],
-            "eventNoteId": "node.apr16_0200.comment.optionNote.0"
+            "eventNoteId": "node.apr16_0200.comment.optionNote.0",
+            "eventRoles": [
+              {
+                "event": "Baseball",
+                "role": "required"
+              }
+            ]
           }
         ],
         "selectRefs": [

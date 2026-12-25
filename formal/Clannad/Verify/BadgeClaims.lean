@@ -101,6 +101,7 @@ def badgeClaims (ch : Guide.Section) : Array BadgeClaim := Id.run do
   return claims
 
 def graduationStart := "after_story_1250"
+def graduationEnd := "after_story_1580"
 
 /-- Canonical guide event-target cards for each `manifest.assets.eventMarks` slot.
 These targets represent the event or event-prerequisite milestone to which an
@@ -139,7 +140,7 @@ def eventEffect (targets : Array String) (scene line answer : Nat) :
   else match scene, line with
   | 415, 1341 => forEvents nagisa (.increment 0) true
   | 415, 1500 => forEvents nagisa (.increment 1) true
-  | 415, 1796 => forEvents ("Basketball" :: "Master" :: nagisa) (.increment 2) true
+  | 415, 1796 => forEvents ("Graduation" :: "Basketball" :: "Master" :: nagisa) (.increment 2) true
   | 416, 1170 => forEvents ["Spell"] (.increment 3) true
   | 6421, 104 => forEvents ["FakeGF"] (.increment 10) true
   | 5423, 438 => forEvents ["Spell", "FakeGF"] (.visit 5423 494) true
@@ -207,15 +208,16 @@ def optionGroupClaims (ch : Guide.Section) : Array OptionGroupClaim := Id.run do
       claims := claims.push ⟨n.id, gi, g⟩
   return claims
 
-/-- The branch that must account for attendance in seen6800. The two ways
+/-- Distinguish opening the school route from changing a guest in seen6800. The two ways
 to invite Misae and Kouko use distinct school and story flags. -/
-inductive Attendance where
-  | tomoyo | twins | meiAndMisae | misae | koukoSchool | koukoStory
+inductive GraduationEffect where
+  | schoolTransfer | tomoyo | twins | meiAndMisae | misae | koukoSchool | koukoStory
   deriving BEq
 
-def attendanceFor (claim : OptionGroupClaim) : Option Attendance :=
+def attendanceFor (claim : OptionGroupClaim) : Option GraduationEffect :=
   match claim.nodeId, claim.groupIndex with
-  | "apr15_0170", 0 | "apr15_0260", 0 | "apr16_0200", 0 | "apr17_0110", 0
+  | "apr15_0260", 0 => some .schoolTransfer
+  | "apr15_0170", 0 | "apr16_0200", 0 | "apr17_0110", 0
   | "apr22_0180", 0 | "nagisa_0300", 0 | "nagisa_0450", 0 => some .tomoyo
   | "apr22_0310", 0 => some .twins
   | "apr23_1100", 0 | "nagisa_0110", 0 => some .meiAndMisae
@@ -224,7 +226,8 @@ def attendanceFor (claim : OptionGroupClaim) : Option Attendance :=
   | "apr20_0120", 0 | "after_story_0670", 0 | "after_story_0760", 0 => some .koukoStory
   | _, _ => none
 
-def Attendance.card : Attendance → String
+def GraduationEffect.card : GraduationEffect → String
+  | .schoolTransfer => graduationEnd
   | .tomoyo => "after_story_1320"
   | .twins => "after_story_1360"
   | .meiAndMisae | .misae => "after_story_1500"
@@ -232,7 +235,8 @@ def Attendance.card : Attendance → String
 
 /-- Positive arms of seen6800:18024, 18030, 18039 and 18288.
 For alternative invitations, isolate the claimed source from the bypass. -/
-def Attendance.flags : Attendance → List (Nat × Int)
+def GraduationEffect.flags : GraduationEffect → List (Nat × Int)
+  | .schoolTransfer => []
   | .tomoyo => [(31,1),(826,1)]
   | .twins => [(14,1)]
   | .meiAndMisae => [(17,1),(18,0),(21,1),(833,0)]

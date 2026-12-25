@@ -684,7 +684,17 @@
               true,
               true
             ],
-            "eventNoteId": "node.apr15_0170.comment.optionNote.0"
+            "eventNoteId": "node.apr15_0170.comment.optionNote.0",
+            "eventRoles": [
+              {
+                "event": "Baseball",
+                "role": "required"
+              },
+              {
+                "event": "Graduation",
+                "role": "required"
+              }
+            ]
           }
         ]
       }

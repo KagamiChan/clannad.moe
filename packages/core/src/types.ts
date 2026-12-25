@@ -153,6 +153,7 @@ export type NeutralComment = {
   optionGroups: {
     choices: { style: '+' | '-'; choiceRef?: ChoiceRef; textId?: string }[]
     events: boolean[]
+    eventRoles?: { event: string; role: 'required' | 'requiredIfVisited' }[]
     eventNoteId?: string
   }[]
 }

@@ -902,7 +902,13 @@
               false,
               false
             ],
-            "eventNoteId": "node.tomoyo_0490.comment.optionNote.0"
+            "eventNoteId": "node.tomoyo_0490.comment.optionNote.0",
+            "eventRoles": [
+              {
+                "event": "64HIT",
+                "role": "required"
+              }
+            ]
           }
         ]
       }

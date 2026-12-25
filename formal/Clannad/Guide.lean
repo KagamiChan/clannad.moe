@@ -73,9 +73,15 @@ structure GroupChoice where
 def eventMarkNames : Array String :=
   #["64HIT", "Spell", "Basketball", "FakeGF", "Master", "Impression", "Baseball", "Graduation"]
 
+structure EventRole where
+  event : String
+  role : String
+  deriving FromJson, Repr, Inhabited
+
 structure OptionGroup where
   choices : Array GroupChoice
   events : Array Bool
+  eventRoles : Option (Array EventRole) := none
   deriving FromJson, Repr, Inhabited
 
 structure SelectRef where

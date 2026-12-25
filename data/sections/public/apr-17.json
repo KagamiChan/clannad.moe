@@ -239,7 +239,13 @@
               true,
               true
             ],
-            "eventNoteId": "node.apr17_0110.comment.optionNote.0"
+            "eventNoteId": "node.apr17_0110.comment.optionNote.0",
+            "eventRoles": [
+              {
+                "event": "Baseball",
+                "role": "required"
+              }
+            ]
           }
         ]
       }
@@ -972,7 +978,13 @@
               true,
               false
             ],
-            "eventNoteId": "node.apr17_0360.comment.optionNote.0"
+            "eventNoteId": "node.apr17_0360.comment.optionNote.0",
+            "eventRoles": [
+              {
+                "event": "Master",
+                "role": "required"
+              }
+            ]
           }
         ]
       }

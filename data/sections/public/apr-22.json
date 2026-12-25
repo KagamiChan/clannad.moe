@@ -290,7 +290,13 @@
               true,
               false
             ],
-            "eventNoteId": "node.apr22_0120.comment.optionNote.0"
+            "eventNoteId": "node.apr22_0120.comment.optionNote.0",
+            "eventRoles": [
+              {
+                "event": "Baseball",
+                "role": "requiredIfVisited"
+              }
+            ]
           }
         ],
         "selectRefs": [

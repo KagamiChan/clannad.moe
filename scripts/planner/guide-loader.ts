@@ -379,6 +379,12 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       )
     }
     for (const group of node.comment?.optionGroups ?? []) {
+      const roles = new Set<string>()
+      for (const { event } of group.eventRoles ?? []) {
+        const slot = manifest.assets?.eventMarks?.indexOf(event) ?? -1
+        check(group.events[slot] && !roles.has(event), 'invalid or duplicate event role at ' + node.id)
+        roles.add(event)
+      }
       for (const { choiceRef } of group.choices) {
         const target = resolve(choiceRef, 'option chip')
         check(target.kind === 'option' && target.id !== node.id, 'invalid option chip at ' + node.id)
