@@ -70,7 +70,6 @@
     "subgraph.group_apr24_0170.label": "A",
     "subgraph.group_apr24_0350.label": "B",
     "node.apr24_0780.comment.select": "Choosing {0} continues {2} and starts a relationship with Nagisa. This rules out {3} and skips {4} on April 25. For {3} or {5}, choose {1} if this menu appears. A skipped menu also qualifies.",
-    "node.apr24_0780.comment.optionNote.0": "If this choice appears, required for {5} (not needed if skipped)",
     "node.apr24_0240.text": "21st: Waking Sunohara with Tomoyo at lunch",
     "node.apr24_0270.text": "April 23: how Sunohara should greet you at lunch (2)",
     "node.apr24_0310.text": "An extra forfeit for the greeting",

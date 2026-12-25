@@ -381,11 +381,6 @@
             "kind": "node",
             "sectionId": "after-story",
             "nodeId": "after_story_0970"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
           }
         ],
         "optionGroups": [
@@ -423,7 +418,10 @@
               true,
               true
             ],
-            "eventNoteId": "node.apr20_0120.comment.optionNote.0"
+            "graduationGuest": "koukoStory",
+            "participants": [
+              "yoshino"
+            ]
           }
         ]
       },

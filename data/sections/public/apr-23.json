@@ -719,7 +719,8 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr23_0240.comment.optionNote.0"
+            "spellScene": "storage",
+            "sistersScene": "special"
           },
           {
             "choices": [
@@ -741,7 +742,8 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr23_0240.comment.optionNote.1"
+            "spellScene": "storage",
+            "sistersScene": "standard"
           }
         ],
         "selectRefs": [
@@ -764,11 +766,6 @@
             "kind": "node",
             "sectionId": "yukine",
             "nodeId": "yukine_0050"
-          },
-          {
-            "kind": "node",
-            "sectionId": "sunohara",
-            "nodeId": "sunohara_0020"
           }
         ]
       }
@@ -1395,7 +1392,7 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr23_0630.comment.optionNote.0"
+            "spellScene": "spell"
           }
         ],
         "selectRefs": [
@@ -1632,20 +1629,12 @@
               false,
               false
             ],
-            "eventNoteId": "node.apr23_0900.comment.optionNote.0",
             "eventRoles": [
               {
                 "event": "Master",
                 "role": "required"
               }
             ]
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-21",
-            "nodeId": "apr21_0300"
           }
         ]
       }
@@ -1842,7 +1831,10 @@
               false,
               true
             ],
-            "eventNoteId": "node.apr23_1100.comment.optionNote.0"
+            "graduationGuest": "meiAndMisae",
+            "participants": [
+              "akio"
+            ]
           },
           {
             "choices": [
@@ -1864,20 +1856,12 @@
               true,
               false
             ],
-            "eventNoteId": "node.apr23_1100.comment.optionNote.1",
             "eventRoles": [
               {
                 "event": "Baseball",
                 "role": "required"
               }
             ]
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
           }
         ]
       }

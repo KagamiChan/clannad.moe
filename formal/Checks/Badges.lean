@@ -194,6 +194,36 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
       if n.id == nodeId then
         {n with comment := n.comment.map fun cm => {cm with optionGroups := some groups}}
       else n}
+  let getGroup := fun (node : String) (idx : Nat) =>
+    (((c.nodes[node]!.comment.bind (·.optionGroups)).getD #[])[idx]!)
+  let rejectMetadata := fun (node : String) (event : String) (group : Guide.OptionGroup) => do
+    let key := ("optionGroup", s!"{node}/0:{event}")
+    let cert ← IO.ofExcept (extract db program ogProved[key]!)
+    let chapter := c.chapters[c.sectionsByNode[node]!]!
+    let changed := setGroups chapter node #[group]
+    let some task := (optionGroupTasks program c changed).find? (·.key == key)
+      | throw (IO.userError s!"missing event task at {node}")
+    if task.accepts cert then throw (IO.userError s!"accepted incorrect event metadata at {node}")
+  let tomoyoGroup := getGroup "apr15_0170" 0
+  rejectMetadata "apr15_0170" "Graduation" {tomoyoGroup with graduationGuest := some .twins}
+  rejectMetadata "apr15_0170" "Baseball" {tomoyoGroup with participants := some #["fuko"]}
+  rejectMetadata "apr15_0170" "Spell" {tomoyoGroup with spellScene := some "storage"}
+  rejectMetadata "apr23_0240" "FakeGF" {getGroup "apr23_0240" 0 with sistersScene := some "standard"}
+  rejectMetadata "apr23_1100" "Graduation" {getGroup "apr23_1100" 0 with appearances := some #["Graduation"]}
+  let graph := (tags program sections c).graph program
+  let rejectBypass := fun (catalog : Catalog) (node event : String) (via : Guide.Ref) => do
+    let group := {getGroup node 0 with eventRoles := some #[⟨event,"alternative",some via⟩]}
+    let changed := setGroups c.chapters[c.sectionsByNode[node]!]! node #[group]
+    let rows := eventRoleFindings program graph catalog changed ogProved db
+    unless rows.any (fun f => f.id == s!"{node}/0:{event}" && f.status == "EVIDENCE_GAP") do
+      throw (IO.userError s!"unrelated or incomplete bypass accepted for {node}")
+  rejectBypass c "apr19_0120" "64HIT" ⟨"public/apr-17","apr17_0550"⟩
+  rejectBypass c "nagisa_0830" "Graduation" ⟨"public/apr-23","apr23_1110"⟩
+  let invitation := c.nodes["nagisa_1660"]!
+  let some (.any arms) := invitation.conditionFormula | throw (IO.userError "missing Kouko alternatives")
+  let partialInvite := {invitation with conditionFormula := some (.any #[arms[1]!])}
+  let partialCatalog := {c with nodes := c.nodes.insert invitation.id partialInvite}
+  rejectBypass partialCatalog "after_story_0670" "Graduation" ⟨"nagisa",invitation.id⟩
   let origApr23Groups := ((apr23.nodes.find? (·.id == "apr23_1100")).bind (·.comment) |>.bind (·.optionGroups)).getD #[]
   let g0 := origApr23Groups[0]!
   let g1 := origApr23Groups[1]!

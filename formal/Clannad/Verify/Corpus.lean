@@ -178,7 +178,7 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) (table : Guide
           if active then
             if let some ev := Guide.eventMarkNames[ei]? then
               if ev == "Graduation" then
-                if let some guest := attendanceFor claim then
+                if let some guest := claim.group.graduationGuest then
                   let ids := routes[graduationStart]?.getD #[]
                   unless ids.contains guest.card do
                     routes := routes.insert graduationStart (ids.push guest.card)

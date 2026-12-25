@@ -795,8 +795,8 @@ test('checked section resolution rejects conflicting rule and ending declaration
   ]) {
     const section = structuredClone(guide.sections.get(guide.owners.get(id)!)!)
     const node = section.nodes.find((n) => n.id === id)!
-    node.comment!.optionGroups[0].eventNoteId = `node.${id}.comment.optionNote.0`
-    rejectGuide('sections/' + section.sectionId + '.json', section, /manual eventNoteId conflicts with derived atLeast/)
+    Object.assign(node.comment!.optionGroups[0], { eventNoteId: `node.${id}.comment.optionNote.0` })
+    rejectGuide('sections/' + section.sectionId + '.json', section, /eventNoteId/)
   }
   reject(
     'misae_0020',

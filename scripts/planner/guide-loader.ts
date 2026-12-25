@@ -228,6 +228,7 @@ const manualSchema = z.strictObject({
           optionGroups: z.array(
             schemas.comment.shape.optionGroups.element.extend({
               choices: z.array(z.strictObject({ style: z.enum(['+', '-']), textId: id })).min(1),
+              eventNoteId: id,
             }),
           ),
         }),
@@ -343,6 +344,11 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     check(target?.sectionId === ref.sectionId, `dangling ${kind} at ${ref.sectionId}/${ref.nodeId}`)
     return target.node
   }
+  const optionLink = z.strictObject({ sectionId: id, nodeId: id })
+  const optionLinks = z
+    .record(z.enum(['64HIT', 'Spell', 'Storage', 'FakeGF', 'Master', 'Graduation']), optionLink)
+    .parse(manifest.assets?.optionLinks)
+  for (const link of Object.values(optionLinks)) resolve(link, 'option event')
   for (const { sectionId, node } of nodeIndex.values()) {
     check(node.textId === 'node.' + node.id + '.text', 'invalid textId at ' + node.id)
     for (const { target } of node.jumps) if (target.sectionId !== 'manual') resolve(target, 'jump')
@@ -379,11 +385,48 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       )
     }
     for (const group of node.comment?.optionGroups ?? []) {
+      const active = (key: string) => Boolean(group.events[manifest.assets?.eventMarks?.indexOf(key) ?? -1])
       const roles = new Set<string>()
-      for (const { event } of group.eventRoles ?? []) {
-        const slot = manifest.assets?.eventMarks?.indexOf(event) ?? -1
-        check(group.events[slot] && !roles.has(event), 'invalid or duplicate event role at ' + node.id)
+      for (const role of group.eventRoles ?? []) {
+        const { event } = role
+        check(active(event) && !roles.has(event), 'invalid or duplicate event role at ' + node.id)
         roles.add(event)
+        if (role.role === 'alternative') {
+          const target = resolve(role.bypass, 'event bypass')
+          check(
+            !group.choices.some(({ choiceRef }) => choiceRef.nodeId === target.id),
+            'circular event bypass at ' + node.id,
+          )
+          const condition = event === 'Graduation' && group.graduationGuest === 'koukoStory'
+          check(
+            condition ? target.conditionFormula?.kind === 'any' : target.kind === 'option',
+            'invalid bypass at ' + node.id,
+          )
+        }
+      }
+      check(active('Graduation') === Boolean(group.graduationGuest), 'missing or extra Graduation effect at ' + node.id)
+      check(active('Spell') === Boolean(group.spellScene), 'missing or extra spell scene at ' + node.id)
+      const appearances = group.appearances ?? []
+      check(
+        new Set(appearances).size === appearances.length &&
+          appearances.every((key) => active(key) && (key === 'Graduation' || !roles.has(key))),
+        'invalid event appearance at ' + node.id,
+      )
+      if (appearances.includes('Graduation'))
+        check(
+          ['meiAndMisae', 'koukoSchool', 'koukoStory'].includes(group.graduationGuest ?? ''),
+          'unsupported attendance at ' + node.id,
+        )
+      if (appearances.some((mark) => mark !== 'Graduation'))
+        check(group.participants?.length === 1, 'missing appearance subject at ' + node.id)
+      if (group.sistersScene) {
+        check(
+          group.spellScene === 'storage' && active('FakeGF') && !group.participants && !appearances.length,
+          'invalid sisters scene at ' + node.id,
+        )
+      }
+      if (group.participants) {
+        check(new Set(group.participants).size === group.participants.length, 'duplicate participant at ' + node.id)
       }
       for (const { choiceRef } of group.choices) {
         const target = resolve(choiceRef, 'option chip')
@@ -474,12 +517,12 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   for (const section of sections.values()) checkNodeSchema(section, liveMenus, check)
   for (const { node } of nodeIndex.values()) {
     for (const group of node.comment?.optionGroups ?? []) {
-      const derivedAtLeast = group.choices.length === 1 && atLeastChoices.has(group.choices[0].choiceRef.nodeId)
-      if (derivedAtLeast) {
-        check(group.eventNoteId === undefined, 'manual eventNoteId conflicts with derived atLeast note at ' + node.id)
-      } else {
-        check(group.eventNoteId !== undefined, 'missing eventNoteId on optionGroup at ' + node.id)
-      }
+      const point = group.choices.length === 1 && atLeastChoices.has(group.choices[0].choiceRef.nodeId)
+      check(
+        point === Boolean(group.events[manifest.assets?.eventMarks?.indexOf('Impression') ?? -1]) &&
+          (!point || group.events.filter(Boolean).length === 1),
+        'invalid affection point at ' + node.id,
+      )
     }
   }
   const saves = saveSchema.parse(read('save-bindings.json'))

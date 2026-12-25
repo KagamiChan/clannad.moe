@@ -293,12 +293,24 @@ test('single-choice events move to children without leaving paths or empty notes
     const file = 'sections/public/apr-' + day + '.json'
     const neutral = guide.sections.get(file.slice('sections/'.length, -5))!
     const { values } = readLocale('zh', file)
-    const { reading, attribution } = presentChapter(localizeSection(neutral, values), eventMarks)
+    const { reading, attribution } = presentChapter(
+      localizeSection(neutral, values, {
+        eventMarks,
+        optionLinks: guide.manifest.assets!.optionLinks,
+        nodeIndex: new Map(Object.entries(guide.buildNodeIndex('zh'))),
+        core: guide.chunkValues('zh', 'core'),
+      }),
+      eventMarks,
+    )
     assert.equal(attribution.pathGroupsByParent.has(parent), false)
     assert.ok(attribution.eventMarksByNode.get(child)?.length)
-    assert.equal(
-      attribution.attributedGroupsByNode.get(child)?.[0].eventNote,
-      values['node.' + parent + '.comment.optionNote.0'],
+    const note = attribution.attributedGroupsByNode.get(child)?.[0]
+    assert.ok(note?.eventNote)
+    assert.ok(
+      note.eventNoteSegments?.some(
+        (s) =>
+          s.kind === 'ref' && s.ref.kind === 'node' && s.ref.nodeId === (day === '19' ? 'apr18_0560' : 'apr21_0300'),
+      ),
     )
     assert.equal(
       hasRemainingCommentBody(

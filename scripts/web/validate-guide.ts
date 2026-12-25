@@ -651,7 +651,6 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
           if (node.comment.selectId) referenced.add(node.comment.selectId)
           selectComments.push({ node, comment: node.comment })
           for (const group of node.comment.optionGroups) {
-            if (group.eventNoteId) referenced.add(group.eventNoteId)
             for (const choice of group.choices) optionChips.push({ node, ref: choice.choiceRef })
           }
         }
@@ -779,6 +778,7 @@ export function validateLocalesAndUi(guide: LoadedGuide, rootDir: string, check:
             !/^node\..+\.comment\.title$/.test(key) || commentTitleKeys.has(key),
             `locale ${lang}/${id} keeps an orphan comment title: ${key}`,
           )
+          check(!key.includes('.comment.optionNote.'), `locale ${lang}/${id} keeps an obsolete option note: ${key}`)
           check(
             !/^node\..+\.comment\.eventNote$/.test(key) || commentEventNoteKeys.has(key),
             `locale ${lang}/${id} keeps a dead or orphan comment.eventNote: ${key}`,

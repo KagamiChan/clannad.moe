@@ -70,7 +70,6 @@
     "subgraph.group_apr24_0170.label": "A",
     "subgraph.group_apr24_0350.label": "B",
     "node.apr24_0780.comment.select": "选{0}会继续{2}并与渚交往，无法达成{3}，也会错过4月25日的{4}。要达成{3}或{5}，须选{1}或未触发此分支。",
-    "node.apr24_0780.comment.optionNote.0": "若触发此选项，达成{5}须选此项（未触发同样可行）",
     "node.apr24_0240.text": "21日，午休陪智代去叫醒春原",
     "node.apr24_0270.text": "23日，春原的午休问候方式（二）",
     "node.apr24_0310.text": "问候的附加惩罚",

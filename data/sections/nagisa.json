@@ -77,8 +77,7 @@
               false,
               false,
               false
-            ],
-            "eventNoteId": "node.nagisa_0020.comment.optionNote.0"
+            ]
           }
         ],
         "selectRefs": [
@@ -91,6 +90,11 @@
             "kind": "node",
             "sectionId": "nagisa",
             "nodeId": "nagisa_0060"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0030"
           }
         ]
       }
@@ -153,8 +157,7 @@
               false,
               false,
               false
-            ],
-            "eventNoteId": "node.nagisa_0050.comment.optionNote.0"
+            ]
           },
           {
             "choices": [
@@ -176,7 +179,10 @@
               false,
               false
             ],
-            "eventNoteId": "node.nagisa_0050.comment.optionNote.1"
+            "participants": [
+              "akio",
+              "nagisa"
+            ]
           }
         ],
         "selectRefs": [
@@ -184,6 +190,11 @@
             "kind": "node",
             "sectionId": "public/apr-20",
             "nodeId": "apr20_0220"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_0060"
           }
         ]
       }
@@ -315,14 +326,13 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0110.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "meiAndMisae",
+            "participants": [
+              "akio"
+            ],
+            "appearances": [
+              "Graduation"
+            ]
           }
         ]
       }
@@ -508,14 +518,7 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0180.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "koukoSchool"
           }
         ]
       }
@@ -978,8 +981,7 @@
               false,
               false,
               false
-            ],
-            "eventNoteId": "node.nagisa_1010.comment.optionNote.0"
+            ]
           }
         ],
         "selectRefs": [
@@ -1007,6 +1009,11 @@
             "kind": "node",
             "sectionId": "nagisa",
             "nodeId": "nagisa_1450"
+          },
+          {
+            "kind": "node",
+            "sectionId": "nagisa",
+            "nodeId": "nagisa_1020"
           }
         ]
       }
@@ -1310,14 +1317,10 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_1130.comment.optionNote.0"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "koukoSchool",
+            "appearances": [
+              "Graduation"
+            ]
           }
         ]
       }
@@ -3671,7 +3674,7 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0300.comment.optionNote.0"
+            "graduationGuest": "tomoyo"
           },
           {
             "choices": [
@@ -3700,24 +3703,17 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0300.comment.optionNote.1"
-          }
-        ],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0110"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0120"
-          },
-          {
-            "kind": "node",
-            "sectionId": "after-story",
-            "nodeId": "after_story_1250"
+            "graduationGuest": "misae",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "alternative",
+                "bypass": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_0120"
+                }
+              }
+            ]
           }
         ]
       },
@@ -4084,7 +4080,7 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0450.comment.optionNote.0"
+            "graduationGuest": "tomoyo"
           }
         ],
         "selectRefs": [
@@ -5060,20 +5056,20 @@
               false,
               true
             ],
-            "eventNoteId": "node.nagisa_0830.comment.optionNote.0"
+            "graduationGuest": "misae",
+            "eventRoles": [
+              {
+                "event": "Graduation",
+                "role": "alternative",
+                "bypass": {
+                  "sectionId": "nagisa",
+                  "nodeId": "nagisa_0120"
+                }
+              }
+            ]
           }
         ],
         "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0110"
-          },
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_0120"
-          },
           {
             "kind": "node",
             "sectionId": "public/apr-15",
