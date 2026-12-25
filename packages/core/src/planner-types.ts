@@ -57,12 +57,47 @@ export type PlannerData = PlannerGraph & {
   saveRequirements: Record<string, Gate[]>
   saveChoices: Record<string, { pick: [string, string]; order: number }>
 }
+export type EndingSummaryKind = 'good' | 'true' | 'bad' | 'ending' | 'wish'
+
+export type EndingSummaryGate =
+  | { kind: 'choice'; menuId: string; choiceIds: (string | null)[]; school?: boolean }
+  | { kind: 'observed'; nodeId: string; present: boolean; school?: boolean }
+  | { kind: 'orbs'; minimum?: number; maximum?: number; exact?: number; matches: boolean }
+  | { kind: 'clear'; flag: number; targetIds: string[]; matches: boolean }
+
+export type EndingSummaryAward = {
+  cardId: string
+  flag: number
+  orbs: number
+  spend?: boolean
+  firstClearOnly?: boolean
+  conditional?: boolean
+}
+
+export type EndingSummaryConditionCard = {
+  cardId: string
+  branchId: string
+}
+
+export type EndingSummaryProjection = {
+  id: string
+  sectionId: string
+  endingKind: EndingSummaryKind
+  gates: EndingSummaryGate[]
+  alternatives?: EndingSummaryGate[][]
+  conditionCards: EndingSummaryConditionCard[]
+  awards: EndingSummaryAward[]
+  repeatOnlyFlag?: number
+  replayBranchFlag?: number
+}
+
 export type PlannerGraph = {
   preferences?: Pick<PlannerPreferences, 'preferred'>
   transfers?: { keys: string[]; runs: HistoryGate[][] }
   forks?: Record<string, Record<string, ForkAlternative[]>>
   fullOrbRequirements?: Record<string, Gate[]>
   saveRequirements?: Record<string, Gate[]>
+  endingSummaries?: EndingSummaryProjection[]
   sections: string[]
   roots: { school: string; after: string }
   nodes: PlannerNode[]
