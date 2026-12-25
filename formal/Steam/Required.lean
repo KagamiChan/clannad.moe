@@ -61,26 +61,13 @@ theorem greatest_fixed_point (rows : Array Row) (goal : String) :
     | done h hit leaf => exact (post _ _ hi).1 h hit leaf
     | step h opt other _ ih => exact ih (((post _ _ hi).2 h _ opt).resolve_left other)
 
-private def explore (rows : Array Row) (start : Nat) : Array Bool := Id.run do
-  let mut seen := mkArray rows.size false
-  let mut todo := [start]
-  while !todo.isEmpty do
-    let i :: more := todo | break
-    todo := more
-    if seen[i]? != some false then continue
-    seen := seen.set! i true
-    let row := rows[i]!
-    for h : j in [:row.children.size] do
-      todo := row.children[j] :: todo
-  return seen
-
-private def allLt (n : Nat) (p : (i : Nat) → i < n → Bool) (i : Nat := 0) : Bool :=
+def allLt (n : Nat) (p : (i : Nat) → i < n → Bool) (i : Nat := 0) : Bool :=
   if h : i < n then
     if p i h then allLt n p (i + 1) else false
   else true
 termination_by n - i
 
-private theorem allLt_true {n : Nat} {p : (i : Nat) → i < n → Bool} {k : Nat}
+theorem allLt_true {n : Nat} {p : (i : Nat) → i < n → Bool} {k : Nat}
     (ok : allLt n p k = true) : ∀ i (h : i < n), k ≤ i → p i h = true := by
   intro i h hk
   unfold allLt at ok
@@ -312,32 +299,4 @@ theorem batch_sound {rows back start goal labels mandatory}
     cases x <;> cases y <;> simp_all
   exact (flip eq).trans iff
 
-def disconnects (rows : Array Row) (start : Nat) (goal : String) (pick : Pick) : Bool :=
-  batch rows (parents rows) start goal #[pick] #[pick]
-
-theorem disconnects_sound {rows start goal pick}
-    (ok : disconnects rows start goal pick = true) : ¬ Avoids rows goal pick start := by
-  intro path
-  have bad := ((batch_sound ok).2 pick (by simp)).mpr path
-  simp at bad
-
-abbrev check := disconnects
-
-theorem check_sound {rows start goal pick} (ok : check rows start goal pick = true) :
-    ¬ Avoids rows goal pick start := disconnects_sound ok
-
-def optional (rows : Array Row) (start : Nat) (goal : String) (pick : Pick) : Bool :=
-  batch rows (parents rows) start goal #[pick] #[]
-
-theorem optional_sound {rows start goal pick} (ok : optional rows start goal pick = true) :
-    Avoids rows goal pick start :=
-  ((batch_sound ok).2 pick (by simp)).mp rfl
-
-def terminals (rows : Array Row) (root : Nat) : List String := Id.run do
-  let seen := explore rows root
-  let mut out : Array String := #[]
-  for h : i in [:rows.size] do
-    if seen[i]? == some true && rows[i].children.isEmpty then
-      out := out.push rows[i].site
-  return out.toList
 end Steam.Required

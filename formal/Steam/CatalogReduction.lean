@@ -164,15 +164,6 @@ theorem Matches.avoids {id i s goal pick}
       simp [card] at h
       exact ih (by simpa only [h.1,h.2.1,h.2.2] using next)
 
-theorem required_sound {entry root id s goal pick}
-    (checked : c.checkReduction rows entry root s post = true)
-    (start : c.entries[entry]? = some id)
-    (must : Required.disconnects rows root goal pick = true) :
-    ¬ Avoids c goal pick id s := by
-  obtain ⟨dst,bound,all⟩ := checkReduction_sound checked
-  have eq := Option.some.inj (start.symm.trans bound)
-  exact fun path => Required.disconnects_sound must (all.avoids (eq ▸ path))
-
 theorem Matches.realize {q s goal pick}
     (m : Matches c rows post q s) (path : Required.Avoids rows goal pick q.2) :
     Avoids c goal pick q.1 s := by
@@ -190,15 +181,6 @@ theorem Matches.realize {q s goal pick}
     | @step _ j _ option other rest =>
       have valid := arity ▸ option
       exact .menu card valid (by omega) (by rwa [← site]) (ih ⟨j,valid⟩ rest)
-
-theorem optional_sound {entry root id s goal pick}
-    (checked : c.checkReduction rows entry root s post = true)
-    (start : c.entries[entry]? = some id)
-    (alt : Required.optional rows root goal pick = true) :
-    Avoids c goal pick id s := by
-  obtain ⟨dst,bound,all⟩ := checkReduction_sound checked
-  have eq := Option.some.inj (start.symm.trans bound)
-  exact eq.symm ▸ all.realize (Required.optional_sound alt)
 
 theorem batch_sound {entry root id s back goal labels picks}
     (checked : c.checkReduction rows entry root s post = true)
