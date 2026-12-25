@@ -2,6 +2,8 @@ import { conditionFormulaSchema } from './node-schema.ts'
 import type { Edge, NeutralNode, NeutralSection } from './types.ts'
 import type { z } from 'zod'
 
+export type AvailabilityRole = 'condition-summary' | 'side-effect' | 'downstream-chain'
+
 export function menuSchema(zod: typeof z) {
   const z = zod
   const id = z.string().regex(/^\S+$/)
@@ -13,6 +15,7 @@ export function menuSchema(zod: typeof z) {
   const scope = coordinate.extend({ taken: z.boolean() })
   const scriptGuard = scope.extend({ conjunct: line.optional(), disjunct: line.optional() })
   const formula = conditionFormulaSchema(z)
+  const availabilityRole = z.enum(['condition-summary', 'side-effect', 'downstream-chain'])
   const alternatePrompt = z.strictObject({
     availability: formula,
     promptSource,
@@ -84,6 +87,7 @@ export function menuSchema(zod: typeof z) {
         returnMenuId: id.optional(),
         scriptNoteId: id.optional(),
         availability: formula.optional(),
+        availabilityRole: availabilityRole.optional(),
         availabilityGuard: scriptGuard.optional(),
         availabilityTarget: id.optional(),
         availabilityOutcomeId: id.optional(),

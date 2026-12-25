@@ -13,7 +13,13 @@ import {
 } from '@clannad/core/condition-formula'
 import { optionTopics } from '@clannad/core/option-events'
 import { manifest } from '@clannad/core/manifest-data'
-import { boundMenus, choiceParents, type BoundMenu, type MenuTable } from '@clannad/core/menu-table'
+import {
+  boundMenus,
+  choiceParents,
+  type AvailabilityRole,
+  type BoundMenu,
+  type MenuTable,
+} from '@clannad/core/menu-table'
 import type {
   CommentSelectRef,
   CommentSelectSegment,
@@ -96,6 +102,7 @@ export type SteamMenus = {
       scriptNote?: string | null
       scriptNoteSegments?: CommentSelectSegment[]
       scriptNoteDerived?: boolean
+      availabilityRole?: AvailabilityRole
       menuRefs?: string[]
     }
   >
@@ -992,6 +999,7 @@ export function localizeMenus(
             scriptNote: scriptNoteSegments ? selectSegmentText(scriptNoteSegments) : rawScriptNote,
             scriptNoteSegments,
             scriptNoteDerived: Boolean(scriptNoteSegments) || undefined,
+            availabilityRole: node.availabilityRole,
           },
         ]
       }),

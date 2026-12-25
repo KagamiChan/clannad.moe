@@ -241,8 +241,34 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   const hint = owned?.comment.selectSegments.length
     ? { id: owned.id + ':hint', segments: owned.comment.selectSegments }
     : undefined
+  const scriptNoteNodeIds = (detail?.scriptNoteSegments ?? []).flatMap((seg) =>
+    seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
+  )
+  const selectNodeIds = new Set(
+    (comment?.selectSegments ?? []).flatMap((seg) =>
+      seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
+    ),
+  )
+  const coveredSelectNodeIds = new Set(selectNodeIds)
+  if (selectNodeIds.size > 0) {
+    coveredSelectNodeIds.add(node.id)
+    for (const menu of table) {
+      if (menu.role === 'live-choice' && menu.choices.some((c) => c.nodeId && selectNodeIds.has(c.nodeId))) {
+        coveredSelectNodeIds.add(menu.parentId)
+      }
+    }
+  }
+  const selectCoversDerivedScriptNote =
+    model.semanticKind === 'choice-menu' &&
+    scriptNoteNodeIds.length > 0 &&
+    scriptNoteNodeIds.every((id) => coveredSelectNodeIds.has(id))
   const hideDerivedScriptNote = Boolean(
-    detail?.scriptNoteDerived && (node.formulaRef || (!node.conditionFormula && rules?.length)),
+    detail?.scriptNoteDerived &&
+    detail.availabilityRole !== 'side-effect' &&
+    (node.formulaRef ||
+      (!node.conditionFormula && rules?.length) ||
+      (detail.availabilityRole === 'condition-summary' && rules?.length) ||
+      selectCoversDerivedScriptNote),
   )
   return {
     model,
