@@ -13,7 +13,7 @@ type FaultCase = {
   readonly original: string
   readonly replacement: string
   // True when the fault can affect generatePlanner(guide) output (including derived graph fields);
-  // false only when strictly confined to post-compilation export or resume probing.
+  // false only when strictly confined to post-compilation export.
   readonly recompilesGraph: boolean
 }
 
@@ -55,7 +55,7 @@ const cases: Record<string, FaultCase> = {
     file: 'path-planner.ts',
     original: '.filter(([key]) => !after || sectionOf(key) === sectionOf(start))',
     replacement: '.filter(([key, value]) => value !== null && (!after || sectionOf(key) === sectionOf(start)))',
-    recompilesGraph: false,
+    recompilesGraph: true,
   },
   'fuuko-exclude': {
     file: 'generate-planner.ts',

@@ -45,7 +45,7 @@ Use the checked loader for raw `data/` reads in build steps, scripts and tools. 
 
 ### Verification that can detect a shared mistake
 
-Check deterministic branches for completeness and mutual exclusivity over reachable parent histories before applying child restrictions. Verify forward and backward solver agreement. Mutate locale labels and force collisions to check that consumer decisions remain invariant. Run negative controls through full `generatePlanner` recompilation whenever a fault can affect compiled graph generation (`recompilesGraph: true`), and compare with independent expectations; faults strictly confined to post-compilation export or query/probe stages (`recompilesGraph: false`) may reuse the precomputed baseline compiled graph while re-running the mutated export/probe step. Never use the production compiler or formatter to compute its own expected result.
+Check deterministic branches for completeness and mutual exclusivity over reachable parent histories before applying child restrictions. Verify forward and backward solver agreement. Mutate locale labels and force collisions to check that consumer decisions remain invariant. Run negative controls through full `generatePlanner` recompilation whenever a fault can affect compiled graph generation (`recompilesGraph: true`), and compare with independent expectations; faults strictly confined to post-compilation export (`recompilesGraph: false`, mutating only `export-planner-graph.ts`) may reuse the precomputed baseline compiled graph while re-running the mutated export step. Never use the production compiler or formatter to compute its own expected result.
 
 ## Node UI Discipline
 
