@@ -1540,6 +1540,11 @@ private def edgeFlowTests (c : Verify.Catalog) : Test Unit := do
     "partial chapter treated as a complete frontier"
   for (sectionId,x,y) in [("after-story","after_story_0630","after_story_0640"),
       ("fuuko","fuuko_1070","fuuko_1080"),
+      ("public/apr-15","apr15_0030","apr15_0050"),
+      ("public/apr-17","apr17_0430","apr17_0570"),
+      ("after-story","after_story_0690","after_story_0790"),
+      ("kotomi","kotomi_0030","kotomi_0050"),
+      ("sunohara","sunohara_0070","sunohara_0100"),
       ("public/apr-16","apr16_0330","apr16_0350"),
       ("public/apr-21","apr21_0373","apr21_0420"),
       ("public/apr-23","apr23_0030","apr23_0050")] do
@@ -1548,6 +1553,17 @@ private def edgeFlowTests (c : Verify.Catalog) : Test Unit := do
     expect (edges.size < sectionData.edges.size &&
       check program {sectionData with edges} "missingSuccessor" (x ++ " → " ++ y) "ERROR")
       s!"lost return, shared cursor or scoped successor from {x}"
+  let some april := c.chapters["public/apr-15"]? | throw "missing April 15"
+  let some question := program.findScene? 3415 | throw "missing shared question"
+  let redirected := question.code.set! 44 {question.code[44]! with op := .jump 415 509}
+  let bypass := {program with sceneTable := program.sceneList.map fun s =>
+    if s.id == 3415 then {question with stream := .flat redirected} else s}
+  expect (check bypass april "missingSuccessor" "apr15_0030 → apr15_0110" "ERROR")
+    "projected option missed a redirect past the next question"
+  let some endDay := c.chapters["public/apr-26"]? | throw "missing April 26"
+  expect (!(Verify.graphFindings program c endDay {} {}).any fun r =>
+    r.kind == "missingSuccessor" && r.status == "ERROR")
+    "lost the F11 gate on the chapter exit"
   -- Remove one simultaneous arm at the 44-site display and one ending
   -- reached only after the latch test. Neither has a replay witness here.
   let some star := c.chapters["fuuko"]? | throw "missing star chapter"

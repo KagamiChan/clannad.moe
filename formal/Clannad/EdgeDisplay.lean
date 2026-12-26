@@ -81,11 +81,13 @@ def collect (p : Program) (g : Graph) (q : Spec) (c : Cursor) : Option (List Poi
   let goals := #[g.vertex c]
   let live := predecessors g goals
   guard (q.watch.all (shape p) && mask g goals live)
-  walk g q live (g.vertex c) (if q.watch.length > 6 then 400000 else 42000) (roots g p q) {} []
+  let fuel := if q.watch.length ≥ 4 then 400000 else if q.watch.length ≥ 2 then 95000 else 42000
+  walk g q live (g.vertex c) fuel (roots g p q) {} []
 
 theorem collect_sound {p g q c rows s m} (vm : layout p g)
     (ok : collect p g q c = some rows) (pre : Prefix p s m) (pos : s.cursor = some c) :
-    ∃ x ∈ rows, RouteExclusion.Agree x.vs s.regs ∧ HistoryOK q x.history m.current := by
+    ∃ x ∈ rows, RouteExclusion.Agree x.vs s.regs ∧ HistoryOK q x.history m.current ∧
+      x.stack.head? = s.stack.head?.map g.vertex := by
   obtain ⟨e,he,r,n,h⟩ := pre
   simp only [collect,Option.bind_eq_bind,Option.bind_eq_some,replay_guard,Bool.and_eq_true] at ok
   obtain ⟨_,⟨sh,maskOK⟩,w⟩ := ok
@@ -111,7 +113,7 @@ theorem collect_sound {p g q c rows s m} (vm : layout p g)
   · rcases cl x px with no|off|good
     · simp at no
     · exact (hot (inactive mx off)).elim
-    exact ⟨x,good.2.1 (by simpa [pos] using mx.1),mx.2.2.1,mx.2.2.2.1⟩
+    exact ⟨x,good.2.1 (by simpa [pos] using mx.1),mx.2.2.1,mx.2.2.2.1,by simp [mx.2.1]⟩
   exact (hot d).elim
 
 /-- Last-answer queries include both the positive prior and every
@@ -138,10 +140,29 @@ private theorem unique_mem {α} [DecidableEq α] {x : α} {xs : List α} :
       exact ⟨Or.inr,fun e => e.elim (fun eq => eq.symm ▸ h) id⟩
     · simp [ih]
 
-/-- F9/F11 select the April path, F20 and F128 control entry to Fuko's
+/-- Extra F slots for guards downstream of a display. These are projection
+hints only. Every value is derived from entry prefixes, including the
+caller selectors in the shared scenes 7100 and 7600.
+F9/F11 select the April path, F20 and F128 control entry to Fuko's
 route, and F145 latches the result of the final test. The preceding
 menus distinguish the F136 paths before writing F146 or F147. -/
 def extra : Cursor → List Nat
+  | ⟨4421,557⟩ => [410,11,9]
+  | ⟨7600,_⟩ => [612]
+  | ⟨7100,_⟩ => [610]
+  | ⟨6444,182⟩ => [11]
+  | ⟨6426,8⟩ => [20,128,136]
+  | ⟨4420,259⟩ | ⟨421,2⟩ => [410,11,9]
+  | ⟨1005,26⟩ | ⟨1005,41⟩ => [838,839,11]
+  | ⟨417,449⟩ | ⟨417,462⟩ | ⟨417,464⟩ | ⟨4417,30⟩ | ⟨4417,152⟩ => [3,203,808]
+  | ⟨417,710⟩ | ⟨417,756⟩ => [3]
+  | ⟨3513,554⟩ | ⟨3425,166⟩ => [314,307,321]
+  | ⟨417,168⟩ => [203,205,301,206,207,225]
+  | ⟨4420,196⟩ | ⟨4420,223⟩ => [9,410,632]
+  | ⟨3415,43⟩ => [801,802,803]
+  | ⟨416,233⟩ | ⟨416,237⟩ | ⟨416,481⟩ => [204,6,7,5,3]
+  | ⟨418,204⟩ | ⟨4418,182⟩ | ⟨4418,417⟩ | ⟨4418,493⟩ | ⟨5418,140⟩ | ⟨5418,218⟩ => [3,405]
+  | ⟨419,7⟩ => [9,208,209,811]
   | ⟨1517,74⟩ => [145,128,11,9,20]
   | ⟨1516,347⟩ | ⟨1516,423⟩ => [136,145,146,147]
   | _ => []
@@ -181,22 +202,23 @@ private theorem matches_eq {c xs z s x a m} (hz : z ∈ xs) (pos : s.cursor = so
     have eq := same os z.skipped (by simp [asks,h])
     exact congrArg (fun b => z.site.matches s a && allowsHistory z.excludedChoices m && b) eq
 
-abbrev Rows := List (Store × MenuVisits)
+abbrev Rows := List (Store × MenuVisits × Option Nat)
 
 def samples (p : Program) (g : Graph) (idx : CardIndex) (c : Cursor) : Option Rows := do
   let xs := (← idx[c]?).toList
   let rows ← collect p g (query c xs) c
   guard (rows.all fun x => xs.all fun z => known c x z.site && !z.fromSave)
-  return rows.map fun x => (x.vs,x.history)
+  return rows.map fun x => (x.vs,x.history,x.stack.head?)
 
 theorem samples_sound {p g idx c rows s m} (vm : layout p g)
     (ok : samples p g idx c = some rows) (pre : Prefix p s m) (pos : s.cursor = some c) (a : Action) :
     ∃ r ∈ rows, RouteExclusion.Agree r.1 s.regs ∧
-      layers idx {cursor := some c,regs := r.1} a {current := r.2} = layers idx s a m := by
+      layers idx {cursor := some c,regs := r.1} a {current := r.2.1} = layers idx s a m ∧
+      r.2.2 = s.stack.head?.map g.vertex := by
   simp only [samples,Option.bind_eq_bind,Option.bind_eq_some,replay_guard,Option.pure_def,Option.some.injEq] at ok
   obtain ⟨xs,h,ys,all,_,ready,rfl⟩ := ok
-  obtain ⟨x,hx,agr,hist⟩ := collect_sound vm all pre pos
-  refine ⟨(x.vs,x.history),by simp; exact ⟨x,hx,rfl,rfl⟩,agr,?_⟩
+  obtain ⟨x,hx,agr,hist,top⟩ := collect_sound vm all pre pos
+  refine ⟨(x.vs,x.history,x.stack.head?),List.mem_map.mpr ⟨x,hx,rfl⟩,agr,?_,top⟩
   have eq : xs.toList.filter (·.matches (view c x) a {current := x.history}) =
       xs.toList.filter (·.matches s a m) :=
     List.filter_congr fun z hz => matches_eq hz pos agr hist (List.all_eq_true.mp (List.all_eq_true.mp ready x hx) z hz)
@@ -204,15 +226,17 @@ theorem samples_sound {p g idx c rows s m} (vm : layout p g)
   simp [eq]
 
 private def showRows (idx : CardIndex) (c : Cursor) (rs : Rows) (a : Action) :=
-  rs.map fun (vs,xs) => (vs,layers idx {cursor := some c,regs := vs} a {current := xs})
+  rs.map fun (vs,xs,t) => (t,vs,layers idx {cursor := some c,regs := vs} a {current := xs})
 
 private def cache (idx : CardIndex) (c : Cursor) (rs : Rows) :=
   let forward := showRows idx c rs .advance
   fun a => if a == .advance then forward else showRows idx c rs a
 
-abbrev Display (p : Program) (idx : CardIndex) (c : Cursor) := {rows : Action → List (Store × List (List String)) //
-  ∀ {s m}, Prefix p s m → s.cursor = some c → ∀ a,
-    ∃ vs, (vs,layers idx s a m) ∈ rows a ∧ RouteExclusion.Agree vs s.regs}
+/-- At a source, distinguish an empty stack from a known return address.
+In transit the caller is unrestricted. Vertex collisions only add rows. -/
+abbrev Display (p : Program) (idx : CardIndex) (c : Cursor) := {rows : Action → Option (Option Cursor) → List (Store × List (List String)) //
+  ∀ {s m}, Prefix p s m → s.cursor = some c → ∀ a caller, caller.all (· == s.stack.head?) →
+    ∃ vs, (vs,layers idx s a m) ∈ rows a caller ∧ RouteExclusion.Agree vs s.regs}
 
 abbrev Index (p : Program) (idx : CardIndex) := Std.DHashMap Cursor (Display p idx)
 
@@ -220,15 +244,23 @@ private def checkedIndex (p : Program) (g : Graph) (idx : CardIndex) (vm : layou
   let mut out : Index p idx := ∅
   for (c,xs) in idx do
     unless !(extra c).isEmpty || xs.any (fun z => z.prior.isSome || z.site.scope.isSome || z.excludedChoices.size > 0) do continue
-    if ok : (samples p g idx c).isSome then
-      out := out.insert c ⟨cache idx c ((samples p g idx c).get ok),by
-        intro s m pre pos a
-        obtain ⟨⟨vs,h⟩,mem,agr,eq⟩ := samples_sound vm (Option.some_get ok).symm pre pos a
+    match ok : samples p g idx c with
+    | none => pure ()
+    | some rs =>
+      let cached := cache idx c rs
+      out := out.insert c ⟨fun a caller =>
+        ((cached a).filter fun row =>
+          caller.all (fun top => top.map g.vertex == row.1)).map Prod.snd,by
+        intro s m pre pos a caller valid
+        obtain ⟨⟨vs,h,t⟩,mem,agr,eq,top⟩ := samples_sound vm ok pre pos a
         refine ⟨vs,?_,agr⟩
-        have e : cache idx c ((samples p g idx c).get ok) a = showRows idx c ((samples p g idx c).get ok) a := by
+        have e : cached a = showRows idx c rs a := by
           cases a <;> rfl
-        rw [e]
-        exact List.mem_map.mpr ⟨(vs,h),mem,by simp [eq]⟩⟩
+        simp only [e]
+        refine List.mem_map.mpr ⟨(t,vs,layers idx s a m),List.mem_filter.mpr ⟨?_,?_⟩,rfl⟩
+        · exact List.mem_map.mpr ⟨(vs,h,t),mem,by simp [eq]⟩
+        · change t = _ at top
+          cases caller <;> simp_all only [Option.all,beq_iff_eq,top]⟩
   return out
 
 /-- Reuse a packed graph only after validating it against the supplied VM.
