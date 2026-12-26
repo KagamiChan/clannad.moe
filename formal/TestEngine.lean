@@ -399,6 +399,56 @@ private def skipArmTests (book : Array Guide.Section) (c : Verify.Catalog)
   expect ((errors (flat sc.code) c causes).isEmpty && reached.cursor == some ⟨418,262⟩ &&
     (errors mutant c causes).any (·.id == "apr18_0860")) "empty corpus hid a path around the test"
 
+private def skipFlowTests (book : Array Guide.Section) (c : Verify.Catalog)
+    (causes : Guide.SkipCauses) : Test Unit := do
+  let rows := causes.entries.filter fun (id,_) => Verify.SkipFlow.required (Verify.sitesFor c id).toList
+  let targets := rows.flatMap fun (id,_) => Verify.sitesFor c id
+  let inputs := rows.flatMap fun (_,ca) => ca.entrances
+  expect ((rows.size,targets.size,inputs.size) == (11,12,15)) "skip flow inventory"
+  let findings := fun p catalog data => Verify.skipCausesFindings p catalog book book data {}
+  let has := fun (fs : Array Verify.Finding) id status => fs.any fun r =>
+    r.kind == "skipCause" && r.id == id && r.status == status
+  let baseline := findings program c causes
+  expect (rows.all fun (id,_) => has baseline id "EVIDENCE_GAP") "lost skip reachability witnesses"
+  -- Mutate only one disjunct in each row per pass, including each of
+  -- the mixed choice/observation alternatives. Retain the other inputs.
+  for i in [:3] do
+    let mut goals := c.goals
+    let mut fewer := causes.causes
+    let batch := rows.filter fun (_,ca) => i < ca.entrances.size
+    for (id,ca) in batch do
+      let key := ca.entrances[i]!.ref.nodeId
+      let flip := c.goals[key]!.map fun o =>
+        match o.action,o.branch with
+        | some (.choose j),_ => {o with action := some (.choose (if j == 0 then 1 else 0))}
+        | _,some (e,b) => {o with branch := some (e,!b)}
+        | _,_ => {o with scope := o.scope.map fun (e,b) => (e,!b)}
+      goals := goals.insert key flip
+      fewer := fewer.insert id {ca with entrances := ca.entrances.eraseIdx! i}
+    let inverted := findings program {c with goals} causes
+    let omitted := findings program c {causes := fewer}
+    for (id,_) in batch do
+      expect (has inverted id "ERROR" && has omitted id "ERROR") s!"unchecked skip alternative {id}/{i}"
+  -- Add a real entry per target. F838 enables the gunfight menu and
+  -- the entry reset keeps F410 zero. All original witnesses survive.
+  let mut scenes := program.sceneList
+  let mut entries := program.entries
+  for i in [:targets.size] do
+    let x := targets[i]!.site.cursor
+    let scene := 20000+i
+    scenes := scenes ++ [⟨scene,#[],.flat #[⟨0,.set ⟨.f,838⟩ (.lit 1)⟩,⟨1,.jump x.scene x.pc⟩]⟩]
+    entries := entries.push ⟨0,scene,.lit 1⟩
+  let bypass := {program with entries,sceneTable := scenes}
+  for i in [:targets.size] do
+    let some s := replay bypass {} [.enter (program.entries.size+i),.advance,.advance]
+      | throw "illegal skip bypass"
+    expect (targets[i]!.matches s (.choose 0) {}) "bypass did not reach the scoped target"
+  let bad := findings bypass c causes
+  let tasks := Verify.skipCausesTasks bypass c book causes {}
+  for (id,_) in rows do
+    expect (has bad id "ERROR" && !tasks.any (·.reportKey == ("skipCause",id)))
+      s!"accepted or dispatched a bypassed menu at {id}"
+
 private def skipCutTests (book : Array Guide.Section) (c : Verify.Catalog)
     (causes : Guide.SkipCauses) : Test Unit := do
   let id := "after_story_0110"
@@ -916,6 +966,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   schoolArchiveTests c data
   skipCutTests sections c skipCauses
   skipArmTests sections c skipCauses
+  skipFlowTests sections c skipCauses
   persistentAwardTests c sections
   rapTests c data
   formulaForkTests c

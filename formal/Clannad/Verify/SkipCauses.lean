@@ -1,3 +1,4 @@
+import Clannad.Verify.EventNecessity
 import Clannad.Verify.Task
 import Clannad.SkipCut
 import Clannad.Verify.Progress
@@ -517,7 +518,61 @@ private def collectBranches (c : Catalog) (book : Array Guide.Section) :
       | .error _ => pure ()
   return (infos, byMenu, used)
 
-private def certifiedEntrance (p : Program) (c : Catalog) (menuId : String)
+namespace SkipFlow
+open EventNecessity
+
+/-- The remaining physical menus need a product of volatile registers
+and the last scoped answer. The slice affects precision only. Keep the
+arity of each alternative so a redundant entrance cannot silently vanish. -/
+private def profile : List Cursor → Option (List Nat × List Nat)
+  | [⟨416,481⟩] => some ([2,300],[1,1])
+  | [⟨417,345⟩] => some ([203,204,201],[1])
+  | [⟨417,782⟩] => some ([203,3],[3])
+  | [⟨418,204⟩] => some ([404,130],[1,2,3])
+  | [⟨2419,41⟩] => some ([209],[1])
+  | [⟨6422,45⟩] => some ([208,410],[1])
+  | [⟨2422,528⟩] => some ([214,410,11],[1])
+  | [⟨423,482⟩] => some ([11,410,215],[2,1])
+  | [⟨425,204⟩] => some ([838,839,208,410,214],[1])
+  | [⟨6428,184⟩] | [⟨6428,1369⟩,⟨6428,1398⟩] => some ([17,18],[1])
+  | _ => none
+
+def required (targets : List CardSite) := (profile (targets.map (·.site.cursor))).isSome
+
+private def valid (p : Program) (kind : Guide.SkipEntranceKind) (z : CardSite) :=
+  z.excludedChoices.isEmpty && !z.fromSave && match kind,z.site.action with
+    | .observed,none => z.prior.all (·.size == 1)
+    | .picked,some (.choose i) => z.prior.isNone && match (p.fetch z.site.cursor).map Instr.op with
+      | some (.menu _ opts) => decide (i < opts.size)
+      | _ => false
+    | _,_ => false
+
+def certify (p : Program) (g : Solver.Graph) (c : Catalog) (targets : List CardSite)
+    (cause : Guide.SkipCause) : Bool := Id.run do
+  let some (keys,counts) := profile (targets.map (·.site.cursor)) | return false
+  let some first := targets.head? | return false
+  let groups := cause.entrances.toList.map fun e => sitesFor c e.ref.nodeId
+  unless groups.map Array.size == counts &&
+      (cause.entrances.toList.zip groups).all (fun (e,zs) => zs.all (valid p e.kind)) do return false
+  let cards := groups.toArray.flatten
+  let obs := cards.filter (·.site.action.isNone)
+  let prior := obs.find? (·.prior.isSome)
+  let d : Entrance.Spec := {
+    observations := obs
+    picks := (cards.filter (·.site.action.isSome)).map (·.site)
+    prior := prior.bind fun z => z.prior.bind (·[0]?)
+    skipped := prior.any (·.skipped)
+    keys := 1089 :: keys
+    scope := first.site.scope }
+  return Entrance.certify p g targets d
+
+private def graph (p : Program) (c : Catalog) (causes : Guide.SkipCauses) :=
+  Solver.buildGraph p (causes.entries.flatMap fun (_,cause) =>
+    cause.entrances.flatMap fun e => (sitesFor c e.ref.nodeId).map (·.site))
+
+end SkipFlow
+
+private def certifiedEntrance (p : Program) (g : Solver.Graph) (c : Catalog) (menuId : String)
     (cause : Guide.SkipCause) : Bool :=
   let targets := (sitesFor c menuId).toList
   if SkipCut.requiresArm targets then
@@ -527,11 +582,11 @@ private def certifiedEntrance (p : Program) (c : Catalog) (menuId : String)
       | [[x],[y]] => x.cursor == y.cursor && x.branch != y.branch
       | _ => false
     shape && cause.entrances.all (·.kind == .observed) && SkipCut.checkArms p groups.flatten targets
-  else match cause.entrances.toList with
-  | [e] => if e.kind == .picked then
-      SkipCut.checkSites p (sitesFor c e.ref.nodeId).toList targets
-    else !SkipCut.required targets
-  | _ => !SkipCut.required targets
+  else if SkipCut.required targets then
+    match cause.entrances.toList with
+    | [e] => e.kind == .picked && SkipCut.checkSites p (sitesFor c e.ref.nodeId).toList targets
+    | _ => false
+  else SkipFlow.certify p g c targets cause
 
 def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
     (causes : Guide.SkipCauses) (db : Corpus) (localOnly : Bool := false) : Array Finding := Id.run do
@@ -586,13 +641,14 @@ def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.
       | none =>
         rows := rows.push (finding "skippedOnly" n.id "EVIDENCE_GAP"
           s!"no checked skipped-only witness without visiting {menuId}" none)
+  let graph := SkipFlow.graph p c causes
   -- Emit findings for skip causes
   for (menuId, cause) in scopedEntries do
     match validateSkipCause c causes allUsed localOnly menuId cause with
     | .error msg =>
       rows := rows.push (finding "skipCause" menuId "ERROR" msg none)
     | .ok () =>
-      unless certifiedEntrance p c menuId cause do
+      unless certifiedEntrance p graph c menuId cause do
         rows := rows.push (finding "skipCause" menuId "ERROR"
           "cannot certify that every VM path to this menu requires a declared entrance observation" none)
         continue
@@ -734,10 +790,11 @@ def skipCausesTasks (p : Program) (c : Catalog) (book : Array Guide.Section)
       | .error _ => pure ()
   let scopedEntries := causes.entries.filter fun (menuId, _) =>
     scope.sectionId.isNone || activeMenus.contains menuId
+  let graph := SkipFlow.graph p c causes
   for (menuId, cause) in scopedEntries do
     -- A failed cut already produces a static ERROR for this row. Replay
     -- could supply a positive example but cannot discharge that obligation.
-    unless certifiedEntrance p c menuId cause do continue
+    unless certifiedEntrance p graph c menuId cause do continue
     let menuSites := sitesFor c menuId
     for e in cause.entrances do
       let check := checkSkipEntranceWitness p c menuId e

@@ -28,6 +28,8 @@ run_cmd do
     ``Clannad.Verify.EventNecessity.checkExclusion_sound,
     ``Clannad.Verify.EventNecessity.requiresSequence_sound,
     ``Clannad.Verify.EventNecessity.check_sound,
+    ``Clannad.Verify.EventNecessity.Entrance.check_sound,
+    ``Clannad.Verify.EventNecessity.Entrance.certify_sound,
     ``Clannad.BigStep.run_sound,
     ``Clannad.BigStep.run_append,
     ``Clannad.Solver.entryImages_sound,
