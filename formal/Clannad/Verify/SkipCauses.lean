@@ -648,14 +648,13 @@ def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.
     | .error msg =>
       rows := rows.push (finding "skipCause" menuId "ERROR" msg none)
     | .ok () =>
-      unless certifiedEntrance p graph c menuId cause do
-        rows := rows.push (finding "skipCause" menuId "ERROR"
-          "cannot certify that every VM path to this menu requires a declared entrance observation" none)
-        continue
       if let some err := scan.menuVisitError[menuId]? then
         rows := rows.push (finding "skipCause" menuId "ERROR" err none)
       else if let some err := scan.skippedBranchError[menuId]? then
         rows := rows.push (finding "skipCause" menuId "ERROR" err none)
+      else if !certifiedEntrance p graph c menuId cause then
+        rows := rows.push (finding "skipCause" menuId "ERROR"
+          "cannot certify that every VM path to this menu requires a declared entrance observation" none)
       else
         let mut totalSteps := 0
         let mut gap : Option String := none
