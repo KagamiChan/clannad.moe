@@ -73,7 +73,7 @@ structure Frame where
   matched : Nat := 0
   visited : Bool := false
   ready : Bool := false
-  blocked : Bool := false
+  blocker : Option Nat := none
   deriving DecidableEq, Hashable, Inhabited
 
 /-- Include the continuation of every call, even calls that never return.
@@ -302,10 +302,12 @@ uncertain visit invalidates certainty, even if the old answer matched. -/
 private def updatePrior (q : Query) (f : Frame) (pos : Cursor) (i : Nat) :=
   q.prior.any (certain q f pos i) || (f.ready && !q.prior.any (inScope q.keys f pos true))
 
-/-- Retain a definite exclusion until a visit could supersede it. -/
-private def blocked (q : Query) (f : Frame) (pos : Cursor) (i : Nat) :=
-  q.excluded.any (·.any (certain q f pos i)) ||
-    (f.blocked && !q.excluded.any (·.any (inScope q.keys f pos true)))
+/-- Remember which excluded menu supplied the witness. An unrelated
+menu cannot supersede its last answer. One witness suffices, even when
+several exclusions hold simultaneously. -/
+private def blocker (q : Query) (f : Frame) (pos : Cursor) (i : Nat) :=
+  (List.range q.excluded.size).find? fun j => q.excluded[j]?.any fun os =>
+    os.any (certain q f pos i) || (f.blocker == some j && !os.any (inScope q.keys f pos true))
 
 private def pick (q : Query) (f : Frame) (pos : Cursor) (pc : Nat) (k : Slot) (i : Nat) :
     Option Frame :=
@@ -313,7 +315,7 @@ private def pick (q : Query) (f : Frame) (pos : Cursor) (pc : Nat) (k : Slot) (i
   else some {f with
     pc, regs := write q.keys f.regs k (some i),
     matched := count q f pos i, visited := visit q f pos i, ready := updatePrior q f pos i,
-    blocked := blocked q f pos i}
+    blocker := blocker q f pos i}
 
 private def successors (q : Query) (f : Frame) (pos : Cursor) (pc dst : Nat) (o : Op) :
     List Frame :=
@@ -392,7 +394,8 @@ private def Models (g : Graph) (q : Query) (f : Frame) (xs : History) (s : State
   f.pc = g.vertex (s.cursor.getD default) ∧ f.stack = s.stack.map g.vertex ∧
   Agree q.keys f.regs s.regs ∧ Ordered q.steps xs f.matched ∧ (Visited q xs → f.visited = true) ∧
     (f.ready = true → Last q xs) ∧
-    (f.blocked = true → allowsHistory q.excluded {current := xs} = false)
+    (∀ j, f.blocker = some j → ∃ os, q.excluded[j]? = some os ∧
+      (lastVisit os xs).any (fun (v,i) => os.any fun o => o.matches v (.choose i)) = true)
 
 private def Inv (g : Graph) (q : Query) (live : Array Bool) (fs : Frames) (xs : History) (s : State) :=
   Dead g live s ∨ Ordered q.steps xs q.steps.size ∨ ∃ f ∈ fs, Models g q f xs s
@@ -487,23 +490,24 @@ private theorem prior_ok (m : Models g q f xs s) (pos : s.cursor = some c)
   · rw [stale m pos away i]
     exact m.2.2.2.2.2.1 ready
 
-private theorem blocked_ok (m : Models g q f xs s) (pos : s.cursor = some c)
-    {i : Nat} (ok : blocked q f c i = true) :
-    allowsHistory q.excluded {current := (s,i)::xs} = false := by
-  apply Bool.eq_false_iff.mpr
-  intro allowed
-  simp only [blocked,Bool.or_eq_true,Bool.and_eq_true,Bool.not_eq_true'] at ok
-  rcases ok with hit|⟨prev,clear⟩
-  · obtain ⟨os,mem,h⟩ := Array.any_eq_true'.mp hit
-    obtain ⟨eq,yes⟩ := fresh m pos h
-    have no := Array.all_eq_true_iff_forall_mem.mp allowed os mem
-    simp [eq,yes] at no
-  · apply Bool.eq_false_iff.mp (m.2.2.2.2.2.2 prev)
-    apply Array.all_eq_true_iff_forall_mem.mpr
-    intro os mem
-    have off : os.any (inScope q.keys f c true) = false :=
-      Bool.eq_false_iff.mpr fun yes => Bool.eq_false_iff.mp clear (Array.any_eq_true'.mpr ⟨os,mem,yes⟩)
-    simpa [stale m pos off i] using Array.all_eq_true_iff_forall_mem.mp allowed os mem
+private theorem blocker_ok (m : Models g q f xs s) (pos : s.cursor = some c)
+    {i : Nat} (j : Nat) (ok : blocker q f c i = some j) :
+    ∃ os, q.excluded[j]? = some os ∧
+      (lastVisit os ((s,i)::xs)).any (fun (v,k) => os.any fun o => o.matches v (.choose k)) = true := by
+  have h := List.find?_some ok
+  cases get : q.excluded[j]? with
+  | none => simp [get] at h
+  | some os =>
+    refine ⟨os,rfl,?_⟩
+    simp only [get,Option.any,Bool.or_eq_true,Bool.and_eq_true,beq_iff_eq,Bool.not_eq_true'] at h
+    rcases h with hit | ⟨prev,away⟩
+    · obtain ⟨eq,yes⟩ := fresh m pos hit
+      simp [eq,yes]
+    · obtain ⟨xs',mem,last⟩ := m.2.2.2.2.2.2 j prev
+      rw [get] at mem
+      cases mem
+      rw [stale m pos away i]
+      exact last
 
 private theorem pick_sound (m : Models g q f xs s) (pos : s.cursor = some c)
     {i : Nat} {k : Slot} (avoid : Avoids q ((s,i)::xs))
@@ -521,7 +525,7 @@ private theorem pick_sound (m : Models g q f xs s) (pos : s.cursor = some c)
     Bool.eq_false_iff.mpr fun hit => avoid s i (by simp) (picked m pos hit)
   unfold pick at closed
   simp only [miss,Bool.false_or,beq_iff_eq,if_neg done] at closed
-  exact admitFrame (closed _ rfl) ⟨rfl,m.2.1,write_ok m.2.2.1 k (by simp),ordered,visited m pos,prior_ok m pos,blocked_ok m pos⟩
+  exact admitFrame (closed _ rfl) ⟨rfl,m.2.1,write_ok m.2.2.1 k (by simp),ordered,visited m pos,prior_ok m pos,blocker_ok m pos⟩
 
 private def Closed (g : Graph) (q : Query) (live : Array Bool) (fs : Frames) (f : Frame)
     (c : Cursor) (o : Op) :=
@@ -899,7 +903,7 @@ theorem monitor_sound {os : MenuStep} {ex : Array MenuStep} {skip : Bool} {keys 
     (pos : s.cursor = some c) (onPath : live[g.vertex c]?.getD false = true) :
     ∃ z ∈ fs, z.pc = g.vertex c ∧
       (∀ k v, read keys z.regs k = some v → s.regs.read k = v) ∧
-      ((z.ready || z.blocked) = true → allowsHistory ex {current := xs} → (match lastVisit os xs with
+      ((z.ready || z.blocker.isSome) = true → allowsHistory ex {current := xs} → (match lastVisit os xs with
         | none => skip
         | some (u,i) => os.any fun o => o.matches u (.choose i)) = true) := by
   have cert := ok
@@ -916,5 +920,8 @@ theorem monitor_sound {os : MenuStep} {ex : Array MenuStep} {skip : Bool} {keys 
   intro h valid
   rcases Bool.or_eq_true_iff.mp h with yes | no
   · exact m.2.2.2.2.2.1 yes
-  · exact (Bool.eq_false_iff.mp (m.2.2.2.2.2.2 no) valid).elim
+  · obtain ⟨j,hj⟩ := Option.isSome_iff_exists.mp no
+    obtain ⟨opts,get,last⟩ := m.2.2.2.2.2.2 j hj
+    have allowed := Array.all_eq_true_iff_forall_mem.mp valid opts (Array.mem_of_getElem? get)
+    simp [last] at allowed
 end Clannad.Verify.EventNecessity
