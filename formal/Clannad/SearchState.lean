@@ -82,6 +82,27 @@ def FastStore.ofStore (rows : Store) (table : SlotTable := default) : FastStore 
   | some idx => if regs.occupied.testBit idx then (regs.values.get idx).value else 0
   | none => (regs.overflow[slot]?.map (·.value)).getD 0
 
+theorem _root_.Clannad.SlotTable.bitIndexOfCode_eq (t : SlotTable) (k : Slot) :
+    t.bitIndexOfCode (slotCode k) = t.bitIndex k := by
+  simp [SlotTable.bitIndexOfCode, SlotTable.bitIndex, SlotTable.indexOf?, slotCode]
+  split <;> first | rfl | split <;> rfl
+
+/-- The bit index encodes absent slots above the table. Check that boundary
+before testing occupancy, including for sparse writes into gaps in the table. -/
+@[inline] private def FastStore.readIndex (regs : FastStore) (slot : Slot) : Int :=
+  let idx := regs.table.bitIndexOfCode (slotCode slot)
+  if idx < regs.table.slots.size then
+    if regs.occupied.testBit idx then (regs.values.get idx).value else 0
+  else (regs.overflow[slot]?.map (·.value)).getD 0
+
+@[csimp] theorem FastStore.read_eq_readIndex : FastStore.read = FastStore.readIndex := by
+  funext r k
+  unfold read readIndex
+  rw [SlotTable.bitIndexOfCode_eq, SlotTable.bitIndex]
+  cases e : r.table.indexOf? k with
+  | none => simp; split <;> first | rfl | omega
+  | some i => simp [(r.table.indexOf?_sound' e).choose]
+
 /-- A graph and a search store can come from different slot tables. Only
 use an index if the store itself confirms the destination. -/
 @[inline] def resolveSlot (t : SlotTable) (s : Slot) (i : Nat) : Option Nat :=
@@ -270,24 +291,25 @@ def FastStore.project (regs : FastStore) (mask : Nat) : List (Nat × Int) := Id.
       if mask.testBit code then (code, regs.values.get i) :: acc else acc)
   return regs.finishProjection (fun slot => mask.testBit (slotCode slot)) key
 
+-- Evaluate the right operand only when needed. Coverage still visits
+-- each atomic predicate independently in guardBitsBy.
 def FastStore.eval (regs : FastStore) : Expr → Int
   | .lit n => n
   | .read slot => regs.read slot
   | .bin op a b =>
     let x := regs.eval a
-    let y := regs.eval b
     match op with
-    | .add => x+y
-    | .sub => x-y
-    | .mul => x*y
-    | .eq => truth (x == y)
-    | .ne => truth (x != y)
-    | .lt => truth (x < y)
-    | .le => truth (x ≤ y)
-    | .gt => truth (x > y)
-    | .ge => truth (x ≥ y)
-    | .and => truth (x != 0 && y != 0)
-    | .or => truth (x != 0 || y != 0)
+    | .add => x + regs.eval b
+    | .sub => x - regs.eval b
+    | .mul => x * regs.eval b
+    | .eq => truth (x == regs.eval b)
+    | .ne => truth (x != regs.eval b)
+    | .lt => truth (x < regs.eval b)
+    | .le => truth (x ≤ regs.eval b)
+    | .gt => truth (x > regs.eval b)
+    | .ge => truth (x ≥ regs.eval b)
+    | .and => truth (x != 0 && regs.eval b != 0)
+    | .or => truth (x != 0 || regs.eval b != 0)
 
 /-- Dense slot indices are unique. Out-of-table slots use the sparse map. -/
 theorem FastStore.read_write (r : FastStore) (size : r.values.size = r.table.slots.size)
