@@ -257,11 +257,90 @@ structure Slice where
   considers : Array Bool
   deriving Inhabited
 
+/-- Local transfer on the fall-through and destination labels. The third
+component is demand sent back to every return port. -/
+structure Demand where
+  label : Nat
+  live : RegMask
+  caller : RegMask
+  deriving Inhabited, BEq
+
+inductive Effect where
+  | ret | stop | jump | call | pass
+  | test (inputs : RegMask)
+  | set (idx : Nat) (inputs : RegMask)
+  | kill (idx : Nat)
+  deriving Inhabited
+
+def Effect.compile (table : SlotTable) : Op → Effect
+  | .ret => .ret
+  | .returnmenu => .stop
+  | .jump .. | .go _ => .jump
+  | .test e _ => .test (readsMask table e)
+  | .call .. => .call
+  | .set r e => .set (table.bitIndex r) (readsMask table e)
+  | .menu r _ | .nameCheck r .. | .dialog r => .kill (table.bitIndex r)
+  | _ => .pass
+
+def Effect.pull (op : Effect) (i sink a b : Nat) (x y caller : RegMask) : Demand :=
+  match op with
+  | .ret => ⟨sink+1,caller,caller⟩
+  | .stop => ⟨sink,RegMask.empty,caller⟩
+  | .jump => ⟨b,y,caller⟩
+  | .test inputs => if a == b then ⟨a,x,caller⟩ else ⟨i,(x.or y).or inputs,caller⟩
+  | .call =>
+    let out := if a == sink then caller else caller.or x
+    if b == sink+1 then ⟨a,x,out⟩ else ⟨i,x.or y,out⟩
+  | .set idx inputs =>
+    if x.testBit idx then ⟨i,(x.clearBit idx).or inputs,caller⟩ else ⟨a,x,caller⟩
+  | .kill idx => if x.testBit idx then ⟨i,x.clearBit idx,caller⟩ else ⟨a,x,caller⟩
+  | .pass => ⟨a,x,caller⟩
+
+/-- Compilation preserves the raw backward equations for arbitrary
+representatives, live sets and caller demand, including intermediate
+iterations where the two arms may not have stabilized yet. -/
+theorem Effect.pull_compile (t : SlotTable) (op : Op) (i sink a b : Nat) (x y c : RegMask) :
+    (compile t op).pull i sink a b x y c = match op with
+    | .ret => ⟨sink+1,c,c⟩
+    | .returnmenu => ⟨sink,RegMask.empty,c⟩
+    | .jump .. | .go _ => ⟨b,y,c⟩
+    | .test e _ => if a == b then ⟨a,x,c⟩ else ⟨i,(x.or y).or (readsMask t e),c⟩
+    | .call .. =>
+      let caller := if a == sink then c else c.or x
+      if b == sink+1 then ⟨a,x,caller⟩ else ⟨i,x.or y,caller⟩
+    | .set r e =>
+      let k := t.bitIndex r
+      if x.testBit k then ⟨i,(x.clearBit k).or (readsMask t e),c⟩ else ⟨a,x,c⟩
+    | .menu r _ | .nameCheck r .. | .dialog r =>
+      let k := t.bitIndex r
+      if x.testBit k then ⟨i,x.clearBit k,c⟩ else ⟨a,x,c⟩
+    | _ => ⟨a,x,c⟩ := by
+  cases op <;> rfl
+
+private structure Transfer where
+  next : Nat
+  dest : Nat
+  effect : Effect
+  deriving Inhabited
+
+private def transfers (g : Graph) : Array Transfer :=
+  g.nodes.map fun n =>
+    ⟨min n.next g.nodes.size, min n.dest g.nodes.size, Effect.compile g.slots n.ins.op⟩
+
+/-- Evaluate one node's backward demand transfer. At `i == target`, this matches
+the original `slice` base case (`rep := i; mask := after`): multi-stage callers
+(`prepareCheckedCached`/`populateSliceCache`) already fold the next stage's
+`sl.live[prev]!`—including any `.test` guard at `target`—into `after`. -/
+@[noinline] private def pullAt (ts : Array Transfer) (reps : Array Nat) (live : Array RegMask)
+    (i target : Nat) (after caller : RegMask) : Demand :=
+  if i == target then ⟨i,after,caller⟩ else
+  let t := ts[i]!
+  t.effect.pull i ts.size reps[t.next]! reps[t.dest]! live[t.next]! live[t.dest]! caller
+
 /-- Backwards liveness and control dependence. Transparent instructions inherit their
 successor's representative. Branches with identical continuations need no guard.
 Returns propagate the liveness of callers, including nested calls. -/
-def slice (g : Graph) (ret : Array Nat) (target : Nat) (after : RegMask := RegMask.empty) : Slice := Id.run do
-  let table := g.slots
+private def sliceWith (ts : Array Transfer) (g : Graph) (ret : Array Nat) (target : Nat) (after : RegMask := RegMask.empty) : Slice := Id.run do
   let size := g.nodes.size
   let inf := size+1
   let dist := distances g #[target]
@@ -284,45 +363,13 @@ def slice (g : Graph) (ret : Array Nat) (target : Nat) (after : RegMask := RegMa
     let i := queue[head]!
     head := head+1
     queued := queued.set! i false
-    let n := g.nodes[i]!
-    let a := min n.next size
-    let b := min n.dest size
-    let mut rep := reps[a]!
-    let mut mask := live[a]!
-    if i == target then
-      rep := i
-      mask := after
-    else
-      match n.ins.op with
-      | .ret => rep := inf; mask := callerMask
-      | .returnmenu => rep := size; mask := RegMask.empty
-      | .jump .. | .go _ => rep := reps[b]!; mask := live[b]!
-      | .test e _ =>
-        if reps[a]! != reps[b]! then
-          rep := i
-          mask := (mask.or live[b]!).or (readsMask table e)
-      | .call .. =>
-        let nextCaller := callerMask.or mask
-        if rep != size && nextCaller != callerMask then
-          callerMask := nextCaller
-          for k in g.returns do
-            unless queued[k]! do
-              queued := queued.set! k true
-              queue := queue.push k
-        if reps[b]! != inf then
-          rep := i
-          mask := mask.or live[b]!
-      | .set r e =>
-        let idx := table.bitIndex r
-        if mask.testBit idx then
-          rep := i
-          mask := (mask.clearBit idx).or (readsMask table e)
-      | .menu r _ | .nameCheck r .. | .dialog r =>
-        let idx := table.bitIndex r
-        if mask.testBit idx then
-          rep := i
-          mask := mask.clearBit idx
-      | _ => pure ()
+    let ⟨rep,mask,nextCaller⟩ := pullAt ts reps live i target after callerMask
+    if nextCaller != callerMask then
+      callerMask := nextCaller
+      for k in g.returns do
+        unless queued[k]! do
+          queued := queued.set! k true
+          queue := queue.push k
     if rep != reps[i]! || mask != live[i]! then
       reps := reps.set! i rep
       live := live.set! i mask
@@ -332,6 +379,9 @@ def slice (g : Graph) (ret : Array Nat) (target : Nat) (after : RegMask := RegMa
           queue := queue.push prev
     relevant := relevant.set! i (rep == i)
   return ⟨dist,live,relevant⟩
+
+def slice (g : Graph) (ret : Array Nat) (target : Nat) (after : RegMask := RegMask.empty) : Slice :=
+  sliceWith (transfers g) g ret target after
 
 /-- Run lengths are storage only. The checker replays the original actions. -/
 abbrev Moves := List (Action × Nat)
@@ -617,6 +667,7 @@ def populateSliceCache (g : Graph) (ret : Array Nat) (cache : SliceCache)
     (goalArrays : Array (Array Observation)) : IO SliceCache := do
   let table := g.slots
   let mut cache := cache
+  let ts := transfers g
   let mut active : Array (Array Observation × RegMask) := #[]
   for goals in goalArrays do
     unless goals.isEmpty do
@@ -634,7 +685,7 @@ def populateSliceCache (g : Graph) (ret : Array Nat) (cache : SliceCache)
           missing := missing.insert key
     if !missing.isEmpty then
       let jobs ← missing.toArray.mapM fun key => do
-        let job ← IO.asTask (IO.lazyPure fun _ => slice g ret key.1 key.2)
+        let job ← IO.asTask (IO.lazyPure fun _ => sliceWith ts g ret key.1 key.2)
         return (key, job)
       for (key, job) in jobs do
         let sl ← IO.wait job >>= IO.ofExcept
@@ -781,12 +832,11 @@ private def traverseSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : 
           | _ => acc.2
         return (if collect then recordAccess g.slots node.ins.op acc.1 else acc.1, stack)
       let left := (budget + 1) * 64 + 1 - popped
-      let out := BigStep.runWith gate (fun acc _ _ _ => acc) block path.state.regs
-        ((footprint,written),path.state.stack) 0 left path.state.syscomEnabled
-      let state := {path.state with
-        cursor := some out.pos, regs := out.regs,
-        stack := out.frames ++ path.state.stack, syscomEnabled := out.enabled}
-      path := ⟨state, push path.moves .advance out.steps⟩
+      let ⟨⟨_,stack,regs,on,names⟩,moves⟩ := path
+      let out := BigStep.runWith gate (fun acc _ _ _ => acc) block regs
+        ((footprint,written),stack) 0 left on
+      let state : FastState := ⟨some out.pos, out.frames ++ stack, out.regs, out.enabled, names⟩
+      path := ⟨state, push moves .advance out.steps⟩
       if out.steps != 0 then
         popped := popped + (left - out.left) - 1
         footprint := out.log.1.1
@@ -805,8 +855,9 @@ private def traverseSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : 
       | _ => [.advance]
     if actions.length > 1 || n.ins.op matches .go _ then
       let key := Key.mk id path.state.stack (path.state.regs.projectMask sl.live[id]!) stage root visits
-      if seen.contains key then continue
-      seen := seen.insert key
+      let (visited, next) := seen.containsThenInsert key
+      seen := next
+      if visited then continue
       expanded := expanded + 1
       if expanded > budget then break
     let mut written := written
@@ -945,11 +996,14 @@ def predecessorSeeds {α : Type} (g : Graph) (ret : Array Nat) (sl : Slice) (goa
       let path := pathOf point
       let distance := closer g sl ret i path.state.stack
       if distance > g.nodes.size then continue
-      let key := (path.state.stack,project g.slots path.state.regs sl.live[i]!)
-      if variants.contains key then later := later.push path
-      else
-        variants := variants.insert key
-        ranked := ranked.push (distance,i,path)
+      if points.size > 1 then
+        let key := (path.state.stack,project g.slots path.state.regs sl.live[i]!)
+        let (visited, next) := variants.containsThenInsert key
+        variants := next
+        if visited then
+          later := later.push path
+          continue
+      ranked := ranked.push (distance,i,path)
   let sorted := ranked.qsort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2.1 < b.2.1)
   return exact ++ sorted.map (·.2.2) ++ later ++ titles
 

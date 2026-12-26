@@ -313,7 +313,13 @@ private def heapPop? (heap : Array SearchItem) : Option (SearchItem × Array Sea
 
 -- Fold only the analysis stack. Recursive activations with different
 -- concrete continuations must not merge during witness construction.
-private abbrev EntryKey := Nat × Nat × List Cursor × Projection × List (Cursor × Nat)
+private structure EntryKey where
+  node : Nat
+  stage : Nat
+  projection : Projection
+  stack : List Cursor
+  visits : List (Cursor × Nat)
+  deriving BEq, Hashable
 
 private structure EntryFrontier where
   pending : Array SearchItem
@@ -327,6 +333,17 @@ private inductive ChunkResult
   | exhausted
   | paused (frontier : EntryFrontier) (fuel : Nat)
   deriving Inhabited
+
+/-- A deterministic child always has a newer insertion index. A tie at
+the frontier therefore loses. None denotes an unrestricted distance. -/
+def distanceBound (remaining topRemaining topDistance : Nat) : Option Nat :=
+  if remaining < topRemaining then none
+  else some (if remaining == topRemaining then topDistance else 0)
+
+theorem distanceBound_exact (r t limit d : Nat) :
+    (distanceBound r t limit).all (d < ·) =
+      (r < t || (r == t && d < limit)) := by
+  by_cases h : r < t <;> by_cases e : r = t <;> simp [distanceBound, h, e]
 
 private def searchChunk (p : Program) (blocks : BigStep.Table p) (g : Graph) (cg : CallGraph)
     (phases : Array Phase) (goals : Array Observation)
@@ -366,7 +383,8 @@ private def searchChunk (p : Program) (blocks : BigStep.Table p) (g : Graph) (cg
     -- Fuse only uninterrupted runs of heap winners. Tests are ports
     -- because they insert a projected key even on a deterministic arm.
     if let some ⟨_, block⟩ := blocks[expectedId]?.join then
-      let best := pending[0]?
+      -- The heap root and goal stay fixed until the next dispatch.
+      let bound := pending[0]?.bind fun top => distanceBound remaining top.remaining top.dist
       let mask := projMask
       let gate := fun (acc : Nat × Bool) id => do
         let node := g.nodes[id]!
@@ -374,14 +392,13 @@ private def searchChunk (p : Program) (blocks : BigStep.Table p) (g : Graph) (cg
         let [j] ← some cg.succ[acc.1]! | none
         guard (sl.reprs[j]! != 0)
         -- Every new order is later than the entire pending heap.
-        guard (best.all fun top => remaining < top.remaining ||
-          (remaining == top.remaining && sl.distance[j]! < top.dist))
+        guard (bound.all (sl.distance[j]! < ·))
         return (j, acc.2 && !regsChangedForMask g.slots node.ins.op false mask)
       let left := min fuel (chunkLimit + 1 - popped)
-      let out := BigStep.runWith gate (fun acc _ _ _ => acc) block path.state.regs (i,validProj) 0 left path.state.syscomEnabled
-      let state := {path.state with
-        cursor := some out.pos, regs := out.regs, stack := out.frames ++ path.state.stack, syscomEnabled := out.enabled}
-      path := ⟨state, push path.moves .advance out.steps⟩
+      let ⟨⟨_,stack,regs,on,names⟩,moves⟩ := path
+      let out := BigStep.runWith gate (fun acc _ _ _ => acc) block regs (i,validProj) 0 left on
+      let state : FastState := ⟨some out.pos, out.frames ++ stack, out.regs, out.enabled, names⟩
+      path := ⟨state, push moves .advance out.steps⟩
       if out.steps != 0 then
         let used := left - out.left
         let (j,valid) := out.log
@@ -415,7 +432,7 @@ private def searchChunk (p : Program) (blocks : BigStep.Table p) (g : Graph) (cg
       curProjValid := true
       curProjMask := mask
       curProj := proj
-      let key := (i,stage,path.state.stack,proj,visits)
+      let key : EntryKey := ⟨i, stage, proj, path.state.stack, visits⟩
       let (visited, nextSeen) := seen.containsThenInsert key
       seen := nextSeen
       if visited then continue
@@ -487,11 +504,12 @@ private partial def searchEntryLoop (p : Program) (blocks : BigStep.Table p) (g 
   | result => return result
 
 /-- Resolve each checkpoint's return ports once per corpus snapshot, before
-any phase-specific projection. Preserve input order and the concrete stack. -/
-def CallGraph.checkpointPort (cg : CallGraph) (g : Graph) (start : Path) : Option (Nat × Path) := do
+any phase-specific projection. Only force the dense store if at least one
+plan uses this port. Preserve input order and the concrete stack. -/
+def CallGraph.checkpointPort (cg : CallGraph) (g : Graph) (start : Path) : Option (Nat × Thunk FastPath) := do
   let pos ← start.state.cursor
   let i ← cg.ids[(g.vertex pos, (ports g start.state.stack).val)]?
-  return (i, start)
+  return (i, Thunk.mk fun _ => FastPath.ofPath start g.slots)
 
 /-- Evaluate all entry guards once per snapshot with one persistent store.
 The search can share a start only after matching its full entry image. -/
@@ -526,19 +544,20 @@ def entryOrigins (p : Program) (g : Graph) (cg : CallGraph) (titles : Array Path
       starts := starts.push (i,path)
   return starts
 
-private def seedEntry (g : Graph) (goalsArr : Array Observation)
-    (phases : Array Phase) (origins : Array (Nat × FastPath)) (checkpoints : Array (Nat × Path)) : EntryFrontier := Id.run do
+private def seedEntry (goalsArr : Array Observation)
+    (phases : Array Phase) (origins : Array (Nat × FastPath)) (checkpoints : Array (Nat × Thunk FastPath)) : EntryFrontier := Id.run do
   let mut pending : Array SearchItem := #[]
   let mut nextOrder := 0
   let mut distinct : Std.HashSet (Nat × List Cursor × List (Nat × Int)) := {}
   for (i, start) in checkpoints do
     if phases[0]!.reprs[i]! != i+1 then continue
-    let path := FastPath.ofPath start g.slots
+    let path := start.get
     let mask := phases[0]!.live[i]!
     let proj := if mask.isZero then [] else path.state.regs.projectMask mask
-    let key := (i,start.state.stack,proj)
-    if distinct.contains key then continue
-    distinct := distinct.insert key
+    let key := (i,path.state.stack,proj)
+    let (prior, next) := distinct.containsThenInsert key
+    distinct := next
+    if prior then continue
     pending := heapPush pending ⟨goalsArr.size, phases[0]!.distance[i]!, nextOrder, i, path, 0, 0, [], true, mask, projectKey proj⟩
     nextOrder := nextOrder + 1
   let mut initial : Std.HashSet (Nat × List (Nat × Int)) := {}
@@ -547,8 +566,9 @@ private def seedEntry (g : Graph) (goalsArr : Array Observation)
     let mask := phases[0]!.live[i]!
     let proj := if mask.isZero then [] else path.state.regs.projectMask mask
     let key := (i,proj)
-    if initial.contains key then continue
-    initial := initial.insert key
+    let (prior, next) := initial.containsThenInsert key
+    initial := next
+    if prior then continue
     pending := heapPush pending ⟨goalsArr.size, phases[0]!.distance[i]!, nextOrder, i, path, 0, 0, [], true, mask, projectKey proj⟩
     nextOrder := nextOrder + 1
   return { pending, nextOrder }
@@ -561,7 +581,7 @@ private inductive EntryProgress
 /-- Build one plan's search. Each call raises its cumulative fuel limit.
 Only one worker owns the plan at a time, with a join between tiers. -/
 def newEntrySearch (p : Program) (g : Graph) (cg : CallGraph) (goals : List Observation)
-    (titles : Array Path) (checkpoints : Array (Nat × Path)) (history : Std.HashSet Cursor) (skip : Bool)
+    (titles : Array Path) (checkpoints : Array (Nat × Thunk FastPath)) (history : Std.HashSet Cursor) (skip : Bool)
     (accept : Path → Nat → Bool) (phaseCache : PhaseCache := {})
     (cancel : Option PlanPriority := none) (blocks : BigStep.Table p := #[])
     (origins : Array (Nat × FastPath) := entryOrigins p g cg titles) : IO (Nat → IO (Option Path)) := do
@@ -576,7 +596,7 @@ def newEntrySearch (p : Program) (g : Graph) (cg : CallGraph) (goals : List Obse
     let (phases, initial, spent) ← match ← progress.swap .done with
       | .fresh =>
         let phases := resolvePhases g cg goals history phaseCache
-        pure (phases, seedEntry g goalsArr phases origins checkpoints, 0)
+        pure (phases, seedEntry goalsArr phases origins checkpoints, 0)
       | .paused phases frontier spent => pure (phases, frontier, spent)
       | .done => return none
     let chunkLimit := if cancel.isSome then 1024 else budget

@@ -337,6 +337,18 @@ def collectByClass (p : Program) (graph : Graph) (ret : Array Nat)
 
 private abbrev PlanClasses := Std.HashMap (Array Observation × HistoryKey) SuffixClasses
 
+/-- A canonical title is probed by many independent plans. Cache its
+hash once at the frontier, but compare the entire state on collisions. -/
+structure RootKey where
+  state : State
+  digest : UInt64
+  valid : digest = hash state
+
+def rootKey (s : State) : RootKey := ⟨s, hash s, rfl⟩
+
+instance : Hashable RootKey := ⟨RootKey.digest⟩
+instance : BEq RootKey := ⟨fun a b => a.state == b.state⟩
+
 structure Pending where
   task : Task
   plans : Option (Array PreparedPlan) := none
@@ -347,7 +359,7 @@ structure Pending where
   goalMissingReason : Option String := none
   /-- Roots retired by state: titleStateOnly tasks (once all plans retire a state),
   or any task whose plans never reached the checker for this title. -/
-  searchedStates : Std.HashSet State := {}
+  searchedStates : Std.HashSet RootKey := {}
   /-- Per-plan retired canonical title states for `titleStateOnly` tasks. -/
   searchedPlanStates : Std.HashSet (Nat × State) := {}
   /-- A state-only plan ran short of budget on at least one root this round. -/
@@ -396,7 +408,7 @@ private def prepareEntryPlans (graph : Graph) (ret : Array Nat) (sliceCache : Sl
 
 def Pending.cached (entry : Pending) (title : Path)
     (stateKey : State → State := id) : Bool :=
-  entry.searchedStates.contains (stateKey title.state) ||
+  entry.searchedStates.contains (rootKey (stateKey title.state)) ||
     (!entry.task.titleStateOnly && !entry.searchedPrefixes.isEmpty &&
       entry.searchedPrefixes.contains (title.state.names,title.moves))
 
@@ -547,7 +559,7 @@ private def checkCompletion (p : Program) (task : Task) (title : Path) (base : O
   return (path, cut, prefixLength.get + actionCount comp.moves)
 
 @[noinline] private def solveStateOnlyTitles (p : Program) (blocks : BigStep.Table p) (graph : Graph) (ret : Array Nat)
-    (entry : Pending) (plans : Array PreparedPlan) (dedupTitles : Array (State × Path))
+    (entry : Pending) (plans : Array PreparedPlan) (dedupTitles : Array (RootKey × Path))
     (remaining : Array Nat) (isolated : Bool) (sharedSuffixCache : SharedSuffixCache) (classes : PlanClasses)
     (accept : Path → Nat → Bool) (checker : Option String) (diag : SearchDiag) :
     Pending × Option (Path × Nat × Nat) × SearchDiag := Id.run do
@@ -557,8 +569,9 @@ private def checkCompletion (p : Program) (task : Task) (title : Path) (base : O
   let hKey := entry.task.monitor
   -- Filter lazily: an exhausted private plan need only find the first
   -- deferred root, not hash the entire unvisited tail on every round.
-  for (key, title) in dedupTitles do
-    if entry.searchedStates.contains key then continue
+  for (root, title) in dedupTitles do
+    if entry.searchedStates.contains root then continue
+    let key := root.state
     if isolated && remaining.all (· == 0) then
       return ({entry with hasDeferredTitles := true}, none, diag)
     let prefixLength := Thunk.mk fun _ => actionCount title.moves
@@ -601,7 +614,7 @@ private def checkCompletion (p : Program) (task : Task) (title : Path) (base : O
         for planIdx in [:plans.size] do
           searchedPlanStates := searchedPlanStates.erase (planIdx, key)
       entry := {entry with
-        searchedStates := entry.searchedStates.insert key
+        searchedStates := entry.searchedStates.insert root
         searchedPlanStates}
     else
       entry := {entry with hasDeferredTitles := true}
@@ -684,7 +697,7 @@ private def checkCompletion (p : Program) (task : Task) (title : Path) (base : O
       for planIdx in [:plans.size] do
         suffixCache := suffixCache.erase (planIdx, state)
       entry := {entry with
-        searchedStates := entry.searchedStates.insert state
+        searchedStates := entry.searchedStates.insert (rootKey state)
         suffixCache}
     else
       let mut searchedPrefixes := entry.searchedPrefixes
@@ -694,17 +707,17 @@ private def checkCompletion (p : Program) (task : Task) (title : Path) (base : O
   return (entry, none, remaining, diag)
 
 @[noinline] private def dedupStateRoots (stateKey : State → State) (roots : Array Path)
-    (deferredTitles : Array (State × Path)) : Array (State × Path) := Id.run do
+    (deferredTitles : Array (RootKey × Path)) : Array (RootKey × Path) := Id.run do
   -- Deduplicate within this round and pre-key canonical title states once.
   -- Only each task's retirement records can rule out a canonical state across rounds.
-  let mut seenTitleStates : Std.HashSet State := {}
-  let mut keyedStateRoots : Array (State × Path) := #[]
+  let mut seenTitleStates : Std.HashSet RootKey := {}
+  let mut keyedStateRoots : Array (RootKey × Path) := #[]
   for (key, title) in deferredTitles do
     if seenTitleStates.contains key then continue
     seenTitleStates := seenTitleStates.insert key
     keyedStateRoots := keyedStateRoots.push (key, title)
   for title in roots do
-    let key := stateKey title.state
+    let key := rootKey (stateKey title.state)
     if seenTitleStates.contains key then continue
     seenTitleStates := seenTitleStates.insert key
     keyedStateRoots := keyedStateRoots.push (key, title)
@@ -717,7 +730,7 @@ def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
     (sharedSuffixCache : SharedSuffixCache := {})
     (guardMask : TitleGuardMask := titleGuardMask p)
     (prePointsRemaining : Option (Array Nat) := none)
-    (preKeyedTitles : Option (Array (State × Path)) := none) (classes : PlanClasses := {}) (blocks : BigStep.Table p := #[]) :
+    (preKeyedTitles : Option (Array (RootKey × Path)) := none) (classes : PlanClasses := {}) (blocks : BigStep.Table p := #[]) :
     Pending × Option (Path × Nat × Nat) × SearchDiag := Id.run do
   let checker := some entry.task.key.1
   let (entry, plans) := prepareEntryPlans graph ret sliceCache entry
@@ -899,7 +912,7 @@ private def ensureEdgeStarts (p : Program)
   return (points, newRoots, titles)
 
 @[noinline] private def partitionCandidates (d : Discovery) (pending : Array Pending)
-    (stateKey : State → State) (keyedStateRoots : Array (State × Path)) (roots : Array Path)
+    (stateKey : State → State) (keyedStateRoots : Array (RootKey × Path)) (roots : Array Path)
     (changed pointsEmpty frontierLimited : Bool) :
     Discovery × Array Pending × Array Pending := Id.run do
   let mut d := d
@@ -995,14 +1008,14 @@ private structure DiscoverState where
   solveNanos : Nat := 0
   sliceCache : SliceCache := {}
   edgeStarts : PrefixStarts := {}
-  deferredTitles : Array (State × Path) := #[]
+  deferredTitles : Array (RootKey × Path) := #[]
   sharedSuffixCache : SharedSuffixCache := {}
   classes : PlanClasses := {}
 
 private abbrev AfterPoints := Pending × Option (Array Nat)
 
 @[noinline] private def prepareSharedSuffixes (p : Program) (blocks : BigStep.Table p) (graph : Graph) (ret : Array Nat)
-    (sliceCache : SliceCache) (keyedStateRoots : Array (State × Path)) (postPoints : Array AfterPoints)
+    (sliceCache : SliceCache) (keyedStateRoots : Array (RootKey × Path)) (postPoints : Array AfterPoints)
     (sharedSuffixCache : SharedSuffixCache) (classes : PlanClasses) :
     IO (Array AfterPoints × SharedSuffixCache × PlanClasses) := do
   let mut classes := classes
@@ -1048,9 +1061,10 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
         -- Keep owner order and root order. A root retired by one owner may
         -- still need a search for another owner in the same group.
         for (entry, planIdx) in owners do
-          for (key, _) in keyedStateRoots do
+          for (root, _) in keyedStateRoots do
+            let key := root.state
             if rem == 0 then return (results, gKey, cases)
-            if entry.searchedStates.contains key ||
+            if entry.searchedStates.contains root ||
                 entry.searchedPlanStates.contains (planIdx, key) || seen.contains key then continue
             if sharedSuffixCache.contains ⟨gKey.1, gKey.2, key⟩ then continue
             seen := seen.insert key

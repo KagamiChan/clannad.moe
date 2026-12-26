@@ -145,12 +145,12 @@ private partial def scanLoop (p : Program) (graph : Graph) (blocks : BigStep.Tab
   | some (path,id) =>
     match if left == 0 then none else blocks[id]?.join with
     | some ⟨_,block⟩ =>
-      let out := BigStep.run (observeBlock trackCoverage)
-        block path.state.regs (seen,reads) 0 left path.state.syscomEnabled
-      let next := {path.state with
-        cursor := some out.pos, regs := out.regs, stack := out.frames ++ path.state.stack, syscomEnabled := out.enabled}
+      -- Release the old state before the first write to its dense arrays.
+      let ⟨⟨_,stack,regs,on,names⟩,moves⟩ := path
+      let out := BigStep.run (observeBlock trackCoverage) block regs (seen,reads) 0 left on
+      let next : FastState := ⟨some out.pos, out.frames ++ stack, out.regs, out.enabled, names⟩
       scanLoop p graph blocks idx run forks firstUnrecorded stopBefore trackCoverage collectTitles hasOrdered hasHistory
-        ⟨next,push path.moves .advance out.steps⟩ played memory previous out.log.1 choices loops out.log.2 titles
+        ⟨next,push moves .advance out.steps⟩ played memory previous out.log.1 choices loops out.log.2 titles
         dirty out.left extra
     | none =>
       let n := graph.nodes[id]!
