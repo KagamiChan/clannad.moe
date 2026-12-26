@@ -430,10 +430,6 @@ structure Certified (p : Program) where
   parts : List (Part p)
   sound : ∀ base, Accepts input base → Lifts p base (initial input) exit
 
-def Certified.ofParts {p : Program} (input : Store) (exit : Snapshot) (parts : List (Part p))
-    (ok : walk (Part.run input) parts (initial input) = some exit) : Certified p :=
-  ⟨input,exit,parts,fun _ a => checked a ok⟩
-
 def overlay (w : Writes) (after before : Store) : Store :=
   after.filter (covered w ·.1) ++ before.filter (!covered w ·.1)
 
