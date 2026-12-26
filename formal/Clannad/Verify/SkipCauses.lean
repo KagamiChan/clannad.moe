@@ -1,4 +1,5 @@
 import Clannad.Verify.Task
+import Clannad.SkipCut
 import Clannad.Verify.Progress
 
 namespace Clannad.Verify
@@ -516,6 +517,15 @@ private def collectBranches (c : Catalog) (book : Array Guide.Section) :
       | .error _ => pure ()
   return (infos, byMenu, used)
 
+private def certifiedEntrance (p : Program) (c : Catalog) (menuId : String)
+    (cause : Guide.SkipCause) : Bool :=
+  let targets := (sitesFor c menuId).toList
+  match cause.entrances.toList with
+  | [e] => if e.kind == .picked then
+      SkipCut.checkSites p (sitesFor c e.ref.nodeId).toList targets
+    else !SkipCut.required targets
+  | _ => !SkipCut.required targets
+
 def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
     (causes : Guide.SkipCauses) (db : Corpus) (localOnly : Bool := false) : Array Finding := Id.run do
   let (allInfos, _, allUsed) := collectBranches c book
@@ -575,6 +585,10 @@ def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.
     | .error msg =>
       rows := rows.push (finding "skipCause" menuId "ERROR" msg none)
     | .ok () =>
+      unless certifiedEntrance p c menuId cause do
+        rows := rows.push (finding "skipCause" menuId "ERROR"
+          "cannot certify that every VM path to this menu requires its declared choice" none)
+        continue
       if let some err := scan.menuVisitError[menuId]? then
         rows := rows.push (finding "skipCause" menuId "ERROR" err none)
       else if let some err := scan.skippedBranchError[menuId]? then
@@ -714,6 +728,9 @@ def skipCausesTasks (p : Program) (c : Catalog) (book : Array Guide.Section)
   let scopedEntries := causes.entries.filter fun (menuId, _) =>
     scope.sectionId.isNone || activeMenus.contains menuId
   for (menuId, cause) in scopedEntries do
+    -- A failed cut already produces a static ERROR for this row. Replay
+    -- could supply a positive example but cannot discharge that obligation.
+    unless certifiedEntrance p c menuId cause do continue
     let menuSites := sitesFor c menuId
     for e in cause.entrances do
       let check := checkSkipEntranceWitness p c menuId e
