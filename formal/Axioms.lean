@@ -75,6 +75,7 @@ run_cmd do
     ``Clannad.Verify.Planner.checkDirectFork_sound,
     ``Clannad.Verify.Planner.guardChain_sound,
     ``Clannad.Verify.FormulaFork.check_sound,
+    ``Clannad.Verify.FormulaArms.check_sound,
     ``Clannad.RapCounter.bounds,
     ``Clannad.RapCounter.generated,
     ``Clannad.RapCounter.cycle_sound,

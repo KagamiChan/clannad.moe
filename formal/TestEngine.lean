@@ -506,6 +506,50 @@ private def rapTests (c : Verify.Catalog) (data : Guide.SaveData) : Test Unit :=
       (183,.test (.bin .eq (.read RapCounter.slot) (.lit 8)) 184)] do
     expect (rejected (mutate sc pc op) data) s!"empty corpus accepted rap mutant at {pc}"
 
+private def formulaArmTests (c : Verify.Catalog) : Test Unit := do
+  let rejected := fun p catalog (n : Guide.Node) =>
+    (Verify.formulaFindings p catalog n {}).any (fun row => row.id == n.id &&
+      row.status == "ERROR" && row.message == "formula or mapped arms disagree with the VM tests") &&
+    (Verify.formulaTasks p catalog n).isEmpty
+  let mut count := 0
+  let mut sites := 0
+  let mut arms := 0
+  for (_,n) in c.nodes.toList do
+    let some f := n.conditionFormula | continue
+    if (Verify.formulaRefs f).isEmpty then continue
+    let yes := Verify.formulaGuards c n true
+    let some g := yes[0]? | throw n.id
+    let replace := fun xs => {c with goals := c.goals.insert g.id xs}
+    -- Count only real production failures on an empty corpus.
+    unless rejected program (replace #[]) n do continue
+    let xs := c.goals[g.id]!
+    let flip := xs.map fun o => {o with branch := o.branch.map fun (e,b) => (e,!b)}
+    expect (rejected program (replace flip) n && rejected program (replace (xs.push g.site)) n)
+      s!"accepted reversed or duplicate arm at {n.id}"
+    expect ((Verify.formulaFindings program c n {}).map (·.status) == #["EVIDENCE_GAP"] &&
+      (Verify.formulaTasks program c n).size == 2) s!"lost reachability requirement at {n.id}"
+    count := count + 1
+    sites := sites + (Verify.sitesFor c n.id).size
+    arms := arms + yes.size + (Verify.formulaGuards c n false).size
+  expect ((count,sites,arms) == (34,42,82)) s!"formula arms {count}/{sites}/{arms}"
+  -- Widen the parent and its sole local arm together. Agreement of the
+  -- two scopes no longer justifies omitting the negative outcome.
+  let id := "apr21_0560"
+  let widen := fun (o : Observation) => if o.cursor == ⟨421,192⟩ then {o with scope := none} else o
+  let goals := [id,"apr21_0570"].foldl (fun acc key => acc.insert key (c.goals[key]!.map widen)) c.goals
+  let terms := c.conditionTests[id]!.map fun (o,e) => (widen o,e)
+  let wide := {c with goals, conditionTests := c.conditionTests.insert id terms}
+  expect (rejected program wide c.nodes[id]!) "accepted an unguarded one-sided formula"
+  -- Redirect both a direct test and a remote predicate behind an unchanged card.
+  for (id,sid,pc) in [("apr23_0500",423,226),("apr24_0731",424,8)] do
+    let some sc := program.findScene? sid | throw id
+    let ins := sc.code[pc]!
+    let .test e dst := ins.op | throw id
+    let redirect := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id != sid then s else
+      {s with stream := .flat (sc.code.set! pc {ins with op := .test e (dst+1)})}}
+    expect (rejected redirect c c.nodes[id]!) s!"accepted redirected guard at {id}"
+
 private def formulaForkTests (c : Verify.Catalog) : Test Unit := do
   let rejected := fun p n =>
     (Verify.formulaFindings p c n {}).any (·.status == "ERROR") &&
@@ -761,6 +805,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   persistentAwardTests c sections
   rapTests c data
   formulaForkTests c
+  formulaArmTests c
   return (occurrences, physical)
 
 private def tagsCacheKeyTest : IO Unit := do
