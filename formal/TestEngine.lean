@@ -308,6 +308,39 @@ private def skipCutTests (book : Array Guide.Section) (c : Verify.Catalog)
   expect (reached.cursor == some ⟨6800,1757⟩ && rejected mutant causes)
     "empty corpus hid a VM path around the declared entrance"
 
+private def persistentAwardTests (c : Verify.Catalog) (book : Array Guide.Section) : Test Unit := do
+  let claims ← Verify.persistentClaims program book c
+  let pair := fun (rows : Array Verify.PersistentClaim) =>
+    rows.filter fun a => a.change.cursor == ⟨2511,740⟩ || a.change.cursor == ⟨2511,741⟩
+  let rejected := fun p catalog rows =>
+    let selected := pair rows
+    selected.size == 2 &&
+      (Verify.persistentFindings p catalog selected {} {}).all (·.status == "ERROR") &&
+      (Verify.persistentTasks p catalog book selected {}).isEmpty
+  let some a := (pair claims)[0]? | throw "missing clear"
+  let some b := a.bindings[0]? | throw "missing award card"
+  -- A scope can agree with one sample while hiding the award on another run.
+  let narrow := {b.site with scope := some (.bin .eq (.read ⟨.g,0⟩) (.lit 0),true)}
+  let restricted := {c with goals := c.goals.insert b.card #[narrow]}
+  expect (rejected program restricted (← Verify.persistentClaims program book restricted))
+    "a sample-specific scope hid a first-clear award"
+
+  -- Rebuild both claims from the edited VM. The local binding decoder
+  -- accepts either sign, so it cannot detect this reversal on its own.
+  let some sc := program.findScene? 2511 | throw "missing award scene"
+  let flat := fun (code : Array Instr) =>
+    {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sc.id then {sc with stream := .flat code} else s}
+  let valid := Verify.persistentFindings (flat sc.code) c claims {} {}
+  expect (valid.all (·.status == "EVIDENCE_GAP")) "empty corpus must still require witnesses"
+  -- Keep both writes and the local gate intact, but bypass it from outside.
+  let bypass := flat (sc.code.set! 738 {sc.code[738]! with op := .go 740})
+  expect (rejected bypass c claims) "accepted a path around the first-clear gate"
+  let debit := Op.set ⟨.g,0⟩ (.bin .sub (.read ⟨.g,0⟩) (.lit 1))
+  let mutant := flat (sc.code.set! 741 {sc.code[741]! with op := debit})
+  expect (rejected mutant c (← Verify.persistentClaims mutant book c))
+    "empty corpus admitted a gain changed to a spend"
+
 private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
   expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"
   let mut refs := 0
@@ -332,6 +365,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   let c ← Verify.catalog program sections table
   saveProgressTests c data
   skipCutTests sections c skipCauses
+  persistentAwardTests c sections
   return (occurrences, physical)
 
 private def tagsCacheKeyTest : IO Unit := do
