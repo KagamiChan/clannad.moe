@@ -353,8 +353,7 @@ def exitExclusionFindings (p : Program) (g : Solver.Graph) (c : Catalog)
     let claims := exits.filter (·.badge.key == route)
     let check := fun sources => RouteExclusion.certifyExits p g c sources (routeTargets route) (exitSlice route)
     if check (claims.toList.map (·.optionId)) then continue
-    let mut failures := claims.filter fun q => !check [q.optionId]
-    if failures.isEmpty then failures := claims
+    let failures := claims.filter fun q => !check [q.optionId]
     for q in failures do
       rows := rows.push (finding "exitExclusion" q.key "ERROR"
         "cannot certify same-run exclusion after this route exit" none)
