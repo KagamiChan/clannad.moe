@@ -1,3 +1,4 @@
+import Clannad.PromptAnchor
 import Clannad.MenuOutcome
 import Clannad.MenuPartition
 import Clannad.AutoDag
@@ -1109,6 +1110,12 @@ def menuFindingsIO (p : Program) (menus : Array GameMenu) (corpus : Corpus)
   let jobs ← launchMenuFindings p menus corpus cache
   joinMenuFindings jobs
 
+private def anchorOK (p : Program) (pos : Cursor) (menu : Observation)
+    (source : Guide.PromptSource) : Bool := Id.run do
+  let some serial := source.serial.toNat? | return false
+  let some silence := source.trailingSilence.mapM String.toNat? | return false
+  return PromptAnchor.check p pos menu.cursor serial silence menu.scope
+
 /-- A displayed anchor needs a legal choice with this exact last numbered
 message and scope, allowing only an explicitly identified trailing silence. -/
 def promptFinding (p : Program) (db : Corpus) (id : String) (menu : Observation)
@@ -1125,16 +1132,23 @@ def promptFinding (p : Program) (db : Corpus) (id : String) (menu : Observation)
     | none => v.source == pos
     | some silence => v.previous == some pos && silence.toNat?.any fun n =>
         (p.fetch v.source).map Instr.op == some (.nar (some n))
-  if let some v := visits.find? matchesPrompt then
+  let witness := visits.find? matchesPrompt
+  let missing := fun status =>
+    let seen := (visits.toList.map fun v =>
+      scriptKey v.source.scene (((p.fetch v.source).map Instr.line).getD 0)).eraseDups
+    finding "prompt" id status s!"no scoped replay with {key} as the last message, observed {seen}" none
+  if witness.isNone && !visits.isEmpty then return missing "ERROR"
+  unless anchorOK p pos menu source do
+    return finding "prompt" id "ERROR" s!"uncertified VM prompt segment from {key}" none
+  if let some v := witness then
     return finding "prompt" id "PASS" s!"{key} before choice in trace {v.hit.trace}" (some v.hit.stop)
-  let seen := (visits.toList.map fun v =>
-    scriptKey v.source.scene (((p.fetch v.source).map Instr.line).getD 0)).eraseDups
-  return finding "prompt" id (if visits.isEmpty then "EVIDENCE_GAP" else "ERROR")
-    s!"no scoped replay with {key} as the last message, observed {seen}" none
+  return missing "EVIDENCE_GAP"
 
 def promptFindings (p : Program) (table : Guide.Menus) (db : Corpus) : Array Finding := Id.run do
   let mut rows := #[]
   let actual := gameMenus p
+  let mut fence : PromptAnchor.Fence := {}
+  let locate := fun (src : Guide.PromptSource) => do atLine p (← sceneId src.scene) src.line
   for m in table.bindings do
     let suffix := m.scope.map (fun g => s!"/{g.scene}:{g.line}/{g.taken}") |>.getD ""
     let id := s!"{m.scriptMenuId}/{m.parentId}{suffix}"
@@ -1148,6 +1162,23 @@ def promptFindings (p : Program) (table : Guide.Menus) (db : Corpus) : Array Fin
       rows := rows.push (finding "prompt" id "ERROR" "missing prompt source" none)
       continue
     rows := rows.push (promptFinding p db id {cursor := pos, scope} src)
+    if (m.alternatePrompts.getD #[]).isEmpty then
+      if let .ok c := locate src then fence := PromptAnchor.protect p fence c pos
+    else
+      -- An alternate can address a hidden physical copy of this question.
+      let parents := (table.bindings.filter fun b =>
+        b.scriptMenuId == m.scriptMenuId && b.role == "live-choice").map (·.parentId)
+      let copies := table.hidden.filterMap fun h => do
+        let parent ← h.parentId
+        guard (parent == m.parentId || parents.contains parent)
+        (declarationCursor p {m with
+          scriptMenuId := h.scriptMenuId, scene := h.scene,
+          menuLine := h.menuLine, choices := h.choices}).toOption
+      for (i,alt) in (m.alternatePrompts.getD #[]).toList.enum do
+        unless (locate alt.promptSource).toOption.any (fun c =>
+            (copies.push pos).any fun cursor => anchorOK p c {cursor,scope} alt.promptSource) do
+          rows := rows.push (finding "prompt" s!"{id}/altPrompt/{i}" "ERROR"
+            "uncertified alternate VM prompt segment" none)
     for v in m.variants.getD #[] do
       let some src := v.promptSource | continue
       let #[site] := actual.filter (fun a => a.cursor.scene == pos.scene && exactOptions a.choices v.choices)
@@ -1155,6 +1186,9 @@ def promptFindings (p : Program) (table : Guide.Menus) (db : Corpus) : Array Fin
           rows := rows.push (finding "prompt" (id ++ "/" ++ v.id) "ERROR" "expected a unique variant menu" none)
           continue
       rows := rows.push (promptFinding p db (id ++ "/" ++ v.id) {cursor := site.cursor, scope} src)
+      if let .ok c := locate src then fence := PromptAnchor.protect p fence c site.cursor
+  unless PromptAnchor.checkFence p fence do
+    rows := rows.push (finding "prompt" "approaches" "ERROR" "unexpected VM entry inside a prompt segment" none)
   return rows
 
 private def validateFormulaRefs (c : Catalog) (f : Guide.ConditionFormula) : Except String Unit := do
