@@ -1,3 +1,4 @@
+import Clannad.EndingReturn
 import Clannad.EndingBinding
 import Clannad.Verify.EventCast
 import Clannad.Verify.EndingGuidance
@@ -211,6 +212,20 @@ private def checkPresentation (p : Program) (c : Catalog) (ch : Guide.Section)
     unless Ending.Binding.check site route gate xs cue do
       throw s!"{e.id}: ending cue or terminal guard disagrees with the presentation"
 
+private def checkReturn (p : Program) (c : Catalog) (ch : Guide.Section)
+    (n : Guide.Node) : R Unit := do
+  let some goals := c.goals[n.id]? | throw "missing ending observations"
+  let sites ← (n.scriptPoints.getD #[]).mapM fun pt => do
+    atLine Generated.program (← sceneId pt.scene) pt.line
+  unless goals.map (·.cursor) == sites do throw "ending sites disagree with the script"
+  let mut cues := #[]
+  for e in ch.edges do
+    if e.to != n.id then continue
+    if let some w := e.endingWitness then
+      cues := cues.push (← pointAt Generated.program w).cursor
+  unless Ending.checkReturns p Generated.program sites cues do
+    throw "uncertified ending return or disconnected cue"
+
 end RouteGuidance
 
 open RouteGuidance in
@@ -230,6 +245,9 @@ def routeGuidanceFindings (p : Program) (g : Solver.Graph) (c : Catalog)
             rows := rows.push (finding "endingPresentation" n.id "ERROR" why none)
         else if common.contains n.id then
           rows := rows.push (finding "endingPresentation" n.id "ERROR" "missing presentation key" none)
+        else if n.endingKind.isSome then
+          if let .error why := checkReturn p c ch n then
+            rows := rows.push (finding "endingReturn" n.id "ERROR" why none)
       let some spec := n.routeGuidance | continue
       -- A single declaration also owns the earlier encounter-only note.
       if let .encounter help meet alt := spec then
