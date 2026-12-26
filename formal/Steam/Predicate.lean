@@ -85,33 +85,95 @@ private theorem subst_eval (s : Store) (k : Slot) (v e : Expr) :
     rw [subst, reduce_eval]
     simp only [Expr.eval, ia, ib]
 
-abbrev Rewrite := Formula × Slot × Expr
+-- Fold register indices into a machine-sized mask. Collisions only cause
+-- extra rewrites, since only a missing bit justifies skipping a write.
+def lane (k : Slot) := k.index % 62
+
+private def reads : Expr → Nat
+  | .lit _ => 0
+  | .read k => 1 <<< lane k
+  | .bin _ a b => reads a ||| reads b
+
+private theorem reads_write (s : Store) (k : Slot) (v : Int) (e : Expr)
+    (absent : (reads e).testBit (lane k) = false) :
+    e.eval (s.write k v) = e.eval s := by
+  induction e with
+  | lit => rfl
+  | read r =>
+    by_cases h : r = k
+    · subst r
+      simp [reads, Nat.testBit_shiftLeft] at absent
+    · simp [Expr.eval, Store.read_write, h]
+  | bin op a b ia ib =>
+    simp [reads, Nat.testBit_or] at absent
+    simp only [Expr.eval, ia absent.1, ib absent.2]
+
+def support : Formula → Nat
+  | .lit _ => 0
+  | .fork _ t l r => (t.map reads).getD 0 ||| support l ||| support r
+
+theorem support_write (s : Store) (k : Slot) (v : Int) (f : Formula)
+    (absent : (support f).testBit (lane k) = false) :
+    f.eval (s.write k v) = f.eval s := by
+  induction f with
+  | lit => rfl
+  | fork _ t l r il ir =>
+    simp [support, Nat.testBit_or] at absent
+    simp only [eval, il absent.1.2, ir absent.2]
+    cases t with
+    | none => rfl
+    | some e => simp only [combine, reads_write s k v e absent.1.1]
+
+structure Rewrite where
+  node : Formula
+  slot : Slot
+  value : Expr
+  deriving DecidableEq, Hashable
+
 abbrev Changed (q : Rewrite) := Certified fun s =>
-  eval (s.write q.2.1 (q.2.2.eval s)) q.1
+  eval (s.write q.slot (q.value.eval s)) q.node
+
+structure Shared (f : Formula) where
+  node : Formula
+  mask : Nat
+  same : node = f
+  valid : mask = f.support
 
 structure Cache where
-  shared : Std.DHashMap (Option Expr × Formula × Formula) (fun q =>
-    Certified fun s => combine q.1 s (eval s q.2.1) (eval s q.2.2)) := {}
+  shared : Std.DHashMap Formula Shared := {}
   writes : Std.DHashMap Rewrite Changed := {}
+
+/-- Intern each simplified result and compute its
+support once per DAG node, including externally supplied postconditions. -/
+private def intern (f : Formula) : StateM Cache (Shared f) := do
+  match f with
+  | .lit b => return ⟨.lit b,0,rfl,rfl⟩
+  | .fork d t l r =>
+    let key := fork d t l r
+    if let some prev := (← get).shared.get? key then return prev
+    let a ← intern l
+    let b ← intern r
+    let m : Shared key := ⟨key, (t.map reads).getD 0 ||| a.mask ||| b.mask, rfl,
+      by simp only [key, support, a.valid, b.valid]⟩
+    modify fun c => {c with shared := c.shared.insert key m}
+    return m
 
 def join (t : Option Expr) (l r : Formula) :
     StateM Cache (Certified fun s => combine t s (eval s l) (eval s r)) := do
   let f := simplify t l r
-  match f.val with
-  | .lit _ => return f
-  | .fork .. =>
-    let key := (t,l,r)
-    if let some prev := (← get).shared.get? key then return prev
-    modify fun c => {c with shared := c.shared.insert key f}
-    return f
+  let shared ← intern f.val
+  return ⟨shared.node, by rw [shared.same]; exact f.property⟩
 
-def rewrite (k : Slot) (v : Expr) (f : Formula) : StateM Cache (Changed (f,k,v)) := do
-  if let some result := (← get).writes.get? (f,k,v) then return result
+def rewrite (k : Slot) (v : Expr) (f : Formula) : StateM Cache (Changed ⟨f,k,v⟩) := do
+  let m ← intern f
+  if h : m.mask.testBit (lane k) = false then
+    return ⟨m.node, by rw [m.same]; exact fun s => (support_write s k (v.eval s) f (m.valid ▸ h)).symm⟩
+  if let some result := (← get).writes.get? ⟨f,k,v⟩ then return result
   let result ← build k v f
-  modify fun c => {c with writes := c.writes.insert (f,k,v) result}
+  modify fun c => {c with writes := c.writes.insert ⟨f,k,v⟩ result}
   return result
 where
- build (k : Slot) (v : Expr) (f : Formula) : StateM Cache (Changed (f,k,v)) := do
+ build (k : Slot) (v : Expr) (f : Formula) : StateM Cache (Changed ⟨f,k,v⟩) := do
   match f with
   | .lit b => return ⟨.lit b, fun _ => rfl⟩
   | .fork d t l r =>
@@ -132,7 +194,7 @@ where
       let a ← rewrite k v l
       let b ← rewrite k v r
       let out ← join test a.val b.val
-      let result : Changed (.fork d t l r,k,v) := ⟨out.val, by
+      let result : Changed ⟨.fork d t l r,k,v⟩ := ⟨out.val, by
         intro s
         simp only [out.property, ← h, a.property, b.property, eval]
         cases t <;> simp [combine, subst_eval]⟩
@@ -215,14 +277,16 @@ def guardedJoin (guard rest : Formula) :
       exact guarded_write s k v yes rest d⟩
   | other => join none other rest
 
+-- Fold newly constant tests here. A later write outside the support
+-- can now skip the whole subtree, and AIR checks for a literal result.
 private def projectExpr (keep : Slot → Bool) : Expr → Expr
   | .lit n => .lit n
   | .read r => if keep r then .read r else .lit 0
-  | .bin op l r => .bin op (projectExpr keep l) (projectExpr keep r)
+  | .bin op l r => reduce op (projectExpr keep l) (projectExpr keep r)
 
 def project (keep : Slot → Bool) : Formula → Formula
   | .lit b => .lit b
-  | .fork d t l r => .fork d (t.map (projectExpr keep)) (project keep l) (project keep r)
+  | .fork _ t l r => (simplify (t.map (projectExpr keep)) (project keep l) (project keep r)).val
 
 theorem project_eval (keep : Slot → Bool) (s t : Store)
     (agree : ∀ r, t.read r = if keep r then s.read r else 0) (f : Formula) :
@@ -232,11 +296,12 @@ theorem project_eval (keep : Slot → Bool) (s t : Store)
     induction e with
     | lit => rfl
     | read r => cases h : keep r <;> simp [projectExpr, h, Expr.eval, agree]
-    | bin op a b ia ib => simp [projectExpr, Expr.eval, ia, ib]
+    | bin op a b ia ib => simp [projectExpr, reduce_eval, Expr.eval, ia, ib]
   induction f with
   | lit => rfl
   | fork _ test l r ih il =>
-    cases test <;> simp [project, eval, combine, ih, il, ev]
+    simp only [project, (simplify _ _ _).property, eval, ih, il]
+    cases test <;> simp [combine, ev]
 
 end Formula
 end Steam.Reduction

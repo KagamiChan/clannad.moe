@@ -44,6 +44,8 @@ run_cmd do
     ``Steam.checkPlanWith_requirements,
     ``Steam.checkPlan_shortest,
     ``Steam.Reduction.Formula.guarded_write,
+    ``Steam.Reduction.Formula.support_write,
+    ``Steam.Reduction.Formula.project_eval,
     ``Steam.Reduction.check_sound,
     ``Steam.Reduction.batch_sound,
     ``Steam.Catalog.checkReduction_sound,
