@@ -474,6 +474,38 @@ private def persistentAwardTests (c : Verify.Catalog) (book : Array Guide.Sectio
   expect (rejected mutant c (← Verify.persistentClaims mutant book c))
     "empty corpus admitted a gain changed to a spend"
 
+private def rapTests (c : Verify.Catalog) (data : Guide.SaveData) : Test Unit := do
+  let gate := c.nodes["apr14_0050"]!
+  let status := fun p n => (Verify.formulaFindings p c n {}).map (·.status)
+  expect (status program gate == #["EVIDENCE_GAP"] && (Verify.formulaTasks program c gate).size == 2)
+    "rap gate still needs both reachability witnesses"
+  let inverted := {gate with conditionFormula := some (.not (.flag 20))}
+  expect (status program inverted == #["ERROR"] && (Verify.formulaTasks program c inverted).isEmpty)
+    "empty corpus accepted an inverted recording gate"
+  let mutate := fun (sc : Scene) pc op =>
+    let code := sc.code.set! pc {sc.code[pc]! with op}
+    {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sc.id then {sc with stream := .flat code} else s}
+  let some tape := program.findScene? 414 | throw "missing recording"
+  let shifted := mutate tape 287 (.test (.bin .gt (.read RapCounter.slot) (.lit 1)) 330)
+  expect (status shifted gate == #["ERROR"] && (Verify.formulaTasks shifted c gate).isEmpty)
+    "empty corpus accepted a shifted recording threshold"
+
+  let cycle := fun p d => (Verify.saveBindingsFindings p c d {}).filter (·.id == "counter/G20/cycle")
+  let rejected := fun p d => (cycle p d).map (fun row => (row.status,row.message)) ==
+    #[("ERROR","uncertified rap counter or complaint transition")]
+  expect ((cycle program data).map (·.status) == #["PASS"]) "missing rap cycle"
+  let clears := data.bindings.clears.map fun cl =>
+    if cl.flag == 20 then {cl with complaint := cl.complaint.map fun src => {src with line := 310}} else cl
+  expect (rejected program {data with bindings := {data.bindings with clears}})
+    "empty corpus accepted a late complaint boundary"
+  let some sc := program.findScene? 415 | throw "missing complaint"
+  -- Preserve the original add, threshold and reset shape. Test an
+  -- unrelated writer, a skipped increment and a redirected wrap.
+  for (pc,op) in [(0,Op.set RapCounter.slot (.lit (-1))), (151,.go 185),
+      (183,.test (.bin .eq (.read RapCounter.slot) (.lit 8)) 184)] do
+    expect (rejected (mutate sc pc op) data) s!"empty corpus accepted rap mutant at {pc}"
+
 private def formulaForkTests (c : Verify.Catalog) : Test Unit := do
   let rejected := fun p n =>
     (Verify.formulaFindings p c n {}).any (·.status == "ERROR") &&
@@ -694,6 +726,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   skipCutTests sections c skipCauses
   skipArmTests sections c skipCauses
   persistentAwardTests c sections
+  rapTests c data
   formulaForkTests c
   return (occurrences, physical)
 

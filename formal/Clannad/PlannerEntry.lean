@@ -1,3 +1,4 @@
+import Clannad.RapCounter
 import Clannad.Verify.PlannerHot
 import Clannad.GlobalInvariants
 import Clannad.EndingFlow
@@ -204,14 +205,14 @@ private theorem local_enabled {nodes : Nodes} {src : String} {keys : List Nat}
       simp only [destination, f, Option.bind_eq_bind, Option.some_bind,
         local_all gates eq events, local_all child eq events]
 
-private def width (i : Nat) := if i = 0 then 14 else 2
+private def width (i : Nat) := if i = 0 then 14 else if i = 20 then 9 else 2
 
 def representatives : List Nat → List Store
   | [] => [[]]
   | i::is => (List.range (width i)).flatMap fun n =>
       (representatives is).map fun r => r.write ⟨.g,i⟩ n
 
-def bounded (i : Nat) := i == 0 || isMonotoneSlot ⟨.g,i⟩
+def bounded (i : Nat) := i == 0 || i == 20 || isMonotoneSlot ⟨.g,i⟩
 
 theorem cover {names : NameMode} {s : State} (reach : Reachable Generated.program {names} s)
     {keys : List Nat} (bounds : keys.all bounded = true) :
@@ -225,11 +226,14 @@ theorem cover {names : NameMode} {s : State} (reach : Reachable Generated.progra
     have valid : 0 ≤ s.regs.read ⟨.g,i⟩ ∧ n < width i := by
       simp only [bounded,Bool.or_eq_true,beq_iff_eq] at bound
       unfold n width
-      rcases bound with rfl | mono
+      rcases bound with (rfl | rfl) | mono
       · have lo := (lightOrbs_bounds reach).1
         have hi := (lightOrbs_bounds reach).2.1
         exact ⟨lo, by change (s.regs.read ⟨.g,0⟩).toNat < 14; omega⟩
+      · have h := RapCounter.bounds RapCounter.generated reach
+        exact ⟨h.1, by change (s.regs.read RapCounter.slot).toNat < 9; omega⟩
       · have := progress_binary reach mono
+        split; · omega
         split <;> omega
     refine ⟨r.write ⟨.g,i⟩ n,List.mem_flatMap.mpr ⟨n,List.mem_range.mpr valid.2,
       List.mem_map.mpr ⟨r,m,rfl⟩⟩,?_⟩
