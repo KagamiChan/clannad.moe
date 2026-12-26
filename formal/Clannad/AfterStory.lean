@@ -100,25 +100,19 @@ private theorem safe_execute {p : Program} {s : State} {c : Cursor} {op : Op} {a
       { regs := hr
         cursor := by intro x hx; cases Option.mem_def.mp hx; exact hcur
         stack := hstk }
+  have input (r : Slot) (v : Int) (perm : (r != mode && r != clearFlag) = true) :
+      Safe {s with cursor := some {c with pc := c.pc + 1}, regs := s.regs.write r v} := by
+    simp only [Bool.and_eq_true, bne_iff_ne] at perm
+    exact mkSafe (locked_write h.regs perm.1 (Or.inl perm.2)) hc hs
   refine execute_cases (motive := fun op _ t => allowed op = true → Safe t) ok
     (set := fun r e hperm => by
       simp only [allowed, Bool.and_eq_true, bne_iff_ne, Bool.or_eq_true, beq_iff_eq] at hperm
       exact mkSafe (locked_write h.regs hperm.1 (hperm.2.imp id (fun he => by simp only [he, Expr.eval]))) hc hs)
-    (test := fun _ _ _ => by
-      split
-      · exact mkSafe h.regs hc hs
-      · exact mkSafe h.regs hc hs)
+    (test := fun _ _ _ => by split <;> exact mkSafe h.regs hc hs)
     (go := fun _ _ => mkSafe h.regs hc hs)
-    (jump := fun _ _ hperm => by
-      simp only [allowed, bne_iff_ne] at hperm
-      exact mkSafe h.regs hperm hs)
-    (call := fun _ _ hperm => by
-      simp only [allowed, bne_iff_ne] at hperm
-      exact mkSafe h.regs hperm (by
-        intro x hx
-        rcases List.mem_cons.mp hx with rfl | hmem
-        · exact hc
-        · exact hs x hmem))
+    (jump := fun _ _ hperm => mkSafe h.regs (bne_iff_ne.mp hperm) hs)
+    (call := fun _ _ hperm => mkSafe h.regs (bne_iff_ne.mp hperm)
+      (List.forall_mem_cons.mpr ⟨hc,hs⟩))
     (ret := fun _ => by
       cases hstk : s.stack with
       | nil => exact pt
@@ -128,18 +122,12 @@ private theorem safe_execute {p : Program} {s : State} {c : Cursor} {op : Op} {a
     (returnmenu := fun _ => pt)
     (narInterrupt := fun _ _ _ => pt)
     (menuInterrupt := fun _ _ _ _ => pt)
-    (menuChoose := fun _ _ _ _ hperm => by
-      simp only [allowed, Bool.and_eq_true, bne_iff_ne] at hperm
-      exact mkSafe (locked_write h.regs hperm.1 (Or.inl hperm.2)) hc hs)
+    (menuChoose := fun r _ i _ => input r i)
     (syscom := fun _ _ => mkSafe h.regs hc hs)
     (narAdvance := fun _ _ => mkSafe h.regs hc hs)
     (event := fun _ _ => mkSafe h.regs hc hs)
-    (dialog := fun _ _ hperm => by
-      simp only [allowed, Bool.and_eq_true, bne_iff_ne] at hperm
-      exact mkSafe (locked_write h.regs hperm.1 (Or.inl hperm.2)) hc hs)
-    (nameCheck := fun _ _ _ _ _ hperm => by
-      simp only [allowed, Bool.and_eq_true, bne_iff_ne] at hperm
-      exact mkSafe (locked_write h.regs hperm.1 (Or.inl hperm.2)) hc hs)
+    (dialog := fun r b => input r (truth b))
+    (nameCheck := fun r _ _ b _ => input r (truth b))
     permit
 
 private theorem safe_step {s t : State} (h : Safe s) (step : Step mutant s t) : Safe t := by
@@ -154,16 +142,13 @@ private theorem safe_step {s t : State} (h : Safe s) (step : Step mutant s t) : 
         (Program.checkExplicit_sound audited (fun _ _ => rfl) ins)
         (by simpa only [transition, cur, ins, Option.bind_eq_bind, Option.bind_some] using ok)
 
-private theorem safe_reachable {s t : State} (reach : Reachable mutant s t) (h : Safe s) : Safe t :=
-  reach.invariant (fun _ _ step safe => safe_step safe step) h
-
 /-- No play history, including a legal early title return or a custom name,
 can enter After Story after suppressing the original Nagisa clear write. -/
 theorem blocked_afterStory {t : State} (names : NameMode) (reach : Reachable mutant { names } t) :
     t.regs.read clearFlag = 0 ∧ t.regs.read mode < 2 ∧ ∀ c ∈ t.cursor, c.scene ≠ 6800 := by
   have start : Safe {names} := ⟨(by change (0 : Int) = 0 ∧ (0 : Int) < 2; decide),
     (by intro c hc; cases hc), (by intro c hc; cases hc)⟩
-  have h := safe_reachable reach start
+  have h := reach.invariant (fun _ _ step safe => safe_step safe step) start
   exact ⟨h.regs.1,h.regs.2,h.cursor⟩
 
 end Mutation
