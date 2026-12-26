@@ -547,6 +547,39 @@ private def eventGrantTests (c : Verify.Catalog) : Test Unit := do
   expect (rejected (edit 423 707 (.set ⟨.f,17⟩ (.lit 0))) c "apr23_1100" "apr23_1100/1:Baseball")
     "accepted a lockout without the sibling grant"
 
+private def endingReturnTests (c : Verify.Catalog) (book : Array Guide.Section)
+    (table : Guide.Menus) : Test Unit := do
+  let cards := (book.flatMap (·.nodes)).filter fun n => n.endingKind.isSome && n.presentation.isNone
+  let wanted := fun id => cards.any (·.id == id)
+  let errors := fun p catalog sections =>
+    (Verify.routeGuidanceFindings p default catalog sections table {} none wanted).filter fun row =>
+      row.kind == "endingReturn" && row.status == "ERROR"
+  let cues := (book.flatMap (·.edges)).filter fun e => wanted e.to && e.endingWitness.isSome
+  expect (cards.size == 40 && (cards.flatMap (Verify.sitesFor c ·.id)).size == 46 &&
+    cues.size == 29 && (errors program c book).isEmpty) "ending return baseline"
+
+  let stripped := book.map fun ch => {ch with nodes := ch.nodes.map fun n =>
+    if (wanted n.id) then {n with scriptPoints := none} else n}
+  let missing := errors program (← Verify.catalog program stripped table) stripped
+  expect (cards.all fun n => missing.any (·.id == n.id)) "empty corpus hid missing ending points"
+
+  -- A valid cue that returns to title but cannot reach the other card.
+  let some e := cues.find? (·.to == "nagisa_1990") | throw "missing ending cue"
+  let swapped := book.map fun ch => {ch with edges := ch.edges.map fun edge =>
+    if edge.to == "nagisa_2000" then {edge with endingWitness := e.endingWitness} else edge}
+  expect ((errors program c swapped).map (·.id) == #["nagisa_2000"]) "accepted disconnected cue"
+
+  let some sc := program.findScene? 6514 | throw "missing save dialog scene"
+  let flat := fun (code : Array Instr) =>
+    {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sc.id then {sc with stream := .flat code} else s}
+  expect (errors (flat sc.code) c book).isEmpty "rejected equivalent save dialog"
+  -- One arm after the dialog loops. Also run against itself to exercise
+  -- the termination proof independently of the source equality check.
+  let loop := flat (sc.code.set! 368 {sc.code[368]! with op := .go 368})
+  expect ((errors loop c book).map (·.id) == #["nagisa_2010"] &&
+    !Ending.checkReturns loop loop #[⟨6514,340⟩] #[]) "accepted looping save branch"
+
 private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
   expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"
   let mut refs := 0
@@ -572,6 +605,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   eventGrantTests c
   menuPartitionTests sections c table
   endingBindingTests c sections table
+  endingReturnTests c sections table
   saveProgressTests c data
   skipCutTests sections c skipCauses
   skipArmTests sections c skipCauses
