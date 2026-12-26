@@ -1,4 +1,5 @@
 import Clannad.Verify.Planner
+import Clannad.BigStep
 import Clannad.AutoDag
 import Clannad.CounterLoop
 import Clannad
@@ -476,6 +477,33 @@ private def forkMutants : Test Unit := do
   let (cScan,_,_) := scanInputs cp (buildGraph cp #[]) {} {start := {path := cStart}, tape := {}} {} false
   expect (cFork.state.regs.read (f 1) == 128 && cScan.path.state.regs.read (f 1) == 128)
     "counter-incrementing menu loop did not hit the bounded visit cap"
+private def blockTests : Test Unit := do
+  let localKey : Slot := ⟨.f,1⟩
+  let source : Slot := ⟨.g,2⟩
+  let scene := Scene.mk 1 #[] (.flat #[
+    ⟨1,.set localKey (.read source)⟩, ⟨2,.test (.read localKey) 4⟩,
+    ⟨3,.set localKey (.lit 7)⟩, ⟨4,.go 5⟩, ⟨5,.set localKey (.lit 9)⟩,
+    ⟨6,.menu localKey #[⟨1,some 1⟩]⟩])
+  let p := Program.mk [scene] #[] source #[] #[]
+  let g := Solver.buildGraph p #[]
+  let table := BigStep.compile p g (fun _ => false)
+  for (pc, op) in [(0,Op.set localKey (.lit 1)), (1,.test (.read localKey) 2),
+      (3,.go 2), (5,.go 0)] do
+    expect (BigStep.checked p g table ⟨1,pc⟩ op).isNone "accepted a forged automatic instruction"
+  let some entry := table[0]?.join | throw "missing automatic summary"
+  let log := fun (xs : List Cursor) (_ : Solver.FastStore) (atTest : Option Cursor) (_ : Expr) =>
+    atTest.toList ++ xs
+  for (value, expected, count) in [(0,9,3),(1,7,4)] do
+    let s : State := {cursor := some entry.1, regs := [(source,value)]}
+    let out := BigStep.run log entry.2 (.ofStore s.regs) [] 0 g.nodes.size
+    expect (out.pos == ⟨1,5⟩ && out.steps == count && out.log == [⟨1,1⟩] &&
+      out.regs.read localKey == expected && replay p s (List.replicate count .advance) ==
+        some {s with cursor := some out.pos, regs := out.regs.toStore}) "incorrect guarded menu summary"
+  let cut := BigStep.compile p g (fun n => n.pos.pc == 1)
+  let some prefixBlock := cut[0]?.join | throw "missing prefix before the observed guard"
+  let out := BigStep.run log prefixBlock.2 (.empty) [] 0 g.nodes.size
+  expect (out.pos == ⟨1,1⟩ && out.steps == 1 && out.log.isEmpty) "summary crossed an observation"
+
 private def automaticMutants : Test Unit := do
   let some scene := program.findScene? 1003 | throw "missing loop scene"
   let mutate := fun (pc : Nat) (op : Op) =>
@@ -561,6 +589,7 @@ private def plannerEntryTests : Test Unit := do
 def main (_args : List String) : IO Unit := do
   IO.ofExcept plannerEntryTests
   IO.ofExcept forkMutants
+  IO.ofExcept blockTests
   IO.ofExcept automaticMutants
   IO.ofExcept retrySummaries
   IO.ofExcept counterLoop

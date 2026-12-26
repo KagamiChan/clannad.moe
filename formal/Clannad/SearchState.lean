@@ -209,6 +209,25 @@ def FastStore.eval (regs : FastStore) : Expr → Int
     | .and => truth (x != 0 && y != 0)
     | .or => truth (x != 0 || y != 0)
 
+/-- Input scans use the sparse backend. Compare it extensionally so the
+proof also covers stores with shadowed rows and explicit zeroes. -/
+def FastStore.Models (r : FastStore) (s : Store) : Prop :=
+  (∀ slot, r.table.indexOf? slot = none) ∧ ∀ slot, r.read slot = s.read slot
+
+theorem FastStore.Models.write {r : FastStore} {s : Store} (h : r.Models s) (k : Slot) (v : Int) :
+    (r.write k v).Models (s.write k v) := by
+  simp only [FastStore.write, h.1, Models]
+  refine ⟨fun _ => trivial, fun slot => ?_⟩
+  simp only [Store.read_write, ← h.2, FastStore.read, h.1]
+  by_cases eq : slot = k <;> by_cases z : v = 0 <;>
+    simp [eq, z, Std.HashMap.getElem?_erase, Std.HashMap.getElem?_insert]
+  all_goals simp [Ne.symm eq]
+
+theorem FastStore.Models.eval {r : FastStore} {s : Store} (h : r.Models s) (e : Expr) :
+    r.eval e = e.eval s := by
+  induction e <;> simp_all only [FastStore.eval, Expr.eval, h.2]
+  case bin op _ _ _ _ => cases op <;> rfl
+
 structure FastState where
   cursor : Option Cursor := none
   stack : List Cursor := []
