@@ -73,7 +73,7 @@ private def storedProof (p : Program) (db : Corpus) (cache : TracePrefixCache)
     | some checkFrom =>
       let start? := match cachedStart with
         | some s => some s
-        | none => replayStart p run.names (run.slice 0 hit.start) true
+        | none => (replayTraceStarts p run #[hit.start])[hit.start]?
       match start? with
       | none =>
         diag := {diag with sampleRejection := some "invalid trace interval", sampleSource := some "replay/extract", checker := none}
@@ -163,12 +163,7 @@ private abbrev IndexedTask := Task × Array Hit
 
 @[noinline] private def mergePrefixCacheJobs (p : Program) (db : Corpus) (cache : TracePrefixCache)
     (needed : Std.HashMap Nat (Std.HashSet Nat)) : IO TracePrefixCache := do
-  let entries := needed.toArray
-  let jobs ← entries.mapM fun (traceIdx, offsetSet) => do
-    let tape := db.traces[traceIdx]!
-    let offsets := offsetSet.toArray.qsort (· < ·)
-    let job ← IO.asTask (IO.lazyPure fun _ => replayTraceStarts p tape offsets)
-    return (traceIdx, job)
+  let jobs ← launchPrefixCache p db needed
   let mut cache := cache
   for (traceIdx, job) in jobs do
     let computed ← IO.wait job >>= IO.ofExcept
@@ -382,67 +377,35 @@ def Pending.cached (entry : Pending) (title : Path)
     (!entry.task.titleStateOnly &&
       entry.searchedPrefixes.contains (title.state.names,title.moves))
 
-/-- Advance an `EdgeStart` across all run-length encoded `moves` (stored
-newest-first as in `Path.moves`), skipping narration runs in O(1) just like
-`replayTraceStarts`. -/
-@[noinline] private def stepEdgeStart (p : Program) (st : EdgeStart) (a : Action) : Option EdgeStart :=
-  match transition p st.state a with
-  | none => none
-  | some next =>
-    let entry := endingEntry st.state st.entry a
-    let mem := recordChoice p st.choices st.state a
-    let inputs := recordInput st.inputs st.state a
-    some ⟨next, mem, entry, inputs⟩
+private def replayMovesSplit (p : Program) (base : EdgeStart) (moves : Moves) (limit : Nat) :
+    Option (EdgeStart × List Action) := do
+  let tape : Trace := ⟨base.state.names, moves.reverse.toArray⟩
+  let start ← (replayTraceStarts p tape #[limit] base)[limit]?
+  return (start, tape.slice limit (moves.foldl (fun n x => n+x.2) 0))
 
 private def replayMovesFrom (p : Program) (base : EdgeStart) (moves : Moves) :
-    Option EdgeStart := Id.run do
-  let mut st := base
-  for (a, count) in moves.reverse do
-    let mut used := 0
-    while used < count do
-      if a == .advance then
-        if let some pos := st.state.cursor then
-          let room := PackedReplay.before pos ⟨444,0⟩ (p.narrationRoom pos)
-          let n := min room (count - used)
-          if n > 0 then
-            st := {st with state := st.state.afterNarrations pos n}
-            used := used + n
-            continue
-      let some next := stepEdgeStart p st a | return none
-      st := next
-      used := used + 1
-  return some st
+    Option EdgeStart :=
+  let stop := moves.foldl (fun n x => n+x.2) 0
+  (replayTraceStarts p ⟨base.state.names, moves.reverse.toArray⟩ #[stop] base)[stop]?
 
-/-- Advance an `EdgeStart` across the first `limit` actions of run-length
-encoded `moves` (stored newest-first as in `Path.moves`), skipping narration
-runs in O(1), and return the remaining actions after `limit`. -/
-private def replayMovesSplit (p : Program) (base : EdgeStart) (moves : Moves) (limit : Nat) :
-    Option (EdgeStart × List Action) := Id.run do
-  let mut st := base
-  let mut offset := 0
-  let mut tailRev : List Action := []
-  for (a, count) in moves.reverse do
-    let mut used := 0
-    while used < count && offset < limit do
-      if a == .advance then
-        if let some pos := st.state.cursor then
-          let room := PackedReplay.before pos ⟨444,0⟩ (p.narrationRoom pos)
-          let n := min room (min (count - used) (limit - offset))
-          if n > 0 then
-            st := {st with state := st.state.afterNarrations pos n}
-            used := used + n
-            offset := offset + n
-            continue
-      let some next := stepEdgeStart p st a | return none
-      st := next
-      used := used + 1
-      offset := offset + 1
-    if used < count then
-      let rem := count - used
-      for _ in [:rem] do
-        tailRev := a :: tailRev
-  if offset != limit then return none
-  return some (st, tailRev.reverse)
+private abbrev PrefixStarts := Std.HashMap (NameMode × Moves) (Option EdgeStart)
+
+/-- Replay each new tape once for all checkpoint roots. Checkpoint.memory
+only records tagged choices, whereas interval checkers need the full history. -/
+private def checkpointStarts (p : Program) (db : Corpus) (offset : Nat)
+    (starts : PrefixStarts) : IO PrefixStarts := do
+  if offset == db.newPoints.size then return starts
+  let mut needed : Std.HashMap Nat (Std.HashSet Nat) := {}
+  for i in [offset:db.newPoints.size] do
+    let hit := db.newPoints[i]!.2.hit
+    needed := needed.alter hit.trace fun old => some ((old.getD {}).insert hit.start)
+  let cache ← buildPrefixCache p db needed
+  let mut starts := starts
+  for i in [offset:db.newPoints.size] do
+    let cp := db.newPoints[i]!.2
+    if let some start := cache[cp.hit.trace]![cp.hit.start]? then
+      starts := starts.insert (cp.path.state.names, cp.path.moves) (some start)
+  return starts
 
 /-- The final report's condition check for one parent node on the current corpus.
 This reuses the report's lookup and single-node choice evidence, and only
@@ -480,17 +443,29 @@ def retireSatisfied (p : Program) (c : Catalog) (book : Array Guide.Section)
 
 @[noinline] private def solveCheckpointSeeds (p : Program) (graph : Graph) (ret : Array Nat)
     (plans : Array PreparedPlan) (points : Std.HashMap Cursor (Array Checkpoint))
-    (accept : Path → Nat → Bool) (historySites : Std.HashSet Cursor)
+    (accept : Path → Nat → Bool) (task : Task) (prefixes : PrefixStarts)
     (checker : Option String) (diag : SearchDiag) :
     Option (Path × Nat × Nat) × Array Nat × SearchDiag := Id.run do
   let mut remaining : Array Nat := Array.mkArray plans.size 192
   let mut diag := diag
   if points.isEmpty then return (none, remaining, diag)
+  -- Reject using the exact suffix only. Positive evidence still goes through
+  -- the independent full certificate checker.
+  let check := fun (root path : Path) (cut : Nat) =>
+    let quick : Option Bool := do
+      let checkFrom ← task.acceptsFrom
+      let base ← prefixes[(root.state.names, root.moves)]?.join
+      let len := root.moves.foldl (fun n x => n+x.2) 0
+      guard (len ≤ cut)
+      let rest ← (Trace.ofPath path).afterPrefix root
+      let (start, actions) ← replayMovesSplit p base rest.reverse (cut-len)
+      return checkFrom root.state.names start actions path.state
+    quick.getD true && accept path cut
   for planIdx in [:plans.size] do
     let plan := plans[planIdx]!
     let starts := predecessorSeeds graph ret plan.slices[0]! plan.goals[0]! points #[] (·.path)
     if starts.isEmpty then continue
-    let report := searchSlices p graph ret plan.goals plan.slices starts 192 accept historySites
+    let report := searchSlices p graph ret plan.goals plan.slices starts 192 check task.historySites
     diag := diag.merge (SearchDiag.ofReport report starts.size 0 (checker := checker))
     match report.result with
     | .found path cut =>
@@ -503,7 +478,7 @@ def retireSatisfied (p : Program) (c : Catalog) (book : Array Guide.Section)
 
 private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
     (entry : Pending) (points : Std.HashMap Cursor (Array Checkpoint))
-    (sliceCache : SliceCache) :
+    (sliceCache : SliceCache) (sharedPrefixStarts : PrefixStarts) :
     Pending × Option (Path × Nat × Nat) × SearchDiag × Array Nat := Id.run do
   let checker := some entry.task.key.1
   let (entry, plans) := prepareEntryPlans graph ret sliceCache entry
@@ -516,7 +491,7 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
     let stop := tape.moves.foldl (fun n r => n+r.2) 0
     entry.task.accepts ⟨tape.names,tape.slice 0 cut,tape.slice cut stop,path.state⟩
   let (hit, remaining, diag) :=
-    solveCheckpointSeeds p graph ret plans points accept entry.task.historySites checker diag
+    solveCheckpointSeeds p graph ret plans points accept entry.task sharedPrefixStarts checker diag
   return (entry, hit, diag, remaining)
 
 @[noinline] private def solveStateOnlyTitles (p : Program) (graph : Graph) (ret : Array Nat)
@@ -609,7 +584,7 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
 
 @[noinline] private def solveHistoryStateGroup (p : Program) (graph : Graph) (ret : Array Nat)
     (entry : Pending) (plans : Array PreparedPlan) (state : State) (prefixes : Array Path)
-    (remaining : Array Nat) (sharedPrefixStarts : Std.HashMap (NameMode × Moves) (Option EdgeStart))
+    (remaining : Array Nat) (sharedPrefixStarts : PrefixStarts)
     (accept : Path → Nat → Bool) (checker : Option String) (diag : SearchDiag) :
     Pending × Option (Path × Nat × Nat) × Array Nat × SearchDiag := Id.run do
   let mut entry := entry
@@ -617,7 +592,7 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
   let mut diag := diag
   let found := fun (path : Path) (cut : Nat) =>
     some (path,cut,path.moves.foldl (fun n x => n+x.2) 0)
-  let mut prefixStarts : Std.HashMap (NameMode × Moves) (Option EdgeStart) := {}
+  let mut prefixStarts : PrefixStarts := {}
   let mut allQualified := true
   let mut anyCompletions := false
   for planIdx in [:plans.size] do
@@ -694,7 +669,7 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
 def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
     (entry : Pending) (points : Std.HashMap Cursor (Array Checkpoint)) (titles : Array Path)
     (sliceCache : SliceCache := {})
-    (sharedPrefixStarts : Std.HashMap (NameMode × Moves) (Option EdgeStart) := {})
+    (sharedPrefixStarts : PrefixStarts := {})
     (sharedSuffixCache : SharedSuffixCache := {})
     (guardMask : TitleGuardMask := titleGuardMask p)
     (prePointsRemaining : Option (Array Nat) := none)
@@ -734,7 +709,7 @@ def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
     if (points.isEmpty || prePointsRemaining.isSome) && dedupTitles.isEmpty then return (entry,none,diag)
     let (hit, remaining, nextDiag) := match prePointsRemaining with
       | some rem => (none, rem, diag)
-      | none => solveCheckpointSeeds p graph ret plans points accept entry.task.historySites checker diag
+      | none => solveCheckpointSeeds p graph ret plans points accept entry.task sharedPrefixStarts checker diag
     if hit.isSome || dedupTitles.isEmpty then return (entry, hit, nextDiag)
     return solveStateOnlyTitles p graph ret entry plans dedupTitles remaining sharedSuffixCache accept checker nextDiag
   -- Remove roots already retired by this task. History-sensitive tasks keep every prefix.
@@ -743,7 +718,7 @@ def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
   -- History-sensitive tasks: run non-title checkpoint seeds through searchSlices
   -- first, tracking each plan's remaining expansion budget for uncached title states.
   let (hit?, remaining, nextDiag) :=
-    solveCheckpointSeeds p graph ret plans points accept entry.task.historySites checker diag
+    solveCheckpointSeeds p graph ret plans points accept entry.task sharedPrefixStarts checker diag
   diag := nextDiag
   if let some hit := hit? then return (entry, some hit, diag)
   if eligible.isEmpty then return (entry, none, diag)
@@ -826,8 +801,8 @@ links in `TitleRoots.parents`, avoiding repeated full-prefix replays across
 history-sensitive tasks. -/
 private def ensureEdgeStarts (p : Program)
     (parents : Std.HashMap (NameMode × Moves) ((NameMode × Moves) × Moves))
-    (cache : Std.HashMap (NameMode × Moves) (Option EdgeStart))
-    (roots : Array Path) : IO (Std.HashMap (NameMode × Moves) (Option EdgeStart)) := do
+    (cache : PrefixStarts)
+    (roots : Array Path) : IO PrefixStarts := do
   -- Collect missing keys along parent chains in topological (parent-first) order.
   let mut needed : Array (NameMode × Moves) := #[]
   let mut queued : Std.HashSet (NameMode × Moves) := {}
@@ -836,11 +811,9 @@ private def ensureEdgeStarts (p : Program)
     if cache.contains startKey || queued.contains startKey then continue
     let mut chain : Array (NameMode × Moves) := #[]
     let mut cur := startKey
-    let mut steps := 0
-    while !cache.contains cur && !queued.contains cur && steps < 64 do
+    while !cache.contains cur && !queued.contains cur do
       chain := chain.push cur
       queued := queued.insert cur
-      steps := steps + 1
       match parents[cur]? with
       | some (parentKey, _) => cur := parentKey
       | none => break
@@ -1001,7 +974,7 @@ private structure DiscoverState where
   advanceNanos : Nat := 0
   solveNanos : Nat := 0
   sliceCache : SliceCache := {}
-  edgeStarts : Std.HashMap (NameMode × Moves) (Option EdgeStart) := {}
+  edgeStarts : PrefixStarts := {}
   deferredTitles : Array (State × Path) := #[]
   sharedSuffixCache : SharedSuffixCache := {}
   classes : PlanClasses := {}
@@ -1077,7 +1050,7 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
 
 @[noinline] private def runPointJobs (p : Program) (graph : Graph) (ret : Array Nat)
     (idx : Tags) (d : Discovery) (points : Std.HashMap Cursor (Array Checkpoint))
-    (sliceCache : SliceCache) (uncovered retry : Array Pending) (frontierLimited noRoots : Bool) :
+    (sliceCache : SliceCache) (edgeStarts : PrefixStarts) (uncovered retry : Array Pending) (frontierLimited noRoots : Bool) :
     IO (Discovery × Array Pending × Array AfterPoints × Bool) := do
   let mut d := d
   let mut retry := retry
@@ -1090,7 +1063,7 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
     for entry in uncovered do
       if entry.task.titleStateOnly then
         ptJobs := ptJobs.push (some (← IO.asTask (IO.lazyPure fun _ =>
-          solvePointsOnly p graph ret entry points sliceCache)))
+          solvePointsOnly p graph ret entry points sliceCache edgeStarts)))
       else
         ptJobs := ptJobs.push none
     for (entry, job?) in uncovered.zip ptJobs do
@@ -1160,11 +1133,11 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
   let mut sliceCache := st.sliceCache
   if !plansToPrepare.isEmpty then
     sliceCache ← populateSliceCache graph ret sliceCache plansToPrepare
+  let mut edgeStarts ← checkpointStarts p db st.pointOffset st.edgeStarts
   let (afterPoints, retry, postPoints, pointAdded) ←
-    runPointJobs p graph ret idx partitioned points sliceCache uncovered retry frontier.limited keyedStateRoots.isEmpty
+    runPointJobs p graph ret idx partitioned points sliceCache edgeStarts uncovered retry frontier.limited keyedStateRoots.isEmpty
   let (readyUncovered, sharedSuffixCache, classes) ←
     prepareSharedSuffixes p graph ret sliceCache keyedStateRoots postPoints st.sharedSuffixCache st.classes
-  let mut edgeStarts := st.edgeStarts
   if readyUncovered.any (fun (e, _) => !e.task.titleStateOnly && e.task.acceptsFrom.isSome) then
     edgeStarts ← ensureEdgeStarts p frontier.parents edgeStarts roots
   let mut workers := #[]
@@ -1292,7 +1265,7 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
   let (db, phaseCache) ← if pass == .inventory then
       entryInventories p graph cg pending idx db phaseCache
     else pure (db, phaseCache)
-  let points := if pass == .title then #[] else db.newPoints.map (·.2.path)
+  let points := if pass == .title then #[] else db.newPoints.filterMap (cg.checkpointPort graph ·.2.path)
   let prepared := pending.map fun task =>
     let plans := task.plans.mergeSort (fun x y => x.length ≥ y.length)
     let accept : Path → Nat → Bool := match task.acceptsFrom with

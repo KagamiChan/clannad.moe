@@ -562,31 +562,29 @@ private abbrev SuffixNode := FastPath × Nat × Nat × Bool × List (Cursor × N
   let children := actions.filterMap (stepSearchChild p g ret sl n goal historySites stage cut root visits path)
   (children.mergeSort (·.1 ≤ ·.1)).map (·.2) ++ pending
 
-@[noinline] private def initSearchPending (slots : SlotTable) (starts : Array Path) : List SearchNode := Id.run do
-  let mut pending : List SearchNode := []
-  for i in [:starts.size] do
-    let root := starts.size - 1 - i
-    pending := (FastPath.ofPath starts[root]! slots,0,0,true,root,([] : List (Cursor × Nat))) :: pending
-  return pending
-
 /-- Search prioritizes reachable prefixes closest to the first goal. A rejected
 candidate does not finish the search. Only the caller's checker admits evidence.
 All initial roots share one budget; roots are consumed in order. -/
 def searchSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Observation)
     (slices : Array Slice) (starts : Array Path) (budget : Nat)
-    (accept : Path → Nat → Bool := fun _ _ => true)
+    (accept : Path → Path → Nat → Bool := fun _ _ _ => true)
     (historySites : Std.HashSet Cursor := {}) : SearchReport := Id.run do
   -- A rejection can depend on the full witness prefix, even at identical states.
   let mut rejected := Array.mkArray starts.size false
   if slices.size != goals.size then
     return { result := .exhausted, exhausted := 0, rejected, missingGoal := true, goalCount := goals.size }
-  let mut pending := initSearchPending g.slots starts
+  let mut pending : List SearchNode := []
+  let mut nextRoot := 0
   let mut seen : Std.HashSet Key := {}
   let mut expanded := 0
   let mut popped := 0
   let mut rejections := 0
   let mut furthest := 0
-  while !pending.isEmpty do
+  -- DFS drains one root before the next. Materialize only roots we visit.
+  while !pending.isEmpty || nextRoot < starts.size do
+    if pending.isEmpty then
+      pending := [(FastPath.ofPath starts[nextRoot]! g.slots,0,0,true,nextRoot,[])]
+      nextRoot := nextRoot + 1
     let (path,stage,cut,initial,root,visits) := pending.head!
     popped := popped + 1
     if popped > (budget+1)*64 then
@@ -595,7 +593,7 @@ def searchSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Obse
     furthest := max furthest stage
     if stage == goals.size then
       let path := path.toPath
-      if accept path cut then
+      if accept starts[root]! path cut then
         return { result := .found path cut, exhausted := root, rejected, goalCount := goals.size, furthest := furthest, expanded := expanded, checkerRejections := rejections }
       rejections := rejections+1
       rejected := rejected.set! root true
@@ -634,15 +632,18 @@ def searchSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Obse
 
 @[noinline] private def pushSuffixEntries (p : Program) (g : Graph) (sl : Slice)
     (path : FastPath) (stage cut : Nat) (visits : List (Cursor × Nat))
-    (pending : List SuffixNode) : List SuffixNode := Id.run do
+    (pending : List SuffixNode) : List SuffixNode × RegMask := Id.run do
   let mut acc := pending
+  let mut guards := RegMask.empty
   for i in [:p.entries.size] do
     let id := g.vertex ⟨p.entries[i]!.scene, 0⟩
     if sl.distance[id]! > g.nodes.size then continue
+    -- Include failed guards too, but only for entries that can reach the goal.
+    guards := guards.or (readsMask g.slots p.entries[i]!.guard)
     if let some state := path.state.enter p i then
       let next : FastPath := ⟨state, push path.moves (.enter i)⟩
       acc := (next, stage, cut, false, visits, RegMask.empty) :: acc
-  return acc
+  return (acc, guards)
 
 @[inline] private def stepSuffixChild (p : Program) (g : Graph) (ret : Array Nat)
     (sl : Slice) (n : Node) (goal : Observation) (historySites : Std.HashSet Cursor)
@@ -680,7 +681,7 @@ def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Ar
   let mut pending : List SuffixNode := [(FastPath.ofPath {state := titleState} g.slots, 0, 0, true, ([] : List (Cursor × Nat)), RegMask.empty)]
   let mut seen : Std.HashSet Key := {}
   let mut completions : Array SuffixCompletion := #[]
-  let mut footprint := (titleGuardMask p).bits
+  let mut footprint := RegMask.empty
   for goal in goals do
     for (e,_) in goal.branch.toList ++ goal.scope.toList do
       footprint := footprint.or (readsMask g.slots e)
@@ -706,7 +707,9 @@ def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Ar
       continue
     if path.state.cursor.isNone then
       if initial then
-        pending := pushSuffixEntries p g slices[stage]! path stage cut visits pending
+        let (next, guards) := pushSuffixEntries p g slices[stage]! path stage cut visits pending
+        pending := next
+        footprint := footprint.or guards
       continue
     let some (path, id) := path.skipCues g | continue
     let sl := slices[stage]!
@@ -813,14 +816,14 @@ def findPrepared (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Obse
     (slices : Array Slice) (starts : Array Path) (budget : Nat)
     (accept : Path → Nat → Bool := fun _ _ => true) (historySites : Std.HashSet Cursor := {})
     (evolveTitles := true) : Result := Id.run do
-  let result := (searchSlices p g ret goals slices starts budget accept historySites).result
+  let result := (searchSlices p g ret goals slices starts budget (fun _ => accept) historySites).result
   if !evolveTitles || (result matches .found ..) then return result
   let (evolved,cut) := titlePrefixes p starts budget
   let unfinished := match result with
     | .exhausted => if cut then Result.limit budget 0 else result
     | _ => result
   if evolved.isEmpty then return unfinished
-  match (searchSlices p g ret goals slices evolved budget accept historySites).result with
+  match (searchSlices p g ret goals slices evolved budget (fun _ => accept) historySites).result with
   | .exhausted => return unfinished
   | other => return other
 

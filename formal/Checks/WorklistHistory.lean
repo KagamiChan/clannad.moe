@@ -70,6 +70,16 @@ private def traceStartTests : IO Unit := do
     unless actual.map snapshot == expected.map snapshot &&
       actual.map (·.state) == replay p {names := tape.names} history do
       throw (IO.userError s!"cached trace start differs from ordinary replay at offset {offset}")
+  -- Resume inside a narration run with the same VM but different saved histories.
+  let some base := starts[4]? | throw (IO.userError "missing mid-run snapshot")
+  let rest : Trace := ⟨tape.names, #[(.advance,2),(.choose 1,1)]⟩
+  let some expected := starts[7]? | throw (IO.userError "missing reference menu")
+  for saved in [none, some [(base.state,0)]] do
+    let seed := {base with choices := {base.choices with saved}}
+    let some endPos := (replayTraceStarts p rest #[2,3] seed)[3]?
+      | throw (IO.userError "resumed replay lost the menu")
+    unless snapshot endPos == snapshot {expected with choices := {expected.choices with saved}} do
+      throw (IO.userError "resumed interval confused saved histories or crossed a run boundary")
   let hasEntry := fun i => (starts[i]?.bind (·.entry)).isSome
   unless hasEntry 8 && !hasEntry 9 && hasEntry 11 && !hasEntry 12 do
     throw (IO.userError "common-ending entry did not reset on title entry or interrupt")
@@ -246,6 +256,24 @@ private def slicedHistoryTest : IO Unit := do
     unless starts.size == 2 do throw (IO.userError "lost a converged search prefix")
     unless findPrepared p graph ret #[goal] slices starts 100 accept matches .found .. do
       throw (IO.userError "candidate rejection masked another reachable history")
+  let mut prefixes : Std.HashMap (NameMode × Moves) (Option EdgeStart) := {}
+  let mut roots : Array Checkpoint := #[]
+  for path in #[a,b] do
+    let some edge := replayStart p path.state.names (expand path.moves) true
+      | throw (IO.userError "unreachable checkpoint")
+    prefixes := Std.HashMap.insert prefixes (path.state.names, path.moves) (some edge)
+    roots := roots.push ⟨path, {}, ⟨3,4,roots.size⟩, []⟩
+  let task : Task := {
+    key := ("choiceRef", "converged")
+    plans := [[goal]]
+    covered := fun _ => false
+    accepts := fun cert => cert.history == expand b.moves && cert.actions == [.choose 0]
+    acceptsFrom := some fun _ edge actions _ =>
+      edge.inputs == [(⟨1,0⟩,.choose 1)] && actions == [.choose 0] }
+  let (_, hit, diag) := solvePending p graph ret {task} (({} : Std.HashMap _ _).insert goal.cursor roots)
+    #[] {} prefixes
+  unless hit.map (·.1.moves) == some (push b.moves (.choose 0)) && diag.checkerRejections > 0 do
+    throw (IO.userError "cached rejection hid the later witness with identical registers")
   let relevant := Std.HashSet.ofList [Cursor.mk 1 0]
   unless findPrepared p graph ret #[goal] slices #[start] 100 accept relevant matches .found .. do
     throw (IO.userError "slice merged a relevant choice before its guard")
@@ -337,11 +365,9 @@ def worklistHistoryTest (sections : Array Guide.Section) (table : Guide.Menus) (
   let parityTask ← IO.asTask (acceptsFromParityTest sections table db)
   let inventoryTask ← IO.asTask (inventoryProfileTestLogs sections table db runs)
   let unitRes ← (do
-    traceStartTests
     sliceCacheTest
     multiHitReplayCacheTest
     entryCoverageTest
-    slicedHistoryTest
     savedProfileTest
     bridgeRunTest
   ).toBaseIO
@@ -781,7 +807,8 @@ private def checkSuffixClasses : IO Unit := do
   let scene := Scene.mk 1 #[] (.flat #[
     ⟨1,.test (.read guardSlot) 3⟩, ⟨2,.set erased (.lit 0)⟩,
     ⟨3,.set ⟨.f,0⟩ (.lit 4)⟩, ⟨4,.returnmenu⟩])
-  let p := Program.mk [scene] #[⟨1,1,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  let unrelated := Scene.mk 2 #[] (.flat #[⟨5,.returnmenu⟩])
+  let p := Program.mk [scene,unrelated] #[⟨1,1,.lit 1⟩,⟨2,2,.read untouched⟩] ⟨.g,0⟩ #[] #[]
   let goal : Observation := ⟨⟨1,2⟩,some .advance,none,none,0⟩
   let g := buildGraph p #[goal]
   let ret := g.returnDistances
@@ -807,6 +834,8 @@ private def checkSuffixClasses : IO Unit := do
 with identical `(goals, historySites)` share one precomputed `SuffixSearchReport`,
 evaluate their distinct checkers accurately with `graftMoves`, and retire the state. -/
 def checkSharedSuffixCacheAcrossTasks : IO Unit := do
+  traceStartTests
+  slicedHistoryTest
   checkReturnPorts
   checkSuffixClasses
   let code := Code.flat #[

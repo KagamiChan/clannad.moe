@@ -591,7 +591,10 @@ def refreshOpenGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters :
     Std.HashSet.ofList ((chapters.flatMap fun ch => eventRoleFindings p graph c ch proved).toList.filterMap fun f =>
       if f.status == "EVIDENCE_GAP" then some f.id else none)
   let guidanceGaps := Thunk.mk fun _ =>
-    Std.HashSet.ofList ((routeGuidanceFindings p graph c book table db opts.sectionId).toList.filterMap fun f =>
+    let openIds := Std.HashSet.ofList (previous.toList.filterMap fun (kind, id) =>
+      if kind == "routeGuidance" then some id else none)
+    let rows := routeGuidanceFindings p graph c book table db opts.sectionId openIds.contains
+    Std.HashSet.ofList (rows.toList.filterMap fun f =>
       if f.status == "EVIDENCE_GAP" then some f.id else none)
   let saveBindingsGaps : Thunk (Std.HashSet (String × String)) := Thunk.mk fun _ =>
     if opts.sectionId.isNone then

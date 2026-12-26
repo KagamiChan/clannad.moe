@@ -528,13 +528,14 @@ def endingEntry (s : State) (entry : Option State) (a : Action) : Option State :
 /-- Replay sorted prefix boundaries in one pass using `Solver.FastState`,
 materializing `State` only when recording requested prefix offsets,
 `endingEntry`, or choice states. -/
-def replayTraceStarts (p : Program) (tape : Trace) (offsets : Array Nat) :
+def replayTraceStarts (p : Program) (tape : Trace) (offsets : Array Nat)
+    (base : EdgeStart := ⟨{names := tape.names}, {}, none, []⟩) :
     Std.HashMap Nat EdgeStart := Id.run do
   let mut out : Std.HashMap Nat EdgeStart := {}
-  let mut s : FastState := FastState.empty p.sceneTable.slotTable tape.names
-  let mut mem : Choices := {}
-  let mut entry : Option State := none
-  let mut inputs : List (Cursor × Action) := []
+  let mut s := FastState.ofState base.state p.sceneTable.slotTable
+  let mut mem := base.choices
+  let mut entry := base.entry
+  let mut inputs := base.inputs
   let mut offset := 0
   let mut run := 0
   let mut used := 0

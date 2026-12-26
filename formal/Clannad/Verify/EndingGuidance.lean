@@ -259,7 +259,8 @@ private def hallway (ev : Evidence) : Check String := do
   unless [0,1,2].all outcomes.contains do gap "need zero, one and two calls without a separate failure"
   return s!"checked both April 26 routes, {skips} April 25 skips and the ending with zero, one and two hallway calls"
 
-def findings (ev : Evidence) (table : Guide.Menus) (sectionId : Option String) : Array Finding := Id.run do
+def findings (ev : Evidence) (table : Guide.Menus) (sectionId : Option String)
+    (wanted : String → Bool := fun _ => true) : Array Finding := Id.run do
   unless table.optionLinks.isSome do return #[]
   let chapter := sectionId.bind (ev.c.chapters[·]?)
   let includes := fun (scene line : Nat) =>
@@ -267,17 +268,17 @@ def findings (ev : Evidence) (table : Guide.Menus) (sectionId : Option String) :
       (n.scriptPoints.getD #[]).any fun p => p.line == line && (sceneId p.scene).toOption == some scene
   let mut rows := #[]
   if chapter.all (·.route == "gunfight") then
-    rows := rows.push (report "endings/baseball" (baseball ev))
+    rows := pushReport rows wanted "endings/baseball" (fun _ => (baseball ev))
   if includes 423 619 then
-    rows := rows.push (report "endings/forbidden" (forbidden ev table))
+    rows := pushReport rows wanted "endings/forbidden" (fun _ => (forbidden ev table))
   if chapter.all (·.route == "fujibayashi") then
-    rows := rows.push (report "endings/confession" (confession ev))
+    rows := pushReport rows wanted "endings/confession" (fun _ => (confession ev))
   if chapter.all (·.route == "kappei") || includes 420 142 then
-    rows := rows.push (report "endings/lodging" (kappei ev))
+    rows := pushReport rows wanted "endings/lodging" (fun _ => (kappei ev))
   if chapter.all (·.route == "tomoyo") || includes 420 142 || includes 418 604 then
-    rows := rows.push (report "endings/cat" (cat ev))
+    rows := pushReport rows wanted "endings/cat" (fun _ => (cat ev))
   if chapter.all (·.route == "fuuko") || includes 6424 643 || includes 6425 668 || includes 6426 535 then
-    rows := rows.push (report "endings/hallway" (hallway ev))
+    rows := pushReport rows wanted "endings/hallway" (fun _ => (hallway ev))
   return rows
 
 end Clannad.Verify.RouteGuidance.EndingGuidance

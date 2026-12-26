@@ -380,23 +380,31 @@ private def searchChunk (p : Program) (g : Graph) (cg : CallGraph)
       curProjMask := mask
       curProj := proj
       let key := (i,stage,path.state.stack,proj,visits)
-      if seen.contains key then continue
-      seen := seen.insert key
+      let (visited, nextSeen) := seen.containsThenInsert key
+      seen := nextSeen
+      if visited then continue
     let edges := cg.succ[i]!
     let singleAction := actions.length == 1
     let keepProj := curProjValid && !regsChangedForMask table n.ins.op path.state.stack.isEmpty curProjMask
     let childProjMask := if keepProj then curProjMask else RegMask.empty
     let childProj := if keepProj then curProj else []
+    -- A deterministic transition owns its input. Release the loop's reference
+    -- before executing a write so both dense register arrays can update in place.
+    let mut parent := path
     for a in actions do
-      let hit := path.state.matches goal a
-      let some state := path.state.execute p n.pos n.ins.op a | continue
-      let next : FastPath := ⟨state,push path.moves a⟩
-      let cut := if hit && stage == 0 then path.moves.foldl (fun k x => k+x.2) 0 else cut
+      let ⟨before,moves⟩ := parent
+      if singleAction then parent := default
+      let hit := before.matches goal a
+      let some state := before.execute p n.pos n.ins.op a | continue
+      let next : FastPath := ⟨state,push moves a⟩
+      let cut := if hit && stage == 0 then moves.foldl (fun k x => k+x.2) 0 else cut
       if hit && stage+1 == goals.size then
         if accept next.toPath cut then return .found next.toPath
         continue
+      -- A test falls through on success. Equal destinations have identical
+      -- graph edges, so no second evaluation of the guard is necessary.
       let branch := match n.ins.op with
-        | .test e _ => if path.state.regs.eval e != 0 then 0 else 1
+        | .test .. => if state.cursor == some {n.pos with pc := n.pos.pc+1} then 0 else 1
         | _ => 0
       let nextNode := if n.ins.op == .ret && edges.length > 1 then do
           let pos ← state.cursor
@@ -442,15 +450,19 @@ private partial def searchEntryLoop (p : Program) (g : Graph) (cg : CallGraph)
     searchEntryLoop p g cg phases goals history skip accept cancel chunkLimit next remaining
   | result => return result
 
+/-- Resolve each checkpoint's return ports once per corpus snapshot, before
+any phase-specific projection. Preserve input order and the concrete stack. -/
+def CallGraph.checkpointPort (cg : CallGraph) (g : Graph) (start : Path) : Option (Nat × Path) := do
+  let pos ← start.state.cursor
+  let i ← cg.ids[(g.vertex pos, (ports g start.state.stack).val)]?
+  return (i, start)
+
 private def seedEntry (p : Program) (g : Graph) (cg : CallGraph) (goalsArr : Array Observation)
-    (phases : Array Phase) (titles checkpoints : Array Path) : EntryFrontier := Id.run do
+    (phases : Array Phase) (titles : Array Path) (checkpoints : Array (Nat × Path)) : EntryFrontier := Id.run do
   let mut pending : Array SearchItem := #[]
   let mut nextOrder := 0
   let mut distinct : Std.HashSet (Nat × List Cursor × List (Nat × Int)) := {}
-  for start in checkpoints do
-    let some pos := start.state.cursor | continue
-    let id := g.vertex pos
-    let some i := cg.ids[(id,(ports g start.state.stack).val)]? | continue
+  for (i, start) in checkpoints do
     if phases[0]!.reprs[i]! != i+1 then continue
     let path := FastPath.ofPath start g.slots
     let mask := phases[0]!.live[i]!
@@ -484,7 +496,7 @@ private inductive EntryProgress
 /-- Build one plan's search. Each call raises its cumulative fuel limit.
 Only one worker owns the plan at a time, with a join between tiers. -/
 def newEntrySearch (p : Program) (g : Graph) (cg : CallGraph) (goals : List Observation)
-    (titles checkpoints : Array Path) (history : Std.HashSet Cursor) (skip : Bool)
+    (titles : Array Path) (checkpoints : Array (Nat × Path)) (history : Std.HashSet Cursor) (skip : Bool)
     (accept : Path → Nat → Bool) (phaseCache : PhaseCache := {})
     (cancel : Option PlanPriority := none) : IO (Nat → IO (Option Path)) := do
   let progress ← IO.mkRef EntryProgress.fresh
