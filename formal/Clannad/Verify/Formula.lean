@@ -236,6 +236,151 @@ private theorem estimate_sound (events : FormulaEvents) (read : Nat → Option I
         ih xs.attach[i] false (by simpa only [Bool.not_eq_true] using h i hi)
   · exact fun ⟨i,hi,v⟩ => ⟨i,hi,ih _ true v⟩
 
+namespace FormulaArms
+
+/-- The additional chapter guard can restrict a physical variant to the
+positive outcome. Only that implication licenses a missing negative arm. -/
+private def forced (z : CardSite) (e : Expr) : Bool :=
+  match z.site.scope with
+  | some (.bin .and (.bin .ne a (.lit 0)) _,true) => a == e
+  | _ => false
+
+private theorem forced_sound {z : CardSite} {e : Expr} {s : State} {m : Choices}
+    (h : forced z e = true) (hit : z.matches s .advance m = true) : e.eval s.regs ≠ 0 := by
+  unfold forced at h
+  split at h <;> simp at h
+  subst e
+  rename_i eq
+  intro zero
+  simp [CardSite.matches,Observation.matches,eq,Expr.eval,zero,truth] at hit
+
+private def arm (z : CardSite) (e : Expr) (b : Bool) (g : CardSite) :=
+  decide (g = {z with id := g.id, site := {z.site with stage := g.site.stage, branch := some (e,b)}})
+
+private def side (z : CardSite) (e : Expr) (b : Bool) (gs : Array CardSite) :=
+  let localArms := gs.filter (·.site.cursor == z.site.cursor)
+  (localArms.size == 1 || (localArms.isEmpty && !b && forced z e)) &&
+    localArms.all (arm z e b)
+
+private theorem side_sound {z : CardSite} {e : Expr} {b : Bool} {gs : Array CardSite}
+    (ok : side z e b gs = true) {s : State} {m : Choices}
+    (hit : z.matches s .advance m = true) :
+    gs.any (·.matches s .advance m) = ((e.eval s.regs != 0) == b) := by
+  have cur : s.cursor = some z.site.cursor := by
+    simp only [CardSite.matches,Observation.matches,Bool.and_eq_true,beq_iff_eq] at hit
+    exact hit.1.1.1.1.1.1
+  simp only [side,Bool.and_eq_true,Bool.or_eq_true,beq_iff_eq,Array.all_eq_true_iff_forall_mem] at ok
+  have spec : ∀ g ∈ gs.filter (·.site.cursor == z.site.cursor),
+      g.matches s .advance m = ((e.eval s.regs != 0) == b) := by
+    intro g hg
+    have eq := of_decide_eq_true (ok.2 g hg)
+    rw [eq]
+    simp only [CardSite.matches,Observation.matches,Bool.and_eq_true] at hit
+    simp [CardSite.matches,Observation.matches,hit.1.1.1.1,hit.1.1.2,hit.1.2,hit.2]
+  apply Bool.eq_iff_iff.mpr
+  rw [Array.any_eq_true']
+  constructor
+  · rintro ⟨g,hg,h⟩
+    have same : z.site.cursor = g.site.cursor := by
+      simp only [CardSite.matches,Observation.matches,cur,Bool.and_eq_true,beq_iff_eq,
+        Option.some.injEq] at h
+      exact h.1.1.1.1.1.1
+    exact (spec g (Array.mem_filter.mpr ⟨hg,beq_iff_eq.mpr same.symm⟩)).symm.trans h
+  · intro pass
+    rcases ok.1 with one | ⟨⟨_,neg⟩,force⟩
+    · let xs := gs.filter (·.site.cursor == z.site.cursor)
+      have lt : 0 < xs.size := by simp [xs,one]
+      have mem := Array.getElem_mem lt
+      exact ⟨_,(Array.mem_filter.mp mem).1,(spec _ mem).trans pass⟩
+    · simp [forced_sound force hit,show b = false by simpa using neg] at pass
+
+/-- VM sources for predicates presented away from their test. Anchor these
+independently of the guide so moving both children cannot change the test. -/
+def source : Cursor → Cursor
+  | ⟨1004,574⟩ | ⟨425,3⟩ | ⟨6425,3⟩ | ⟨426,4⟩ | ⟨6426,4⟩ => ⟨424,8⟩
+  | ⟨423,302⟩ | ⟨6423,461⟩ => ⟨423,10⟩
+  | ⟨421,151⟩ => ⟨421,159⟩
+  | ⟨419,107⟩ => ⟨419,199⟩
+  | ⟨6800,7486⟩ | ⟨6800,7502⟩ => ⟨6800,7485⟩
+  | x => x
+
+def project (x : Cursor) (e : Expr) : Option Expr :=
+  match x with
+  | ⟨7400,223⟩ => (conjuncts e)[1]?
+  | ⟨424,376⟩ => (conjuncts e)[0]?
+  | ⟨6800,7485⟩ => (conjuncts e)[0]?.bind fun a => (disjuncts a)[1]?
+  | _ => some e
+
+def inverted (x : Cursor) := x == ⟨7400,223⟩ || x == ⟨4505,340⟩
+
+def check (p : Program) (c : Catalog) (n : Guide.Node) (z : CardSite) (e term : Expr) :=
+  let x := source z.site.cursor
+  Planner.guardAt p x e x.pc && project x e == some term &&
+    side z term true (formulaGuards c n (!inverted x)) &&
+    side z term false (formulaGuards c n (inverted x))
+
+/-- Evaluate the cited VM test with the card's store. At a direct test
+this is the actual next step. A projected arm tracks only its selected
+subexpression. History-formula truth still requires independent replay. -/
+theorem check_sound {p : Program} {c : Catalog} {n : Guide.Node} {z : CardSite} {e term : Expr}
+    (ok : check p c n z e term = true) {s : State} {m : Choices}
+    (hit : z.matches s .advance m = true) :
+    let x := source z.site.cursor
+    project x e = some term ∧
+    (∃ d, x.pc+1 < d ∧ transition p {s with cursor := some x} .advance =
+      some {s with cursor := some ⟨x.scene,if e.eval s.regs != 0 then x.pc+1 else d⟩}) ∧
+    ∀ b, (formulaGuards c n b).any (·.matches s .advance m) =
+      ((term.eval s.regs != 0) == (b != inverted x)) := by
+  simp only [check,Bool.and_eq_true,beq_iff_eq] at ok
+  obtain ⟨⟨⟨guard,proj⟩,yes⟩,no⟩ := ok
+  refine ⟨proj,Planner.guard_step guard rfl,?_⟩
+  have pos := side_sound yes hit
+  have neg := side_sound no hit
+  intro b
+  cases h : inverted (source z.site.cursor) <;> cases b <;> rw [h] at pos neg
+  · exact neg
+  · exact pos
+  · exact pos
+  · exact neg
+
+/-- Staged outcomes, a short-circuit chain and arms with additional
+choice prerequisites retain their existing witness checks. -/
+private def separate (z : CardSite) : Bool :=
+  match z.site.cursor with
+  | ⟨6428,169⟩ | ⟨6428,1356⟩ => true
+  | ⟨6430,pc⟩ => [431,603,692,861,944,1140,1304,1539,1609,1818].contains pc
+  | ⟨1430,539⟩ | ⟨6418,230⟩ | ⟨1517,74⟩ => true
+  | ⟨7400,223⟩ => z.site.stage == 0
+  | _ => false
+
+def invalid (p : Program) (c : Catalog) (n : Guide.Node) : Bool := Id.run do
+  let parents := sitesFor c n.id
+  -- Only physical conditions have a parent to partition. Synthetic
+  -- formulas with child witnesses alone still use replay.
+  if parents.isEmpty then return n.kind == "condition" || n.scriptPoints.isSome
+  if parents.all separate then return false
+  let yes := formulaGuards c n true
+  let no := formulaGuards c n false
+  let mapped := yes ++ no
+  let some left := yes[0]? | return true
+  let some right := no[0]? | return true
+  unless left.id != right.id && yes.all (·.id == left.id) && no.all (·.id == right.id) &&
+      mapped.size == ((children c n).flatMap (sitesFor c)).size do return true
+  if mapped.any (fun g => !parents.any (·.site.cursor == g.site.cursor)) then
+    return true
+  for z in parents do
+    let x := source z.site.cursor
+    for loc in [z.site.cursor,x] do
+      unless (p.fetch loc).map Instr.op == (Generated.program.fetch loc).map Instr.op do return true
+    let some (.test e _) := (p.fetch x).map Instr.op | return true
+    let some term := project x e | return true
+    unless z.site.branch.isNone && z.site.action.isNone &&
+        (c.conditionTests[n.id]?.getD #[]).contains (z.site,term) &&
+        check p c n z e term do return true
+  return false
+
+end FormulaArms
+
 namespace FormulaFork
 
 /-- The guard's read set determines the quotient, independently of the
@@ -354,7 +499,8 @@ def invalid (p : Program) (c : Catalog) (n : Guide.Node) (f : Guide.ConditionFor
   let yes := formulaGuards c n true
   unless parents.any (fun g => progressTest g.site.cursor) ||
       yes.any (fun g => progressTest g.site.cursor) ||
-      (formulaGuards c n false).any (fun g => progressTest g.site.cursor) do return false
+      (formulaGuards c n false).any (fun g => progressTest g.site.cursor) do
+    return FormulaArms.invalid p c n
   let #[parent] := parents | return true
   let #[arm] := yes | return true
   let first := parent.site.cursor
@@ -449,7 +595,7 @@ def formulaFindings (p : Program) (c : Catalog) (n : Guide.Node) (db : Corpus) :
     let line := (p.fetch bad.cursor).map (·.line) |>.getD 0
     return #[row "ERROR" s!"trace {bad.hit.trace} step {bad.hit.start} seen{bad.cursor.scene}:{line} took {outcome}, formula returned {!outcome}" (some bad.hit.stop)]
   if FormulaFork.invalid p c n f then
-    return #[row "ERROR" "formula or mapped arms disagree with the VM progress tests" none]
+    return #[row "ERROR" "formula or mapped arms disagree with the VM tests" none]
   for b in [true,false] do
     if refuteReachableFormula p c n b then
       return #[row "ERROR" s!"no reachable state can satisfy the {b} formula witness at a mapped guard" none]
