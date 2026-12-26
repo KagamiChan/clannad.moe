@@ -1,3 +1,4 @@
+import Clannad.HiddenOutcome
 import Clannad.HiddenDispatch
 import Clannad.Quiz
 import Clannad.Verify
@@ -234,17 +235,21 @@ def localJoins : List HiddenJoin := [
   ⟨(424,249),(424,989)⟩, ⟨(425,1663),(426,271)⟩, ⟨(425,1758),(426,271)⟩,
   ⟨(4418,532),(4418,855)⟩, ⟨(4418,576),(4418,855)⟩]
 
+def localObservers (c : Catalog) : ReadFlow.Observers := Id.run do
+  let goals := c.goals.toList.flatMap (fun (_,os) => os.toList)
+  let mut obs : ReadFlow.Observers := {}
+  for o in goals do
+    let exprs := (o.branch.toList ++ o.scope.toList).map Prod.fst
+    obs := obs.insert o.cursor ((obs[o.cursor]?.getD #[]) ++ exprs.toArray)
+  return obs
+
 def localAgreement (p : Program) (graph : Graph) (c : Catalog) (j : HiddenJoin) (arms : Array Arm) : R Unit := do
   -- Comparing a single arm with itself proves nothing; the local claim is that
   -- two different branches agree on every read the continuation can observe.
   unless arms.size >= 2 do throw "local comparison needs at least two arms"
   let some first := arms[0]? | throw "missing local comparison"
   let merged := first.path.state
-  let goals := c.goals.toList.flatMap (fun (_,os) => os.toList)
-  let mut obs : ReadFlow.Observers := {}
-  for o in goals do
-    let exprs := (o.branch.toList ++ o.scope.toList).map Prod.fst
-    obs := obs.insert o.cursor ((obs[o.cursor]?.getD #[]) ++ exprs.toArray)
+  let obs := localObservers c
   let mut done : List (Slot × Int × Int) := []
   for arm in arms do
     let s := arm.path.state
@@ -273,5 +278,37 @@ def partnerArmsAt (p : Program) (site : GameMenu) (variant : Guide.Variant) (roo
   unless shots.any (· == [0]) && shots.any (· == [1]) do
     throw s!"{variant.id}: arms did not dispatch both final shots 0 and 1"
   return runs
+
+/-- Match the physical roster prompt and recruitment site independently
+of any replayed lineup. -/
+def partnerBinding (p : Program) (c : Catalog) (m : Guide.Menu) : Bool := Id.run do
+  let variants := m.variants.getD #[]
+  let roster := [("tomoyo",6428,1683),("yoshino",6430,1124),("misae",6428,4288),
+    ("akio",6430,3289),("kyou",6428,2137)]
+  unless m.scriptMenuId == scriptKey 6430 4376 && (sceneId m.scene).toOption == some 6430 &&
+      m.menuLine == 4376 && variants.size == roster.length && roster.length == HiddenOutcome.shots.length &&
+      HiddenOutcome.partner p do return false
+  for ((id,sc,line),pc) in roster.zip HiddenOutcome.shots do
+    let #[v] := variants.filter (·.id == id) | return false
+    let .ok recruit := atLine p sc line | return false
+    let some ⟨atMenu,.menu _ opts⟩ := p.fetch ⟨6430,pc⟩ | return false
+    unless (sitesFor c v.partnerNodeId).any (·.site.cursor == recruit) &&
+        v.active == (atMenu == m.menuLine) && opts.size == 2 && exactOptions opts v.choices do return false
+  return true
+
+def localBinding (p : Program) (graph : Graph) (obs : ReadFlow.Observers)
+    (table : Guide.Menus) (j : HiddenJoin) : Bool := Id.run do
+  let .ok src := atLine p j.position.1 j.position.2 | return false
+  let .ok dst := atLine p j.nextMenu.1 j.nextMenu.2 | return false
+  let [spec] := HiddenOutcome.joins.filter (fun r => r.src == src && r.dst == dst) | return false
+  let key := scriptKey j.position.1 j.position.2
+  -- April 24 is now a displayed live choice. Its local comparison still
+  -- applies when the route continues to the second prompt.
+  let hidden := (table.hidden.filter (·.scriptMenuId == key)).map fun m => (m.scene,m.menuLine,m.choices)
+  let live := (table.bindings.filter (·.scriptMenuId == key)).map fun m => (m.scene,m.menuLine,m.choices)
+  let #[(scene,line,choices)] := hidden ++ live | return false
+  let some (.menu _ opts) := (p.fetch src).map Instr.op | return false
+  return (sceneId scene).toOption == some j.position.1 && line == j.position.2 && exactOptions opts choices &&
+    ((p.fetch dst).map Instr.op matches some (.menu ..)) && HiddenOutcome.agreement p graph obs spec
 
 end Clannad.Verify
