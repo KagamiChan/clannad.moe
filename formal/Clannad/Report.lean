@@ -146,6 +146,13 @@ private structure DomainPhase2 where
   jumpWorkers : Array (_root_.Task (Except IO.Error (Array Finding)))
   downstreamJobs : Option DownstreamJobs
 
+private def badgeRows (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array Guide.Section)
+    (table : Guide.Menus) (db : Corpus) (proved : Proved) (opts : VerifyOptions) : Array Finding :=
+  routeGuidanceFindings p graph c book table db opts.sectionId ++ chapters.flatMap fun ch =>
+    badgeFindings ch proved ++ commitExclusivityFindings ch db ++
+      endingExclusionFindings ch db ++ optionGroupFindings p c ch proved ++
+      eventRoleFindings p graph c ch proved
+
 /-- Launch all domain leaf tasks that do not depend on `TracePrefixCache`,
 concurrently with `launchPrefixCache`. Always passes an empty `{}` `Downstream`
 cache so the final report is computed from scratch on the finalized corpus. -/
@@ -158,46 +165,25 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
   -- Lean's fixed-size task pool only run leaf computations and never deadlock.
   let prefixJobs ← launchPrefixCache p d.db (reportPrefixOffsets p c chapters menus d opts)
   let lights := opts.lights book
-  let badgesTask ← if opts.includes .badges then
-    some <$> IO.asTask (IO.lazyPure fun _ =>
-      routeGuidanceFindings p graph c book table d.db opts.sectionId ++
-      chapters.flatMap fun ch =>
-        badgeFindings ch d.proved ++ commitExclusivityFindings ch d.db ++
-          endingExclusionFindings ch d.db ++ optionGroupFindings p c ch d.proved ++
-          eventRoleFindings p graph c ch d.proved)
-  else pure none
-  let formulaTask ← if opts.includes .history then
-    some <$> IO.asTask (IO.lazyPure fun _ =>
-      chapters.flatMap fun ch => ch.nodes.flatMap fun n => formulaFindings p c n d.db)
-  else pure none
-  let skipCausesTask ← if opts.includes .history then
-    match skipCauses with
-    | some causes =>
-      some <$> IO.asTask (IO.lazyPure fun _ =>
-        skipCausesFindings p c book chapters causes d.db opts.sectionId.isSome)
+  let launch := fun (enabled : Bool) (rows : Unit → Array Finding) =>
+    if enabled then some <$> IO.asTask (IO.lazyPure rows) else pure none
+  let badgesTask ← launch (opts.includes .badges) fun _ =>
+    badgeRows p graph c book chapters table d.db d.proved opts
+  let formulaTask ← launch (opts.includes .history) fun _ =>
+    chapters.flatMap fun ch => ch.nodes.flatMap fun n => formulaFindings p c n d.db
+  let skipCausesTask ← match skipCauses with
+    | some causes => launch (opts.includes .history) fun _ =>
+        skipCausesFindings p c book chapters causes d.db opts.sectionId.isSome
     | none => pure none
-  else pure none
-  let persistentTask ← if opts.includes .persistent then
-    some <$> IO.asTask (IO.lazyPure fun _ => persistentFindings p c claims d.db d.proved)
-  else pure none
-  let saveBindingsTask ← if opts.includes .persistent && opts.sectionId.isNone then
-    match saveData with
-    | some sd =>
-      some <$> IO.asTask (IO.lazyPure fun _ => saveBindingsFindings p c sd d.db)
+  let persistentTask ← launch (opts.includes .persistent) fun _ => persistentFindings p c claims d.db d.proved
+  let saveBindingsTask ← match saveData with
+    | some sd => launch (opts.includes .persistent && opts.sectionId.isNone) fun _ => saveBindingsFindings p c sd d.db
     | none => pure none
-  else pure none
-  let promptTask ← if opts.includes .menus then
-    some <$> IO.asTask (IO.lazyPure fun _ => promptFindings p table d.db)
-  else pure none
-  let menuAvailabilityTask ← if opts.includes .menus then
-    some <$> IO.asTask (IO.lazyPure fun _ => menuAvailabilityFindings p c table d.db)
-  else pure none
-  let menuOutcomeTask ← if opts.includes .menus then
-    some <$> IO.asTask (IO.lazyPure fun _ => menuOutcomeFindings p table d.db locale languages)
-  else pure none
-  let menuLoopTask ← if opts.includes .menus then
-    some <$> IO.asTask (IO.lazyPure fun _ => menuLoopFindings p c book table d.db opts.sectionId menus)
-  else pure none
+  let menu := launch (opts.includes .menus)
+  let promptTask ← menu fun _ => promptFindings p table d.db
+  let menuAvailabilityTask ← menu fun _ => menuAvailabilityFindings p c table d.db
+  let menuOutcomeTask ← menu fun _ => menuOutcomeFindings p table d.db locale languages
+  let menuLoopTask ← menu fun _ => menuLoopFindings p c book table d.db opts.sectionId menus
   let jumpWorkers ← if opts.includes .jumps then
     chapters.mapM fun ch => IO.asTask (IO.lazyPure fun _ => jumpFindings p c ch d.db d.proved ++ commentFindings p c ch d.db)
   else pure #[]
@@ -340,6 +326,9 @@ private def timeIO {α : Type} (act : IO α) : IO (α × Nat) := do
   let t1 ← IO.monoNanosNow
   return (result, elapsedMs t0 t1)
 
+private def gapKeys (rows : Array Finding) (init : Array (String × String) := #[]) :=
+  rows.foldl (fun acc f => if f.status == "EVIDENCE_GAP" then acc.push (f.kind, f.id) else acc) init
+
 /-- Compute the open `(kind, id)` `EVIDENCE_GAP` rows on a live snapshot from
 `proved`, `expand`'s `Downstream` rows, and lightweight domain checks. Never
 used to construct the final `Report`. -/
@@ -353,11 +342,7 @@ def openGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array 
   let mut jobs : Array (_root_.Task (Except IO.Error (Array (String × String)))) := #[]
   if opts.includes .badges then
     jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
-      (routeGuidanceFindings p graph c book table db opts.sectionId ++ chapters.flatMap fun ch =>
-        badgeFindings ch proved ++ commitExclusivityFindings ch db ++
-          endingExclusionFindings ch db ++ optionGroupFindings p c ch proved ++
-          eventRoleFindings p graph c ch proved).filterMap fun f =>
-        if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none))
+      gapKeys (badgeRows p graph c book chapters table db proved opts)))
   if opts.includes .graph then
     jobs := jobs.push (← IO.asTask do
       let workers ← chapters.mapM fun ch => IO.asTask (IO.lazyPure fun _ => graphOpenGaps p c ch db proved)
@@ -371,21 +356,17 @@ def openGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array 
   if opts.includes .history then
     jobs := jobs.push (← IO.asTask (historyOpenGaps p c chapters db proved))
     jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
-      (chapters.flatMap fun ch => ch.nodes.flatMap fun n => formulaFindings p c n db).filterMap fun f =>
-        if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none))
+      gapKeys (chapters.flatMap fun ch => ch.nodes.flatMap fun n => formulaFindings p c n db)))
     if let some causes := skipCauses then
       jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
-        (skipCausesFindings p c book chapters causes db opts.sectionId.isSome).filterMap fun f =>
-          if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none))
+        gapKeys (skipCausesFindings p c book chapters causes db opts.sectionId.isSome)))
   let lights := opts.lights book
   if opts.includes .persistent then
     jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ => Id.run do
-      let mut gaps := (persistentFindings p c claims db proved).filterMap fun f =>
-        if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none
+      let mut gaps := gapKeys (persistentFindings p c claims db proved)
       if opts.sectionId.isNone then
         if let some sd := saveData then
-          for f in saveBindingsFindings p c sd db do
-            if f.status == "EVIDENCE_GAP" then gaps := gaps.push (f.kind, f.id)
+          gaps := gapKeys (saveBindingsFindings p c sd db) gaps
       if lights then
         for f in downstreamRows do
           if f.kind == "hiddenOutcome" && f.status == "EVIDENCE_GAP" then
@@ -393,19 +374,14 @@ def openGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array 
       return gaps))
   if opts.includes .menus then
     jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ => Id.run do
-      let mut gaps := #[]
-      for f in promptFindings p table db do
-        if f.status == "EVIDENCE_GAP" then gaps := gaps.push (f.kind, f.id)
+      let mut gaps := gapKeys (promptFindings p table db)
       for m in menus do
         for i in [:m.choices.size] do
           unless db.choiceHits.contains (m.cursor, i) do
             gaps := gaps.push ("menuOption", s!"{scriptKey m.cursor.scene m.line}/{i}")
-      for f in menuOutcomeFindings p table db locale languages do
-        if f.status == "EVIDENCE_GAP" then gaps := gaps.push (f.kind, f.id)
-      for f in menuLoopFindings p c book table db opts.sectionId menus do
-        if f.status == "EVIDENCE_GAP" then gaps := gaps.push (f.kind, f.id)
-      for f in menuAvailabilityFindings p c table db do
-        if f.status == "EVIDENCE_GAP" then gaps := gaps.push (f.kind, f.id)
+      gaps := gapKeys (menuOutcomeFindings p table db locale languages) gaps
+      gaps := gapKeys (menuLoopFindings p c book table db opts.sectionId menus) gaps
+      gaps := gapKeys (menuAvailabilityFindings p c table db) gaps
       for f in downstreamRows do
         if f.kind != "hiddenOutcome" && f.status == "EVIDENCE_GAP" then
           gaps := gaps.push (f.kind, f.id)
@@ -413,8 +389,7 @@ def openGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array 
   if opts.includes .jumps then
     jobs := jobs.push (← IO.asTask do
       let workers ← chapters.mapM fun ch => IO.asTask (IO.lazyPure fun _ => Id.run do
-        let mut gaps := (jumpFindings p c ch db proved).filterMap fun f =>
-          if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none
+        let mut gaps := gapKeys (jumpFindings p c ch db proved)
         for n in ch.nodes do
           for (gi, g) in (n.comment.bind (·.optionGroups) |>.getD #[]).toList.enum do
             for (ci, choice) in g.choices.toList.enum do
@@ -560,6 +535,10 @@ def openGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array 
     | none => true
   | _ => true
 
+private def gapSet {α : Type} [BEq α] [Hashable α] (key : Finding → α)
+    (rows : Array Finding) : Std.HashSet α :=
+  rows.foldl (fun out f => if f.status == "EVIDENCE_GAP" then out.insert (key f) else out) {}
+
 /-- Incrementally re-evaluate only previously open `EVIDENCE_GAP` rows after an
 `EntryPass` adds traces. Uses `expand`'s `Downstream` rows only to filter open
 `hiddenOutcome`, `hiddenMenu`, and `partner` gaps, never for the final `Report`. -/
@@ -571,52 +550,28 @@ def refreshOpenGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters :
     (saveData : Option Guide.SaveData := none) :
     IO (Array (String × String)) := do
   if previous.isEmpty then return #[]
-  let downstreamGaps : Std.HashSet (String × String) :=
-    Std.HashSet.ofList (downstreamRows.toList.filterMap fun f =>
-      if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
-  let skipCausesGaps : Thunk (Std.HashSet (String × String)) := Thunk.mk fun _ =>
+  let keys := gapSet (fun f => (f.kind, f.id))
+  let ids := gapSet (·.id)
+  let downstreamGaps := keys downstreamRows
+  let skipCausesGaps := Thunk.mk fun _ =>
     match skipCauses with
-    | some causes =>
-      let rows := skipCausesFindings p c book chapters causes db opts.sectionId.isSome
-      Std.HashSet.ofList (rows.toList.filterMap fun f =>
-        if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
+    | some causes => keys (skipCausesFindings p c book chapters causes db opts.sectionId.isSome)
     | none => {}
-  let commitExclusivityGaps := Thunk.mk fun _ =>
-    Std.HashSet.ofList ((chapters.flatMap fun ch => commitExclusivityFindings ch db).toList.filterMap fun f =>
-      if f.status == "EVIDENCE_GAP" then some f.id else none)
-  let endingExclusionGaps := Thunk.mk fun _ =>
-    Std.HashSet.ofList ((chapters.flatMap fun ch => endingExclusionFindings ch db).toList.filterMap fun f =>
-      if f.status == "EVIDENCE_GAP" then some f.id else none)
-  let eventRoleGaps := Thunk.mk fun _ =>
-    Std.HashSet.ofList ((chapters.flatMap fun ch => eventRoleFindings p graph c ch proved).toList.filterMap fun f =>
-      if f.status == "EVIDENCE_GAP" then some f.id else none)
+  let commitExclusivityGaps := Thunk.mk fun _ => ids (chapters.flatMap fun ch => commitExclusivityFindings ch db)
+  let endingExclusionGaps := Thunk.mk fun _ => ids (chapters.flatMap fun ch => endingExclusionFindings ch db)
+  let eventRoleGaps := Thunk.mk fun _ => ids (chapters.flatMap fun ch => eventRoleFindings p graph c ch proved)
   let guidanceGaps := Thunk.mk fun _ =>
-    let openIds := Std.HashSet.ofList (previous.toList.filterMap fun (kind, id) =>
-      if kind == "routeGuidance" then some id else none)
-    let rows := routeGuidanceFindings p graph c book table db opts.sectionId openIds.contains
-    Std.HashSet.ofList (rows.toList.filterMap fun f =>
-      if f.status == "EVIDENCE_GAP" then some f.id else none)
-  let saveBindingsGaps : Thunk (Std.HashSet (String × String)) := Thunk.mk fun _ =>
-    if opts.sectionId.isNone then
-      match saveData with
-      | some sd =>
-        let rows := saveBindingsFindings p c sd db
-        Std.HashSet.ofList (rows.toList.filterMap fun f =>
-          if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
-      | none => {}
-    else {}
-  let promptGaps := Thunk.mk fun _ =>
-    Std.HashSet.ofList ((promptFindings p table db).toList.filterMap fun f =>
-      if f.status == "EVIDENCE_GAP" then some f.id else none)
-  let menuOutcomeGaps := Thunk.mk fun _ =>
-    Std.HashSet.ofList ((menuOutcomeFindings p table db locale languages).toList.filterMap fun f =>
-      if f.status == "EVIDENCE_GAP" then some f.id else none)
-  let menuLoopGaps := Thunk.mk fun _ =>
-    Std.HashSet.ofList ((menuLoopFindings p c book table db opts.sectionId menus).toList.filterMap fun f =>
-      if f.status == "EVIDENCE_GAP" then some f.id else none)
-  let menuAvailabilityGaps := Thunk.mk fun _ =>
-    Std.HashSet.ofList ((menuAvailabilityFindings p c table db).toList.filterMap fun f =>
-      if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
+    let openIds := previous.foldl (fun acc (kind, id) =>
+      if kind == "routeGuidance" then acc.insert id else acc) ({} : Std.HashSet String)
+    ids (routeGuidanceFindings p graph c book table db opts.sectionId openIds.contains)
+  let saveBindingsGaps := Thunk.mk fun _ =>
+    match opts.sectionId, saveData with
+    | none, some sd => keys (saveBindingsFindings p c sd db)
+    | _, _ => {}
+  let promptGaps := Thunk.mk fun _ => ids (promptFindings p table db)
+  let menuOutcomeGaps := Thunk.mk fun _ => ids (menuOutcomeFindings p table db locale languages)
+  let menuLoopGaps := Thunk.mk fun _ => ids (menuLoopFindings p c book table db opts.sectionId menus)
+  let menuAvailabilityGaps := Thunk.mk fun _ => keys (menuAvailabilityFindings p c table db)
   let lookup := historyLookup db
   return previous.filter fun (kind, id) =>
     isGapStillOpen p c chapters menus claims db proved lookup downstreamGaps skipCausesGaps saveBindingsGaps

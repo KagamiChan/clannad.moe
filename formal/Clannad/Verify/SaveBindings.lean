@@ -184,11 +184,13 @@ private def scanSaveCorpus (watchedCards : Std.HashSet String)
     (spendPairs : Array (Nat × Nat))
     (db : Corpus) : SaveCorpusScan := Id.run do
   let mut scan : SaveCorpusScan := {}
-  let spendTargets : Std.HashMap Nat (Array Nat) := Id.run do
-    let mut m : Std.HashMap Nat (Array Nat) := {}
-    for (spFlag, enFlag) in spendPairs do
-      m := m.insert enFlag ((m[enFlag]?.getD #[]).push spFlag)
-    return m
+  -- Only orb and spend checks read the register file. All other claims
+  -- consume write events directly, including repeated writes of one value.
+  let mut spendTargets : Std.HashMap Nat (Array Nat) := {}
+  let mut live : Std.HashSet Nat := {0}
+  for (spFlag, enFlag) in spendPairs do
+    live := live.insert spFlag
+    spendTargets := spendTargets.alter enFlag fun old => some ((old.getD #[]).push spFlag)
   let flushRun := fun (scan : SaveCorpusScan)
       (cards : Std.HashSet String)
       (ones : Std.HashSet Nat)
@@ -209,8 +211,7 @@ private def scanSaveCorpus (watchedCards : Std.HashSet String)
           | none => maxVal
         s := { s with counterWithCard := s.counterWithCard.insert key next }
     return s
-  for traceIdx in [:db.observations.size] do
-    let events := db.observations[traceIdx]!
+  for events in db.observations do
     let mut regs : Store := {}
     let mut runCards : Std.HashSet String := {}
     let mut runOnes : Std.HashSet Nat := {}
@@ -233,7 +234,7 @@ private def scanSaveCorpus (watchedCards : Std.HashSet String)
             runCards := runCards.insert id
       | .global flag value =>
         inRun := true
-        regs := regs.write ⟨.g, flag⟩ value
+        if live.contains flag then regs := regs.write ⟨.g, flag⟩ value
         if watchedOneFlags.contains flag && value == 1 then
           runOnes := runOnes.insert flag
         if watchedCounters.contains flag then
@@ -562,47 +563,41 @@ private def verifySaveTargets (writes : FlagWrites) (c : Catalog) (saveData : Gu
             (checkCoOccurrence scan f t.id true))
   return rows
 
-/-- Find the max-update counter site in `p` where `G[counterFlag]` is updated from
+/-- Find the max-update counter site where `G[counterFlag]` is updated from
 some register `src` under guard `G[counterFlag] < src`, and check that `steamFlag`
 in the same scene is guarded by `threshold <= src`. -/
-private def verifyEventCounterInVM (p : Program) (counterFlag steamFlag : Nat) (expectedMin : Nat) :
+private def verifyEventCounterInVM (writes : FlagWrites) (counterFlag steamFlag : Nat) (expectedMin : Nat) :
     Except String (Nat × Nat × Slot) := do
   let counterSlot : Slot := ⟨.g, counterFlag⟩
   let mut found : Option (Nat × Nat × Slot) := none
-  for scene in p.scenes do
-    let code := scene.code
-    for pc in [:code.size] do
-      match code[pc]!.op with
-      | .set dst (.read src) =>
-        if dst == counterSlot && pc >= 1 then
-          let maxGuard := match code[pc - 1]!.op with
-            | .test (.bin .lt (.read gSlot) (.read src')) _ => gSlot == counterSlot && src' == src
-            | _ => false
-          if maxGuard then
-            -- Verify steamFlag write in the same scene is guarded by `expectedMin <= src`.
-            let mut steamWritePc : Option Nat := none
-            for j in [:code.size] do
-              if code[j]!.op == .set ⟨.g, steamFlag⟩ (.lit 1) then
-                steamWritePc := some j
-            let some swPc := steamWritePc
-              | throw s!"scene {scene.id}: counter G[{counterFlag}] updated from {repr src}, but Steam flag G[{steamFlag}] not written in scene"
-            let searchStart := if swPc >= 8 then swPc - 8 else 0
-            let mut thresholdFound : Option Int := none
-            for j in [searchStart:swPc] do
-              match code[j]!.op with
-              | .test (.bin .le (.lit n) (.read r)) _ =>
-                if r == src then thresholdFound := some n
-              | .test (.bin .ge (.read r) (.lit n)) _ =>
-                if r == src then thresholdFound := some n
-              | _ => pure ()
-            match thresholdFound with
-            | none =>
-              throw s!"scene {scene.id}: missing threshold guard on {repr src} before G[{steamFlag}] := 1"
-            | some n =>
-              if n != Int.ofNat expectedMin then
-                throw s!"scene {scene.id}: VM threshold {n} on {repr src} does not match declared minimum {expectedMin}"
-              found := some (scene.id, pc, src)
+  for (pos, code) in writes[counterFlag]?.getD #[] do
+    let pc := pos.pc
+    if pc == 0 then continue
+    let .set _ (.read src) := code[pc]!.op | continue
+    let .test (.bin .lt (.read gSlot) (.read src')) _ := code[pc - 1]!.op | continue
+    unless gSlot == counterSlot && src' == src do continue
+    -- Verify steamFlag write in the same scene is guarded by `expectedMin <= src`.
+    let mut steamWritePc : Option Nat := none
+    for j in [:code.size] do
+      if code[j]!.op == .set ⟨.g, steamFlag⟩ (.lit 1) then
+        steamWritePc := some j
+    let some swPc := steamWritePc
+      | throw s!"scene {pos.scene}: counter G[{counterFlag}] updated from {repr src}, but Steam flag G[{steamFlag}] not written in scene"
+    let searchStart := swPc - 8
+    let mut thresholdFound : Option Int := none
+    for j in [searchStart:swPc] do
+      match code[j]!.op with
+      | .test (.bin .le (.lit n) (.read r)) _
+      | .test (.bin .ge (.read r) (.lit n)) _ =>
+        if r == src then thresholdFound := some n
       | _ => pure ()
+    match thresholdFound with
+    | none =>
+      throw s!"scene {pos.scene}: missing threshold guard on {repr src} before G[{steamFlag}] := 1"
+    | some n =>
+      if n != Int.ofNat expectedMin then
+        throw s!"scene {pos.scene}: VM threshold {n} on {repr src} does not match declared minimum {expectedMin}"
+      found := some (pos.scene, pc, src)
   match found with
   | some info => return info
   | none => throw s!"no max-update counter site found for G[{counterFlag}] in VM"
@@ -745,7 +740,7 @@ private def verifySaveEvents (writes : FlagWrites) (p : Program) (c : Catalog) (
         rows := rows.push (finding "saveEvent" rowId "ERROR"
           s!"cannot verify counter G[{ctr.flag}] without Steam achievement for {ev.target}" none)
       | some a =>
-        match verifyEventCounterInVM p ctr.flag a.flag ctr.minimum with
+        match verifyEventCounterInVM writes ctr.flag a.flag ctr.minimum with
         | .error msg =>
           rows := rows.push (finding "saveEvent" rowId "ERROR" msg none)
         | .ok (sceneId, pc, src) =>
@@ -964,19 +959,15 @@ private def verifySaveClears (writes : FlagWrites) (p : Program) (c : Catalog) (
             let slot : Slot := ⟨.g, cl.flag⟩
             let mut wrapFound : Option (Nat × Nat) := none
             let mut actualWrap : Option Int := none
-            for scene in p.scenes do
-              let code := scene.code
-              for pc in [:code.size] do
-                if pc + 2 < code.size &&
-                    code[pc]!.op == .set slot (.bin .add (.read slot) (.lit 1)) &&
-                    code[pc + 2]!.op == .set slot (.lit 1) then
-                  match code[pc + 1]!.op with
-                  | .test (.bin .eq (.read s) (.lit wrap)) _ =>
-                    if s == slot then
-                      actualWrap := some wrap
-                      if wrap == Int.ofNat (maxVal + 1) then
-                        wrapFound := some (scene.id, pc)
-                  | _ => pure ()
+            for (pos, code) in writes[cl.flag]?.getD #[] do
+              let pc := pos.pc
+              unless pc + 2 < code.size &&
+                  code[pc]!.op == .set slot (.bin .add (.read slot) (.lit 1)) &&
+                  code[pc + 2]!.op == .set slot (.lit 1) do continue
+              let .test (.bin .eq (.read s) (.lit wrap)) _ := code[pc + 1]!.op | continue
+              if s == slot then
+                actualWrap := some wrap
+                if wrap == Int.ofNat (maxVal + 1) then wrapFound := some (pos.scene, pc)
             match wrapFound with
             | none =>
               let detail := match actualWrap with

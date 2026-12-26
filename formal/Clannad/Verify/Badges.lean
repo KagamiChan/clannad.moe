@@ -85,15 +85,19 @@ def suffixTape (p : Program) (start : State) (actions : List Action) :
 
 /-- Fill only missing visits. Always choosing zero at a newly encountered
 menu can loop forever (e.g. basketball recruitment). This is a candidate
-generator only: both arms are checked again against the same completed tape. -/
-def completeTape (p : Program) (start : State) (recorded : InputTape)
-    (pivot : Option Cursor := none) : InputTape := Id.run do
+generator only: both arms are checked again against the same completed tape.
+Appending a missing answer never changes an earlier visit. Thus a completed
+run ending without a school transfer cannot witness a Graduation difference.
+On interrupted generation leave that question to the full replay. -/
+private def fillTape (p : Program) (start : State) (recorded : InputTape)
+    (pivot : Option Cursor := none) : InputTape × Bool := Id.run do
   let mut tape := recorded
+  let mut transferred := false
   let mut counts : VisitCounts := {}
   let mut s := start
   let mut progress := RunProgress.start s.cursor s.stack
   repeat
-    let some pos := s.cursor | break
+    let some pos := s.cursor | return (tape, transferred)
     let room := p.narrationRoom pos
     if room > 0 then
       s := s.afterNarrations pos room
@@ -102,22 +106,28 @@ def completeTape (p : Program) (start : State) (recorded : InputTape)
     -- Generated answers are not an infinite supply of fresh inputs.
     -- Allow one rotation through the options at each new menu, then
     -- require control progress until another recorded input is consumed.
-    let mut fresh : Bool := counts[pos]?.getD 0 < (recorded[pos]?.getD #[]).size
+    if schoolTransfer p pos true then transferred := true
+    let mut generated := false
     if let some (.menu _ opts) := (p.fetch pos).map Instr.op then
       let entries := tape[pos]?.getD #[]
       let n := counts[pos]?.getD 0
       if n == entries.size then
         if opts.isEmpty then break
-        fresh := n - (recorded[pos]?.getD #[]).size < opts.size
+        generated := n - (recorded[pos]?.getD #[]).size < opts.size
         let offset := if pivot == some pos then 1 else 0
         tape := tape.insert pos (entries.push (.choose ((n + offset) % opts.size)))
     let some (a,next) := inputAt p tape counts pos | break
     let some t := transition p s a | break
-    let some more := progress.step pos s.stack a t.cursor fresh | break
+    let some more := progress.step pos s.stack a t.cursor (generated ||
+      (a != .advance && counts[pos]?.getD 0 < (recorded[pos]?.getD #[]).size)) | break
     progress := more
     counts := next
     s := t
-  return tape
+  return (tape, true)
+
+def completeTape (p : Program) (start : State) (recorded : InputTape)
+    (pivot : Option Cursor := none) : InputTape :=
+  (fillTape p start recorded pivot).1
 
 def targetSites (c : Catalog) (targets : Array String) := targets.flatMap (sitesFor c)
 
@@ -387,10 +397,15 @@ theorem refuteEndingExclusion_sound {p : Program} {c : Catalog} {db : Corpus} {s
   cases candidate : (extract db p hit).toOption <;> simp [candidate] at h
   exact ⟨h.1, _, checkBadgeEnter_sound h.2⟩
 
+/-- Only atoms in the activation condition can affect a later source visit. -/
+private def activationIds (ex : Guide.EndingExclusion) : List String :=
+  (ex.«when».map formulaRefs |>.getD []).map (·.1.nodeId)
+
 /-- Stop dispatching this task on either a preserved target or a checked
 counterexample. Only the former can supply positive evidence to the report. -/
 private def endingExclusionResolved (p : Program) (c : Catalog) (db : Corpus)
     (srcId dstId : String) (ex : Guide.EndingExclusion) : Bool := Id.run do
+  let watched := activationIds ex
   for trace in [:db.observations.size] do
     let mut seen : Std.HashSet String := {}
     let mut start : Option Nat := none
@@ -406,8 +421,8 @@ private def endingExclusionResolved (p : Program) (c : Catalog) (db : Corpus)
           if ids.contains dstId then return true
           if ex.excludedTargets.any (fun ref => ids.contains ref.nodeId) &&
               refuteEndingExclusion p c db srcId ex ⟨first,step+1,trace⟩ then return true
-        if ex.«when».isSome then
-          for id in ids do seen := seen.insert id
+        if start.isNone && !watched.isEmpty then
+          for id in ids do if watched.contains id then seen := seen.insert id
       | _ => pure ()
   return false
 
@@ -444,6 +459,7 @@ def endingExclusionFindings (ch : Guide.Section) (db : Corpus) : Array Finding :
       let key := s!"{n.id}/{idx}:{srcId}"
       let exclSet := Std.HashSet.ofList (ex.excludedTargets.toList.map (·.nodeId))
       let reachList := ex.reachableTargets.toList.map (·.nodeId)
+      let watched := activationIds ex
       let mut sawSource := false
       let mut reached : Std.HashSet String := {}
       let mut violation : Option (Nat × String) := none
@@ -466,8 +482,8 @@ def endingExclusionFindings (ch : Guide.Section) (db : Corpus) : Array Finding :
                   violation := some (tIdx, id)
                 if reachList.contains id then
                   reached := reached.insert id
-            for id in ids do
-              seen := seen.insert id
+            else if !watched.isEmpty then
+              for id in ids do if watched.contains id then seen := seen.insert id
           | _ => pure ()
         if violation.isSome then break
       match violation with
@@ -640,24 +656,30 @@ def OptionGroupContribution (p : Program) (c : Catalog) (choices : Array Guide.G
     OptionGroupRun p c targets (contributes p targets)
       (choices.toList.map (·.choiceRef.nodeId)) s m cert.actions cert.target
 
-def checkOptionGroupRun (p : Program) (c : Catalog) (targets : Array String)
+private def checkGroupSites (p : Program) (targets : Array (Array CardSite))
     (effect : State → Action → Bool) :
-    List String → State → Choices → List Action → State → Bool
+    List (Array CardSite) → State → Choices → List Action → State → Bool
   | _, _, _, [], _ => false
   | [], s, m, a :: rest, u =>
     match transition p s a with
     | none => false
     | some t =>
-      if targets.any (fun dst => matchesCard c dst s a m) && replay p t rest == some u then
+      if targets.any (fun dst => dst.any (·.matches s a m)) && replay p t rest == some u then
         true
       else
-        checkOptionGroupRun p c targets effect [] t (recordChoice p m s a) rest u
+        checkGroupSites p targets effect [] t (recordChoice p m s a) rest u
   | cid :: cids, s, m, a :: rest, u =>
     match transition p s a with
     | none => false
     | some t =>
-      let nextPending := if (matchesCard c cid s a m && effect s a) then cids else cid :: cids
-      checkOptionGroupRun p c targets effect nextPending t (recordChoice p m s a) rest u
+      let nextPending := if (cid.any (·.matches s a m) && effect s a) then cids else cid :: cids
+      checkGroupSites p targets effect nextPending t (recordChoice p m s a) rest u
+
+/-- Resolve each declaration once. The ordered pending list still advances
+only when the actual visit satisfies its guard and contribution check. -/
+def checkOptionGroupRun (p : Program) (c : Catalog) (targets : Array String)
+    (effect : State → Action → Bool) (pending : List String) :=
+  checkGroupSites p (targets.map (sitesFor c)) effect (pending.map (sitesFor c))
 
 theorem checkOptionGroupRun_sound {p : Program} {c : Catalog} {targets : Array String}
     {effect : State → Action → Bool} {pending : List String} {s u : State}
@@ -665,11 +687,11 @@ theorem checkOptionGroupRun_sound {p : Program} {c : Catalog} {targets : Array S
     (h : checkOptionGroupRun p c targets effect pending s m actions u = true) :
     OptionGroupRun p c targets effect pending s m actions u := by
   induction actions generalizing pending s m with
-  | nil => simp [checkOptionGroupRun] at h
+  | nil => simp [checkOptionGroupRun, checkGroupSites] at h
   | cons a rest ih =>
     cases pending with
     | nil =>
-      simp only [checkOptionGroupRun] at h
+      simp only [checkOptionGroupRun, List.map_nil, List.map_cons, checkGroupSites] at h
       cases tr : transition p s a with
       | none => simp [tr] at h
       | some t =>
@@ -678,18 +700,19 @@ theorem checkOptionGroupRun_sound {p : Program} {c : Catalog} {targets : Array S
         · rename_i hcond
           rw [Bool.and_eq_true, Array.any_eq_true, beq_iff_eq] at hcond
           obtain ⟨⟨i, hi, hmatch⟩, hrep⟩ := hcond
-          exact .hit (Array.getElem_mem hi) hmatch tr hrep
+          rw [Array.getElem_map] at hmatch
+          exact .hit (Array.getElem_mem (by simpa using hi : i < targets.size)) hmatch tr hrep
         · exact .skip tr (ih h)
     | cons cid cids =>
-      simp only [checkOptionGroupRun] at h
+      simp only [checkOptionGroupRun, List.map_nil, List.map_cons, checkGroupSites] at h
       cases tr : transition p s a with
       | none => simp [tr] at h
       | some t =>
         simp only [tr] at h
-        by_cases hm : (matchesCard c cid s a m && effect s a) = true
+        by_cases hm : ((sitesFor c cid).any (·.matches s a m) && effect s a) = true
         · simp only [hm, ↓reduceIte] at h
           exact .matchChoice hm tr (ih h)
-        · have hmf : (matchesCard c cid s a m && effect s a) = false := Bool.eq_false_iff.mpr hm
+        · have hmf : ((sitesFor c cid).any (·.matches s a m) && effect s a) = false := Bool.eq_false_iff.mpr hm
           simp only [hmf, Bool.false_eq_true, ↓reduceIte] at h
           exact .skip tr (ih h)
 
@@ -861,11 +884,12 @@ private def findGuestDifference (p : Program) (c : Catalog) (guest : Guide.Gradu
   let compare := guestDifference p c guest story left right
   if story then return compare {} storyTape
   let tryTape := fun (recorded : InputTape) => Id.run do
-    let base := completeTape p right recorded
-    if compare base storyTape then return true
+    let (base, possible) := fillTape p right recorded
+    if possible && compare base storyTape then return true
     for (pos, _) in base.toList do
-      if !recorded.contains pos && compare (completeTape p right recorded (some pos)) storyTape then
-        return true
+      if recorded.contains pos then continue
+      let (alt, possible) := fillTape p right recorded (some pos)
+      if possible && compare alt storyTape then return true
     return false
   if tryTape recorded then return true
   let mut edits : Array (Cursor × Array Action) := #[]
@@ -1029,7 +1053,8 @@ private def graduationBypassTasks (p : Program) (c : Catalog)
 /-- A recorded combo provides a continuation. Replay the cited earlier
 option and exclude the original ordered sequence up to the actual write. -/
 private def comboBypass (p : Program) (c : Catalog) (claim : OptionGroupClaim)
-    (via : Guide.Ref) (cert : Certificate) : Bool := Id.run do
+    (viaSites : Array CardSite) (cert : Certificate) : Bool := Id.run do
+  if viaSites.isEmpty then return false
   unless validProfile p cert.names && Epoch.sameRun.permits cert.actions do return false
   let some stop := replayStart p cert.names (cert.history ++ cert.actions) false | return false
   unless stop.state == cert.target do return false
@@ -1039,7 +1064,7 @@ private def comboBypass (p : Program) (c : Catalog) (claim : OptionGroupClaim)
     prior := prior.tail
     let some pos := before.cursor | continue
     let mem : Choices := {current := prior}
-    for site in sitesFor c via.nodeId do
+    for site in viaSites do
       let some (.choose answer) := site.site.action | continue
       let a := Action.choose answer
       unless site.matches before a mem && changesEffect p before answer (.increment 500) true do continue
@@ -1090,7 +1115,8 @@ private def bypassTasks (p : Program) (c : Catalog) (claim : OptionGroupClaim)
   let hits := fun (db : Corpus) => (EventNecessity.targets event).flatMap fun dst =>
     (db.jumps[(via.nodeId, dst)]?.getD #[]) ++
       (db.jumps[(first.choiceRef.nodeId, dst)]?.getD #[])
-  return #[bypassTask p claim event via 0 plans hits (comboBypass p c claim via)]
+  let viaSites := sitesFor c via.nodeId
+  return #[bypassTask p claim event via 0 plans hits (comboBypass p c claim viaSites)]
 
 def eventRoleFindings (p : Program) (graph : Solver.Graph) (c : Catalog)
     (ch : Guide.Section) (proved : Proved) : Array Finding := Id.run do
