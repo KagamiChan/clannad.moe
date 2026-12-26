@@ -277,7 +277,7 @@ private theorem title_induction {p : Program} {regs : Store} (P : Store → Prop
     · exact step pr (mem _ (List.mem_cons_self _ _)) r h (by assumption)
     · exact h
 
-private theorem titleUpdate_read_ne {p : Program} {regs : Store} {r : Slot} (hne : r ≠ p.mode) :
+theorem titleUpdate_read_ne {p : Program} {regs : Store} {r : Slot} (hne : r ≠ p.mode) :
     (titleUpdate p regs).read r = regs.read r :=
   title_induction (fun t => t.read r = regs.read r) rfl fun _ _ _ h _ => by
     simpa [Store.read_write,hne] using h
