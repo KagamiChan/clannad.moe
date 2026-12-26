@@ -209,19 +209,32 @@ def FastStore.eval (regs : FastStore) : Expr → Int
     | .and => truth (x != 0 && y != 0)
     | .or => truth (x != 0 || y != 0)
 
-/-- Input scans use the sparse backend. Compare it extensionally so the
-proof also covers stores with shadowed rows and explicit zeroes. -/
+/-- Dense slot indices are unique. Out-of-table slots use the sparse map. -/
+theorem FastStore.read_write (r : FastStore) (size : r.values.size = r.table.slots.size)
+    (k : Slot) (v : Int) (j : Slot) :
+    (r.write k v).read j = if j = k then v else r.read j := by
+  unfold FastStore.write
+  cases hk : r.table.indexOf? k <;> cases hj : r.table.indexOf? j <;>
+    by_cases hv : v = 0 <;> simp [FastStore.read, hj, hv, RegMask.testBit_clearBit,
+      RegMask.testBit_setBit, Std.HashMap.getElem?_erase, Std.HashMap.getElem?_insert]
+  all_goals by_cases h : j = k <;> simp_all [eq_comm (a := k) (b := j)]
+  all_goals have get (a : Array Int) (i : Nat) (hi : i < r.table.slots.size)
+      (eq : a.size = r.table.slots.size) : a[i]! = a[i]'(by omega) := getElem!_pos _ _ (by omega)
+  case pos a b => simp [get (r.values.setIfInBounds b v) b (r.table.indexOf?_sound' hk).choose (by simp [size]), Array.getElem_setIfInBounds]
+  all_goals rename_i a b
+  all_goals have ne : a ≠ b := fun eq => h (by
+    subst b
+    exact (r.table.indexOf?_sound' hj).choose_spec.symm.trans (r.table.indexOf?_sound' hk).choose_spec)
+  all_goals simp [ne, get (r.values.setIfInBounds a v) b (r.table.indexOf?_sound' hj).choose
+    (by simp [size]), get r.values b (r.table.indexOf?_sound' hj).choose size, Array.getElem_setIfInBounds]
+
 def FastStore.Models (r : FastStore) (s : Store) : Prop :=
-  (∀ slot, r.table.indexOf? slot = none) ∧ ∀ slot, r.read slot = s.read slot
+  r.values.size = r.table.slots.size ∧ ∀ slot, r.read slot = s.read slot
 
 theorem FastStore.Models.write {r : FastStore} {s : Store} (h : r.Models s) (k : Slot) (v : Int) :
     (r.write k v).Models (s.write k v) := by
-  simp only [FastStore.write, h.1, Models]
-  refine ⟨fun _ => trivial, fun slot => ?_⟩
-  simp only [Store.read_write, ← h.2, FastStore.read, h.1]
-  by_cases eq : slot = k <;> by_cases z : v = 0 <;>
-    simp [eq, z, Std.HashMap.getElem?_erase, Std.HashMap.getElem?_insert]
-  all_goals simp [Ne.symm eq]
+  refine ⟨?_, fun slot => by simp [FastStore.read_write r h.1, h.2, Store.read_write]⟩
+  unfold FastStore.write; cases r.table.indexOf? k <;> by_cases z : v = 0 <;> simp [z, Array.set!, h.1]
 
 theorem FastStore.Models.eval {r : FastStore} {s : Store} (h : r.Models s) (e : Expr) :
     r.eval e = e.eval s := by

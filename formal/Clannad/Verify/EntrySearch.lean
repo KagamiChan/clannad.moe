@@ -224,6 +224,18 @@ private def resolvePhases (g : Graph) (cg : CallGraph) (goals : List Observation
     layers := layer :: layers
   return layers.toArray
 
+/-- Reuse the digest across tests with the same live values and during
+hash table growth. Equality always checks the entire projection. -/
+private structure Projection where
+  digest : UInt64
+  values : List (Nat × Int)
+  deriving BEq
+
+private def projectKey (xs : List (Nat × Int)) : Projection := ⟨hash xs, xs⟩
+
+private instance : Inhabited Projection := ⟨projectKey []⟩
+private instance : Hashable Projection := ⟨Projection.digest⟩
+
 private structure SearchItem where
   remaining : Nat
   dist : Nat
@@ -235,7 +247,7 @@ private structure SearchItem where
   visits : List (Cursor × Nat)
   projValid : Bool
   projMask : RegMask
-  proj : List (Nat × Int)
+  proj : Projection
   deriving Inhabited
 
 private def regsChangedForMask (table : SlotTable) (op : Op) (emptyStack : Bool) (mask : RegMask) : Bool :=
@@ -301,7 +313,7 @@ private def heapPop? (heap : Array SearchItem) : Option (SearchItem × Array Sea
 
 -- Fold only the analysis stack. Recursive activations with different
 -- concrete continuations must not merge during witness construction.
-private abbrev EntryKey := Nat × Nat × List Cursor × List (Nat × Int) × List (Cursor × Nat)
+private abbrev EntryKey := Nat × Nat × List Cursor × Projection × List (Cursor × Nat)
 
 private structure EntryFrontier where
   pending : Array SearchItem
@@ -316,7 +328,7 @@ private inductive ChunkResult
   | paused (frontier : EntryFrontier) (fuel : Nat)
   deriving Inhabited
 
-private def searchChunk (p : Program) (g : Graph) (cg : CallGraph)
+private def searchChunk (p : Program) (blocks : BigStep.Table p) (g : Graph) (cg : CallGraph)
     (phases : Array Phase) (goals : Array Observation)
     (history : Std.HashSet Cursor) (skip : Bool) (accept : Path → Nat → Bool)
     (pending : Array SearchItem) (nextOrder : Nat)
@@ -340,11 +352,7 @@ private def searchChunk (p : Program) (g : Graph) (cg : CallGraph)
         pending := rest
         pure it
     popped := popped + 1
-    let i := item.node
-    let path := item.path
-    let stage := item.stage
-    let cut := item.cut
-    let visits := item.visits
+    let ⟨remaining,_,_,i,path,stage,cut,visits,validProj,projMask,projection⟩ := item
     let sl := phases[stage]!
     if sl.reprs[i]! == 0 then continue
     let expectedId := cg.keys[i]!.1
@@ -352,10 +360,37 @@ private def searchChunk (p : Program) (g : Graph) (cg : CallGraph)
     let some n := g.nodes[expectedId]? | continue
     if n.pos.scene != pos.scene || n.pos.pc < pos.pc then continue
     let count := n.pos.pc - pos.pc
-    let path : FastPath := if count == 0 then path else
+    let mut path : FastPath := if count == 0 then path else
       ⟨{path.state with cursor := some n.pos}, push path.moves .advance count⟩
-    fuel := fuel-1
     let goal := goals[stage]!
+    -- Fuse only uninterrupted runs of heap winners. Tests are ports
+    -- because they insert a projected key even on a deterministic arm.
+    if let some ⟨_, block⟩ := blocks[expectedId]?.join then
+      let best := pending[0]?
+      let mask := projMask
+      let gate := fun (acc : Nat × Bool) id => do
+        let node := g.nodes[id]!
+        guard (node.pos != goal.cursor && !(skip && history.contains node.pos))
+        let [j] ← some cg.succ[acc.1]! | none
+        guard (sl.reprs[j]! != 0)
+        -- Every new order is later than the entire pending heap.
+        guard (best.all fun top => remaining < top.remaining ||
+          (remaining == top.remaining && sl.distance[j]! < top.dist))
+        return (j, acc.2 && !regsChangedForMask g.slots node.ins.op false mask)
+      let left := min fuel (chunkLimit + 1 - popped)
+      let out := BigStep.runWith gate (fun acc _ _ _ => acc) block path.state.regs (i,validProj) 0 left
+      path := ⟨{path.state with cursor := some out.pos, regs := out.regs}, push path.moves .advance out.steps⟩
+      if out.steps != 0 then
+        let used := left - out.left
+        let (j,valid) := out.log
+        nextOrder := nextOrder + used
+        fuel := fuel - used
+        popped := popped + used - 1
+        current := some ⟨remaining, sl.distance[j]!, nextOrder-1, j,
+          path, stage, cut, visits, valid,
+          if valid then mask else RegMask.empty, if valid then projection else default⟩
+        continue
+    fuel := fuel-1
     let relevant := sl.reprs[i]! == i+1
     let track := history.contains n.pos
     if skip && track then continue
@@ -363,18 +398,18 @@ private def searchChunk (p : Program) (g : Graph) (cg : CallGraph)
       | .menu _ opts => if relevant then (List.range opts.size).map Action.choose else [.choose 0]
       | .dialog _ => if relevant then [.answer false,.answer true] else [.answer false]
       | _ => [.advance]
-    let mut curProjValid := item.projValid
-    let mut curProjMask := item.projMask
-    let mut curProj := item.proj
+    let mut curProjValid := validProj
+    let mut curProjMask := projMask
+    let mut curProj := projection
     let table := g.slots
     if actions.length > 1 || (n.ins.op matches .test ..) then
       let mask := sl.live[i]!
       let proj :=
-        if mask.isZero then []
+        if mask.isZero then default
         else if curProjValid && curProjMask == mask then curProj
         else if curProjValid && (mask.and curProjMask) == mask then
-          curProj.filter fun (code, _) => mask.testBit (table.bitIndexOfCode code)
-        else path.state.regs.projectMask mask
+          projectKey <| curProj.values.filter fun (code, _) => mask.testBit (table.bitIndexOfCode code)
+        else projectKey (path.state.regs.projectMask mask)
       curProjValid := true
       curProjMask := mask
       curProj := proj
@@ -386,7 +421,7 @@ private def searchChunk (p : Program) (g : Graph) (cg : CallGraph)
     let singleAction := actions.length == 1
     let keepProj := curProjValid && !regsChangedForMask table n.ins.op path.state.stack.isEmpty curProjMask
     let childProjMask := if keepProj then curProjMask else RegMask.empty
-    let childProj := if keepProj then curProj else []
+    let childProj := if keepProj then curProj else default
     -- A deterministic transition owns its input. Release the loop's reference
     -- before executing a write so both dense register arrays can update in place.
     let mut parent := path
@@ -435,7 +470,7 @@ def PlanPriority.cancelled (priority : PlanPriority) : IO Bool := do
 
 -- Consume the heap and visited set at each chunk boundary. Holding a
 -- reference to the old frontier here would force a copy every 1024 pops.
-private partial def searchEntryLoop (p : Program) (g : Graph) (cg : CallGraph)
+private partial def searchEntryLoop (p : Program) (blocks : BigStep.Table p) (g : Graph) (cg : CallGraph)
     (phases : Array Phase) (goals : Array Observation)
     (history : Std.HashSet Cursor) (skip : Bool) (accept : Path → Nat → Bool)
     (cancel : Option PlanPriority) (chunkLimit : Nat)
@@ -443,10 +478,10 @@ private partial def searchEntryLoop (p : Program) (g : Graph) (cg : CallGraph)
   if fuel == 0 then return .paused frontier 0
   if let some priority := cancel then
     if ← priority.cancelled then return .exhausted
-  match searchChunk p g cg phases goals history skip accept frontier.pending frontier.nextOrder
+  match searchChunk p blocks g cg phases goals history skip accept frontier.pending frontier.nextOrder
       frontier.seen fuel frontier.current chunkLimit with
   | .paused next remaining =>
-    searchEntryLoop p g cg phases goals history skip accept cancel chunkLimit next remaining
+    searchEntryLoop p blocks g cg phases goals history skip accept cancel chunkLimit next remaining
   | result => return result
 
 /-- Resolve each checkpoint's return ports once per corpus snapshot, before
@@ -469,7 +504,7 @@ private def seedEntry (p : Program) (g : Graph) (cg : CallGraph) (goalsArr : Arr
     let key := (i,start.state.stack,proj)
     if distinct.contains key then continue
     distinct := distinct.insert key
-    pending := heapPush pending ⟨goalsArr.size, phases[0]!.distance[i]!, nextOrder, i, path, 0, 0, [], true, mask, proj⟩
+    pending := heapPush pending ⟨goalsArr.size, phases[0]!.distance[i]!, nextOrder, i, path, 0, 0, [], true, mask, projectKey proj⟩
     nextOrder := nextOrder + 1
   let mut initial : Std.HashSet (Nat × List (Nat × Int)) := {}
   for title in titles do
@@ -483,7 +518,7 @@ private def seedEntry (p : Program) (g : Graph) (cg : CallGraph) (goalsArr : Arr
       let key := (i,proj)
       if initial.contains key then continue
       initial := initial.insert key
-      pending := heapPush pending ⟨goalsArr.size, phases[0]!.distance[i]!, nextOrder, i, path, 0, 0, [], true, mask, proj⟩
+      pending := heapPush pending ⟨goalsArr.size, phases[0]!.distance[i]!, nextOrder, i, path, 0, 0, [], true, mask, projectKey proj⟩
       nextOrder := nextOrder + 1
   return { pending, nextOrder }
 
@@ -497,7 +532,7 @@ Only one worker owns the plan at a time, with a join between tiers. -/
 def newEntrySearch (p : Program) (g : Graph) (cg : CallGraph) (goals : List Observation)
     (titles : Array Path) (checkpoints : Array (Nat × Path)) (history : Std.HashSet Cursor) (skip : Bool)
     (accept : Path → Nat → Bool) (phaseCache : PhaseCache := {})
-    (cancel : Option PlanPriority := none) : IO (Nat → IO (Option Path)) := do
+    (cancel : Option PlanPriority := none) (blocks : BigStep.Table p := #[]) : IO (Nat → IO (Option Path)) := do
   let progress ← IO.mkRef EntryProgress.fresh
   let goalsArr := goals.toArray
   return fun budget => do
@@ -513,7 +548,7 @@ def newEntrySearch (p : Program) (g : Graph) (cg : CallGraph) (goals : List Obse
       | .paused phases frontier spent => pure (phases, frontier, spent)
       | .done => return none
     let chunkLimit := if cancel.isSome then 1024 else budget
-    match ← searchEntryLoop p g cg phases goalsArr history skip accept cancel chunkLimit initial
+    match ← searchEntryLoop p blocks g cg phases goalsArr history skip accept cancel chunkLimit initial
         (budget - spent) with
     | .found path =>
       if let some priority := cancel then priority.ownWon.set true
