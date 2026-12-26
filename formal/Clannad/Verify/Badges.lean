@@ -344,24 +344,42 @@ private partial def positiveWhenRefs : Guide.ConditionFormula → List String
   | .all items => items.toList.flatMap positiveWhenRefs
   | _ => []
 
-private def endingExclusionTargetCovered (db : Corpus) (srcId dstId : String)
-    (whenFormula : Option Guide.ConditionFormula) : Bool := Id.run do
-  for rowsObs in db.observations do
+/-- A preserved target cannot rescue an unconditional exclusion already
+contradicted by a legal same-run replay. Observation offsets are hints only. -/
+def refuteEndingExclusion (p : Program) (c : Catalog) (db : Corpus) (src : String)
+    (ex : Guide.EndingExclusion) (hit : Hit) : Bool :=
+  ex.«when».isNone && (extract db p hit).toOption.any
+    (checkBadgeEnter p c src (ex.excludedTargets.map (·.nodeId)))
+
+theorem refuteEndingExclusion_sound {p : Program} {c : Catalog} {db : Corpus} {src : String}
+    {ex : Guide.EndingExclusion} {hit : Hit}
+    (h : refuteEndingExclusion p c db src ex hit = true) :
+    ex.«when» = none ∧ ∃ cert, BadgeEnter p c src (ex.excludedTargets.map (·.nodeId)) cert := by
+  simp only [refuteEndingExclusion, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
+  cases candidate : (extract db p hit).toOption <;> simp [candidate] at h
+  exact ⟨h.1, _, checkBadgeEnter_sound h.2⟩
+
+/-- Stop dispatching this task on either a preserved target or a checked
+counterexample. Only the former can supply positive evidence to the report. -/
+private def endingExclusionResolved (p : Program) (c : Catalog) (db : Corpus)
+    (srcId dstId : String) (ex : Guide.EndingExclusion) : Bool := Id.run do
+  for trace in [:db.observations.size] do
     let mut seen : Std.HashSet String := {}
-    let mut active := false
-    for row in rowsObs do
+    let mut start : Option Nat := none
+    for row in db.observations[trace]! do
       match row with
       | .enter _ =>
         seen := {}
-        active := false
-      | .cards _ ids _ =>
-        if !active && ids.contains srcId then
-          if whenFormula.all (evalSeenFormula seen) then
-            active := true
-        if active && ids.contains dstId then
-          return true
-        for id in ids do
-          seen := seen.insert id
+        start := none
+      | .cards _ ids step =>
+        if start.isNone && ids.contains srcId && ex.«when».all (evalSeenFormula seen) then
+          start := some step
+        if let some first := start then
+          if ids.contains dstId then return true
+          if ex.excludedTargets.any (fun ref => ids.contains ref.nodeId) &&
+              refuteEndingExclusion p c db srcId ex ⟨first,step+1,trace⟩ then return true
+        if ex.«when».isSome then
+          for id in ids do seen := seen.insert id
       | _ => pure ()
   return false
 
@@ -384,7 +402,7 @@ def endingExclusionTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Arra
           accepts := checkBadgeEnter p c srcId #[dstId]
           acceptsFrom := some (checkBadgeEnterFrom p c srcId #[dstId])
           indexed := some hits
-          covered := fun db => endingExclusionTargetCovered db srcId dstId ex.«when»
+          covered := fun db => endingExclusionResolved p c db srcId dstId ex
           titleStateOnly := !((whenRefs.toArray ++ #[srcId, dstId]).any fun id =>
             (sitesFor c id).any (·.fromSave))
         }
@@ -542,7 +560,7 @@ private def cannotContribute (p : Program) (c : Catalog) (targets : Array String
     | some (.choose i) =>
       (p.fetch g.site.cursor).any fun ins =>
         match eventEffect targets g.site.cursor.scene ins.line i with
-        | some (.increment n,true) => ChoiceImpact.excludesIncrement p g.site.cursor i n
+        | some (effect,true) => ChoiceImpact.excludesEffect p g.site.cursor i effect
         | _ => false
     | _ => false
 
@@ -560,8 +578,8 @@ private theorem cannotContribute_sound {p : Program} {c : Catalog} {targets : Ar
   cases fetch : p.fetch (sitesFor c id)[i].site.cursor <;>
     simp only [fetch,Option.any_none,Option.any_some] at bad <;> try contradiction
   split at bad <;> try contradiction
-  rename_i ins n event
-  have notHit := ChoiceImpact.excludesIncrement_sound bad cur
+  rename_i ins outcome event
+  have notHit := ChoiceImpact.excludesEffect_sound bad cur
   simp [contributes, cur, fetch, event, changesEffect, notHit] at effect
   split at effect <;> contradiction
 
@@ -1128,7 +1146,7 @@ def optionGroupFindings (p : Program) (c : Catalog) (ch : Guide.Section) (proved
           if steps.isNone && evName != "Graduation" &&
               refuteContributions p c (eventTargets evName) (claim.group.choices.toList.map (·.choiceRef.nodeId)) then
             rows := rows.push (finding "optionGroup" k "ERROR"
-              "a required answer cannot increment its event counter before the next input" none)
+              "a required answer cannot produce its event effect before the next input" none)
             continue
           rows := rows.push (result "optionGroup" k
             (steps.elim (.error "no checked event-contribution witness") .ok)
