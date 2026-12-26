@@ -93,11 +93,12 @@ private structure TransferReads where
   needed : Std.HashSet Slot := {}
   written : Std.HashSet Slot := {}
 
+private def TransferReads.visit (r : TransferReads) (slot : Slot) : TransferReads :=
+  if slot.bank == .g && !r.written.contains slot then {r with needed := r.needed.insert slot}
+  else r
+
 private def TransferReads.observeExpr (r : TransferReads) (e : Expr) : TransferReads :=
-  (readSlots e).foldl (fun acc slot =>
-    if slot.bank == .g && !acc.written.contains slot then
-      {acc with needed := acc.needed.insert slot}
-    else acc) r
+  foldReads TransferReads.visit r e
 
 private def TransferReads.observe (r : TransferReads) (op : Op) : TransferReads :=
   let r := match op with

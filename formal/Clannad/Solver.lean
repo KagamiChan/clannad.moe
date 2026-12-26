@@ -251,6 +251,16 @@ def readSlots : Expr → List Slot
   | .read r => [r]
   | .bin _ x y => readSlots x ++ readSlots y
 
+/-- Visit the same reads in source order without constructing an intermediate list. -/
+@[specialize] def foldReads {α : Type} (visit : α → Slot → α) (acc : α) : Expr → α
+  | .lit _ => acc
+  | .read slot => visit acc slot
+  | .bin _ a b => foldReads visit (foldReads visit acc a) b
+
+theorem foldReads_exact {α : Type} (visit : α → Slot → α) (acc : α) (e : Expr) :
+    foldReads visit acc e = (readSlots e).foldl visit acc := by
+  induction e generalizing acc <;> simp_all [foldReads, readSlots]
+
 structure Slice where
   distance : Array Nat
   live : Array RegMask
@@ -458,6 +468,7 @@ def FastPath.toPath (path : FastPath) : Path := ⟨path.state.toState,path.moves
 
 def FastPath.skipCues (path : FastPath) (g : Graph) : Option (FastPath × Nat) := do
   let (pos,count,id) ← nextCue g (← path.state.cursor)
+  if count == 0 then return (path,id)
   return (⟨{path.state with cursor := some pos},push path.moves .advance count⟩,id)
 
 private structure Key where
@@ -469,9 +480,61 @@ private structure Key where
   visits : List (Cursor × Nat)
   deriving BEq, Hashable, Inhabited
 
-private def project (table : SlotTable) (regs : Store) (mask : RegMask) : List (Nat × Int) :=
-  (regs.filterMap fun (r,v) =>
-    if mask.testBit (table.bitIndex r) then some (slotCode r,v) else none).mergeSort (·.1 ≤ ·.1)
+namespace SeedIndex
+
+private abbrev Row := Nat × Int
+private def before (a b : Row) := decide (a.1 ≤ b.1)
+private theorem transRow (a b c : Row) : before a b → before b c → before a c := by
+  simp [before]; omega
+private theorem totalRow (a b : Row) : before a b || before b a := by
+  simp [before]; omega
+
+private theorem splitRow (x : Row) (xs : List Row) :
+    (x :: xs).mergeSort before = (xs.mergeSort before).filter (fun y => !before x y) ++
+      x :: (xs.mergeSort before).filter (before x) := by
+  obtain ⟨l,r,h,e,hl⟩ := List.mergeSort_cons transRow totalRow x xs
+  have hr := List.sorted_mergeSort transRow totalRow (x :: xs)
+  simp only [h, List.pairwise_append, List.pairwise_cons] at hr
+  have l0 : l.filter (before x) = [] := List.filter_eq_nil_iff.mpr (by simpa using hl)
+  have r0 : r.filter (fun y => !before x y) = [] := List.filter_eq_nil_iff.mpr (by simpa using hr.2.1.1)
+  simp [h,e,List.filter_append,List.filter_eq_self.mpr hl,List.filter_eq_self.mpr hr.2.1.1,l0,r0]
+
+private theorem project_sorted (xs : List (Nat × Int)) (keep : Nat × Int → Bool) :
+    (xs.mergeSort before).filter keep = (xs.filter keep).mergeSort before := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    cases hx : keep x
+    · obtain ⟨l,r,h,e,_⟩ := List.mergeSort_cons transRow totalRow x xs
+      simp [h, List.filter_append, hx, ← ih, e]
+    · simp [splitRow, List.filter_append, hx, ← ih, List.filter_filter, Bool.and_comm]
+
+/-- Preserve even shadowed rows in their original relative order. -/
+def compile (regs : Store) : List (Nat × Int) :=
+  (regs.map fun (r,v) => (slotCode r,v)).mergeSort before
+
+/-- The index cannot be reused with a different checkpoint store. -/
+abbrev Rows (regs : Store) := {xs : List (Nat × Int) // xs = compile regs}
+
+def project (table : SlotTable) (xs : List (Nat × Int)) (mask : RegMask) :=
+  xs.filter fun row => mask.testBit (table.bitIndexOfCode row.1)
+
+theorem project_compile (table : SlotTable) (regs : Store) (mask : RegMask) :
+    project table (compile regs) mask =
+      (regs.filterMap fun (r,v) =>
+        if mask.testBit (table.bitIndex r) then some (slotCode r,v) else none).mergeSort (·.1 ≤ ·.1) := by
+  unfold project compile
+  rw [project_sorted]
+  apply congrArg (fun xs : List Row => xs.mergeSort before)
+  induction regs with
+  | nil => rfl
+  | cons row _ ih =>
+    have bit : table.bitIndexOfCode (slotCode row.1) = table.bitIndex row.1 := by
+      simp [SlotTable.bitIndexOfCode, SlotTable.bitIndex, SlotTable.indexOf?, slotCode]
+      split <;> first | rfl | split <;> rfl
+    simp only [List.map_cons, List.filter_cons, bit, ih, List.filterMap_cons]; split <;> rfl
+
+end SeedIndex
 
 private def closer (g : Graph) (sl : Slice) (ret : Array Nat) (id : Nat) (stack : List Cursor) : Nat := Id.run do
   let inf := g.nodes.size+1
@@ -765,6 +828,20 @@ private def recordAccess (table : SlotTable) (op : Op) (acc : RegMask × RegMask
     else (footprint, acc.2)
   | none => (footprint, acc.2)
 
+-- Keep the graph, distance tables and goal borrowed during block execution.
+@[noinline] private def sliceGate (g : Graph) (sl : Slice) (ret : Array Nat) (goal : Cursor)
+    (collect : Bool) (acc : (RegMask × RegMask) × List Cursor) (i : Nat) :
+    Option ((RegMask × RegMask) × List Cursor) := do
+  let node := g.nodes[i]!
+  guard (node.pos != goal && (sl.distance[i]! ≤ g.nodes.size ||
+    closer g sl ret i acc.2 ≤ g.nodes.size))
+  if !collect && !(node.ins.op matches .call .. | .ret) then return acc
+  let stack := match node.ins.op with
+    | .call .. => {node.pos with pc := node.pos.pc+1} :: acc.2
+    | .ret => acc.2.tail
+    | _ => acc.2
+  return (if collect then recordAccess g.slots node.ins.op acc.1 else acc.1, stack)
+
 -- One DFS order and budget for both modes. With a checker we stop at the
 -- first accepted prefix. Without one we collect all suffixes and their
 -- read/write footprint for later grafting onto equivalent title states.
@@ -828,17 +905,7 @@ private def traverseSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : 
     let mut path := path
     let atGoal := n.pos == goal.cursor
     if let some ⟨_, block⟩ := (if atGoal then none else blocks[id]?.join) then
-      let collect := accept.isNone
-      let gate := fun (acc : (RegMask × RegMask) × List Cursor) i => do
-        let node := g.nodes[i]!
-        guard (node.pos != goal.cursor && (sl.distance[i]! ≤ g.nodes.size ||
-          closer g sl ret i acc.2 ≤ g.nodes.size))
-        if !collect && !(node.ins.op matches .call .. | .ret) then return acc
-        let stack := match node.ins.op with
-          | .call .. => {node.pos with pc := node.pos.pc+1} :: acc.2
-          | .ret => acc.2.tail
-          | _ => acc.2
-        return (if collect then recordAccess g.slots node.ins.op acc.1 else acc.1, stack)
+      let gate := sliceGate g sl ret goal.cursor accept.isNone
       let left := (budget + 1) * 64 + 1 - popped
       let ⟨⟨_,stack,regs,on,names⟩,moves⟩ := path
       let out := BigStep.runWith gate (fun acc _ _ _ => acc) block regs
@@ -981,9 +1048,10 @@ def findPath (p : Program) (g : Graph) (start : Path) (goals : Array Observation
 /-- A guard reached with the wrong registers needs a predecessor checkpoint.
 Prefer nearby input sites that control the target slice. Distinct concrete
 prefixes survive ranking even when their registers have converged. -/
-def predecessorSeeds {α : Type} (g : Graph) (ret : Array Nat) (sl : Slice) (goal : Observation)
+@[specialize] def predecessorSeeds {α : Type} (g : Graph) (ret : Array Nat) (sl : Slice) (goal : Observation)
     (pool : Std.HashMap Cursor (Array α)) (titles : Array Path) (pathOf : α → Path)
-    (eligible : α → Bool := fun _ => true) : Array Path := Id.run do
+    (eligible : α → Bool := fun _ => true)
+    (rows : (a : α) → SeedIndex.Rows (pathOf a).state.regs := fun _ => ⟨_,rfl⟩) : Array Path := Id.run do
   let mut ranked := #[]
   let mut later := #[]
   let mut exact := #[]
@@ -1005,7 +1073,7 @@ def predecessorSeeds {α : Type} (g : Graph) (ret : Array Nat) (sl : Slice) (goa
       let distance := closer g sl ret i path.state.stack
       if distance > g.nodes.size then continue
       if points.size > 1 then
-        let key := (path.state.stack,project g.slots path.state.regs sl.live[i]!)
+        let key := (path.state.stack,SeedIndex.project g.slots (rows point).val sl.live[i]!)
         let (visited, next) := variants.containsThenInsert key
         variants := next
         if visited then

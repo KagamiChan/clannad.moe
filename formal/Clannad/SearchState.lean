@@ -130,6 +130,16 @@ theorem FastStore.writeHint_eq (r : FastStore) (s : Slot) (i : Nat) (v : Int) :
     extraRows := if regs.extraRows.isEmpty then regs.extraRows else regs.extraRows.filter (fun slot _ => slot.bank == .g) }
 
 def FastStore.toStore (regs : FastStore) : Store := Id.run do
+  -- Ranks are unique and increase on every write. Scatter dense indices
+  -- by rank when the scratch space fits within one register file.
+  let size := regs.table.slots.size
+  if regs.overflow.isEmpty && regs.extraRows.isEmpty && regs.nextRank ≤ size then
+    let order := regs.occupied.foldBits (Array.mkArray regs.nextRank size) fun order i =>
+      order.set! (regs.values.get i).rank i
+    let mut store := []
+    for i in order do
+      if h : i < size then store := (regs.table.slots[i], (regs.values.get i).value) :: store
+    return store
   let mut rows : List (Slot × RankedValue) :=
     regs.occupied.foldBits [] (fun acc i =>
       (regs.table.slots[i]!, regs.values.get i) :: acc)

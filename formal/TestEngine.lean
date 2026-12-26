@@ -785,6 +785,15 @@ private def pageTests : Test Unit := do
   expect (left.toStore == seed.write (f 15) 9 && regs.toStore == seed &&
     right.toStore == (seed.write (f 16) 0).write (g 9) 7)
     "a stale dense index or a sibling update corrupted a register page"
+  let cleared := (left.write (f 32) 0).write (f 0) 5
+  expect (cleared.toStore == [(f 0,5),(f 15,9),(f 16,2)])
+    "rank reconstruction revived a cleared row or lost an equal-value rewrite"
+  let mask := (Solver.bitMask table (f 16)).or (Solver.bitMask table (g 9))
+  let project := fun rows => Solver.SeedIndex.project table (Solver.SeedIndex.compile rows) mask
+  let shadow : Store := [(f 16,0),(g 9,7),(f 15,1),(f 16,2)]
+  expect (project shadow == [(slotCode (g 9),7),(slotCode (f 16),0),(slotCode (f 16),2)] &&
+      project shadow != project shadow.reverse)
+    "checkpoint projection erased or reordered shadowed rows or dropped an overflow slot"
   let state : Solver.FastState := {regs}
   let (_,equal) := Solver.testEdge state ⟨1,0⟩ (.lit 0) 1
   let (_,taken) := Solver.testEdge state ⟨1,0⟩ (.lit 0) 3

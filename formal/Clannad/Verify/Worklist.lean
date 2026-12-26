@@ -483,8 +483,12 @@ private def screenFrom (task : Task) :
   task.acceptsFrom.orElse fun _ => task.rejectsAtGuard.map fun reject =>
     fun _ start actions _ => actions != [.advance] || !reject start.choices
 
-@[noinline] private def solveCheckpointSeeds (p : Program) (blocks : BigStep.Table p) (graph : Graph) (ret : Array Nat)
-    (plans : Array PreparedPlan) (points : Std.HashMap Cursor (Array Checkpoint))
+private abbrev IndexedPoints := Std.HashMap Cursor (Array ((pt : Checkpoint) × SeedIndex.Rows pt.path.state.regs))
+
+@[specialize] private def solveCheckpointSeeds {α : Type} (view : α → Checkpoint)
+    (rows : (a : α) → SeedIndex.Rows (view a).path.state.regs)
+    (p : Program) (blocks : BigStep.Table p) (graph : Graph) (ret : Array Nat)
+    (plans : Array PreparedPlan) (points : Std.HashMap Cursor (Array α))
     (accept : Path → Nat → Bool) (task : Task) (prefixes : PrefixStarts)
     (checker : Option String) (diag : SearchDiag) :
     Option (Path × Nat × Nat) × Array Nat × SearchDiag := Id.run do
@@ -510,7 +514,7 @@ private def screenFrom (task : Task) :
     quick.getD true && accept path cut
   for planIdx in [:plans.size] do
     let plan := plans[planIdx]!
-    let starts := predecessorSeeds graph ret plan.slices[0]! plan.goals[0]! points #[] (·.path) eligible
+    let starts := predecessorSeeds graph ret plan.slices[0]! plan.goals[0]! points #[] (fun a => (view a).path) (eligible ∘ view) rows
     if starts.isEmpty then continue
     let report := searchSlices p graph ret plan.goals plan.slices starts 192 check task.historySites task.forbiddenMenus blocks
     diag := diag.merge (SearchDiag.ofReport report starts.size 0 (checker := checker))
@@ -528,7 +532,7 @@ private def Task.acceptPath (task : Task) (path : Path) (cut : Nat) : Bool :=
   task.accepts ⟨path.state.names, actions.take cut, actions.drop cut, path.state⟩
 
 private def solvePointsOnly (p : Program) (blocks : BigStep.Table p) (graph : Graph) (ret : Array Nat)
-    (entry : Pending) (points : Std.HashMap Cursor (Array Checkpoint))
+    (entry : Pending) (points : IndexedPoints)
     (sliceCache : SliceCache) (sharedPrefixStarts : PrefixStarts) :
     Pending × Option (Path × Nat × Nat) × SearchDiag × Array Nat := Id.run do
   let checker := some entry.task.key.1
@@ -539,7 +543,7 @@ private def solvePointsOnly (p : Program) (blocks : BigStep.Table p) (graph : Gr
     checker }
   let accept := entry.task.acceptPath
   let (hit, remaining, diag) :=
-    solveCheckpointSeeds p blocks graph ret plans points accept entry.task sharedPrefixStarts checker diag
+    solveCheckpointSeeds Sigma.fst Sigma.snd p blocks graph ret plans points accept entry.task sharedPrefixStarts checker diag
   return (entry, hit, diag, remaining)
 
 private def remainingBudget (report : SuffixSearchReport) (budget : Nat) : Nat :=
@@ -723,8 +727,10 @@ private def checkCompletion (p : Program) (task : Task) (title : Path) (base : O
     keyedStateRoots := keyedStateRoots.push (key, title)
   return keyedStateRoots
 
-def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
-    (entry : Pending) (points : Std.HashMap Cursor (Array Checkpoint)) (titles : Array Path)
+@[specialize] private def solveIndexed {α : Type} (view : α → Checkpoint)
+    (rows : (a : α) → SeedIndex.Rows (view a).path.state.regs)
+    (p : Program) (graph : Graph) (ret : Array Nat)
+    (entry : Pending) (points : Std.HashMap Cursor (Array α)) (titles : Array Path)
     (sliceCache : SliceCache := {})
     (sharedPrefixStarts : PrefixStarts := {})
     (sharedSuffixCache : SharedSuffixCache := {})
@@ -755,7 +761,7 @@ def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
     if (points.isEmpty || prePointsRemaining.isSome) && keyed.isEmpty then return (entry,none,diag)
     let (hit, remaining, nextDiag) := match prePointsRemaining with
       | some rem => (none, rem, diag)
-      | none => solveCheckpointSeeds p blocks graph ret plans points accept entry.task sharedPrefixStarts checker diag
+      | none => solveCheckpointSeeds view rows p blocks graph ret plans points accept entry.task sharedPrefixStarts checker diag
     if hit.isSome || keyed.isEmpty then return (entry, hit, nextDiag)
     let isolated := entry.owned.isSome && prePointsRemaining.isNone
     return solveStateOnlyTitles p blocks graph ret entry plans keyed remaining isolated
@@ -766,7 +772,7 @@ def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
   -- History-sensitive tasks: run non-title checkpoint seeds through searchSlices
   -- first, tracking each plan's remaining expansion budget for uncached title states.
   let (hit?, remaining, nextDiag) :=
-    solveCheckpointSeeds p blocks graph ret plans points accept entry.task sharedPrefixStarts checker diag
+    solveCheckpointSeeds view rows p blocks graph ret plans points accept entry.task sharedPrefixStarts checker diag
   diag := nextDiag
   if let some hit := hit? then return (entry, some hit, diag)
   let mut remaining := remaining
@@ -779,6 +785,18 @@ def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
     diag := nextDiag
     if let some hit := found? then return (entry, some hit, diag)
   return (entry, none, diag)
+
+def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
+    (entry : Pending) (points : Std.HashMap Cursor (Array Checkpoint)) (titles : Array Path)
+    (sliceCache : SliceCache := {})
+    (sharedPrefixStarts : PrefixStarts := {})
+    (sharedSuffixCache : SharedSuffixCache := {})
+    (guardMask : TitleGuardMask := titleGuardMask p)
+    (prePointsRemaining : Option (Array Nat) := none)
+    (preKeyedTitles : Option (Array (RootKey × Path)) := none) (classes : PlanClasses := {}) (blocks : BigStep.Table p := #[]) :
+    Pending × Option (Path × Nat × Nat) × SearchDiag :=
+  solveIndexed id (fun _ => ⟨_,rfl⟩) p graph ret entry points titles sliceCache sharedPrefixStarts sharedSuffixCache
+    guardMask prePointsRemaining preKeyedTitles classes blocks
 
 /-- One bounded production search for diagnosis. It uses the same plans, budget
 and, checker as the worklist but never writes a trace or changes discovery. -/
@@ -901,12 +919,14 @@ private def ensureEdgeStarts (p : Program)
   return out
 
 @[noinline] private def collectRoundPoints (db : Corpus) (pointOffset titleOffset : Nat) :
-    Std.HashMap Cursor (Array Checkpoint) × Array Path × Array Path := Id.run do
-  let mut points : Std.HashMap Cursor (Array Checkpoint) := {}
+    IndexedPoints × Array Path × Array Path := Id.run do
+  let mut points : IndexedPoints := {}
   let mut newRoots := #[]
   for i in [pointOffset:db.newPoints.size] do
     let (pos, point) := db.newPoints[i]!
-    points := points.insert pos ((points[pos]?.getD #[]).push point)
+    -- Compile before fan-out. Rebuilding with HashMap.map would reverse
+    -- collision chains and alter equal-distance predecessor order.
+    points := points.insert pos ((points[pos]?.getD #[]).push ⟨point, ⟨_,rfl⟩⟩)
     newRoots := newRoots.push point.path
   let titles := db.titles.extract titleOffset db.titles.size
   return (points, newRoots, titles)
@@ -1082,7 +1102,7 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
   return (readyUncovered, sharedSuffixCache, classes)
 
 @[noinline] private def runPointJobs (p : Program) (blocks : BigStep.Table p) (graph : Graph) (ret : Array Nat)
-    (idx : Tags) (d : Discovery) (points : Std.HashMap Cursor (Array Checkpoint))
+    (idx : Tags) (d : Discovery) (points : IndexedPoints)
     (sliceCache : SliceCache) (edgeStarts : PrefixStarts) (uncovered retry : Array Pending) (frontierLimited noRoots : Bool) :
     IO (Discovery × Array Pending × Array AfterPoints × Bool) := do
   let mut d := d
@@ -1170,7 +1190,7 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
     let starts := if entry.task.titleStateOnly then #[] else roots
     let preKeyed := if entry.task.titleStateOnly then some keyedStateRoots else none
     workers := workers.push (← IO.asTask (IO.lazyPure fun _ =>
-      solvePending p graph ret entry points starts sliceCache edgeStarts sharedSuffixCache guardMask preRem preKeyed classes blocks))
+      solveIndexed Sigma.fst Sigma.snd p graph ret entry points starts sliceCache edgeStarts sharedSuffixCache guardMask preRem preKeyed classes blocks))
   let (result, retry, added) ← joinDiscoveryWorkers p idx afterPoints frontier.limited retry workers
   let solveEnd ← IO.monoNanosNow
   let solveNanos := if round > 1 then st.solveNanos + (solveEnd - solveStart) else st.solveNanos
