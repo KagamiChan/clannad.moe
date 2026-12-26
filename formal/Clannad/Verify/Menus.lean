@@ -1517,19 +1517,13 @@ def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (
   for (nodeId, spec) in nodeEntries do
     jobs := jobs.push (rows.size,fun p g => certifyNode p g c spec)
     rows := rows.push (nodeAvailabilityFinding p c db nodeId spec)
-  -- Keep the hot PC directory local to each worker.
-  let workers := min jobs.size 6
-  let tasks := (Array.range workers).map fun k => Task.spawn fun _ => Id.run do
+  -- Keep the hot PC directory local and avoid nested waits inside worker pools.
+  unless jobs.isEmpty do
     let program := MenuAvailability.localIndex p
     let graph := buildGraph program #[]
-    let mut bad := #[]
-    for (idx,job) in jobs, j in [:jobs.size] do
-      if j % workers == k && !job program graph then bad := bad.push idx
-    return bad
-  for task in tasks do
-    for i in task.get do
+    for (i,job) in jobs do
       let row := rows[i]!
-      if row.status != "ERROR" then
+      if row.status != "ERROR" && !job program graph then
         rows := rows.set! i (finding row.kind row.id "ERROR"
           "cannot certify availability against the VM paths and scoped choice history" none)
   return rows
