@@ -382,7 +382,53 @@ private def schedule {α : Type} (p : Program) (discover : Option Tags) (initial
   let job ← IO.asTask (IO.lazyPure fun _ => (check initial).1)
   return fun db => do return (db, ← IO.wait job >>= IO.ofExcept)
 
+/-- Keep the original replay diagnostics ahead of any static rejection.
+The same source binding must identify the positive guard and its debit. -/
+private def lightBinding (p : Program) (c : Catalog) (book : Array Guide.Section)
+    (d : HiddenOutcome.Day) : Bool := Id.run do
+  let #[pair] := book.flatMap (fun ch =>
+    ((ch.lightOutcomes.getD #[]).filter (·.scene == d.scene)).map (ch,·)) | return false
+  let (chapter,b) := pair
+  let (flag,orb,meet) := if d.scene == 6429 then (413,414,543) else (321,322,463)
+  let #[arm] := sitesFor c b.armId | return false
+  let #[card] := sitesFor c b.cardId | return false
+  return chapter.edges.any (fun e => e.fromId == b.armId && e.to == b.cardId) &&
+    (atLine p d.scene flag).toOption == some (d.atPc d.flag) &&
+    (atLine p d.scene orb).toOption == some (d.atPc (d.flag+1)) &&
+    (atLine p d.scene meet).toOption == some (d.atPc d.meet) &&
+    arm == {id := b.armId,site := {cursor := d.atPc d.gate,branch := some (HiddenOutcome.positive,true)}} &&
+    card == {id := b.cardId,site := {cursor := d.atPc (d.flag+1)}}
+
+def hiddenErrors (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.Section)
+    (table : Guide.Menus) (needMenus needStrategy needLights : Bool) : Array Finding := Id.run do
+  let mut errors := #[]
+  if needStrategy && !(HiddenOutcome.strategy p &&
+      (atLine p 6428 4542).toOption == some ⟨6428,1398⟩ &&
+      (atLine p 6429 569).toOption == some ⟨6429,206⟩ &&
+      lightBinding p c book HiddenOutcome.first) then
+    for empty in [true,false] do
+      for row in (strategyGate #[] empty).1 do
+        errors := errors.push (finding "hiddenOutcome" row.id "ERROR"
+          "uncertified strategy dispatch, light binding or meeting" none)
+  if needLights && !(HiddenOutcome.second p && lightBinding p c book HiddenOutcome.wish) then
+    errors := errors.push (finding "hiddenOutcome" "6729/light/true/meeting/true" "ERROR"
+      "uncertified wish, light binding or meeting" none)
+  if needMenus then
+    let obs := localObservers c
+    for j in localJoins do
+      let key := scriptKey j.position.1 j.position.2
+      if (table.hidden.any (·.scriptMenuId == key) || table.bindings.any (·.scriptMenuId == key)) &&
+          !localBinding p graph obs table j then
+        errors := errors.push (finding "hiddenMenu" key "ERROR"
+          "uncertified local join or observable register difference" none)
+    for m in table.bindings do
+      if (m.variants.isSome || m.scriptMenuId == scriptKey 6430 4376) && !partnerBinding p c m then
+        errors := errors.push (finding "partner" m.scriptMenuId "ERROR"
+          "uncertified final shot roster or route dispatch" none)
+  return errors
+
 structure DownstreamJobs where
+  errors : Array Finding
   db : Corpus
   cache : Downstream
   requires6428 : Bool
@@ -482,7 +528,8 @@ private def prepareDownstream (p : Program) (graph : Graph) (c : Catalog) (book 
               return (arms.map (·.decisions.head!.2), arms.map (·.path))
             return (#[], #[])
         partnerJobs := partnerJobs.push (key, v, job)
-  return ⟨initial, previous, requiresScene 6428, strategy, needMenus,
+  let errors := hiddenErrors p graph c book table needMenus (needLights || requiresScene 6428) needLights
+  return ⟨errors, initial, previous, requiresScene 6428, strategy, needMenus,
     table, p, groupJobs, strategyJobs, secondJob, partnerJobs⟩
 
 /-- Launch read-only downstream leaf tasks without mutating `initial`.
@@ -553,6 +600,10 @@ def joinDownstream (jobs : DownstreamJobs) : IO (Corpus × Downstream × Array F
             "checked the final shot and route dispatch" none
         else finding "partner" rowKey "EVIDENCE_GAP"
           "no checked dispatch from this roster" none)
+  for err in jobs.errors do
+    if let some i := rows.findIdx? (fun row => row.kind == err.kind && row.id == err.id) then
+      if rows[i]!.status != "ERROR" then rows := rows.set! i err
+    else rows := rows.push err
   return (db, cache, rows)
 
 def downstream (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.Section)

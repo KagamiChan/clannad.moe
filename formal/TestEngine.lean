@@ -2150,6 +2150,45 @@ private def necessityTests : Test Unit := do
   expect (certifies p graph && !certifies bad graph && !certifies bad (Solver.buildGraph bad #[]))
     "a stale graph or a fresh search certified a bypass to the goal"
 
+open Clannad.Verify in
+private def hiddenOutcomeTests (book : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
+  let c ← IO.ofExcept (catalog program book table)
+  let idx := tags program book c table
+  let check := fun p sections menus lights => do
+    let (_,_,rows) ← downstream p (Solver.buildGraph p #[]) c sections menus idx {} false (!lights) lights
+    pure rows
+  let valid ← check program book table false
+  for (kind,count) in [("partner",10),("hiddenOutcome",4),("hiddenMenu",table.hidden.foldl
+      (fun n m => n + m.choices.size) 0)] do
+    IO.ofExcept (expect ((valid.filter fun r => r.kind == kind && r.status == "EVIDENCE_GAP").size == count)
+      s!"missing empty-corpus {kind} gaps")
+  let wish ← check program book {} true
+  IO.ofExcept (expect (wish.size == 5 && wish.all (·.status == "EVIDENCE_GAP")) "light gaps")
+  let reject := fun p sections menus kind key => do
+    let rows ← check p sections menus (kind == "hiddenOutcome")
+    IO.ofExcept (expect (rows.any fun r => r.kind == kind && r.status == "ERROR" && r.id.startsWith key)
+      s!"accepted empty-corpus mutant {kind} {key}")
+  let mutate := fun (sid pc : Nat) (op : Op) =>
+    {program with sceneTable := program.sceneList.map fun sc =>
+      if sc.id != sid then sc else
+      {sc with stream := .flat (sc.code.set! pc {sc.code[pc]! with op})}}
+  let roster : Guide.Menus := {bindings := table.bindings.filter (·.variants.isSome)}
+  reject program book {roster with bindings := roster.bindings.map fun m =>
+    {m with variants := m.variants.map (·.pop)}} "partner" "6430:4376"
+  reject (mutate 6430 2111 (.jump 6501 0)) book roster "partner" "6430:4376"
+  for sid in [6429,6729] do
+    let cut := book.map fun ch =>
+      {ch with lightOutcomes := ch.lightOutcomes.map (fun bs => bs.filter (·.scene != sid))}
+    reject program cut {} "hiddenOutcome" s!"{sid}/"
+  for (sid,pc,k) in [(6428,1416,Slot.mk .f 26),(6429,150,⟨.g,32⟩),(6429,151,⟨.g,0⟩),
+      (6429,200,⟨.f,29⟩),(6729,114,⟨.g,0⟩),(6729,166,⟨.f,29⟩)] do
+    reject (mutate sid pc (.set k (.lit 0))) book {} "hiddenOutcome" (if sid == 6729 then "6729/" else "6429/")
+  -- The same arms still arrive, but their difference is now read after the join.
+  let changed := mutate 424 340 (.test (.bin .eq (.read ⟨.f,816⟩) (.lit 0)) 357)
+  let j :: _ := HiddenOutcome.joins | throw (IO.userError "missing join")
+  IO.ofExcept (expect (HiddenOutcome.arms changed j) "changed the pre-join segment")
+  reject changed book {bindings := table.bindings.filter (·.scriptMenuId == "0424:249")} "hiddenMenu" "0424:249"
+
 def main (_args : List String) : IO Unit := do
   IO.ofExcept necessityTests
   IO.ofExcept plannerEntryTests
@@ -2177,6 +2216,7 @@ def main (_args : List String) : IO Unit := do
   Checks.GlobalInvariants.run
   Clannad.Verify.diagnosticsTest
   let (sections, table, skipCauses, saveData) ← loadGuide "../data"
+  hiddenOutcomeTests sections table
   let (outcomes,_) ← loadMenuOutcomes "../data/locales" sections table
   IO.ofExcept (menuOutcomeTests outcomes)
   if saveData.achievements.size != 22 then
