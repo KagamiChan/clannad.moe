@@ -114,6 +114,8 @@ run_cmd do
     ``Clannad.ReadFlow.check_sound,
     ``Clannad.checkDirect_sound,
     ``Clannad.Ending.checkEndingCard_sound,
+    ``Clannad.Ending.Binding.check_sound,
+    ``Clannad.Ending.binding_correct,
     ``Clannad.Verify.carryCheck_sound,
     ``Clannad.Verify.TrackedHistory.run_sound,
     ``Clannad.Verify.GuardHistory.run_sound,

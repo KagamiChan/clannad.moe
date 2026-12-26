@@ -1,3 +1,4 @@
+import Clannad.EndingBinding
 import Clannad.Farkas
 import Clannad.Generated.EndingCertificate
 import Clannad.Generated.EndingSegments
@@ -70,5 +71,14 @@ theorem every_presentation_reachable {xs : List Instr} (mem : xs ∈ templates) 
 
 theorem afterStory_reached : ∃ s, Reachable program ({} : State) s ∧ s.cursor = some ⟨6800,1⟩ :=
   Unlock.fresh
+
+/-- The checked card identifies precisely the complete presentation within
+its chapter, for every history reaching the common ending. -/
+theorem binding_correct {names : NameMode} {s : State} {xs : List Instr} {gate : Expr}
+    {cue : Instr} {o : Observation} {route : Binding.Scope}
+    (ok : Binding.check o route gate xs cue = true)
+    (reach : Reachable program {names} s) (start : s.cursor = some ⟨444,0⟩) :
+    Binding.Correct s o route xs cue :=
+  Binding.check_sound ok start (GeneratedCertificate.partition names reach start)
 
 end Clannad.Ending
