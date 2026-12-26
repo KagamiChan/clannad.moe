@@ -1,3 +1,4 @@
+import Clannad.Verify.Menus
 import Clannad.Verify.Planner
 import Clannad.Verify.SkipCauses
 import Clannad.BigStep
@@ -370,6 +371,39 @@ private def formulaForkTests (c : Verify.Catalog) : Test Unit := do
   let redirect := flat (sc.code.set! 4326 {ins with op := .test e (dst+1)})
   expect (rejected redirect gate) "empty corpus hid a changed VM branch destination"
 
+private def menuPartitionTests (book : Array Guide.Section) (c : Verify.Catalog)
+    (table : Guide.Menus) : Test Unit := do
+  let rejected := fun p catalog menus =>
+    (Verify.menuAvailabilityFindings p catalog menus {}).any fun row =>
+      row.kind == "menuPartition" && row.status == "ERROR"
+  expect (!rejected program c table) "valid menu partition required a corpus"
+  -- Both retry cards now name the first round. Rebuild the catalog so that
+  -- parent and option observations still agree with the faulty declaration.
+  let overlap := {table with bindings := table.bindings.map fun m =>
+    if m.parentId == "fuuko_1070" then
+      {m with round := m.round.map fun r => {r with count := 0}}
+    else m}
+  expect (rejected program (← Verify.catalog program book overlap) overlap)
+    "empty corpus hid overlapping retry rounds"
+  -- Remove a single answer's date guard without touching its prompt.
+  let id := "apr18_0600"
+  let some sites := c.goals[id]? | throw "missing date-scoped answer"
+  let loose := {c with goals := c.goals.insert id (sites.map fun o => {o with scope := none})}
+  expect (rejected program loose table) "empty corpus hid a leaked answer"
+
+  -- Keep arity, line, serials and every scope intact, but write the answer
+  -- into the round counter. Even a rebuilt catalog cannot justify this VM.
+  let some sc := program.findScene? 1503 | throw "missing retry scene"
+  let flat := fun (code : Array Instr) =>
+    {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sc.id then {sc with stream := .flat code} else s}
+  let some ins := sc.code[385]? | throw "missing retry prompt"
+  let .menu _ opts := ins.op | throw "expected retry menu"
+  expect (!rejected (flat sc.code) c table) "rejected unchanged menu bytecode"
+  let mutant := flat (sc.code.set! 385 {ins with op := .menu ⟨.f,800⟩ opts})
+  expect (rejected mutant (← Verify.catalog mutant book table) table)
+    "empty corpus hid a changed menu destination"
+
 private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
   expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"
   let mut refs := 0
@@ -392,6 +426,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   expect (physical == 309) s!"expected 309 physical script menus, found {physical}"
   -- Catalog checks coverage at every physical cursor, including hidden menus and partner variants.
   let c ← Verify.catalog program sections table
+  menuPartitionTests sections c table
   saveProgressTests c data
   skipCutTests sections c skipCauses
   persistentAwardTests c sections

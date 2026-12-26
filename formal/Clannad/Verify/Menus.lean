@@ -1,3 +1,4 @@
+import Clannad.MenuPartition
 import Clannad.AutoDag
 import Clannad.MenuCycles
 import Clannad.Hidden
@@ -1231,12 +1232,57 @@ private def nodeAvailabilityFinding (p : Program) (c : Catalog) (db : Corpus)
   return finding "nodeAvailability" nodeId "PASS"
     s!"checked both outcomes of {spec.guards.size} script guard(s)" witness
 
+/-- Check each physical menu once across all logical parents. The same
+parent may have several bindings here, already combined in its catalog.
+History filters apply after these observations, so replay is still needed. -/
+private def partitionErrors (p : Program) (c : Catalog) (table : Guide.Menus) :
+    Array Finding := Id.run do
+  let mut groups : Std.HashMap Cursor (List (String × Observation)) := {}
+  let mut errors := #[]
+  let observations := fun (pos : Cursor) (id : String) =>
+    (c.goals[id]?.getD #[]).toList.filter (·.cursor == pos)
+  let fail := fun id why => finding "menuPartition" id "ERROR" why none
+  for m in table.bindings do
+    unless m.role == "live-choice" do continue
+    let id := s!"{m.scriptMenuId}/{m.parentId}"
+    let .ok pos := declarationCursor Generated.program m | do
+      errors := errors.push (fail id "invalid physical menu")
+      continue
+    let some (.menu dst opts) := (Generated.program.fetch pos).map Instr.op | unreachable!
+    unless (p.fetch pos).map Instr.op == some (.menu dst opts) do
+      errors := errors.push (fail id "VM menu dispatch differs from the certified program")
+    let parents := observations pos m.parentId
+    if parents.isEmpty then errors := errors.push (fail id "missing prompt observation")
+    let .ok scope := menuScope Generated.program m pos | do
+      errors := errors.push (fail id "invalid menu scope")
+      continue
+    unless (menuScope p m pos).toOption == some scope do
+      errors := errors.push (fail id "VM scope differs from the certified program")
+    groups := groups.alter pos fun entries =>
+      some ((m.parentId, {cursor := pos, scope}) :: entries.getD [])
+    for i in [:opts.size] do
+      let #[ch] := m.choices.filter (·.index == i) | do
+        errors := errors.push (fail id s!"missing or duplicate option {i}")
+        continue
+      let some n := ch.nodeId | continue -- extra outcomes have no logical answer
+      unless MenuPartition.aligned pos opts.size i parents (observations pos n) do
+        errors := errors.push (fail id s!"option {i} ({n}) differs from the parent scope or VM action")
+  for (pos,entries) in groups do
+    -- Chapter guards must not mask overlapping explicit menu scopes.
+    -- Without explicit scopes the chapters alone disambiguate the prompt.
+    let raw := entries.map Prod.snd
+    let rows := (entries.map Prod.fst).eraseDups.flatMap (observations pos)
+    unless MenuPartition.exclusive rows &&
+        (raw.all (·.scope.isNone) || MenuPartition.exclusive raw) do
+      errors := errors.push (fail s!"{pos.scene}:{pos.pc}" "cannot separate logical menu scopes")
+  return errors
+
 /-- Verify conditional menu availability, alternate prompt conditions,
 sibling `live-choice` mutual exclusivity, and node availability predicates
 against the Siglus VM replay corpus. -/
 def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (db : Corpus) :
     Array Finding := Id.run do
-  let mut rows := #[]
+  let mut rows := partitionErrors p c table
   for m in table.bindings do
     let suffix := m.scope.map (fun g => s!"/{g.scene}:{g.line}/{g.taken}") |>.getD ""
     let id := s!"{m.scriptMenuId}/{m.parentId}{suffix}"
