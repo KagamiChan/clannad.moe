@@ -16,25 +16,6 @@ def follows (rows : Reduction.Rows) (goal : String) (i : Nat) : List Required.Pi
       else false
     else false
 
-/-- Propose distances by breadth-first search. Unvisited rows can use the
-candidate length since we only need to exclude strictly shorter paths. -/
-private def distances (rows : Reduction.Rows) (root limit : Nat) : Array Nat := Id.run do
-  let mut dist := Array.mkArray rows.size limit
-  if root >= rows.size then return dist
-  dist := dist.set! root 0
-  let mut queue := #[root]
-  let mut head := 0
-  while head < queue.size do
-    let i := queue[head]!
-    head := head + 1
-    let next := dist[i]! + 1
-    if next >= limit then continue
-    for child in rows[i]!.children do
-      if dist[child]? == some limit then
-        dist := dist.set! child next
-        queue := queue.push child
-  return dist
-
 /-- Each edge increases the label by at most one. Check every occurrence
 of the target, even when histories or scores split it into multiple rows. -/
 private def lowerBound (rows : Reduction.Rows) (goal : String) (n : Nat) (d : Nat → Nat) : Bool :=
@@ -70,17 +51,17 @@ private theorem lowerBound_sound {rows goal n d i path}
     omega
 
 private def shortest (rows : Reduction.Rows) (root : Nat) (goal : String) (n : Nat) :=
-  let dist := distances rows root n
-  let d := fun i : Nat => dist[i]?.getD n
+  -- Unseen rows may use the candidate length. Only shorter paths matter.
+  let levels := Required.levels rows.size (fun i => rows[i]!.children) #[root] n
+  let d := fun i : Nat => match levels[i]?.getD 0 with | 0 => n | k+1 => k
   d root == 0 && lowerBound rows goal n d
 
 def checkTargets (rows : Reduction.Rows) (root : Nat) (targets : List String) : Bool :=
-  -- A simple path has fewer edges than vertices. Use the same BFS as
-  -- shortestness, with rows.size reserved for unreachable vertices.
-  let dist := distances rows root rows.size
+  -- A simple path has fewer edges than vertices.
+  let levels := Required.levels rows.size (fun i => rows[i]!.children) #[root] rows.size
   let exits := (List.range rows.size).filterMap fun i => do
     let r ← rows[i]?
-    guard (r.children.isEmpty && dist[i]?.any (· < rows.size))
+    guard (r.children.isEmpty && levels[i]?.any (· != 0))
     return r.site
   exits.all targets.contains && targets.all exits.contains
 

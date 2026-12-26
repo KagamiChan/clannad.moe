@@ -21,16 +21,20 @@ def run (model : Compiled) (entry : String) (regs : Clannad.Store)
   let mut visits := #[]
   let mut arms := #[]
   let mut beforeMenus := #[]
-  let mut seen : Std.HashSet Clannad.State := {}
+  -- Keep the latest state at each control point. Only revisits need to
+  -- hash a full store. Displaced states still exclude cycles across segments.
+  let mut latest : Std.HashMap (Clannad.Cursor × List Clannad.Cursor) (Nat × Clannad.State) := {}
+  let mut earlier : Std.HashSet Clannad.State := {}
+  let mut segment := 0
   let mut active : List Clannad.Cursor := []
-  let mut segment : Std.HashSet (Clannad.Cursor × List Clannad.Cursor) := {}
   let mut closest : Std.HashMap (Clannad.Cursor × List Clannad.Cursor × Bool) Nat := {}
   repeat
     let pos ← state.cursor
-    guard (!seen.contains state)
-    seen := seen.insert state
-    guard (!segment.contains (pos,state.stack))
-    segment := segment.insert (pos,state.stack)
+    let key := (pos,state.stack)
+    if let some (last, prev) := latest[key]? then
+      guard (last != segment && prev != state && !earlier.contains state)
+      earlier := earlier.insert prev
+    latest := latest.insert key (segment, state)
     let instr ← model.program.fetch pos
     let loc := Loc.mk (← model.scenes[pos.scene]?) instr.line
     let mut action := Clannad.Action.advance
@@ -46,9 +50,10 @@ def run (model : Compiled) (entry : String) (regs : Clannad.Store)
       beforeMenus := beforeMenus.push state.regs
       action := .choose a.index
       remaining := rest
-      seen := {}
+      latest := {}
+      earlier := {}
       active := []
-      segment := {}
+      segment := 0
       closest := {}
       visits := visits.push ({cursor := pos, action := some action} : Clannad.Observation)
     | .test expr _ =>
@@ -63,7 +68,7 @@ def run (model : Compiled) (entry : String) (regs : Clannad.Store)
         let distance := (state.regs.read k - n).natAbs
         if !(closest[key]?.any (· ≤ distance)) then
           closest := closest.insert key distance
-          segment := {}
+          segment := segment + 1
       let side := if pass then "True" else "False"
       arms := arms.push s!"{loc.scene}+{loc.pc}:{side}"
       visits := visits.push {cursor := pos, branch := some (expr, pass)}

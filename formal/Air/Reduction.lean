@@ -23,29 +23,28 @@ theorem handoff_spec (heard : Bool) (s : Store) :
   cases heard <;> simp [handoff,flag,Formula.eval,Formula.combine,Expr.eval,truth]
 
 /-- Discharge both inputs symbolically, leaving every other slot arbitrary. -/
-private def acceptsHistory (f : Formula) (history : Nat) : Bool :=
+private def specialize (f : Formula) (history : Nat) :
+    Formula.Certified fun s => f.eval ((s.write (slot 12019) history).write (slot 12061) 0) :=
   let a := (Formula.rewrite (slot 12061) (.lit 0) f).run' {}
   let b := (Formula.rewrite (slot 12019) (.lit history) a.val).run' {}
-  b.val == Formula.lit true
+  ⟨b.val, fun s => (b.property s).trans (a.property _)⟩
+
+private def acceptsHistory (f : Formula) (history : Nat) : Bool :=
+  (specialize f history).val == Formula.lit true
 
 private theorem history_sound {f history} (ok : acceptsHistory f history = true)
     (s : Store) (zero : s.read (slot 12061) = 0) (listened : s.read (slot 12019) = history) :
     f.eval s = true := by
-  let a := (Formula.rewrite (slot 12061) (.lit 0) f).run' {}
-  let b := (Formula.rewrite (slot 12019) (.lit history) a.val).run' {}
-  have eq : b.val = .lit true := eq_of_beq ok
-  have h : b.val.eval s = true := by rw [eq]; rfl
-  simp only [b.property, a.property, Expr.eval] at h
-  rw [← Formula.eval_congr (x := (s.write (slot 12019) history).write (slot 12061) 0) (y := s) _ f]
-  · exact h
-  · intro r
-    simp only [Store.read_write, Expr.eval]
-    split
-    · subst r; exact zero.symm
-    · split
-      · subst r; exact listened.symm
-      · rfl
-
+  have h := (specialize f history).property s
+  rw [eq_of_beq ok] at h
+  refine (Formula.eval_congr ?_ f).trans h.symm
+  intro r
+  simp only [Store.read_write]
+  split
+  · subst r; exact zero
+  · split
+    · subst r; exact listened
+    · rfl
 
 private def retained (r : Slot) : Bool :=
   r.bank == .f && 12001 ≤ r.index && r.index ≤ 12069
@@ -73,18 +72,19 @@ theorem bird_completion {p rows entry root history} (ok : bird p rows entry root
 /-- At the DREAM save exit, discharge the full bird guard obligations for the
 actual projected save. The two choice roots are distinguished by slot 12019. -/
 def chain (p : Compiled) (rows : Rows) (allowed : Post) (entry off on : Nat) (heard : Array Nat) : Post :=
-  fun i id => if id == "seen241+415282" then
+  let continuation := Thunk.mk fun _ =>
     let bird0 := Formula.project retained (precondition p rows allowed entry off).val
     let bird1 := Formula.project retained (precondition p rows allowed entry on).val
-    let continuation := Formula.fork 2 (some (.read (slot 12019))) bird1 bird0
-    .fork 3 none (.fork 4 none (allowed i id) (handoff (heard.contains i) id)) continuation
+    Formula.fork 2 (some (.read (slot 12019))) bird1 bird0
+  fun i id => if id == "seen241+415282" then
+    .fork 3 none (.fork 4 none (allowed i id) (handoff (heard.contains i) id)) continuation.get
   else allowed i id
 
 theorem chain_sound {p rows allowed entry off on heard i} (s t : Store)
     (agree : ∀ r, t.read r = if retained r then s.read r else 0)
     (ok : (chain p rows allowed entry off on heard i "seen241+415282").eval s = true) :
     Matches p rows allowed (⟨entry,0⟩,[],if s.read (slot 12019) != 0 then on else off) t := by
-  simp only [chain, beq_self_eq_true, if_true, Formula.eval, Formula.combine,
+  simp only [chain, Thunk.get, beq_self_eq_true, if_true, Formula.eval, Formula.combine,
     Bool.and_eq_true, Expr.eval, Formula.project_eval retained s t agree] at ok
   split <;> rename_i h
   · exact (precondition p rows allowed entry on).property t (by simpa only [if_pos h] using ok.2)

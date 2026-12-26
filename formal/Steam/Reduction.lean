@@ -73,35 +73,21 @@ abbrev Memo (p : Compiled) (rows : Rows) (post : Post) :=
 
 variable {p : Compiled} {rows : Rows} {post : Post}
 
-private def choices (k : Slot) (n : Nat) (P : Fin n → Store → Prop)
-    (child : ∀ j : Fin n, StateM (Memo p rows post) (Formula.Cert (P j)))
-    (js : List (Fin n)) : StateM (Memo p rows post)
-      (Formula.Cert fun s => ∀ j ∈ js, P j (s.write k j.val)) := do
-  match js with
-  | [] => return ⟨.lit true, fun _ _ _ hj => nomatch hj⟩
-  | i :: rest =>
-    let a ← child i
-    let b ← Formula.liftF (Formula.rewrite k (.lit i.val) a.val)
-    let tail ← choices k n P child rest
-    let out ← Formula.liftF (Formula.join none b.val tail.val)
-    return ⟨out.val, by
-      intro s h j hj
-      simp only [out.property, Formula.combine, Bool.and_eq_true] at h
-      rcases List.mem_cons.mp hj with rfl | mem
-      · apply a.property
-        simpa only [b.property, Expr.eval] using h.1
-      · exact tail.property s h.2 j mem⟩
-
 private def calculate (p : Compiled) (rows : Rows) (post : Post)
     (recall : ∀ q, StateM (Memo p rows post) (Result p rows post q))
     (q : Key) : StateM (Memo p rows post) (Result p rows post q) := do
   let (c,stack,i) := q
   let next := Cursor.mk c.scene (c.pc + 1)
-  let follow := fun (d : Cursor) (rest : List Cursor)
-      (step : ∀ s, transition p.program (state c stack s) .advance = some (state d rest s))
-      (seen : ∀ s, observed p (post i) c s = true) => do
+  -- Control transfers preserve the store and generate no test observation.
+  let follow {line op} (fetch : p.program.fetch c = some ⟨line,op⟩)
+      (frames : List Cursor) (d : Cursor) (rest : List Cursor)
+      (step : ∀ s, execute p.program (state c frames s) c op .advance = some (state d rest s))
+      (silent : ∀ s, observed p (post i) c s = true) :
+      StateM (Memo p rows post) (Result p rows post (c,frames,i)) := do
     let r ← recall (d,rest,i)
-    pure (⟨r.val, fun s h => .advance (step s) (seen s) (r.property s h)⟩ : Result p rows post (c,stack,i))
+    return ⟨r.val, fun s pass => .advance
+      (by simpa only [transition, state, fetch, Option.bind_eq_bind, Option.some_bind] using step s)
+      (silent s) (r.property s pass)⟩
   match h : p.program.fetch c with
   | none => return Formula.reject
   | some ⟨line, op⟩ =>
@@ -116,18 +102,16 @@ private def calculate (p : Compiled) (rows : Rows) (post : Post)
       if b : i < rows.size then
         if ok : rows[i].site = site p c line ∧ rows[i].children.size = opts.size ∧ 0 < opts.size then
           let kids := rows[i].children
-          let r ← choices k kids.size (fun j => Matches p rows post (next,stack,kids[j]))
-            (fun j => recall (next,stack,kids[j])) (List.finRange kids.size)
+          let r ← Formula.allChoices (fun (j : Fin kids.size) s =>
+              Matches p rows post (next,stack,kids[j]) (s.write k j.val)) fun j => do
+            let a ← recall (next,stack,kids[j])
+            let b ← Formula.liftF (Formula.rewrite k (.lit j.val) a.val)
+            return ⟨b.val, fun s pass => a.property _ (by simpa only [b.property, Expr.eval] using pass)⟩
           let out ← Formula.liftF (Formula.guardedJoin (post i rows[i].site) r.val)
           return ⟨out.val, by
             intro s pass
             simp only [out.property, Formula.combine, Bool.and_eq_true] at pass
-            apply Matches.menu h b ok.1 ok.2.1 ok.2.2 pass.1
-            intro j hj
-            have mem : (⟨j,hj⟩ : Fin kids.size) ∈ List.finRange kids.size :=
-              List.mem_iff_getElem.mpr ⟨j, by simpa only [List.length_finRange] using hj,
-                by simp only [List.getElem_finRange]; rfl⟩
-            exact r.property s pass.2 ⟨j, hj⟩ mem⟩
+            exact .menu h b ok.1 ok.2.1 ok.2.2 pass.1 fun j hj => r.property s pass.2 ⟨j,hj⟩⟩
       return Formula.reject
     | .set k e =>
       let r ← recall (next,stack,i)
@@ -148,37 +132,20 @@ private def calculate (p : Compiled) (rows : Rows) (post : Post)
       return ⟨out.val, by
         intro s pass
         simp only [out.property, yes.property, no.property, Formula.combine, Bool.and_eq_true] at pass
-        split at pass <;> rename_i branch <;> rw [Bool.and_eq_true] at pass
-        · exact .advance
-            (by simp only [transition, state, h, Option.bind_eq_bind, Option.some_bind, execute, Option.pure_def, branch, ↓reduceIte, next])
-            (by simpa only [observed, h, branch] using pass.1)
-            (a.property s pass.2)
-        · have hf : (e.eval s != 0) = false := Bool.eq_false_iff.mpr branch
-          exact .advance
-            (by simp only [transition, state, h, Option.bind_eq_bind, Option.some_bind, execute, Option.pure_def, hf, Bool.false_eq_true, ↓reduceIte])
-            (by simpa only [observed, h, hf] using pass.1)
-            (b.property s pass.2)⟩
-    | .go pc =>
-      follow ⟨c.scene,pc⟩ stack
-        (fun s => by simp only [transition, state, h, Option.bind_eq_bind, Option.some_bind, execute, Option.pure_def])
-        (fun s => by simp only [observed, h])
-    | .jump sc pc =>
-      follow ⟨sc,pc⟩ stack
-        (fun s => by simp only [transition, state, h, Option.bind_eq_bind, Option.some_bind, execute, Option.pure_def])
-        (fun s => by simp only [observed, h])
-    | .call sc pc =>
-      follow ⟨sc,pc⟩ (next :: stack)
-        (fun s => by simp only [transition, state, h, Option.bind_eq_bind, Option.some_bind, execute, Option.pure_def, next])
-        (fun s => by simp only [observed, h])
+        have step : transition p.program (state c stack s) .advance =
+            some (if e.eval s != 0 then state next stack s else state ⟨c.scene,pc⟩ stack s) := by
+          simp only [transition,state,h,Option.bind_eq_bind,Option.some_bind,execute,Option.pure_def,next]
+        cases branch : (e.eval s != 0) <;>
+          simp only [branch, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true] at pass step
+        · exact .advance step (by simpa [observed,h,branch] using pass.1) (b.property s pass.2)
+        · exact .advance step (by simpa [observed,h,branch] using pass.1) (a.property s pass.2)⟩
+    | .go pc => follow h stack ⟨c.scene,pc⟩ stack (fun _ => rfl) (by simp [observed,h])
+    | .jump sc pc => follow h stack ⟨sc,pc⟩ stack (fun _ => rfl) (by simp [observed,h])
+    | .call sc pc => follow h stack ⟨sc,pc⟩ (next :: stack) (fun _ => rfl) (by simp [observed,h])
     | .ret =>
       match stack with
       | [] => return Formula.reject
-      | d :: rest =>
-        let r ← recall (d,rest,i)
-        return ⟨r.val, fun s pass => .advance
-          (by simp only [transition, state, h, Option.bind_eq_bind, Option.some_bind, execute, Option.pure_def])
-          (by simp only [observed, h])
-          (r.property s pass)⟩
+      | d :: rest => follow h (d :: rest) d rest (fun _ => rfl) (by simp [observed,h])
     | _ => return Formula.reject
 
 /-- Compute heights bottom-up on a finite dependency graph. A pending node
@@ -277,39 +244,26 @@ theorem Matches.avoids {c stack s i goal pick}
   | done fetch hit =>
     cases m with
     | exit f _ b name leaf =>
-      simp only [fetch, Option.some.injEq, Instr.mk.injEq, and_true] at f
+      simp [fetch] at f
       exact .done b (name.trans (by rw [← f]; exact hit)) leaf
-    | menu f => simp only [fetch, Option.some.injEq, Instr.mk.injEq] at f; cases f.2
-    | advance step =>
-      simp only [transition, state, fetch, Option.bind_eq_bind, Option.some_bind, execute,
-        Option.pure_def, title, Option.some.injEq] at step
-      exact Option.noConfusion (congrArg State.cursor step)
+    | menu f => simp [fetch] at f
+    | advance step => simp [transition,state,fetch,execute,title] at step
   | advance step _ ih =>
     cases m with
-    | exit f =>
-      simp only [transition, state, f, Option.bind_eq_bind, Option.some_bind, execute,
-        Option.pure_def, title, Option.some.injEq] at step
-      exact Option.noConfusion (congrArg State.cursor step)
-    | menu f =>
-      simp only [transition, state, f, Option.bind_eq_bind, Option.some_bind, execute] at step
-      contradiction
+    | exit f | menu f => simp [transition,state,f,execute,title] at step
     | advance move _ next =>
-      rw [step] at move
-      simp only [state, Option.some.injEq, State.mk.injEq, and_true] at move
+      rw [step] at move; simp [state] at move
       obtain ⟨rfl,rfl,rfl⟩ := move
       exact ih next
   | choose fetch valid other _ ih =>
     cases m with
-    | exit f => simp only [fetch, Option.some.injEq, Instr.mk.injEq] at f; cases f.2
-    | advance step =>
-      simp only [transition, state, fetch, Option.bind_eq_bind, Option.some_bind, execute] at step
-      contradiction
+    | exit f => simp [fetch] at f
+    | advance step => simp [transition,state,fetch,execute] at step
     | menu f b name arity _ _ all =>
-      simp only [fetch, Option.some.injEq, Instr.mk.injEq, Op.menu.injEq] at f
+      simp [fetch] at f
       obtain ⟨rfl,rfl,rfl⟩ := f
-      have j := valid
-      rw [← arity] at j
-      exact .step b j (by rw [name]; exact other) (ih (all _ j))
+      have j := arity.symm ▸ valid
+      exact .step b j (by rwa [name]) (ih (all _ j))
 
 theorem Matches.realize {q s goal pick}
     (m : Matches p rows post q s) (path : Required.Avoids rows goal pick q.2.2) :
