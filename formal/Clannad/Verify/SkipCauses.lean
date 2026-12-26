@@ -1,3 +1,4 @@
+import Clannad.SkipBypass
 import Clannad.Verify.EventNecessity
 import Clannad.Verify.Task
 import Clannad.SkipCut
@@ -372,24 +373,6 @@ private def validateSkipCause (c : Catalog) (causes : Guide.SkipCauses)
   for (parentId, nodeId) in exits do
     throw s!"{menuId}: missing bypass {parentId} -> {nodeId}"
 
-def bypassChainSatisfied (causes : Guide.SkipCauses) (seen : Std.HashSet String) :
-    Nat → String → Bool
-  | 0, _ => false
-  | fuel + 1, menuId =>
-    match causes.causes[menuId]? with
-    | none => false
-    | some cause =>
-      if cause.explicitBypasses.isNone then
-        cause.entrances.all fun e => !seen.contains e.ref.nodeId
-      else
-        cause.bypasses.any fun b =>
-          seen.contains b.nodeId &&
-          match b.skipped with
-          | none => true
-          | some prev =>
-            if seen.contains prev then true
-            else bypassChainSatisfied causes seen fuel prev
-
 private structure SkipCorpusScan where
   skippedOnlyCount : Std.HashMap String Nat := {}
   skippedOnlyError : Std.HashMap String String := {}
@@ -590,7 +573,7 @@ private def certifiedEntrance (p : Program) (g : Solver.Graph) (c : Catalog) (me
 
 def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.Section)
     (causes : Guide.SkipCauses) (db : Corpus) (localOnly : Bool := false) : Array Finding := Id.run do
-  let (allInfos, _, allUsed) := collectBranches c book
+  let (allInfos, byMenu, allUsed) := collectBranches c book
   let mut rows : Array Finding := #[]
   let mut chapterUsed : Std.HashSet String := {}
   let mut skippedOnlyNodes : Array (Guide.Node × String) := #[]
@@ -622,13 +605,18 @@ def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.
           for rid in bypassRejoinNodes c menuCh menuId b.nodeId do
             rejoinTargets := rejoinTargets.insert rid ((rejoinTargets[rid]?.getD #[]).push (menuId, b))
   let scan := scanSkipCorpus causes branchById rejoinTargets activeCauses db
+  let graph := SkipFlow.graph p c causes
+  let layoutOK := SkipBypass.layout p graph
   -- Emit findings for skippedOnly nodes
   for (n, menuId) in skippedOnlyNodes do
-    if refuteSkippedOnly p c n then
+    if let some err := scan.skippedOnlyError[n.id]? then
+      rows := rows.push (finding "skippedOnly" n.id "ERROR" err none)
+    else if refuteSkippedOnly p c n then
       rows := rows.push (finding "skippedOnly" n.id "ERROR"
         "no reachable state can satisfy a mapped skipped-only guard" none)
-    else if let some err := scan.skippedOnlyError[n.id]? then
-      rows := rows.push (finding "skippedOnly" n.id "ERROR" err none)
+    else if !layoutOK || isCrossRun c n menuId || !SkipBypass.certify p graph c causes menuId #[n] true false then
+      rows := rows.push (finding "skippedOnly" n.id "ERROR"
+        "cannot exclude a prior menu visit on all VM paths to this branch" none)
     else
       let cands := scan.skippedOnlyCandidates[n.id]?.getD #[]
       let witness? := cands.find? fun hit =>
@@ -641,9 +629,9 @@ def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.
       | none =>
         rows := rows.push (finding "skippedOnly" n.id "EVIDENCE_GAP"
           s!"no checked skipped-only witness without visiting {menuId}" none)
-  let graph := SkipFlow.graph p c causes
   -- Emit findings for skip causes
   for (menuId, cause) in scopedEntries do
+    let ns := byMenu[menuId]?.getD #[]
     match validateSkipCause c causes allUsed localOnly menuId cause with
     | .error msg =>
       rows := rows.push (finding "skipCause" menuId "ERROR" msg none)
@@ -655,6 +643,10 @@ def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.
       else if !certifiedEntrance p graph c menuId cause then
         rows := rows.push (finding "skipCause" menuId "ERROR"
           "cannot certify that every VM path to this menu requires a declared entrance observation" none)
+      else if !layoutOK || !SkipBypass.certify p graph c causes menuId (ns.filter fun n => !isCrossRun c n menuId)
+          false (ns.any fun n => isCrossRun c n menuId) then
+        rows := rows.push (finding "skipCause" menuId "ERROR"
+          "cannot certify bypass separation and skipped-branch coverage on all VM paths" none)
       else
         let mut totalSteps := 0
         let mut gap : Option String := none

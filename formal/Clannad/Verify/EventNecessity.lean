@@ -106,16 +106,16 @@ private def inScope (keys : List Nat) (s : Frame) (pos : Cursor) (unknown : Bool
 
 open Solver
 
-private def next (c : Cursor) : Cursor := {c with pc := c.pc+1}
+def next (c : Cursor) : Cursor := {c with pc := c.pc+1}
 
-private def dest (g : Graph) (c : Cursor) : Op → Nat
+def dest (g : Graph) (c : Cursor) : Op → Nat
   | .call id j | .jump id j => g.vertex ⟨id,j⟩
   | .go j | .test _ j => g.vertex ⟨c.scene,j⟩
   | _ => g.nodes.size
 
 def hot (live : Array Bool) (i : Nat) := live[i]?.getD false
 
-private def edges (g : Graph) (live : Array Bool) (c : Cursor) (o : Op) : Bool :=
+def edges (g : Graph) (live : Array Bool) (c : Cursor) (o : Op) : Bool :=
   match o with
   | .call .. | .test .. => !hot live (g.vertex (next c)) && !hot live (dest g c o)
   | .go .. | .jump .. => !hot live (dest g c o)
@@ -124,14 +124,14 @@ private def edges (g : Graph) (live : Array Bool) (c : Cursor) (o : Op) : Bool :
 
 /-- Packed narration and cues may be folded into the following vertex.
 Every other instruction must decode at its own PC with exact successors. -/
-private def normalize : Op → Op
+def normalize : Op → Op
   | .nar .. => .nar none
   | op => op
 
-private def stutter (g : Graph) (c : Cursor) (o : Op) :=
+def stutter (g : Graph) (c : Cursor) (o : Op) :=
   (o matches .nar .. | .event ..) && g.vertex c == g.vertex (next c)
 
-private def lineOK (g : Graph) (live : Array Bool) (c : Cursor) (o : Op) :=
+def lineOK (g : Graph) (live : Array Bool) (c : Cursor) (o : Op) :=
   (hot live (g.vertex c) || edges g live c o) && (stutter g c o ||
     g.nodes[g.vertex c]?.any fun n =>
       n.pos == c && normalize n.ins.op == normalize o &&
@@ -145,7 +145,7 @@ def checkLive (p : Program) (g : Graph) (goals : Array Nat) (live : Array Bool) 
 variable {p : Program} {g : Graph} {goals : Array Nat} {live : Array Bool}
   {s t : State} {a : Action} {c : Cursor}
 
-private theorem checked (ok : checkLive p g goals live = true) {i : Instr}
+theorem checked (ok : checkLive p g goals live = true) {i : Instr}
     (f : p.fetch c = some i) : lineOK g live c i.op = true := by
   apply GlobalInvariants.checkProgramAt_sound (Bool.and_eq_true_iff.mp ok).2 _ f
   intro sc b n pc all lo hi _ _
@@ -155,14 +155,15 @@ def Dead (g : Graph) (live : Array Bool) (s : State) :=
   (∀ d, s.cursor = some d → hot live (g.vertex d) = false) ∧
   (∀ d ∈ s.stack, hot live (g.vertex d) = false)
 
-theorem dead_step (ok : checkLive p g goals live = true) (dead : Dead g live s)
+theorem dead_of_edges (ok : ∀ {c i}, p.fetch c = some i →
+    (hot live (g.vertex c) || edges g live c i.op) = true) (dead : Dead g live s)
     (inside : s.cursor.isSome = true) (run : transition p s a = some t) :
     Dead g live t := by
   cases pos : s.cursor <;> simp [pos] at inside
   rename_i c
   cases f : p.fetch c <;> simp [transition,pos,f] at run
   rename_i i
-  have e := (Bool.and_eq_true_iff.mp (checked ok f)).1
+  have e := ok f
   have back := dead.2
   rw [dead.1 c pos,Bool.false_or] at e
   revert e
@@ -181,6 +182,11 @@ theorem dead_step (ok : checkLive p g goals live = true) (dead : Dead g live s)
       rw [eq] at back
       simp at back
       exact ⟨by simpa using back.1,back.2⟩
+
+theorem dead_step (ok : checkLive p g goals live = true) (dead : Dead g live s)
+    (inside : s.cursor.isSome = true) (run : transition p s a = some t) :
+    Dead g live t :=
+  dead_of_edges (fun f => (Bool.and_eq_true_iff.mp (checked ok f)).1) dead inside run
 
 /-- Menu inputs in reverse chronological order. A run cannot leave title
 again, so interrupts cannot join evidence from different plays. -/

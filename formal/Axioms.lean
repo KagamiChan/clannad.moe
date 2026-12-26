@@ -15,6 +15,7 @@ import Clannad.Certificate
 import Clannad.SaveProgress
 import Clannad.SchoolArchive
 import Clannad.SkipCut
+import Clannad.SkipBypass
 import Clannad.AfterStory
 import Kanon.Catalog
 import Air.Catalog
@@ -170,6 +171,8 @@ run_cmd do
     ``Clannad.Verify.HiddenDispatch.strategy_sound,
     ``Clannad.Verify.Quiz.fresh,
     ``Clannad.Verify.Quiz.check_sound,
+    ``Clannad.Verify.SkipBypass.check_sound,
+    ``Clannad.Verify.SkipBypass.save_sound,
     ``Clannad.Verify.SkipCut.check_sound,
     ``Clannad.Verify.SkipCut.checkSites_sound,
     ``Clannad.Verify.SkipCut.checkArms_sound,
