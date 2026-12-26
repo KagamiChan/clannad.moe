@@ -291,6 +291,23 @@ private def achievementCardTests (c : Verify.Catalog) (d : Guide.SaveData) : Tes
   expect (failures program c {d with achievements := wrong} ==
     localRows.map fun a => s!"{a.id}/G{a.flag}") "empty corpus accepted swapped achievement targets"
 
+  let combo := "ACH_TOMOYO_FINAL_WEAPON/G118"
+  let jet := "ACH_JET_SAITOU/G121"
+  let swapped := d.achievements.map fun a =>
+    if a.flag == 118 then {a with targetId := some "apr22_0870"}
+    else if a.flag == 121 then {a with targetId := some "tomoyo_0520"} else a
+  expect ((failures program c {d with achievements := swapped}).toList.mergeSort == [jet,combo])
+    "empty corpus accepted reversed conditional achievement targets"
+  let attempt := c.nodes["tomoyo_0520"]!
+  let missing := {c with nodes := c.nodes.insert attempt.id {attempt with persistentPoints := none}}
+  expect (failures program missing d == #[combo]) "attempt alone certified 64 HIT"
+  let key := "apr22_0870"
+  let opts := c.goals[key]!
+  expect (opts.size == 3) "missing Jet Saitou bindings"
+  for xs in [opts.pop,opts.map fun o => {o with action := some (.choose 0)}] do
+    expect (failures program {c with goals := c.goals.insert key xs} d == #[jet])
+      "empty corpus accepted an incomplete or reversed Jet Saitou option"
+
   -- A good first binding cannot excuse a spurious additional site.
   let id := "after_story_1740"
   let extra := (c.goals[id]?.getD #[]).push {cursor := ⟨6803,0⟩}
@@ -301,7 +318,11 @@ private def achievementCardTests (c : Verify.Catalog) (d : Guide.SaveData) : Tes
   -- clear writer would allow reaching the ending without the achievement.
   for (sc,pc,op,id) in [(4800,91,Op.go 101,"ACH_KOTOMI/G105"),
       (4800,88,.set ⟨.g,5⟩ (.lit 1),"ACH_KOTOMI/G105"),
-      (6514,340,.go 346,"ACH_NAGISA/G103")] do
+      (6514,340,.go 346,"ACH_NAGISA/G103"),
+      (9071,84,.test (.bin .le (.lit 63) (.read ⟨.f,1123⟩)) 92,combo),
+      (9071,83,.go 83,combo), (2511,432,.go 435,combo),
+      (422,350,.test (.bin .eq (.read ⟨.f,805⟩) (.lit 2)) 371,jet),
+      (422,325,.go 360,jet), (422,271,.go 360,jet)] do
     let some scene := program.findScene? sc | throw "missing achievement scene"
     let code := scene.code.set! pc {scene.code[pc]! with op}
     let mutant := {program with sceneTable := program.sceneList.map fun s =>
