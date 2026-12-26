@@ -387,31 +387,42 @@ private theorem find?_map_eq_lookup (xs : List RankedRow) (slot : Slot) :
 theorem read_eq {as : ArrStore} {rows : List RankedRow} (hinv : as.Inv rows) (slot : Slot) :
     as.read slot = Store.read (rows.map (·.2)) slot := by
   obtain ⟨_, _, _, hrowsP, _, hovfP, hpart, hdom, _, _⟩ := hinv
+  have fallback (miss : ∀ i : Fin as.table.slots.size, as.occupied.testBit i.val = true →
+      as.table.slots[i] ≠ slot) :
+      (if as.overflow.isEmpty then 0 else
+        ((as.overflow.find? (·.2.1 == slot)).map (·.2.2)).getD 0) =
+      ((rows.map (·.2)).lookup slot).getD 0 := by
+    have hlk : (rows.map (·.2)).lookup slot = (as.overflow.map (·.2)).lookup slot := by
+      apply lookup_eq_of_filter_slot slot hrowsP hovfP
+      intro x
+      constructor
+      · rintro ⟨hx,hxs⟩
+        rcases (hpart x).mp hx with ⟨j,hj,rfl⟩ | hovf
+        · exact absurd hxs (miss j hj)
+        · exact ⟨hovf,hxs⟩
+      · rintro ⟨hovf,hxs⟩
+        exact ⟨(hpart x).mpr (.inr hovf),hxs⟩
+    rw [hlk, ← find?_map_eq_lookup]
+    cases as.overflow <;> rfl
   unfold read Store.read
   cases hidx : as.table.indexOf? slot with
+  | none =>
+    apply fallback
+    intro j _ e
+    have hc := as.table.indexOf?_complete' j
+    rw [e,hidx] at hc
+    contradiction
   | some idx =>
     obtain ⟨hlt, hslot⟩ := as.table.indexOf?_sound' hidx
     let fi : Fin as.table.slots.size := ⟨idx, hlt⟩
     have hslot' : as.table.slots[fi] = slot := hslot
     cases hbit : as.occupied.testBit idx
-    · simp only [hbit, Bool.false_eq_true, ↓reduceIte]
-      have hlk : (rows.map (·.2)).lookup slot = (as.overflow.map (·.2)).lookup slot := by
-        apply lookup_eq_of_filter_slot slot hrowsP hovfP
-        intro x
-        constructor
-        · rintro ⟨hx, hxs⟩
-          rw [hpart] at hx
-          rcases hx with ⟨j, hjbit, rfl⟩ | hovf
-          · have hj : j = fi := as.table.slots_inj (hxs.trans hslot'.symm)
-            subst hj
-            simp [fi, hbit] at hjbit
-          · exact ⟨hovf, hxs⟩
-        · rintro ⟨hovf, hxs⟩
-          exact ⟨(hpart x).mpr (Or.inr hovf), hxs⟩
-      rw [hlk, ← find?_map_eq_lookup]
-      cases hovf : as.overflow with
-      | nil => rfl
-      | cons _ _ => rfl
+    · simp only [hbit,Bool.false_eq_true,↓reduceIte]
+      apply fallback
+      intro j hj e
+      have hj' : j = fi := as.table.slots_inj (e.trans hslot'.symm)
+      subst j
+      simp [fi,hbit] at hj
     · simp only [hbit, ↓reduceIte]
       have hmem : (as.ranks[idx]!, slot, as.values[idx]!) ∈ rows :=
         (hpart _).mpr (Or.inl ⟨fi, hbit, by simp [fi, hslot']⟩)
@@ -427,25 +438,6 @@ theorem read_eq {as : ArrStore} {rows : List RankedRow} (hinv : as.Inv rows) (sl
           omega
       rw [lookup_eq_of_first_rank hrowsP hmem hmax]
       rfl
-  | none =>
-    have hlk : (rows.map (·.2)).lookup slot = (as.overflow.map (·.2)).lookup slot := by
-      apply lookup_eq_of_filter_slot slot hrowsP hovfP
-      intro x
-      constructor
-      · rintro ⟨hx, hxs⟩
-        rw [hpart] at hx
-        rcases hx with ⟨j, _, rfl⟩ | hovf
-        · have hc := as.table.indexOf?_complete' j
-          dsimp only at hxs
-          rw [hxs, hidx] at hc
-          contradiction
-        · exact ⟨hovf, hxs⟩
-      · rintro ⟨hovf, hxs⟩
-        exact ⟨(hpart x).mpr (Or.inr hovf), hxs⟩
-    rw [hlk, ← find?_map_eq_lookup]
-    cases hovf : as.overflow with
-    | nil => rfl
-    | cons _ _ => rfl
 
 def eval (as : ArrStore) : Expr → Int
   | .lit n => n
@@ -503,261 +495,178 @@ private theorem array_getElem!_set! {α : Type} [Inhabited α] (a : Array α) (i
   · have hne : i ≠ j := fun e => hi (e ▸ hj)
     simp [Array.set!, hi, hne]
 
-private theorem map_filter_slot (rows : List RankedRow) (slot : Slot) :
-    (rows.filter (·.2.1 != slot)).map (·.2) = (rows.map (·.2)).filter (·.1 != slot) := by
+private theorem map_filter (rows : List RankedRow) (keep : Slot → Bool) :
+    (rows.filter (keep ·.2.1)).map (·.2) = (rows.map (·.2)).filter (keep ·.1) := by
   induction rows with
   | nil => rfl
   | cons hd tl ih =>
     simp only [List.filter_cons, List.map_cons]
-    cases h : (hd.2.1 != slot) <;> simp [h, ih]
+    cases h : keep hd.2.1 <;> simp [h, ih]
 
-private theorem map_filter_persistent (rows : List RankedRow) :
-    (rows.filter (·.2.1.bank == .g)).map (·.2) = (rows.map (·.2)).filter (·.1.bank == .g) := by
-  induction rows with
-  | nil => rfl
-  | cons hd tl ih =>
-    simp only [List.filter_cons, List.map_cons]
-    cases h : (hd.2.1.bank == .g) <;> simp [h, ih]
+-- Filtering acts on both representations of a row: the occupied bit for
+-- an indexed head, and list membership for overflow. Ranks never change.
+private theorem restrict_inv {as : ArrStore} {rows : List RankedRow} (hinv : as.Inv rows)
+    (keep : Slot → Bool) (mask : RegMask)
+    (sub : ∀ i, mask.testBit i = true → as.occupied.testBit i = true)
+    (bits : ∀ i : Fin as.table.slots.size, mask.testBit i.val =
+      (as.occupied.testBit i.val && keep as.table.slots[i])) :
+    Inv {as with occupied := mask, overflow := as.overflow.filter (keep ·.2.1)}
+      (rows.filter (keep ·.2.1)) := by
+  obtain ⟨hv, hr, ho, hp, hb, hq, part, dom, disj, sep⟩ := hinv
+  refine ⟨hv,hr,fun i h => ho i (sub i h),hp.filter _,fun x h => hb x (List.mem_filter.mp h).1,
+    hq.filter _,?_,fun j h y hy => dom j (sub _ h) y (List.mem_filter.mp hy).1,
+    fun i j hi hj => disj i j (sub _ hi) (sub _ hj),
+    fun i hi y hy => sep i (sub _ hi) y (List.mem_filter.mp hy).1⟩
+  intro x
+  simp only [List.mem_filter,part]
+  constructor
+  · rintro ⟨(⟨j,hj,rfl⟩ | h),hk⟩
+    · exact .inl ⟨j, by rw [bits,hj]; exact hk,rfl⟩
+    · exact .inr ⟨h,hk⟩
+  · rintro (⟨j,hj,rfl⟩ | ⟨h,hk⟩)
+    · rw [bits,Bool.and_eq_true] at hj
+      exact ⟨.inl ⟨j,hj.1,rfl⟩,hj.2⟩
+    · exact ⟨.inr h,hk⟩
+
+private theorem pushOverflow {as : ArrStore} {rows : List RankedRow} (hinv : as.Inv rows)
+    (slot : Slot) (v : Int)
+    (free : ∀ i : Fin as.table.slots.size, as.occupied.testBit i.val = true → as.table.slots[i] ≠ slot) :
+    Inv {as with nextRank := as.nextRank + 1, overflow := (as.nextRank,slot,v) :: as.overflow}
+      ((as.nextRank,slot,v) :: rows) := by
+  obtain ⟨hv,hr,ho,hp,hb,hq,part,dom,disj,sep⟩ := hinv
+  refine ⟨hv,hr,ho,List.pairwise_cons.mpr ⟨hb,hp⟩,?_,
+    List.pairwise_cons.mpr ⟨fun x h => hb x ((part x).mpr (.inr h)),hq⟩,?_,?_,disj,?_⟩
+  · intro x h; rcases List.mem_cons.mp h with rfl | hm
+    · exact Nat.lt_succ_self _
+    · exact Nat.lt_succ_of_lt (hb x hm)
+  · intro x; simp only [List.mem_cons,part,or_left_comm]
+  · intro i hi y hy e
+    rcases List.mem_cons.mp hy with rfl | hm
+    · exact absurd e.symm (free i hi)
+    · exact dom i hi y hm e
+  · intro i hi y hy
+    rcases List.mem_cons.mp hy with rfl | hm
+    · exact Nat.ne_of_lt (hb _ ((part _).mpr (.inl ⟨i,hi,rfl⟩)))
+    · exact sep i hi y hm
+
+private theorem pushDense {as : ArrStore} {rows : List RankedRow} (hinv : as.Inv rows)
+    (i : Fin as.table.slots.size) (v : Int) (free : as.occupied.testBit i.val = false)
+    (mask : RegMask) (bits : ∀ j, mask.testBit j = (i.val == j || as.occupied.testBit j)) :
+    Inv {as with
+      values := as.values.set! i.val v, ranks := as.ranks.set! i.val as.nextRank,
+      occupied := mask, nextRank := as.nextRank + 1} ((as.nextRank,as.table.slots[i],v) :: rows) := by
+  obtain ⟨hv,hr,ho,hp,hb,hq,part,dom,disj,sep⟩ := hinv
+  have old (j : Fin as.table.slots.size) (hj : as.occupied.testBit j.val = true) :
+      as.ranks[j.val]! < as.nextRank := hb _ ((part _).mpr (.inl ⟨j,hj,rfl⟩))
+  have getR (j : Fin as.table.slots.size) :
+      (as.ranks.set! i.val as.nextRank)[j.val]! = if i = j then as.nextRank else as.ranks[j.val]! := by
+    rw [array_getElem!_set! _ _ _ _ (by rw [hr]; exact j.isLt)]; simp only [Fin.ext_iff]
+  have getV (j : Fin as.table.slots.size) :
+      (as.values.set! i.val v)[j.val]! = if i = j then v else as.values[j.val]! := by
+    rw [array_getElem!_set! _ _ _ _ (by rw [hv]; exact j.isLt)]; simp only [Fin.ext_iff]
+  have active (j : Fin as.table.slots.size) :
+      mask.testBit j.val = true ↔ i = j ∨ as.occupied.testBit j.val = true := by
+    simp [bits, Fin.ext_iff]
+  refine ⟨by simp [Array.set!,hv,i.isLt],by simp [Array.set!,hr,i.isLt],?_,
+    List.pairwise_cons.mpr ⟨hb,hp⟩,?_,hq,?_,?_,?_,?_⟩
+  · intro j hj
+    rw [bits,Bool.or_eq_true,beq_iff_eq] at hj
+    rcases hj with rfl | h
+    · exact i.isLt
+    · exact ho j h
+  · intro x h; rcases List.mem_cons.mp h with rfl | hm
+    · exact Nat.lt_succ_self _
+    · exact Nat.lt_succ_of_lt (hb x hm)
+  · intro x
+    simp only [List.mem_cons,part,getR,getV,active]
+    constructor
+    · rintro (rfl | ⟨j,hj,rfl⟩ | h)
+      · exact .inl ⟨i,.inl rfl,by simp⟩
+      · have ne : i ≠ j := by rintro rfl; simp [free] at hj
+        exact .inl ⟨j,.inr hj,by simp [ne]⟩
+      · exact .inr h
+    · rintro (⟨j,hj,rfl⟩ | h)
+      · by_cases e : i = j
+        · subst j; simp
+        · exact .inr (.inl ⟨j,hj.resolve_left e,by simp [e]⟩)
+      · exact .inr (.inr h)
+  · intro j hj y hy e
+    rw [getR]; split
+    · exact hb y ((part _).mpr (.inr hy))
+    · next ne => exact dom j ((active j).mp hj |>.resolve_left ne) y hy e
+  · intro j k hj hk ne
+    rw [getR,getR]
+    split <;> split
+    · next e f => exact absurd (e.symm.trans f) ne
+    · next _ f => exact (Nat.ne_of_lt (old k (((active k).mp hk).resolve_left f))).symm
+    · next e _ => exact Nat.ne_of_lt (old j (((active j).mp hj).resolve_left e))
+    · next e f => exact disj j k (((active j).mp hj).resolve_left e) (((active k).mp hk).resolve_left f) ne
+  · intro j hj y hy
+    rw [getR]; split
+    · exact (Nat.ne_of_lt (hb y ((part _).mpr (.inr hy)))).symm
+    · next ne => exact sep j (((active j).mp hj).resolve_left ne) y hy
+
+private theorem bump {as : ArrStore} {rows : List RankedRow} (hinv : as.Inv rows) :
+    Inv {as with nextRank := as.nextRank+1} rows := by
+  obtain ⟨hv,hr,ho,hp,hb,rest⟩ := hinv
+  exact ⟨hv,hr,ho,hp,fun x h => Nat.lt_succ_of_lt (hb x h),rest⟩
+
+-- Both import and overwrite first vacate the destination. The implementation
+-- sets the original mask directly, avoiding a redundant clear at runtime.
+private theorem install {as : ArrStore} {rows : List RankedRow} (i : Fin as.table.slots.size)
+    (hinv : Inv {as with occupied := as.occupied.clearBit i.val} rows) (v : Int) :
+    Inv {as with
+      values := as.values.set! i.val v
+      ranks := as.ranks.set! i.val as.nextRank
+      occupied := as.occupied.setBit i.val
+      nextRank := as.nextRank+1} ((as.nextRank,as.table.slots[i],v) :: rows) := by
+  apply pushDense hinv i v
+  · simp [RegMask.testBit_clearBit]
+  · intro j
+    simp only [RegMask.testBit_setBit, RegMask.testBit_clearBit,bne]
+    cases i.val == j <;> simp
 
 theorem write_inv {as : ArrStore} {rows : List RankedRow} (hinv : as.Inv rows)
     (slot : Slot) (val : Int) :
     ∃ rows', (as.write slot val).Inv rows' ∧ rows'.map (·.2) = Store.write (rows.map (·.2)) slot val := by
-  obtain ⟨hval, hrank, hocc, hrowsP, hbound, hovfP, hpart, hdom, hdisj, hdisjOvf⟩ := hinv
-  let rest := rows.filter (·.2.1 != slot)
-  have hrestP : rest.Pairwise (fun a b => a.1 > b.1) := hrowsP.filter _
-  have hrestMap : rest.map (·.2) = (rows.map (·.2)).filter (·.1 != slot) := map_filter_slot rows slot
-  have hovfEq : (if as.overflow.isEmpty then [] else as.overflow.filter (·.2.1 != slot)) =
-      as.overflow.filter (·.2.1 != slot) := by
-    cases as.overflow <;> rfl
-  unfold write
-  rw [hovfEq]
+  let keep := fun r => r != slot
+  let rest := rows.filter (keep ·.2.1)
+  let ov := as.overflow.filter (keep ·.2.1)
+  have he : (if as.overflow.isEmpty then [] else as.overflow.filter (·.2.1 != slot)) = ov := by
+    unfold ov; cases as.overflow <;> rfl
+  have hm := map_filter rows keep
+  unfold write Store.write
+  rw [he]
   cases hidx : as.table.indexOf? slot with
-  | some idx =>
-    obtain ⟨hlt, hslot⟩ := as.table.indexOf?_sound' hidx
-    let fi : Fin as.table.slots.size := ⟨idx, hlt⟩
-    have hslot' : as.table.slots[fi] = slot := hslot
-    cases hv : (val == 0)
-    · simp only [hv, Bool.false_eq_true, ↓reduceIte]
-      refine ⟨(as.nextRank, slot, val) :: rest, ?_, ?_⟩
-      · dsimp only [Inv]
-        refine ⟨by simp [Array.set!, hval, hlt], by simp [Array.set!, hrank, hlt], ?_, ?_, ?_,
-          hovfP.filter _, ?_, ?_, ?_, ?_⟩
-        · intro i hbit
-          rw [RegMask.testBit_setBit] at hbit
-          cases h : (idx == i)
-          · simp only [h, Bool.false_or] at hbit; exact hocc i hbit
-          · have := eq_of_beq h; omega
-        · apply List.pairwise_cons.mpr
-          refine ⟨fun y hy => ?_, hrestP⟩
-          exact hbound y (List.mem_filter.mp hy).1
-        · intro x hx
-          cases List.mem_cons.mp hx with
-          | inl heq => subst heq; omega
-          | inr hmem => have := hbound x (List.mem_filter.mp hmem).1; omega
-        · intro x
-          simp only [List.mem_cons, rest, List.mem_filter, bne_iff_ne]
-          constructor
-          · rintro (rfl | ⟨hx, hxne⟩)
-            · left
-              refine ⟨fi, ?_, ?_⟩
-              · rw [RegMask.testBit_setBit]; simp [fi]
-              · rw [array_getElem!_set! as.ranks idx idx as.nextRank (by omega),
-                    array_getElem!_set! as.values idx idx val (by omega)]
-                simp [fi, hslot']
-            · rw [hpart] at hx
-              rcases hx with ⟨j, hjbit, rfl⟩ | hovf
-              · left
-                have hjne : j ≠ fi := fun e => by subst e; exact hxne hslot'
-                have hne : idx ≠ j.val := fun e => hjne (Fin.ext e.symm)
-                refine ⟨j, ?_, ?_⟩
-                · rw [RegMask.testBit_setBit, hjbit, Bool.or_true]
-                · rw [array_getElem!_set! as.ranks idx j.val as.nextRank (by have := j.isLt; omega),
-                      array_getElem!_set! as.values idx j.val val (by have := j.isLt; omega)]
-                  simp [hne]
-              · exact Or.inr ⟨hovf, hxne⟩
-          · rintro (⟨j, hjbit, rfl⟩ | ⟨hovf, hxne⟩)
-            · by_cases hjeq : j = fi
-              · subst hjeq
-                left
-                rw [array_getElem!_set! as.ranks idx idx as.nextRank (by omega),
-                    array_getElem!_set! as.values idx idx val (by omega)]
-                simp [fi, hslot']
-              · right
-                have hne : idx ≠ j.val := fun e => hjeq (Fin.ext e.symm)
-                rw [RegMask.testBit_setBit] at hjbit
-                have hneB : (idx == j.val) = false := beq_eq_false_iff_ne.mpr hne
-                rw [hneB, Bool.false_or] at hjbit
-                rw [array_getElem!_set! as.ranks idx j.val as.nextRank (by have := j.isLt; omega),
-                    array_getElem!_set! as.values idx j.val val (by have := j.isLt; omega)]
-                simp only [hne, ↓reduceIte]
-                refine ⟨(hpart _).mpr (Or.inl ⟨j, hjbit, rfl⟩), ?_⟩
-                intro heq
-                exact hjeq (as.table.slots_inj (heq.trans hslot'.symm))
-            · exact Or.inr ⟨(hpart x).mpr (Or.inr hovf), hxne⟩
-        · intro j hjbit y hy hys
-          obtain ⟨hovf, hyne⟩ := List.mem_filter.mp hy
-          have hne : idx ≠ j.val := fun e => by
-            have hfj : j = fi := Fin.ext e.symm
-            subst hfj
-            rw [bne_iff_ne] at hyne
-            exact hyne (hys.trans hslot')
-          rw [RegMask.testBit_setBit, beq_eq_false_iff_ne.mpr hne, Bool.false_or] at hjbit
-          rw [array_getElem!_set! as.ranks idx j.val as.nextRank (by have := j.isLt; omega), if_neg hne]
-          exact hdom j hjbit y hovf hys
-        · intro i j hibit hjbit hij
-          by_cases hi : i = fi
-          · subst hi
-            have hne : idx ≠ j.val := fun e => hij (Fin.ext e)
-            rw [RegMask.testBit_setBit, beq_eq_false_iff_ne.mpr hne, Bool.false_or] at hjbit
-            rw [array_getElem!_set! as.ranks idx idx as.nextRank (by omega), if_pos rfl,
-                array_getElem!_set! as.ranks idx j.val as.nextRank (by have := j.isLt; omega), if_neg hne]
-            have hmem : (as.ranks[j.val]!, as.table.slots[j], as.values[j.val]!) ∈ rows :=
-              (hpart _).mpr (Or.inl ⟨j, hjbit, rfl⟩)
-            have := hbound _ hmem
-            omega
-          · by_cases hj : j = fi
-            · subst hj
-              have hne : idx ≠ i.val := fun e => hij (Fin.ext e.symm)
-              rw [RegMask.testBit_setBit, beq_eq_false_iff_ne.mpr hne, Bool.false_or] at hibit
-              rw [array_getElem!_set! as.ranks idx i.val as.nextRank (by have := i.isLt; omega), if_neg hne,
-                  array_getElem!_set! as.ranks idx idx as.nextRank (by omega), if_pos rfl]
-              have hmem : (as.ranks[i.val]!, as.table.slots[i], as.values[i.val]!) ∈ rows :=
-                (hpart _).mpr (Or.inl ⟨i, hibit, rfl⟩)
-              have := hbound _ hmem
-              omega
-            · have hnei : idx ≠ i.val := fun e => hi (Fin.ext e.symm)
-              have hnej : idx ≠ j.val := fun e => hj (Fin.ext e.symm)
-              rw [RegMask.testBit_setBit, beq_eq_false_iff_ne.mpr hnei, Bool.false_or] at hibit
-              rw [RegMask.testBit_setBit, beq_eq_false_iff_ne.mpr hnej, Bool.false_or] at hjbit
-              rw [array_getElem!_set! as.ranks idx i.val as.nextRank (by have := i.isLt; omega), if_neg hnei,
-                  array_getElem!_set! as.ranks idx j.val as.nextRank (by have := j.isLt; omega), if_neg hnej]
-              exact hdisj i j hibit hjbit hij
-        · intro i hibit y hy
-          obtain ⟨hovf, _⟩ := List.mem_filter.mp hy
-          by_cases hi : i = fi
-          · subst hi
-            rw [array_getElem!_set! as.ranks idx idx as.nextRank (by omega), if_pos rfl]
-            have := hbound y ((hpart y).mpr (Or.inr hovf))
-            omega
-          · have hnei : idx ≠ i.val := fun e => hi (Fin.ext e.symm)
-            rw [RegMask.testBit_setBit, beq_eq_false_iff_ne.mpr hnei, Bool.false_or] at hibit
-            rw [array_getElem!_set! as.ranks idx i.val as.nextRank (by have := i.isLt; omega), if_neg hnei]
-            exact hdisjOvf i hibit y hovf
-      · simp [Store.write, hv, hrestMap]
-    · simp only [hv, ↓reduceIte]
-      refine ⟨rest, ?_, ?_⟩
-      · dsimp only [Inv]
-        refine ⟨hval, hrank, ?_, hrestP, ?_, hovfP.filter _, ?_, ?_, ?_, ?_⟩
-        · intro i hbit
-          rw [RegMask.testBit_clearBit, Bool.and_eq_true] at hbit
-          exact hocc i hbit.2
-        · intro x hx; have := hbound x (List.mem_filter.mp hx).1; omega
-        · intro x
-          simp only [rest, List.mem_filter, bne_iff_ne]
-          constructor
-          · rintro ⟨hx, hxne⟩
-            rw [hpart] at hx
-            rcases hx with ⟨j, hjbit, rfl⟩ | hovf
-            · left
-              have hne : idx ≠ j.val := fun e => by
-                have hfj : j = fi := Fin.ext e.symm
-                subst hfj; exact hxne hslot'
-              refine ⟨j, ?_, rfl⟩
-              rw [RegMask.testBit_clearBit, bne_iff_ne.mpr hne, Bool.true_and]
-              exact hjbit
-            · exact Or.inr ⟨hovf, hxne⟩
-          · rintro (⟨j, hjbit, rfl⟩ | ⟨hovf, hxne⟩)
-            · rw [RegMask.testBit_clearBit, Bool.and_eq_true, bne_iff_ne] at hjbit
-              refine ⟨(hpart _).mpr (Or.inl ⟨j, hjbit.2, rfl⟩), ?_⟩
-              intro heq
-              have hfj : j = fi := as.table.slots_inj (heq.trans hslot'.symm)
-              exact hjbit.1 (by simp [hfj, fi])
-            · exact ⟨(hpart x).mpr (Or.inr hovf), hxne⟩
-        · intro j hjbit y hy hys
-          rw [RegMask.testBit_clearBit, Bool.and_eq_true] at hjbit
-          exact hdom j hjbit.2 y (List.mem_filter.mp hy).1 hys
-        · intro i j hibit hjbit hij
-          rw [RegMask.testBit_clearBit, Bool.and_eq_true] at hibit hjbit
-          exact hdisj i j hibit.2 hjbit.2 hij
-        · intro i hibit y hy
-          rw [RegMask.testBit_clearBit, Bool.and_eq_true] at hibit
-          exact hdisjOvf i hibit.2 y (List.mem_filter.mp hy).1
-      · simp [Store.write, hv, hrestMap]
   | none =>
-    cases hv : (val == 0)
-    · simp only [hv, Bool.false_eq_true, ↓reduceIte]
-      refine ⟨(as.nextRank, slot, val) :: rest, ?_, ?_⟩
-      · dsimp only [Inv]
-        refine ⟨hval, hrank, hocc, ?_, ?_, ?_, ?_, ?_, hdisj, ?_⟩
-        · apply List.pairwise_cons.mpr
-          refine ⟨fun y hy => hbound y (List.mem_filter.mp hy).1, hrestP⟩
-        · intro x hx
-          cases List.mem_cons.mp hx with
-          | inl e => subst e; omega
-          | inr hm => have := hbound x (List.mem_filter.mp hm).1; omega
-        · apply List.pairwise_cons.mpr
-          refine ⟨fun y hy => hbound y ((hpart y).mpr (Or.inr (List.mem_filter.mp hy).1)), hovfP.filter _⟩
-        · intro x
-          simp only [List.mem_cons, rest, List.mem_filter, bne_iff_ne]
-          constructor
-          · rintro (rfl | ⟨hx, hxne⟩)
-            · exact Or.inr (Or.inl rfl)
-            · rw [hpart] at hx
-              rcases hx with ⟨j, hjbit, rfl⟩ | hovf
-              · exact Or.inl ⟨j, hjbit, rfl⟩
-              · exact Or.inr (Or.inr ⟨hovf, hxne⟩)
-          · rintro (⟨j, hjbit, rfl⟩ | rfl | ⟨hovf, hxne⟩)
-            · right
-              refine ⟨(hpart _).mpr (Or.inl ⟨j, hjbit, rfl⟩), ?_⟩
-              intro heq
-              dsimp only at heq
-              have hc := as.table.indexOf?_complete' j
-              rw [heq, hidx] at hc
-              contradiction
-            · exact Or.inl rfl
-            · exact Or.inr ⟨(hpart x).mpr (Or.inr hovf), hxne⟩
-        · intro j hjbit y hy hys
-          cases List.mem_cons.mp hy with
-          | inl e =>
-            subst e
-            have hc := as.table.indexOf?_complete' j
-            rw [← hys, hidx] at hc
-            contradiction
-          | inr hm => exact hdom j hjbit y (List.mem_filter.mp hm).1 hys
-        · intro i hibit y hy
-          cases List.mem_cons.mp hy with
-          | inl e =>
-            subst e
-            have := hbound _ ((hpart _).mpr (Or.inl ⟨i, hibit, rfl⟩))
-            omega
-          | inr hm => exact hdisjOvf i hibit y (List.mem_filter.mp hm).1
-      · simp [Store.write, hv, hrestMap]
-    · simp only [hv, ↓reduceIte]
-      refine ⟨rest, ?_, ?_⟩
-      · dsimp only [Inv]
-        refine ⟨hval, hrank, hocc, hrestP, ?_, hovfP.filter _, ?_, ?_, hdisj, ?_⟩
-        · intro x hx; have := hbound x (List.mem_filter.mp hx).1; omega
-        · intro x
-          simp only [rest, List.mem_filter, bne_iff_ne]
-          constructor
-          · rintro ⟨hx, hxne⟩
-            rw [hpart] at hx
-            rcases hx with ⟨j, hjbit, rfl⟩ | hovf
-            · exact Or.inl ⟨j, hjbit, rfl⟩
-            · exact Or.inr ⟨hovf, hxne⟩
-          · rintro (⟨j, hjbit, rfl⟩ | ⟨hovf, hxne⟩)
-            · refine ⟨(hpart _).mpr (Or.inl ⟨j, hjbit, rfl⟩), ?_⟩
-              intro heq
-              dsimp only at heq
-              have hc := as.table.indexOf?_complete' j
-              rw [heq, hidx] at hc
-              contradiction
-            · exact ⟨(hpart x).mpr (Or.inr hovf), hxne⟩
-        · intro j hjbit y hy hys
-          exact hdom j hjbit y (List.mem_filter.mp hy).1 hys
-        · intro i hibit y hy
-          exact hdisjOvf i hibit y (List.mem_filter.mp hy).1
-      · simp [Store.write, hv, hrestMap]
+    have free (j : Fin as.table.slots.size) : as.table.slots[j] ≠ slot := by
+      intro e
+      have h := as.table.indexOf?_complete' j
+      rw [e,hidx] at h
+      contradiction
+    have cut := restrict_inv hinv keep as.occupied (fun _ h => h) (by
+      intro j; simp [keep]; exact fun _ => free j)
+    cases val == 0
+    · exact ⟨_,pushOverflow cut slot val (fun j _ => free j),congrArg ((slot,val) :: ·) hm⟩
+    · exact ⟨_,bump cut,hm⟩
+  | some idx =>
+    obtain ⟨hlt,hs⟩ := as.table.indexOf?_sound' hidx
+    let i : Fin as.table.slots.size := ⟨idx,hlt⟩
+    have slotEq : as.table.slots[i] = slot := hs
+    have cut : Inv {as with overflow := ov, occupied := as.occupied.clearBit idx} rest := by
+      apply restrict_inv hinv keep
+      · intro j h; rw [RegMask.testBit_clearBit,Bool.and_eq_true] at h; exact h.2
+      · intro j
+        have e : as.table.slots[j] = slot ↔ idx = j.val :=
+          ⟨fun h => congrArg Fin.val (as.table.slots_inj (slotEq.trans h.symm)),
+           fun h => (congrArg (fun k : Fin _ => as.table.slots[k]) (Fin.ext h).symm).trans slotEq⟩
+        apply Bool.eq_iff_iff.mpr
+        simp only [RegMask.testBit_clearBit,keep,Bool.and_eq_true,bne_iff_ne,ne_eq,e,and_comm]
+    cases val == 0
+    · refine ⟨_,install (as := {as with overflow := ov}) i cut val,?_⟩
+      change (as.table.slots[i],val) :: rest.map (·.2) = (slot,val) :: _
+      rw [slotEq]; exact congrArg ((slot,val) :: ·) hm
+    · have h := bump cut; exact ⟨rest,h,hm⟩
 
 @[inline] def persistent (as : ArrStore) : ArrStore :=
   { as with
@@ -766,44 +675,13 @@ theorem write_inv {as : ArrStore} {rows : List RankedRow} (hinv : as.Inv rows)
 
 theorem persistent_inv {as : ArrStore} {rows : List RankedRow} (hinv : as.Inv rows) :
     ∃ rows', as.persistent.Inv rows' ∧ rows'.map (·.2) = (rows.map (·.2)).filter (·.1.bank == .g) := by
-  obtain ⟨hval, hrank, hocc, hrowsP, hbound, hovfP, hpart, hdom, hdisj, hdisjOvf⟩ := hinv
-  let rows' := rows.filter (·.2.1.bank == .g)
-  have hovfEq : (if as.overflow.isEmpty then [] else as.overflow.filter (·.2.1.bank == .g)) =
-      as.overflow.filter (·.2.1.bank == .g) := by
-    cases as.overflow <;> rfl
-  refine ⟨rows', ?_, ?_⟩
-  · unfold persistent
-    rw [hovfEq]
-    refine ⟨hval, hrank, ?_, hrowsP.filter _, ?_, hovfP.filter _, ?_, ?_, ?_, ?_⟩
-    · intro i hbit
-      rw [RegMask.testBit_and, Bool.and_eq_true] at hbit
-      exact hocc i hbit.1
-    · intro x hx; exact hbound x (List.mem_filter.mp hx).1
-    · intro x
-      simp only [rows', List.mem_filter]
-      constructor
-      · rintro ⟨hx, hg⟩
-        rw [hpart] at hx
-        rcases hx with ⟨j, hjbit, rfl⟩ | hovf
-        · left
-          refine ⟨j, ?_, rfl⟩
-          rw [RegMask.testBit_and, hjbit, as.table.persistentMask_testBit j, hg]
-          rfl
-        · exact Or.inr ⟨hovf, hg⟩
-      · rintro (⟨j, hjbit, rfl⟩ | ⟨hovf, hg⟩)
-        · rw [RegMask.testBit_and, Bool.and_eq_true, as.table.persistentMask_testBit j] at hjbit
-          exact ⟨(hpart _).mpr (Or.inl ⟨j, hjbit.1, rfl⟩), hjbit.2⟩
-        · exact ⟨(hpart x).mpr (Or.inr hovf), hg⟩
-    · intro j hjbit y hy hys
-      rw [RegMask.testBit_and, Bool.and_eq_true] at hjbit
-      exact hdom j hjbit.1 y (List.mem_filter.mp hy).1 hys
-    · intro i j hibit hjbit hij
-      rw [RegMask.testBit_and, Bool.and_eq_true] at hibit hjbit
-      exact hdisj i j hibit.1 hjbit.1 hij
-    · intro i hibit y hy
-      rw [RegMask.testBit_and, Bool.and_eq_true] at hibit
-      exact hdisjOvf i hibit.1 y (List.mem_filter.mp hy).1
-  · exact map_filter_persistent rows
+  unfold persistent
+  have he : (if as.overflow.isEmpty then [] else as.overflow.filter (·.2.1.bank == .g)) =
+      as.overflow.filter (·.2.1.bank == .g) := by cases as.overflow <;> rfl
+  rw [he]
+  refine ⟨_,restrict_inv hinv (·.bank == .g) _ ?_ ?_,map_filter rows (·.bank == .g)⟩
+  · intro i h; rw [RegMask.testBit_and,Bool.and_eq_true] at h; exact h.1
+  · intro i; rw [RegMask.testBit_and,as.table.persistentMask_testBit i]
 
 def empty (table : SlotTable) : ArrStore :=
   { table
@@ -868,6 +746,57 @@ private theorem ofStoreRev_table (table : SlotTable) (s : Store) :
 def ofStore (table : SlotTable) (s : Store) : ArrStore :=
   ofStoreRev table s
 
+
+-- Import preserves shadowed rows. Move the old head of this slot into
+-- overflow without changing the represented list or allocating a rank.
+private theorem demote {as : ArrStore} {rows : List RankedRow} (hinv : as.Inv rows)
+    (i : Fin as.table.slots.size) :
+    Inv {as with
+      occupied := as.occupied.clearBit i.val
+      overflow := if as.occupied.testBit i.val then
+        insertRanked (as.ranks[i.val]!,as.table.slots[i],as.values[i.val]!) as.overflow
+        else as.overflow} rows := by
+  obtain ⟨hv,hr,ho,hp,hb,hq,part,dom,disj,sep⟩ := hinv
+  let ov := if as.occupied.testBit i.val then
+    insertRanked (as.ranks[i.val]!,as.table.slots[i],as.values[i.val]!) as.overflow else as.overflow
+  have mem (x : RankedRow) : x ∈ ov ↔
+      (as.occupied.testBit i.val = true ∧ x = (as.ranks[i.val]!,as.table.slots[i],as.values[i.val]!)) ∨
+      x ∈ as.overflow := by
+    unfold ov
+    cases hi : as.occupied.testBit i.val <;> simp [mem_insertRanked]
+  refine ⟨hv,hr,?_,hp,hb,?_,?_,?_,?_,?_⟩
+  · intro j h; rw [RegMask.testBit_clearBit,Bool.and_eq_true] at h; exact ho j h.2
+  · split
+    · next hi => exact pairwise_insertRanked hq (sep i hi)
+    · exact hq
+  · intro x
+    rw [part]
+    constructor
+    · rintro (⟨j,hj,rfl⟩ | h)
+      · by_cases e : i = j
+        · subst j; exact .inr ((mem _).mpr (.inl ⟨hj,rfl⟩))
+        · exact .inl ⟨j, by rw [RegMask.testBit_clearBit,bne_iff_ne.mpr (mt Fin.ext e),Bool.true_and]; exact hj,rfl⟩
+      · exact .inr ((mem _).mpr (.inr h))
+    · rintro (⟨j,hj,rfl⟩ | h)
+      · rw [RegMask.testBit_clearBit,Bool.and_eq_true] at hj
+        exact .inl ⟨j,hj.2,rfl⟩
+      · rcases (mem _).mp h with ⟨hi,rfl⟩ | h
+        · exact .inl ⟨i,hi,rfl⟩
+        · exact .inr h
+  · intro j hj y hy e
+    rw [RegMask.testBit_clearBit,Bool.and_eq_true,bne_iff_ne] at hj
+    rcases (mem _).mp hy with ⟨_,rfl⟩ | h
+    · exact absurd (as.table.slots_inj e) (mt (congrArg Fin.val) hj.1)
+    · exact dom j hj.2 y h e
+  · intro j k hj hk
+    rw [RegMask.testBit_clearBit,Bool.and_eq_true] at hj hk
+    exact disj j k hj.2 hk.2
+  · intro j hj y hy
+    rw [RegMask.testBit_clearBit,Bool.and_eq_true,bne_iff_ne] at hj
+    rcases (mem _).mp hy with ⟨hi,rfl⟩ | h
+    · exact disj j i hj.2 hi (fun e => hj.1 (congrArg Fin.val e.symm))
+    · exact sep j hj.2 y h
+
 theorem ofStore_inv (table : SlotTable) (s : Store) :
     ∃ rows, (ofStore table s).Inv rows ∧ rows.map (·.2) = s := by
   unfold ofStore
@@ -881,231 +810,33 @@ theorem ofStore_inv (table : SlotTable) (s : Store) :
     rcases base with ⟨tbl, values, ranks, occupied, nextRank, overflow⟩
     dsimp only at htbl
     subst tbl
-    dsimp only [Inv] at hinv
-    obtain ⟨hval, hrank, hocc, hrowsP, hbound, hovfP, hpart, hdom, hdisj, hdisjOvf⟩ := hinv
-    have hconsP : ((nextRank, slot, val) :: rows).Pairwise (fun a b => a.1 > b.1) :=
-      List.pairwise_cons.mpr ⟨fun y hy => hbound y hy, hrowsP⟩
-    have hconsBound : ∀ x ∈ ((nextRank, slot, val) :: rows), x.1 < nextRank + 1 := by
-      intro x hx
-      cases List.mem_cons.mp hx with
-      | inl e => subst e; omega
-      | inr hm => have := hbound x hm; omega
-    have hconsMap : ((nextRank, slot, val) :: rows).map (·.2) = (slot, val) :: tail := by
-      simp [hmap]
-    refine ⟨(nextRank, slot, val) :: rows, ?_, hconsMap⟩
+    let as : ArrStore := ⟨table,values,ranks,occupied,nextRank,overflow⟩
+    change as.Inv rows at hinv
+    refine ⟨(nextRank,slot,val) :: rows,?_,by simp [hmap]⟩
     unfold ofStoreRev
     rw [hbase]
-    change ArrStore.Inv (match table.indexOf? slot with | some idx => _ | none => _) _
     cases hidx : table.indexOf? slot with
-    | some idx =>
-      obtain ⟨hlt, hslot⟩ := table.indexOf?_sound' hidx
-      let fi : Fin table.slots.size := ⟨idx, hlt⟩
-      have hslot' : table.slots[fi] = slot := hslot
-      let ovf :=
-        if occupied.testBit idx then
-          insertRanked (ranks[idx]!, slot, values[idx]!) overflow
-        else
-          overflow
-      have hovfP' : ovf.Pairwise (fun a b => a.1 > b.1) := by
-        dsimp [ovf]
-        cases hbit : occupied.testBit idx
-        · simp [hbit, hovfP]
-        · simp only [hbit, ↓reduceIte]
-          exact pairwise_insertRanked hovfP (hdisjOvf fi hbit)
-      have hovfMem : ∀ x, x ∈ ovf ↔
-          (occupied.testBit idx = true ∧ x = (ranks[idx]!, slot, values[idx]!)) ∨
-          x ∈ overflow := by
-        intro x
-        dsimp [ovf]
-        cases hbit : occupied.testBit idx
-        · simp [hbit]
-        · simp only [hbit, ↓reduceIte, true_and]
-          exact mem_insertRanked _ _ _
-      have hovfInRows : ∀ y ∈ ovf, y ∈ rows := by
-        intro y hy
-        rw [hovfMem] at hy
-        rcases hy with ⟨hbit, rfl⟩ | hovf
-        · exact (hpart _).mpr (Or.inl ⟨fi, hbit, by simp [fi, hslot']⟩)
-        · exact (hpart y).mpr (Or.inr hovf)
-      have hovfDom : ∀ (j : Fin table.slots.size), j ≠ fi → occupied.testBit j.val = true →
-          ∀ y ∈ ovf, y.2.1 = table.slots[j] → ranks[j.val]! > y.1 := by
-        intro j hjne hjbit y hy hys
-        rw [hovfMem] at hy
-        rcases hy with ⟨_, rfl⟩ | hovf
-        · exact absurd (table.slots_inj (hslot'.trans hys)) hjne.symm
-        · exact hdom j hjbit y hovf hys
-      have hovfDisj : ∀ (i : Fin table.slots.size), i ≠ fi → occupied.testBit i.val = true →
-          ∀ y ∈ ovf, ranks[i.val]! ≠ y.1 := by
-        intro i hine hibit y hy
-        rw [hovfMem] at hy
-        rcases hy with ⟨hbit, rfl⟩ | hovf
-        · exact hdisj i fi hibit hbit hine
-        · exact hdisjOvf i hibit y hovf
-      cases hv : (val != 0)
-      · simp only [hv, Bool.false_eq_true, ↓reduceIte]
-        have hovfP'' : ((nextRank, slot, val) :: ovf).Pairwise (fun a b => a.1 > b.1) :=
-          List.pairwise_cons.mpr ⟨fun y hy => hbound y (hovfInRows y hy), hovfP'⟩
-        dsimp only [Inv]
-        refine ⟨hval, hrank, ?_, hconsP, hconsBound, hovfP'', ?_, ?_, ?_, ?_⟩
-        · intro i hbit
-          rw [RegMask.testBit_clearBit, Bool.and_eq_true] at hbit
-          exact hocc i hbit.2
-        · intro x
-          simp only [List.mem_cons, hpart]
-          change _ ↔ _ ∨ x = (nextRank, slot, val) ∨ x ∈ ovf
-          rw [hovfMem]
-          constructor
-          · rintro (rfl | ⟨j, hjbit, rfl⟩ | hovf)
-            · exact Or.inr (Or.inl rfl)
-            · by_cases hjeq : j = fi
-              · subst hjeq
-                exact Or.inr (Or.inr (Or.inl ⟨hjbit, by simp [fi, hslot']⟩))
-              · have hne : idx ≠ j.val := fun e => hjeq (Fin.ext e.symm)
-                left
-                refine ⟨j, ?_, rfl⟩
-                rw [RegMask.testBit_clearBit, bne_iff_ne.mpr hne, Bool.true_and]
-                exact hjbit
-            · exact Or.inr (Or.inr (Or.inr hovf))
-          · rintro (⟨j, hjbit, rfl⟩ | rfl | ⟨hbit, rfl⟩ | hovf)
-            · rw [RegMask.testBit_clearBit, Bool.and_eq_true] at hjbit
-              exact Or.inr (Or.inl ⟨j, hjbit.2, rfl⟩)
-            · exact Or.inl rfl
-            · exact Or.inr (Or.inl ⟨fi, hbit, by simp [fi, hslot']⟩)
-            · exact Or.inr (Or.inr hovf)
-        · intro j hjbit y hy hys
-          rw [RegMask.testBit_clearBit, Bool.and_eq_true, bne_iff_ne] at hjbit
-          have hjne : j ≠ fi := fun e => hjbit.1 (by simp [e, fi])
-          cases List.mem_cons.mp hy with
-          | inl e =>
-            subst e
-            exact absurd (table.slots_inj (hslot'.trans hys)) hjne.symm
-          | inr hm => exact hovfDom j hjne hjbit.2 y hm hys
-        · intro i j hibit hjbit hij
-          rw [RegMask.testBit_clearBit, Bool.and_eq_true] at hibit hjbit
-          exact hdisj i j hibit.2 hjbit.2 hij
-        · intro i hibit y hy
-          rw [RegMask.testBit_clearBit, Bool.and_eq_true, bne_iff_ne] at hibit
-          have hine : i ≠ fi := fun e => hibit.1 (by simp [e, fi])
-          cases List.mem_cons.mp hy with
-          | inl e =>
-            subst e
-            have := hbound _ ((hpart _).mpr (Or.inl ⟨i, hibit.2, rfl⟩))
-            omega
-          | inr hm => exact hovfDisj i hine hibit.2 y hm
-      · simp only [hv, ↓reduceIte]
-        dsimp only [Inv]
-        refine ⟨by simp [Array.set!, hval, hlt], by simp [Array.set!, hrank, hlt], ?_,
-          hconsP, hconsBound, hovfP', ?_, ?_, ?_, ?_⟩
-        · intro i hbit
-          rw [RegMask.testBit_setBit] at hbit
-          cases h : (idx == i)
-          · simp only [h, Bool.false_or] at hbit; exact hocc i hbit
-          · have := eq_of_beq h; omega
-        · intro x
-          simp only [List.mem_cons, hpart]
-          change _ ↔ _ ∨ x ∈ ovf
-          rw [hovfMem]
-          constructor
-          · rintro (rfl | ⟨j, hjbit, rfl⟩ | hovf)
-            · left
-              refine ⟨fi, ?_, ?_⟩
-              · rw [RegMask.testBit_setBit]; simp [fi]
-              · rw [array_getElem!_set! ranks idx idx nextRank (by omega),
-                    array_getElem!_set! values idx idx val (by omega)]
-                simp [fi, hslot']
-            · by_cases hjeq : j = fi
-              · subst hjeq
-                exact Or.inr (Or.inl ⟨hjbit, by simp [fi, hslot']⟩)
-              · have hne : idx ≠ j.val := fun e => hjeq (Fin.ext e.symm)
-                left
-                refine ⟨j, ?_, ?_⟩
-                · rw [RegMask.testBit_setBit, hjbit, Bool.or_true]
-                · rw [array_getElem!_set! ranks idx j.val nextRank (by have := j.isLt; omega),
-                      array_getElem!_set! values idx j.val val (by have := j.isLt; omega)]
-                  simp [hne]
-            · exact Or.inr (Or.inr hovf)
-          · rintro (⟨j, hjbit, rfl⟩ | ⟨hbit, rfl⟩ | hovf)
-            · by_cases hjeq : j = fi
-              · subst hjeq
-                left
-                rw [array_getElem!_set! ranks idx idx nextRank (by omega),
-                    array_getElem!_set! values idx idx val (by omega)]
-                simp [fi, hslot']
-              · have hne : idx ≠ j.val := fun e => hjeq (Fin.ext e.symm)
-                rw [RegMask.testBit_setBit, beq_eq_false_iff_ne.mpr hne, Bool.false_or] at hjbit
-                rw [array_getElem!_set! ranks idx j.val nextRank (by have := j.isLt; omega),
-                    array_getElem!_set! values idx j.val val (by have := j.isLt; omega)]
-                simp only [hne, ↓reduceIte]
-                exact Or.inr (Or.inl ⟨j, hjbit, rfl⟩)
-            · exact Or.inr (Or.inl ⟨fi, hbit, by simp [fi, hslot']⟩)
-            · exact Or.inr (Or.inr hovf)
-        · intro j hjbit y hy hys
-          by_cases hjeq : j = fi
-          · subst hjeq
-            rw [array_getElem!_set! ranks idx idx nextRank (by omega), if_pos rfl]
-            exact hbound y (hovfInRows y hy)
-          · have hne : idx ≠ j.val := fun e => hjeq (Fin.ext e.symm)
-            rw [RegMask.testBit_setBit, beq_eq_false_iff_ne.mpr hne, Bool.false_or] at hjbit
-            rw [array_getElem!_set! ranks idx j.val nextRank (by have := j.isLt; omega), if_neg hne]
-            exact hovfDom j hjeq hjbit y hy hys
-        · intro i j hibit hjbit hij
-          by_cases hi : i = fi
-          · subst hi
-            have hne : idx ≠ j.val := fun e => hij (Fin.ext e)
-            rw [RegMask.testBit_setBit, beq_eq_false_iff_ne.mpr hne, Bool.false_or] at hjbit
-            rw [array_getElem!_set! ranks idx idx nextRank (by omega), if_pos rfl,
-                array_getElem!_set! ranks idx j.val nextRank (by have := j.isLt; omega), if_neg hne]
-            have := hbound _ ((hpart _).mpr (Or.inl ⟨j, hjbit, rfl⟩))
-            omega
-          · by_cases hj : j = fi
-            · subst hj
-              have hne : idx ≠ i.val := fun e => hij (Fin.ext e.symm)
-              rw [RegMask.testBit_setBit, beq_eq_false_iff_ne.mpr hne, Bool.false_or] at hibit
-              rw [array_getElem!_set! ranks idx i.val nextRank (by have := i.isLt; omega), if_neg hne,
-                  array_getElem!_set! ranks idx idx nextRank (by omega), if_pos rfl]
-              have := hbound _ ((hpart _).mpr (Or.inl ⟨i, hibit, rfl⟩))
-              omega
-            · have hnei : idx ≠ i.val := fun e => hi (Fin.ext e.symm)
-              have hnej : idx ≠ j.val := fun e => hj (Fin.ext e.symm)
-              rw [RegMask.testBit_setBit, beq_eq_false_iff_ne.mpr hnei, Bool.false_or] at hibit
-              rw [RegMask.testBit_setBit, beq_eq_false_iff_ne.mpr hnej, Bool.false_or] at hjbit
-              rw [array_getElem!_set! ranks idx i.val nextRank (by have := i.isLt; omega), if_neg hnei,
-                  array_getElem!_set! ranks idx j.val nextRank (by have := j.isLt; omega), if_neg hnej]
-              exact hdisj i j hibit hjbit hij
-        · intro i hibit y hy
-          by_cases hi : i = fi
-          · subst hi
-            rw [array_getElem!_set! ranks idx idx nextRank (by omega), if_pos rfl]
-            have := hbound y (hovfInRows y hy)
-            omega
-          · have hnei : idx ≠ i.val := fun e => hi (Fin.ext e.symm)
-            rw [RegMask.testBit_setBit, beq_eq_false_iff_ne.mpr hnei, Bool.false_or] at hibit
-            rw [array_getElem!_set! ranks idx i.val nextRank (by have := i.isLt; omega), if_neg hnei]
-            exact hovfDisj i hi hibit y hy
     | none =>
-      have hovfP' : ((nextRank, slot, val) :: overflow).Pairwise (fun a b => a.1 > b.1) :=
-        List.pairwise_cons.mpr ⟨fun y hy => hbound y ((hpart y).mpr (Or.inr hy)), hovfP⟩
-      dsimp only [Inv]
-      refine ⟨hval, hrank, hocc, hconsP, hconsBound, hovfP', ?_, ?_, hdisj, ?_⟩
-      · intro x
-        simp only [List.mem_cons, hpart]
-        exact ⟨fun h => by rcases h with rfl | h | h; exact Or.inr (Or.inl rfl); exact Or.inl h; exact Or.inr (Or.inr h),
-               fun h => by rcases h with h | rfl | h; exact Or.inr (Or.inl h); exact Or.inl rfl; exact Or.inr (Or.inr h)⟩
-      · intro j hjbit y hy hys
-        cases List.mem_cons.mp hy with
-        | inl e =>
-          subst e
-          have hc := table.indexOf?_complete' j
-          rw [← hys, hidx] at hc
-          contradiction
-        | inr hm => exact hdom j hjbit y hm hys
-      · intro i hibit y hy
-        cases List.mem_cons.mp hy with
-        | inl e =>
-          subst e
-          have := hbound _ ((hpart _).mpr (Or.inl ⟨i, hibit, rfl⟩))
-          omega
-        | inr hm => exact hdisjOvf i hibit y hm
+      apply pushOverflow hinv slot val
+      intro j _ e
+      have h := table.indexOf?_complete' j
+      change table.slots[j] = slot at e
+      rw [e,hidx] at h
+      contradiction
+    | some idx =>
+      obtain ⟨hlt,hs⟩ := table.indexOf?_sound' hidx
+      let i : Fin table.slots.size := ⟨idx,hlt⟩
+      have he : table.slots[i] = slot := hs
+      rw [← he]
+      have cut := demote hinv i
+      let ov := if occupied.testBit idx then
+        insertRanked (ranks[idx]!,table.slots[i],values[idx]!) overflow else overflow
+      cases val != 0
+      · apply pushOverflow cut _ val
+        intro j hj e
+        rw [RegMask.testBit_clearBit,Bool.and_eq_true,bne_iff_ne] at hj
+        exact hj.1 (congrArg Fin.val (table.slots_inj e).symm)
+      · exact install (as := {as with overflow := ov}) i cut val
 
 end ArrStore
 
