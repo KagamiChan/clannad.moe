@@ -44,6 +44,33 @@ private def Hit.unchanged (old hit : Hit) (sameTrace : Array Bool) : Bool :=
   old.start == hit.start && old.stop == hit.stop && old.trace == hit.trace &&
     sameTrace[hit.trace]?.getD false
 
+/-- Drop a checked prefix from chronological runs, including a cut inside a run. -/
+def Trace.dropRuns (cut : Nat) : List (Action × Nat) → List (Action × Nat)
+  | [] => []
+  | (a,n)::tail => if cut < n then (a,n-cut)::tail else dropRuns (cut-n) tail
+
+theorem Trace.dropRuns_exact (cut : Nat) (runs : List (Action × Nat)) :
+    (dropRuns cut runs).flatMap (fun (a,n) => List.replicate n a) =
+      (runs.flatMap (fun (a,n) => List.replicate n a)).drop cut := by
+  induction runs generalizing cut with
+  | nil => simp [dropRuns]
+  | cons x xs ih =>
+    obtain ⟨a,n⟩ := x
+    rw [dropRuns, List.flatMap_cons, List.drop_append_eq_append_drop]
+    split <;> rename_i h
+    · simp [Nat.sub_eq_zero_of_le (Nat.le_of_lt h)]
+    · simp [ih, Nat.sub_eq_zero_of_le (Nat.le_of_not_lt h)]
+
+/-- On a miss, resume from the closest earlier checked boundary on this
+same tape. Keep the bounded snapshot window even for very large hit lists. -/
+private def resumeStart (p : Program) (run : Trace) (starts : Std.HashMap Nat EdgeStart)
+    (target : Nat) : Option EdgeStart := do
+  let cut := starts.fold (fun best i _ => if i < target then max best i else best) 0
+  let some base := starts[cut]? | (replayTraceStarts p run #[target])[target]?
+  let moves := (Trace.dropRuns cut run.moves.toList).toArray
+  let stop := target - cut
+  (replayTraceStarts p {run with moves} #[stop] base)[stop]?
+
 /-- Saved search evidence is reachable only through the exact index supplied by
 the task. There is no unindexed pairing over every visit in the corpus. -/
 private def storedProof (p : Program) (db : Corpus) (cache : TracePrefixCache)
@@ -73,7 +100,7 @@ private def storedProof (p : Program) (db : Corpus) (cache : TracePrefixCache)
     | some checkFrom =>
       let start? := match cachedStart with
         | some s => some s
-        | none => (replayTraceStarts p run #[hit.start])[hit.start]?
+        | none => resumeStart p run (cache[hit.trace]?.getD {}) hit.start
       match start? with
       | none =>
         diag := {diag with sampleRejection := some "invalid trace interval", sampleSource := some "replay/extract", checker := none}
