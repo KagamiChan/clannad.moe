@@ -206,14 +206,18 @@ private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (cor
     if row.status == "ERROR" then return row
     if row.kind == "conditionRef" then
       let some ref := c.nodes[row.id]?.bind (·.conditionRef) | return row
+      let mut explicit := false
       for edge in ch.edges do
         unless edge.fromId == row.id do continue
         let some opt := c.nodes[edge.to]?.bind (·.choiceRef) | continue
+        explicit := true
         if failures.contains edge.to || ref.sectionId != opt.sectionId ||
             (ref.nodeId != opt.nodeId && !c.menuPairs.contains (ref.nodeId,opt.nodeId)) then
           return finding row.kind row.id "ERROR" "condition lacks a consistent choice history" none
+      if !explicit && (c.nodes[row.id]?).any (fun n => ChoiceHistory.eventAudit p g c n ref == some false) then
+        return finding row.kind row.id "ERROR" "cannot certify the referenced event at the guard" none
     else if failures.contains row.id then
-      return finding row.kind row.id "ERROR" "cannot certify the last answer at the scoped guard" none
+      return finding row.kind row.id "ERROR" "cannot certify the choice history at the scoped guard" none
     return row
 
 def launchChapterChoices (p : Program) (c : Catalog) (book : Array Guide.Section) (corpus : Corpus)
@@ -479,7 +483,11 @@ def commentOptionFinding (p : Program) (c : Catalog) (db : Corpus) (key : String
     (ref : Guide.Ref) : Finding :=
   match liveOptions p c ref with
   | .error why => finding "comment.choiceRef" key "ERROR" why none
-  | .ok opts => result "comment.choiceRef" key (do
+  | .ok opts =>
+    if (c.goals[ref.nodeId]?.getD #[]).any (fun o =>
+        (o.action matches some (.choose _)) && !ChoiceHistory.selectable p o) then
+      finding "comment.choiceRef" key "ERROR" "invalid physical option variant" none
+    else result "comment.choiceRef" key (do
       let some h := db.optionCards[ref.nodeId]? | throw "no checked visit to the referenced option"
       let cert ← extract db p h
       let goals := (c.goals[ref.nodeId]?.getD #[]).filter fun o =>

@@ -1,3 +1,5 @@
+import Clannad.SaveMeta
+import Clannad.FormulaTruth
 import Clannad.FreshFlag
 import Clannad.SchoolArchive
 import Clannad.GuideHistory
@@ -22,7 +24,7 @@ def check (p : Program) (g : Graph) (os : MenuStep) (ex : Array MenuStep) (skip 
     (keys : List Nat) (live : Array Bool) (fs : Frames) :=
   gs.all (fun u => live[g.vertex u.cursor]?.getD false) &&
   checkExclusion p g #[] (monitor os ex skip keys) live fs &&
-  fs.toList.all fun z => z.ready || z.blocked || !gs.any (matchesGuard g keys z)
+  fs.toList.all fun z => z.ready || z.blocker.isSome || !gs.any (matchesGuard g keys z)
 
 variable {p : Program} {g : Graph} {os : MenuStep} {ex : Array MenuStep} {u : Observation} {skip : Bool} {gs : Array Observation}
   {keys : List Nat} {live : Array Bool} {fs : Frames} {s : State} {xs : History}
@@ -62,10 +64,17 @@ private def reads (o : Observation) :=
 /-- Additional volatile dependencies of indirect writes and route joins.
 These hints affect precision only. The closed table is rechecked from scratch. -/
 private def extra : Cursor → List Nat
+  | ⟨415,696⟩ => [1,216,218,215,11]
+  | ⟨6424,20⟩ => [11,9]
+  | ⟨6425,425⟩ => [128,20]
   | ⟨415,214⟩ => [803]
   | ⟨423,270⟩ => [215,11,9,213,214]
-  | ⟨7100,96⟩ => [610,612,11,501,500,213]
-  | ⟨6422,45⟩ | ⟨6422,445⟩ | ⟨423,482⟩ | ⟨6423,347⟩ => [11,9]
+  | ⟨7100,96⟩ => [610,612,11,501,500,213,214]
+  | ⟨6422,45⟩ | ⟨6422,445⟩ => [11,9]
+  | ⟨423,482⟩ => [11,9,215,214]
+  | ⟨6423,347⟩ => [11,9,320]
+  | ⟨4423,210⟩ => [410,215,214,213,11,9]
+  | ⟨422,51⟩ => [11,213,320]
   | ⟨417,345⟩ => [203,204]
   | ⟨6428,184⟩ => [829]
   | ⟨3422,288⟩ => [320]
@@ -92,6 +101,25 @@ private def slice (o : Observation) (gs : Array Observation) (answer : Slot) :=
     | _ => []
   (answer.index :: reads o ++ gs.toList.flatMap reads ++ extra o.cursor ++ via).eraseDups
 
+/-- Check all physical option anchors, including variants not used by
+the replay witness. -/
+def selectable (p : Program) (o : Observation) :=
+  match (p.fetch o.cursor).map Instr.op,o.action with
+  | some (.menu _ opts),some (.choose i) => decide (i < opts.size)
+  | _,_ => false
+
+theorem selectable_sound {o : Observation} {i : Nat} (ok : selectable p o)
+    (act : o.action = some (.choose i)) (pos : s.cursor = some o.cursor) :
+    ∃ k, transition p s (.choose i) =
+      some {s with cursor := some {o.cursor with pc := o.cursor.pc+1},regs := s.regs.write k i} := by
+  unfold selectable at ok
+  rw [act] at ok
+  split at ok <;> try contradiction
+  rename_i k opts j eq a
+  cases a
+  obtain ⟨ins,f,op⟩ := Option.map_eq_some.mp eq
+  exact ⟨k,by simp [transition,pos,f,op,execute,guard,of_decide_eq_true ok]⟩
+
 /-- Abstract presence prevents a vacuous certificate from masking a missing
 arm. It never supplies a positive witness: the concrete replay is mandatory. -/
 def certify (p : Program) (g : Graph) (os : MenuStep) (ex : Array MenuStep) (skip : Bool) (gs : Array Observation) :=
@@ -100,12 +128,9 @@ def certify (p : Program) (g : Graph) (os : MenuStep) (ex : Array MenuStep) (ski
     | some (.menu k _) => slice o gs k
     | _ => []).eraseDups
   let live := predecessors g (gs.map fun (u : Observation) => g.vertex u.cursor)
-  let valid := fun (o : Observation) => match (p.fetch o.cursor).map Instr.op, o.action with
-    | some (.menu _ opts), some (.choose i) => decide (i < opts.size)
-    | _, _ => false
-  !os.isEmpty && ex.all (!·.isEmpty) && (os ++ ex.flatten).all valid &&
+  !os.isEmpty && ex.all (!·.isEmpty) && (os ++ ex.flatten).all (selectable p) &&
     (candidate p g #[] (monitor os ex skip keys) live).any fun fs =>
-      let seen := fun b => fs.toList.any fun z => !z.blocked && z.visited == b && gs.any (matchesGuard g keys z)
+      let seen := fun b => fs.toList.any fun z => !z.blocker.isSome && z.visited == b && gs.any (matchesGuard g keys z)
       check p g os ex skip gs keys live fs && seen true && (!skip || seen false)
 
 theorem certify_sound (ok : certify p g os ex skip gs = true)
@@ -228,26 +253,97 @@ theorem certifySchool_sound (ok : certifySchool p g os skip gs)
   exact certify_sound (Bool.and_eq_true_iff.mp ok).2 entry r names run
     (Array.mem_map.mpr ⟨z,mem,rfl⟩) (loaded ok pos start same suffix mem hit) (by simp [allowsHistory])
 
-/-- Some default arms admit other entrances, and several physical
-answers can produce the same predicate (notably the joint F126 test).
-Keep these specific forks on replay. Eligibility never depends on whether
-the abstract search succeeded. -/
-private def shared (o u : Observation) : Bool := Id.run do
-  let some (.choose i) := o.action | return false
-  let some (e,b) := u.branch | return false
-  return match o.cursor, u.cursor with
-  | ⟨423,288⟩, ⟨1517,74⟩ | ⟨6423,434⟩, ⟨1517,74⟩
-  | ⟨6425,425⟩, ⟨1517,74⟩ => true
-  | ⟨6424,20⟩, ⟨1517,74⟩ => !b
-  | ⟨7100,96⟩, ⟨6800,4356⟩ => i == 1 && b
-  | ⟨423,482⟩, ⟨6800,7375⟩ | ⟨423,482⟩, ⟨6426,493⟩
-  | ⟨6423,347⟩, ⟨6424,246⟩ | ⟨415,696⟩, ⟨2511,383⟩ => i == 1 && !b
-  | ⟨425,474⟩, ⟨425,724⟩ => (i == 0 || i == 2) && b
-  | ⟨2423,625⟩, ⟨2424,234⟩ => (i == 0 || i == 2) && !b
-  | ⟨422,51⟩, ⟨423,120⟩ => i == 0 && b && e == .bin .eq (.read ⟨.f,813⟩) (.lit 0)
-  | ⟨4423,210⟩, ⟨4508,136⟩ | ⟨418,204⟩, ⟨2511,357⟩ => i == 0 && b
-  | ⟨419,123⟩, ⟨2511,357⟩ => i < 2 && !b
-  | _, _ => false
+/-- One observation identity for a union of producers. Observe the flag
+before processing any events at the target instruction. -/
+def producers (sites : List Observation) (targets : List Cursor) (e : Expr) (on : Bool)
+    (keys : List Nat) : FormulaTruth.Query :=
+  let cards := sites.map fun site => ({id := "producer",site} : CardSite)
+  let arms := targets.flatMap fun cursor => [true,false].map fun b =>
+    (({id := "test",site := {cursor,scope := some (e,b)}} : CardSite),b == on)
+  ⟨.observed ⟨"","producer"⟩,cards,arms,keys⟩
+
+/-- Exact disjunction, not individual necessity. At any target the
+predicate has its designated polarity iff a producer has been observed. -/
+theorem producers_sound {sites : List Observation} {targets : List Cursor} {e : Expr} {on : Bool}
+    {m : Choices} {h : FormulaEvents} {pos : Cursor}
+    (ok : FormulaTruth.check p g (producers sites targets e on keys))
+    (run : FormulaTruth.Run p (producers sites targets e on keys).cards s m h)
+    (mem : pos ∈ targets) (atTarget : s.cursor = some pos) :
+    (h.current.observed.contains "producer" || h.loaded.observed.contains "producer") =
+      ((e.eval s.regs != 0) == on) := by
+  let b := e.eval s.regs != 0
+  let z : CardSite := {id := "test",site := {cursor := pos,scope := some (e,b)}}
+  have arm : (z,b == on) ∈ (producers sites targets e on keys).arms :=
+    List.mem_flatMap.mpr ⟨pos,mem,List.mem_map.mpr ⟨b,by cases b <;> simp,rfl⟩⟩
+  have hit : z.site.matches s .advance := by simp [z,b,Observation.matches,atTarget]
+  have eq := FormulaTruth.check_sound ok run arm hit
+  have empty (cs : List CardSite) : cs.filter (fun _ => false) = [] := List.eq_nil_iff_forall_not_mem.mpr (by simp)
+  simpa [empty,producers,z,Observation.order,FormulaTruth.earlier,FormulaTruth.collect,evalFormula,b] using eq
+
+/-- The same event observation can be pulled back to the accepted
+school save. The archive theorem supplies equality at restoration. -/
+def stableArchive (p : Program) (k : Slot) :=
+  copies p && archived k && afterStory.check p && frozen p k
+
+theorem stableArchive_sound {k : Slot} (ok : stableArchive p k) {start : State}
+    (pos : start.cursor = some ⟨6800,14⟩) (path : Run p start xs s)
+    (r : Store) (same : ∀ x ∈ SchoolArchive.pairs, start.regs.read ⟨.f,x.1⟩ = r.read ⟨.f,x.1⟩) :
+    s.regs.read k = r.read k := by
+  simp only [stableArchive,Bool.and_eq_true] at ok
+  obtain ⟨x,hx,loc⟩ := List.any_eq_true.mp ok.1.1.2
+  rw [frozen_sound ok.2 ok.1.2 pos path,beq_iff_eq.mp loc,same x hx]
+
+/-- Event-only conditions. For persistent flags arbitrary initial G
+precludes inferring an earlier run. Check the complete writer set instead.
+For compound tests certify the referenced input, not the entire formula. -/
+def eventAudit (p : Program) (g : Graph) (c : Catalog) (n : Guide.Node) (ref : Guide.Ref) :
+    Option Bool := do
+  let tests ← c.conditionTests[n.id]?
+  let sites ← c.goals[ref.nodeId]?
+  guard (!tests.isEmpty && !sites.isEmpty)
+  let writers := eventWriters p c ref ++ menuOptionWriters p c n ref
+  -- The unique-writer lookup disappears if a second write is inserted.
+  -- Keep the mapped menu-to-event binding mandatory in that case too.
+  let menuEvent := sites.any (fun o => o.cursor == ⟨4418,493⟩) &&
+    tests.all (fun (o,_) => [⟨419,199⟩,⟨419,107⟩,⟨420,23⟩].contains o.cursor)
+  if menuEvent || !writers.isEmpty then
+    return writers.any fun w =>
+      let k := w.slot
+      tests.all (fun (o,e) => (sensitiveGuard e k o 1).isSome) &&
+      if k.bank == .g then SaveMeta.writers p k.index #[w.site.cursor]
+      else
+        let goals := if w.transfer.isSome then [archivePoint] else tests.toList.map (·.1.cursor)
+        (!w.transfer.isSome || stableArchive p k) &&
+          FormulaTruth.check p g (producers [w.site] goals (.bin .eq (.read k) (.lit 1)) true [1089,k.index,410])
+  -- A carried predicate is meaningful only inside the target scope.
+  let guards := carryGuards p c n ref
+  guard (!guards.isEmpty)
+  return guards.all fun u => u.branch.any fun (e,taken) =>
+    let q := producers sites.toList [] e taken (reads u ++ sites.toList.flatMap reads).eraseDups
+    let arms := [true,false].map fun b =>
+      (({id := "test",site := {u with branch := some (e,b)}} : CardSite),b == taken)
+    FormulaTruth.check p g {q with arms}
+
+/-- The same predicate can encode multiple physical decisions. The
+F126 counter has six increments, and F500 has two ways to enter the
+same setter. A negative choice may still reach the positive test via
+another contributor. Require its own polarity among the bound arms. -/
+private def joint (p : Program) (g : Graph) (os : MenuStep) (gs : Array Observation)
+    (sites : List (Cursor × Nat)) (goal : Cursor) (k : Nat) (on : Bool) :=
+  let e := Expr.bin .eq (.read ⟨.f,k⟩) (.lit (if on then 1 else 0))
+  let grants := sites.map fun (cursor,i) => ({cursor,action := some (.choose i)} : Observation)
+  os.all (selectable p) && grants.all (selectable p) &&
+  gs.all (fun u => u.cursor == goal && u.branch.any (·.1 == e)) &&
+    os.all (fun o => sites.any fun (pos,i) => pos == o.cursor &&
+      gs.any fun u => u.branch == some (e,(o.action == some (.choose i)) == on)) &&
+    FormulaTruth.check p g (producers grants [goal] e on [1089,k])
+
+/-- Equivalent answers of a three-way menu share a last-visit test.
+The disjunction still rules out the remaining answer universally. -/
+private def eitherAnswer (p : Program) (g : Graph) (os : MenuStep) (ex : Array MenuStep)
+    (gs : Array Observation) (indices : List Nat) (absent : Bool) :=
+  let group := os.flatMap fun o => indices.toArray.map fun i => {o with action := some (.choose i)}
+  os.all (fun o => group.contains o) && certify p g group ex absent gs
 
 /-- A partial sibling declaration compares only the named alternatives.
 It makes no assertion about unnamed answers or unpaired physical sites. -/
@@ -267,13 +363,32 @@ private def partialFork (p : Program) (c : Catalog) (n : Guide.Node) (o : Observ
 /-- Check every scoped physical anchor together, including excluded
 histories and accepted school saves. None denotes a replay-only fork. -/
 def audit (p : Program) (g : Graph) (c : Catalog) (n : Guide.Node) : Option Bool := do
+  let ref ← n.choiceRef
+  guard (!(c.goals[ref.nodeId]?.getD #[]).isEmpty && !(c.goals[n.id]?.getD #[]).isEmpty)
   let .ok (os,gs) := historyAnchors p c n | return false
-  guard (!os.any fun o => partialFork p c n o || gs.any (shared o))
+  guard (!os.any (partialFork p c n))
   let ex := excludedOptions c n
   let skip := n.includesSkipped == some true
   if usesSchoolSave c n then
     guard ex.isEmpty
     return certifySchool p g os skip gs
+  let some o := os[0]? | return false
+  let some u := gs[0]? | return false
+  let some (.choose i) := o.action | return false
+  let some (_,b) := u.branch | return false
+  match o.cursor,u.cursor with
+  | _, ⟨1517,74⟩ =>
+    if [⟨423,288⟩,⟨6423,434⟩,⟨6424,20⟩].contains o.cursor &&
+        !(o.cursor.scene == 6424 && gs.size == 1 && (b || (reads u).contains 147)) then
+      return i < 2 && joint p g os gs
+        [(⟨423,288⟩,0),(⟨6423,434⟩,0),(⟨6424,20⟩,0),(⟨6425,425⟩,0),
+         (⟨424,389⟩,0),(⟨425,80⟩,0)] u.cursor 126 false
+  | ⟨418,204⟩, ⟨2511,357⟩ =>
+    if b then return joint p g os gs [(⟨418,204⟩,0),(⟨419,123⟩,2)] u.cursor 500 true
+  | ⟨425,474⟩, ⟨425,724⟩ => if b then return eitherAnswer p g os ex gs [0,2] false
+  | ⟨2423,625⟩, ⟨2424,234⟩ => if !b then return eitherAnswer p g os ex gs [0,2] true
+  | ⟨419,123⟩, ⟨2511,357⟩ => if !b then return eitherAnswer p g os ex gs [0,1] true
+  | _, _ => pure ()
   return certify p g os ex skip gs
 
 end Clannad.Verify.ChoiceHistory

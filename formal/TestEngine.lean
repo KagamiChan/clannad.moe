@@ -2418,11 +2418,18 @@ private def scopedHistoryTests (book : Array Guide.Section) (table : Guide.Menus
       sectionId := c.sectionsByNode[n.id]!, route := "",
       subgraphs := #[], nodes := #[n], edges := #[]}
     let rows ← historyFindings p c #[ch] {} {}
-    unless rows.any (fun r => r.kind == "choiceRef" && r.id == n.id && r.status == status) do
+    let kind := if n.choiceRef.isSome then "choiceRef" else "conditionRef"
+    unless rows.any (fun r => r.kind == kind && r.id == n.id && r.status == status) do
       throw (IO.userError s!"expected empty history {status} for {n.id}")
   -- Force the flag at only the second physical anchor, erase a three-way assignment,
   -- break an indirect predicate, and corrupt each direction of the archive.
   for (id,sid,pc,op) in ([
+      ("fuuko_1610",6424,22,Op.set ⟨.f,126⟩ (.lit 0)),
+      ("tomoyo_0660",5418,139,.set ⟨.f,500⟩ (.lit 0)),
+      ("gunfight_0230",425,504,.set ⟨.f,842⟩ (.lit 0)),
+      ("after_story_0660",422,527,.set ⟨.f,613⟩ (.lit 0)),
+      ("apr19_0370",419,0,.set ⟨.f,405⟩ (.lit 1)),
+      ("gunfight_0400",426,0,.set ⟨.f,844⟩ (.lit 1)),
       ("nagisa_1250",6428,1400,Op.set ⟨.f,26⟩ (.lit 1)),
       ("apr24_0290",423,118,.set ⟨.f,813⟩ (.lit 0)),
       ("apr23_0220",3422,450,.set ⟨.f,305⟩ (.lit 0)),
@@ -2435,6 +2442,18 @@ private def scopedHistoryTests (book : Array Guide.Section) (table : Guide.Menus
       if sc.id != sid then sc else
       {sc with stream := .flat (sc.code.set! pc {sc.code[pc]! with op})}}
     check changed n "ERROR"
+  -- One live variant must not mask an invalid second option index.
+  let ref := c.nodes["fuuko_1610"]!.choiceRef.get!
+  let opts := c.goals[ref.nodeId]!
+  let broken := opts.set! 1 {opts[1]! with action := some (.choose 99)}
+  let changed := {c with goals := c.goals.insert ref.nodeId broken}
+  unless (commentOptionFinding program c {} "test" ref).status == "EVIDENCE_GAP" &&
+      (commentOptionFinding program changed {} "test" ref).status == "ERROR" do
+    throw (IO.userError "comment choice lost a physical anchor")
+  -- A later non-granting answer must not erase the first exclusion.
+  let last := c.nodes["fuuko_1670"]!
+  check program last "EVIDENCE_GAP"
+  check program {last with unlessChoice := last.unlessChoice.map (fun ex => ⟨ex.refs.extract 1 2⟩)} "ERROR"
   let n := c.nodes["tomoyo_0710"]!
   check program n "EVIDENCE_GAP"
   check program {n with unlessChoice := none} "ERROR"
