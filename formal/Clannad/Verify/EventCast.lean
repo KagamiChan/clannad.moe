@@ -1,3 +1,4 @@
+import Clannad.CastDispatch
 import Clannad.Verify.GuidanceEvidence
 
 namespace Clannad.Verify.RouteGuidance.EventCast
@@ -15,6 +16,15 @@ private def tapes (db : Corpus) (gate : String) : Array InputTape := Id.run do
       | .cards _ ids _ => if ids.contains gate then result := result.push tape
       | _ => pure ()
   return result
+
+open CastDispatch
+
+private def site (ev : Evidence) (n : Guide.Node) : Check Cursor := do
+  return (← one (ev.c.goals[n.id]?.getD #[]) s!"physical binding for {n.id}").cursor
+
+private def nomination (ev : Evidence) (n : Guide.Node) (q : Plan) : Check Unit := do
+  unless checkChoice ev.p (← site ev n) q do
+    invalid s!"uncertified cast dispatch from {n.id}"
 
 /-- An earlier exit makes Nagisa ineligible unless the spell actually
 selected her. Tomoyo takes priority even when the April 22 menu was skipped. -/
@@ -49,10 +59,16 @@ private def spell (ev : Evidence) (links : Guide.OptionLinks) : Check String := 
   atSite ev (← earlier c high) 2422 265 (some 0)
   atSite ev (← earlier c (← parent c test)) 2418 697 (some 0)
   unless high.includesSkipped == some true do invalid "skipping the later question must preserve priority"
+  let gate ← pos ev 7400 673
+  unless checkFlags ev.p [214,507] do invalid "nonbinary spell flag"
+  nomination ev attempt (.fork (.bin .and (flagTest 209) (flagTest 214 0))
+    (.hit (← site ev tomoyo)) (.fork (flagTest 2) (.hit (← site ev nagisa)) .unclaimed))
+  unless CastDispatch.check ev.p gate (.fork (.bin .and (flagTest 10) (flagTest 507 0))
+      (.hit (← site ev blocked)) (.hit (← site ev offered))) do
+    invalid "uncertified recovery dispatch"
   required ev #[meeting.id] offered none #[[2]]
   let girlfriend ← role ev "option" 7400 1058
   witness ev #[leave.id,attempt.id,nagisa.id,offered.id] #[girlfriend.id]
-  let gate ← pos ev 7400 673
   let inputs := tapes ev.db recover.id
   let mut seen := #[]
   let mut pairs := 0
@@ -88,16 +104,10 @@ private def storage (ev : Evidence) (links : Guide.OptionLinks) : Check String :
   let met ← earlier c (← parent c offer)
   atSite ev met 415 1796 (some 0)
   atSite ev name 5424 581 (some 0)
-  required ev #[met.id] offer none #[[2]]
   let nagisa ← child c (← branch c split true)
   let akio ← child c (← branch c split false)
   atSite ev nagisa 5424 882
   atSite ev akio 5424 1269
-  for target in [nagisa,akio] do witness ev #[met.id,name.id] #[target.id]
-  for cp in ← states ev 5424 581 do
-    let s ← choose ev cp name
-    let _ ← reach ev s (if flag s 507 || flag s 8 then nagisa else akio)
-
   let special ← role ev "option" 5424 1890
   let version ← parent c (← parent c special)
   let source ← earlier c version
@@ -111,6 +121,25 @@ private def storage (ev : Evidence) (links : Guide.OptionLinks) : Check String :
   atSite ev backup 5424 1362
   let kyou ← parent c shared
   atSite ev kyou 5424 1718 (some 0)
+  let menu ← role ev "selection" 5424 1283
+  let fuko ← one ((adjacent c menu).filter fun n => (adjacent c n).any (·.id == backup.id)) "substitution"
+  let watched ← earlier c (← parent c menu)
+  atSite ev watched 1418 288 (some 1)
+  atSite ev fuko 5424 1283 (some 0)
+  unless checkFlags ev.p [508] do invalid "nonbinary storage flag"
+  nomination ev name (.fork (.bin .or (flagTest 507) (flagTest 8))
+    (.hit (← site ev nagisa)) (.hit (← site ev akio)))
+  let substitute := Plan.hit (← site ev backup)
+  nomination ev kyou (.fork (flagTest 508 0) substitute
+    (.fork (flagTest 306) (.hit (← site ev special)) (.hit (← site ev standard))))
+  nomination ev fuko substitute
+
+  required ev #[met.id] offer none #[[2]]
+  for target in [nagisa,akio] do witness ev #[met.id,name.id] #[target.id]
+  for cp in ← states ev 5424 581 do
+    let s ← choose ev cp name
+    let _ ← reach ev s (if flag s 507 || flag s 8 then nagisa else akio)
+
   for target in [standard,special] do
     required ev #[kyou.id] target none #[[]]
     witness ev #[twins.id,kyou.id] #[target.id] #[] true
@@ -119,11 +148,6 @@ private def storage (ev : Evidence) (links : Guide.OptionLinks) : Check String :
     let s ← choose ev cp kyou
     let _ ← reach ev s (if !flag s 508 then backup else if flag s 306 then special else standard)
 
-  let menu ← role ev "selection" 5424 1283
-  let fuko ← one ((adjacent c menu).filter fun n => (adjacent c n).any (·.id == backup.id)) "substitution"
-  let watched ← earlier c (← parent c menu)
-  atSite ev watched 1418 288 (some 1)
-  atSite ev fuko 5424 1283 (some 0)
   required ev #[watched.id] menu none #[[128]]
   witness ev #[watched.id,fuko.id] #[backup.id]
   for cp in ← states ev 5424 1283 do

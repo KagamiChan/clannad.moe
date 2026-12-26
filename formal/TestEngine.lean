@@ -661,6 +661,38 @@ private def endingReturnTests (c : Verify.Catalog) (book : Array Guide.Section)
   expect ((errors loop c book).map (·.id) == #["nagisa_2010"] &&
     !Ending.checkReturns loop loop #[⟨6514,340⟩] #[]) "accepted looping save branch"
 
+private def castDispatchTests (c : Verify.Catalog) (table : Guide.Menus) : Test Unit := do
+  let graph := Solver.buildGraph program #[]
+  let rows := fun p catalog id =>
+    Verify.RouteGuidance.EventCast.findings {p, graph, c := catalog, db := {}} table none (· == id)
+  for (id,site) in [("cast/storage",Cursor.mk 5424 490),("cast/spell",⟨5423,208⟩)] do
+    expect ((rows program c id).map (·.status) == #["EVIDENCE_GAP"]) s!"{id} needs replay"
+    -- Leave the correct site in place so the existential source check still passes.
+    let some (key,goals) := c.goals.toList.find? (fun (_,xs) => xs.any (·.cursor == site))
+      | throw "missing cast target"
+    let extra := {goals[0]! with cursor := {site with pc := site.pc+1}}
+    let bad := {c with goals := c.goals.insert key (goals.push extra)}
+    let #[row] := rows program bad id | throw id
+    expect (row.status == "ERROR" && row.message.startsWith "expected one physical binding") s!"ambiguous {id}"
+
+  -- Exercise each nomination, a clobbered future guard, both recovery arms
+  -- collapsing to the same menu, and a nonbinary writer in another scene.
+  for (id,sid,pc,op,msg) in [
+      ("cast/storage",5424,172,Op.test (CastDispatch.flagTest 507) 325,"uncertified cast"),
+      ("cast/storage",5424,684,.set ⟨.f,306⟩ (.lit 1),"uncertified cast"),
+      ("cast/storage",5424,466,.go 491,"uncertified cast"),
+      ("cast/storage",5423,338,.set ⟨.f,508⟩ (.lit 2),"nonbinary storage"),
+      ("cast/spell",5423,188,.test (CastDispatch.flagTest 209) 210,"uncertified cast"),
+      ("cast/spell",7400,226,.go 227,"uncertified recovery"),
+      ("cast/spell",2422,192,.set ⟨.f,214⟩ (.lit 2),"nonbinary spell")] do
+    let some sc := program.findScene? sid | throw "missing cast scene"
+    let code := sc.code.set! pc {sc.code[pc]! with op}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sid then {sc with stream := .flat code} else s}
+    let #[row] := rows mutant c id | throw id
+    expect (row.status == "ERROR" && row.message.startsWith msg)
+      s!"{id} mutant {sid}:{pc} returned {row.status} {row.message}"
+
 private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
   expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"
   let mut refs := 0
@@ -683,6 +715,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   expect (physical == 309) s!"expected 309 physical script menus, found {physical}"
   -- Catalog checks coverage at every physical cursor, including hidden menus and partner variants.
   let c ← Verify.catalog program sections table
+  castDispatchTests c table
   eventGrantTests c
   graduationTests c sections
   menuPartitionTests sections c table
