@@ -54,10 +54,13 @@ open Steam.Reduction
 
 -- The DREAM exit must satisfy its own postcondition even when the projected
 -- bird continuation succeeds. The two chapters start with distinct clear slots.
-private def transferCheck (dream bird : Nat) (covered := true) :=
+private def transferCheck (dream bird : Nat) (covered := true) (record := 1) :=
   let rows : Rows := #[⟨"seen241+415282", #[]⟩, ⟨"seen420+355798", #[]⟩]
   let allowed : Post := fun i _ => .lit (i != 0 || covered)
   (compile #[
+    ⟨⟨"seen241", 1⟩, .set 12021 1, 3⟩,
+    ⟨⟨"seen241", 3⟩, .set 12041 1, 5⟩,
+    ⟨⟨"seen241", 5⟩, .set 12015 record, 10⟩,
     ⟨⟨"seen241", 10⟩, .set 12073 dream, 20⟩,
     ⟨⟨"seen241", 415282⟩, .exit, 415290⟩,
     ⟨⟨"seen420", 10⟩, .set 12077 bird, 20⟩,
@@ -68,12 +71,13 @@ private def transferCheck (dream bird : Nat) (covered := true) :=
 #guard !transferCheck 0 1
 #guard !transferCheck 1 0
 #guard !transferCheck 1 1 false
+#guard !transferCheck 1 1 true 0
 
 -- A direct bird start also checks the output without needing a DREAM path.
 private def directCheck (value : Nat) :=
   (compile #[⟨⟨"seen420", 10⟩, .set 12077 value, 20⟩,
              ⟨⟨"seen420", 355798⟩, .exit, 355806⟩]).any fun p =>
-    Air.validate p (fun _ => unrestricted) #[⟨"seen420+355798", #[]⟩] "seen163" 0 0 1
+    Air.validate p {} (fun _ => unrestricted) #[⟨"seen420+355798", #[]⟩] "seen163" 0 0 1
 
 #guard directCheck 1
 #guard !directCheck 0

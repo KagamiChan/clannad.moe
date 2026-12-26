@@ -132,11 +132,11 @@ def Coverage.record (coverage : Coverage) (events : Array (String × Event)) (i 
           coverage.terminals.insertIfNew target.key trace.certificate⟩
 
 def Coverage.verify (coverage : Coverage) (rows : Array Row) (closure : Json)
-    (events : Array (String × Event)) : Except String Unit := do
+    (events : Array (String × Event)) : Except String (Std.HashSet String) := do
   let missed : Array String ← fromJson? (← closure.getObjVal? "missing_guard_arms")
   let count ← (← closure.getObjVal? "guard_arms").getNat?
-  unless coverage.arms.size == count && !missed.any coverage.arms.contains do
-    throw s!"Guard coverage mismatch: {coverage.arms.size}/{count}"
+  unless Guard.inventory rows coverage.arms.keys missed count do
+    throw s!"Guard inventory mismatch: expected {count} witnessed arms and the exact missing complement"
   let missing : Array String ← fromJson? (← closure.getObjVal? "missing_menus")
   for row in rows do
     match row.op with
@@ -148,6 +148,7 @@ def Coverage.verify (coverage : Coverage) (rows : Array Row) (closure : Json)
     | _ => pure ()
   for (name, _) in events do
     unless coverage.events.contains name do throw s!"Missing event {name}"
+  return Guard.index missed.toList
 
 def Coverage.verifyGates (coverage : Coverage) (catalog : Catalog) : Except String Unit := do
   for (id,card) in catalog.nodes do

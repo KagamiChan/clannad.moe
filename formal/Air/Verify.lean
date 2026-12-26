@@ -9,17 +9,19 @@ open Steam
 def entries : List (String × Nat) :=
   [("seen170",0),("seen700",0),("seen800",0),("seen163",0),("seen163",1)]
 
-def chapterPost (p : Compiled) (bundle : Lean.Json) (allowed : Reduction.Post) :
+def chapterPost (p : Compiled) (bundle : Lean.Json) (allowed : Reduction.Post) (missing : Std.HashSet String) :
     Except String (Reduction.Rows → Reduction.Post) := do
   let some entry := p.scenes.findIdx? (· == "seen163") | throw "Missing bird chapter"
   let roots ← bundle.getObjVal? "roots"
   let off ← (← roots.getObjVal? "seen163/0").getNat?
   let on ← (← roots.getObjVal? "seen163/1").getNat?
   let heard ← Lean.fromJson? (← bundle.getObjVal? "listened")
-  return fun rows => chain p rows (Reduction.atExit rows allowed completion) entry off on heard
+  return fun rows =>
+    let safe := Guard.protect missing (Reduction.atExit rows allowed completion)
+    Guard.protect missing (chain p rows safe entry off on heard)
 
-def validate (p : Compiled) (post : Reduction.Rows → Reduction.Post) (rows : Reduction.Rows) (scene : String) (entry root h : Nat) :=
-  if scene == "seen163" then bird p rows entry root h
+def validate (p : Compiled) (missing : Std.HashSet String) (post : Reduction.Rows → Reduction.Post) (rows : Reduction.Rows) (scene : String) (entry root h : Nat) :=
+  if scene == "seen163" then bird p missing rows entry root h
   else Reduction.check p rows entry root [] (post rows)
 
 /-- The bird chapter is conditional on admission. Only DREAM save slots cross the boundary. -/

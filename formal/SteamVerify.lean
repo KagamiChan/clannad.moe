@@ -79,14 +79,17 @@ private def verifyGame (cases : Json) (game : String) : IO String := do
   let goalIndex ← IO.ofExcept (planIndexJson goals indexes.goals)
   let eventIndex ← IO.ofExcept (planIndexJson plans indexes.events)
   let closure ← IO.ofExcept (model.getObjVal? "with_carry")
-  IO.ofExcept (covered.verify rows closure events)
+  let missing ← IO.ofExcept (covered.verify rows closure events)
+  unless compiled.program.entries.isEmpty do throw (IO.userError "Unexpected VM title entry")
   let allowed : Reduction.Post := fun _ id =>
     .lit (covered.arms.contains id || covered.options.contains (id,0) || covered.exits.contains id)
-  let post ← if game == "AIR" then IO.ofExcept (Air.chapterPost compiled bundle allowed)
+  let post ← if game == "AIR" then IO.ofExcept (Air.chapterPost compiled bundle allowed missing)
              else pure (fun _ => allowed)
   let scores : Array Int ← if game == "Kanon" then
     IO.ofExcept (bundle.getObjVal? "scores" >>= fromJson?) else pure #[]
-  let validate := if game == "Kanon" then Kanon.validate compiled allowed scores else Air.validate compiled post
+  let validate := if game == "Kanon" then
+      fun rs scene entry root h => Kanon.validate compiled allowed scores rs scene entry root h missing
+    else Air.validate compiled missing post
   IO.ofExcept (covered.verifyGates catalog)
   let catalogTask ← IO.asTask (IO.lazyPure fun _ =>
     if game == "Kanon" then Kanon.verifyCatalog catalog bundle scores

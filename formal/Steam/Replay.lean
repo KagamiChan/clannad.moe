@@ -1,5 +1,4 @@
-import Steam.Compile
-import Steam.Terminal
+import Steam.Guard
 
 namespace Steam
 
@@ -19,7 +18,6 @@ def run (model : Compiled) (entry : String) (regs : Clannad.Store)
   let mut remaining := answers
   let mut actions := #[]
   let mut visits := #[]
-  let mut arms := #[]
   let mut beforeMenus := #[]
   -- Keep the latest state at each control point. Only revisits need to
   -- hash a full store. Displaced states still exclude cycles across segments.
@@ -43,7 +41,8 @@ def run (model : Compiled) (entry : String) (regs : Clannad.Store)
       guard (remaining.isEmpty && state.stack.isEmpty && loc == target)
       let cert := TerminalCertificate.mk scene regs visits.toList actions.toList pos
       guard (checkTerminal model.program cert)
-      return ⟨state.regs, arms, cert, [], beforeMenus⟩
+      let arms := cert.visits.filterMap (Guard.label model)
+      return ⟨state.regs, arms.toArray, cert, [], beforeMenus⟩
     | .menu .. =>
       let a :: rest := remaining | none
       guard (a.menu == loc)
@@ -69,8 +68,6 @@ def run (model : Compiled) (entry : String) (regs : Clannad.Store)
         if !(closest[key]?.any (· ≤ distance)) then
           closest := closest.insert key distance
           segment := segment + 1
-      let side := if pass then "True" else "False"
-      arms := arms.push s!"{loc.scene}+{loc.pc}:{side}"
       visits := visits.push {cursor := pos, branch := some (expr, pass)}
     | .call .. =>
       guard (!active.contains pos)

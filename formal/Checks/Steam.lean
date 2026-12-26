@@ -1,3 +1,4 @@
+import Air.Verify
 import Steam.Coverage
 import Steam.Replay
 
@@ -140,3 +141,45 @@ private def eventBinding (starts : List String) :=
 #guard !eventBinding ["dream/0"]
 #guard !eventBinding ["dream/0","dream/0","bird/1"]
 #guard !eventBinding ["dream/0","bird/0"]
+
+-- Empty witness table. Counts alone cannot distinguish the exact complement
+-- from a forged source location or a duplicate of the opposite outcome.
+private def branchRow (cmp : Cmp) : Row :=
+  ⟨⟨"s",10⟩,.branch 7 cmp 0 ⟨"s",20⟩,20⟩
+
+private def inventoryResult (absent : Array String) :=
+  let closure := Json.mkObj [("guard_arms",toJson 0),("missing_guard_arms",toJson absent),
+    ("missing_menus",toJson (#[] : Array String))]
+  match Coverage.verify {} #[branchRow .eq] closure #[] with
+  | .ok _ => "ok"
+  | .error msg => msg
+
+#guard inventoryResult #["s+10:False","s+10:True"] == "ok"
+#guard inventoryResult #["s+10:False","s+11:True"] == "Guard inventory mismatch: expected 0 witnessed arms and the exact missing complement"
+#guard inventoryResult #["s+10:False","s+10:False"] == "Guard inventory mismatch: expected 0 witnessed arms and the exact missing complement"
+#guard inventoryResult #["s+10:True"] == "Guard inventory mismatch: expected 0 witnessed arms and the exact missing complement"
+
+-- Both branches rejoin immediately. Changing only the comparison preserves
+-- every choice and exit, but makes the forbidden guard outcome reachable.
+private def allowsBranch (cmp : Cmp) (absent : Array String) :=
+  (compile #[branchRow cmp,⟨⟨"s",20⟩,.exit,30⟩]).any fun p =>
+    Reduction.check p #[⟨"s+20",#[]⟩] 0 0 [] (Guard.protect (Guard.index absent.toList) Reduction.unrestricted)
+
+#guard allowsBranch .eq #["s+10:False"]
+#guard !allowsBranch .ne #["s+10:False"]
+#guard !allowsBranch .eq #["s+10:True"]
+
+-- An observation can describe a true predicate without naming the VM test.
+#guard sample.any fun p =>
+  (Guard.label p {cursor := ⟨0,1⟩, branch := some (.lit 1,true)}).isNone
+
+-- Direct bird roots bypass the DREAM handoff. Both arms rejoin at a
+-- valid exit, so only the missing-arm obligation distinguishes them.
+private def directBird (history : Nat) (forbidden : Bool) :=
+  (compile #[⟨⟨"seen163",10⟩,.branch 12019 .eq 0 ⟨"seen163",20⟩,20⟩,
+             ⟨⟨"seen163",20⟩,.exit,30⟩]).any fun p =>
+    Air.validate p (Guard.index [Reduction.arm "seen163+10" forbidden]) (fun _ => Reduction.unrestricted)
+      #[⟨"seen163+20",#[]⟩] "seen163" 0 0 history
+
+#guard directBird 0 false && !directBird 0 true
+#guard directBird 1 true && !directBird 1 false

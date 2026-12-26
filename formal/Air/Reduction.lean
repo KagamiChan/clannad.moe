@@ -1,4 +1,4 @@
-import Steam.Reduction
+import Steam.Guard
 
 namespace Air
 open Steam Steam.Reduction Clannad
@@ -9,18 +9,34 @@ def completion (id : String) : Formula :=
    (12076,"seen703+119682"), (12077,"seen420+355798")].foldr
     (fun (k,exit) rest => .fork (hash k) none (flag k (id == exit).toNat) rest) (.lit true)
 
+-- DREAM records a choice in each group in seen190, seen200 and seen230.
+-- Bird restores these slots before testing the alternatives in sequence.
+def groups := [[12015,12016,12017],[12021,12022,12023],[12041,12042,12043]]
+
+private def recorded (ks : List Nat) := ks.foldr (fun k rest =>
+  Formula.fork (hash k) (some (.bin .eq (.read (slot k)) (.lit 1))) (.lit true) rest) (.lit false)
+
+private theorem recorded_spec (ks : List Nat) (s : Store) :
+    (recorded ks).eval s = true ↔ ∃ k ∈ ks, s.read (slot k) = 1 := by
+  induction ks with
+  | nil => simp [recorded,Formula.eval]
+  | cons k ks ih =>
+    simp [recorded,Formula.eval,Formula.combine,Expr.eval,truth] at ih ⊢
+    rw [ih]
+
 /-- Every DREAM completion supplying the bird chapter must satisfy this
 interface. Nothing here assumes that the title admits the player. -/
 def handoff (heard : Bool) : String → Formula := fun id =>
   if id == "seen241+415282" then
-    .fork 0 none (flag 12061 0)
-      (flag 12019 (if heard then 1 else 0))
+    groups.foldr (fun ks rest => .fork (hash ks) none (recorded ks) rest)
+      (.fork 0 none (flag 12061 0) (flag 12019 (if heard then 1 else 0)))
   else .lit true
 
 theorem handoff_spec (heard : Bool) (s : Store) :
     (handoff heard "seen241+415282").eval s = true ↔
+    (∀ ks ∈ groups, ∃ k ∈ ks, s.read (slot k) = 1) ∧
     s.read (slot 12061) = 0 ∧ s.read (slot 12019) = (if heard then 1 else 0) := by
-  cases heard <;> simp [handoff,flag,Formula.eval,Formula.combine,Expr.eval,truth]
+  cases heard <;> simp [handoff,groups,flag,Formula.eval,Formula.combine,Expr.eval,truth,recorded_spec,and_assoc]
 
 /-- Discharge both inputs symbolically, leaving every other slot arbitrary. -/
 private def specialize (f : Formula) (history : Nat) :
@@ -49,25 +65,57 @@ private theorem history_sound {f history} (ok : acceptsHistory f history = true)
 private def retained (r : Slot) : Bool :=
   r.bank == .f && 12001 ≤ r.index && r.index ≤ 12069
 
-/-- Keep the structural check for arbitrary unrelated registers. Additionally
-check all chapter results for every projected input with this history. -/
-def bird (p : Compiled) (rows : Rows) (entry root history : Nat) : Bool :=
-  acceptsHistory (precondition p rows unrestricted entry root).val history &&
-  acceptsHistory (Formula.project retained (precondition p rows (atExit rows unrestricted completion) entry root).val) history
+private def protectedHistory (history : Nat) : List (List Nat) → Formula → Bool
+  | [], f => acceptsHistory f history
+  | ks :: rest, f => ks.all fun k =>
+      protectedHistory history rest ((Formula.rewrite (slot k) (.lit 1) f).run' {}).val
 
-theorem bird_sound {p rows entry root history} (ok : bird p rows entry root history = true)
+private theorem protected_sound {history : Nat} {choices f} (s : Store)
+    (zero : s.read (slot 12061) = 0) (listened : s.read (slot 12019) = history)
+    (ok : protectedHistory history choices f = true)
+    (valid : ∀ ks ∈ choices, ∃ k ∈ ks, s.read (slot k) = 1) : f.eval s = true := by
+  induction choices generalizing f with
+  | nil => exact history_sound ok s zero listened
+  | cons ks rest ih =>
+    obtain ⟨k,mem,one⟩ := valid ks (by simp)
+    let g := (Formula.rewrite (slot k) (.lit 1) f).run' {}
+    have h : g.val.eval s = true := ih (List.all_eq_true.mp ok k mem) (fun xs m => valid xs (by simp [m]))
+    refine (Formula.eval_congr ?_ f).trans ((g.property s).symm.trans h)
+    intro r
+    simp only [Store.read_write,Expr.eval]
+    split
+    · subst r; exact one
+    · rfl
+
+/-- Retain the two unconditional checks. Missing arms must additionally
+be impossible for every DREAM alternative, with unrelated slots arbitrary. -/
+def bird (p : Compiled) (missing : Std.HashSet String) (rows : Rows) (entry root history : Nat) : Bool :=
+  acceptsHistory (precondition p rows unrestricted entry root).val history &&
+  acceptsHistory (Formula.project retained (precondition p rows (atExit rows unrestricted completion) entry root).val) history &&
+  protectedHistory history groups (precondition p rows (Guard.protect missing unrestricted) entry root).val
+
+theorem bird_sound {p missing rows entry root history} (ok : bird p missing rows entry root history = true)
     (s : Store) (zero : s.read (slot 12061) = 0) (listened : s.read (slot 12019) = history) :
     Matches p rows unrestricted (⟨entry,0⟩,[],root) s :=
   (precondition p rows unrestricted entry root).property s
-    (history_sound (Bool.and_eq_true_iff.mp ok).1 s zero listened)
+    (history_sound (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp ok).1).1 s zero listened)
 
-theorem bird_completion {p rows entry root history} (ok : bird p rows entry root history = true)
+theorem bird_completion {p missing rows entry root history} (ok : bird p missing rows entry root history = true)
     (s t : Store) (zero : s.read (slot 12061) = 0) (listened : s.read (slot 12019) = history)
     (agree : ∀ r, t.read r = if retained r then s.read r else 0) :
     Matches p rows (atExit rows unrestricted completion) (⟨entry,0⟩,[],root) t := by
   apply (precondition p rows (atExit rows unrestricted completion) entry root).property
   rw [← Formula.project_eval retained s t agree]
-  exact history_sound (Bool.and_eq_true_iff.mp ok).2 s zero listened
+  exact history_sound (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp ok).1).2 s zero listened
+
+/-- Missing arms are excluded at direct roots for every admitted history,
+even before zeroing unrelated registers for chapter completion. -/
+theorem bird_guard {p missing rows entry root history} (ok : bird p missing rows entry root history = true)
+    (s : Store) (zero : s.read (slot 12061) = 0) (listened : s.read (slot 12019) = history)
+    (choice : ∀ ks ∈ groups, ∃ k ∈ ks, s.read (slot k) = 1) :
+    Matches p rows (Guard.protect missing unrestricted) (⟨entry,0⟩,[],root) s := by
+  apply (precondition p rows (Guard.protect missing unrestricted) entry root).property
+  exact protected_sound s zero listened (Bool.and_eq_true_iff.mp ok).2 choice
 
 /-- At the DREAM save exit, discharge the full bird guard obligations for the
 actual projected save. The two choice roots are distinguished by slot 12019. -/

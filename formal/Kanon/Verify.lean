@@ -49,10 +49,11 @@ theorem scorePost_spec {rows : Reduction.Rows} {scores : Array Int} {i : Nat} {t
       (allowed i rows[i].site).eval s = true ∧ s.read (slot 6005) = total := by
   simp [scorePost, b, found, Reduction.Formula.eval, Reduction.Formula.combine, Clannad.Expr.eval, Clannad.truth, and_comm]
 
-def validate (p : Compiled) (allowed : Reduction.Post) (scores : Array Int) (rows : Reduction.Rows) (_ : String) (entry root h : Nat) :=
+def validate (p : Compiled) (allowed : Reduction.Post) (scores : Array Int) (rows : Reduction.Rows) (_ : String) (entry root h : Nat)
+    (missing : Std.HashSet String := ∅) :=
   scores[root]? == some 0 &&
     Reduction.check p rows entry root (initial h)
-      (scorePost rows scores (Reduction.atExit rows allowed (completion h)))
+      (Guard.protect missing (scorePost rows scores (Reduction.atExit rows allowed (completion h))))
 
 def verifyPath (model : Compiled) (catalog : Catalog) (entry : String) (history : Nat)
     (answers : List Answer) (target : Loc) : Option Trace := do
