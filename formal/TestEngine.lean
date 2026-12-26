@@ -543,6 +543,31 @@ private def endingBindingTests (c : Verify.Catalog) (book : Array Guide.Section)
   let loop := flat (sc.code.set! 76 {sc.code[76]! with op := .go 0})
   expect ((errors loop c book).size == cards.size) "empty corpus hid a missing title return"
 
+private def graduationTests (c : Verify.Catalog) (book : Array Guide.Section) : Test Unit := do
+  let rows := fun p catalog (chapters : Array Guide.Section) =>
+    (chapters.flatMap (Verify.optionGroupFindings p catalog · {})).filter fun row =>
+      row.kind == "optionGroup" && row.id.endsWith ":Graduation"
+  let baseline := rows program c book
+  expect (baseline.size == 18 && baseline.all (·.status == "EVIDENCE_GAP"))
+    "graduation still needs contribution witnesses"
+  let id := "apr22_0180"
+  let some ch := c.sectionsByNode[id]?.bind (c.chapters[·]?) | throw "missing guest chapter"
+  let fails := fun p catalog =>
+    (rows p catalog #[ch]).any fun row => row.id == id ++ "/0:Graduation" && row.status == "ERROR"
+  let some sites := c.goals["after_story_1500"]? | throw "missing Misae observations"
+  let missing := {c with goals := c.goals.insert "after_story_1500" (sites.take 1)}
+  expect (fails program missing) "empty corpus hid a lost solo invitation"
+  let edit := fun (pc : Nat) (op : Op) => {program with
+    sceneTable := program.sceneList.map fun sc =>
+      if sc.id != 6800 then sc else
+      {sc with stream := .flat (sc.code.set! pc {sc.code[pc]! with op})}}
+  let some ⟨_,.test e _⟩ := program.fetch ⟨6800,7370⟩ | throw "missing Tomoyo test"
+  expect (!fails (edit 7370 (.test e 7372)) c && fails (edit 7370 (.test e 7371)) c)
+    "empty corpus hid a bypassed Tomoyo guard"
+  expect (fails (edit 8 (.set ⟨.f,826⟩ (.lit 2))) c)
+    "accepted a nonbinary guest flag outside the ceremony"
+  expect (fails (edit 7494 (.go 7494)) c) "accepted a loop after joint attendance"
+
 private def eventGrantTests (c : Verify.Catalog) : Test Unit := do
   let rejected := fun (p : Program) (catalog : Verify.Catalog) (node key : String) => Id.run do
     let some ch := catalog.sectionsByNode[node]?.bind (catalog.chapters[·]?) | return false
@@ -627,6 +652,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   -- Catalog checks coverage at every physical cursor, including hidden menus and partner variants.
   let c ← Verify.catalog program sections table
   eventGrantTests c
+  graduationTests c sections
   menuPartitionTests sections c table
   endingBindingTests c sections table
   endingReturnTests c sections table
