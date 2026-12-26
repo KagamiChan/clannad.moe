@@ -1371,6 +1371,27 @@ def awaitEntryWave (winners : Array (Option Path))
       winners := winners.set! idx res
   return winners
 
+/-- At any tier, a repeated plan uses the same seeds, budget and checker.
+Stable deduplication preserves the first accepted witness, even on ties. -/
+theorem eraseDups_first {α β : Type} [BEq α] [LawfulBEq α] (run : α → Option β) (plans : List α) :
+    plans.eraseDups.findSome? run = plans.findSome? run := by
+  suffices ∀ seen, (List.eraseDups.loop plans seen).findSome? run =
+      (seen.reverse ++ plans).findSome? run by simpa [List.eraseDups] using this []
+  induction plans with
+  | nil => simp [List.eraseDups.loop]
+  | cons a rest ih =>
+    intro seen
+    rw [List.eraseDups.loop]
+    split
+    · rename_i h
+      rw [ih, List.findSome?_append, List.findSome?_append]
+      cases e : seen.reverse.findSome? run with
+      | some => rfl
+      | none =>
+        have miss := List.findSome?_eq_none_iff.mp e a (List.mem_reverse.mpr (List.mem_of_elem_eq_true h))
+        simp [List.findSome?_cons, miss]
+    · simp [ih]
+
 /-- Search open declarations on a shared snapshot and admit their checked
 continuations in declaration order, independently of worker scheduling.
 When supplied, `proved` must be the complete replay of these tasks on `db`. -/
@@ -1391,7 +1412,7 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
     else pure (db, phaseCache)
   let points := if pass == .title then #[] else db.newPoints.filterMap (cg.checkpointPort graph ·.2.path)
   let prepared := pending.map fun task =>
-    let plans := task.plans.mergeSort (fun x y => x.length ≥ y.length)
+    let plans := (task.plans.mergeSort (fun x y => x.length ≥ y.length)).eraseDups
     let accept : Path → Nat → Bool := match task.acceptsFrom with
       | some checkFrom => fun path cut =>
         let tape := Trace.ofPath path

@@ -314,17 +314,32 @@ private def heapPop? (heap : Array SearchItem) : Option (SearchItem × Array Sea
 -- Fold only the analysis stack. Recursive activations with different
 -- concrete continuations must not merge during witness construction.
 private structure EntryKey where
-  node : Nat
   stage : Nat
   projection : Projection
   stack : List Cursor
   visits : List (Cursor × Nat)
   deriving BEq, Hashable
 
+private abbrev Visits := Array (Std.HashSet EntryKey)
+
+/-- Partition visits by call-graph port. Take the bucket out before mutating
+it so that neither the outer array nor the hash table needs copying. -/
+@[inline] def visitPort {α : Type} [BEq α] [Hashable α]
+    (seen : Array (Std.HashSet α)) (node : Nat) (key : α) : Bool × Array (Std.HashSet α) :=
+  let (bucket, seen) := seen.swapAt! node {}
+  let (old, next) := bucket.containsThenInsert key
+  (old, seen.set! node next)
+
+theorem visitPort_exact {α : Type} [BEq α] [Hashable α]
+    (seen : Array (Std.HashSet α)) (node : Nat) (key : α) (h : node < seen.size) :
+    visitPort seen node key = (seen[node].contains key, seen.set node (seen[node].insert key)) := by
+  simp [visitPort, Array.swapAt!_def _ _ _ h, Array.set!_eq_setIfInBounds, Array.setIfInBounds,
+    h, Array.set_set, Std.HashSet.containsThenInsert_fst, Std.HashSet.containsThenInsert_snd]
+
 private structure EntryFrontier where
   pending : Array SearchItem
   nextOrder : Nat
-  seen : Std.HashSet EntryKey := {}
+  seen : Visits
   -- A single successor can bypass the heap, even on the last unit of fuel.
   current : Option SearchItem := none
 
@@ -375,11 +390,100 @@ private structure Gate where
   guard (bound.all (sl.distance[j]! < ·))
   return (j, acc.2 && !regsChangedForMask ctx.graph.slots node.ins.op false mask)
 
+private theorem push_advances (ms : Moves) (a b : Nat) :
+    push (push ms .advance a) .advance b = push ms .advance (a+b) := by
+  by_cases ha : a = 0
+  · simp [ha,push]
+  by_cases hb : b = 0
+  · simp [hb,push]
+  have pos : a+b ≠ 0 := by omega
+  cases ms with
+  | nil => simp [push,ha,hb,pos]
+  | cons h t =>
+    obtain ⟨act,k⟩ := h
+    cases act <;> simp [push,ha,hb,pos,Nat.add_assoc]
+
+/-- Accumulating a narration gap and one test in the pending run produces
+the same state and exact certificate as flushing before dispatch. -/
+theorem testRun_step (p : Program) (s : FastState) (pos : Cursor) (e : Expr) (alt : Nat)
+    (ms : Moves) (steps gap : Nat) :
+    ({s with cursor := some pos} : FastState).execute p pos (.test e alt) .advance =
+      some (testEdge s pos e alt).1 ∧
+    push (push (push ms .advance steps) .advance gap) .advance =
+      push ms .advance (steps + gap + 1) := by
+  refine ⟨?_, by rw [push_advances, push_advances, Nat.add_assoc]⟩
+  exact (testEdge_exact p {s with cursor := some pos} pos e alt).1
+
+@[noinline] private def projectLive (table : SlotTable) (regs : FastStore) (mask : RegMask)
+    (valid : Bool) (prior : RegMask) (proj : Projection) : Projection :=
+  if mask.isZero then default
+  else if valid && prior == mask then proj
+  else if valid && (mask.and prior) == mask then
+    projectKey <| proj.values.filter fun (code, _) => mask.testBit (table.bitIndexOfCode code)
+  else projectKey (regs.projectMask mask)
+
+/-- Only fuse an ordinary test dispatch. A goal, a history barrier or a
+compiled block must still go through the outer dispatcher. -/
+@[inline] private def Gate.nextTest {p : Program} (ctx : Gate) (blocks : BigStep.Table p)
+    (goal : Cursor) (j : Nat) (cursor : Option Cursor) : Option (Cursor × Expr × Nat × Nat) := do
+  let id := ctx.calls.keys[j]!.1
+  let n ← ctx.graph.nodes[id]?
+  let .test e pc := n.ins.op | none
+  let cur ← cursor
+  guard (cur.scene == n.pos.scene && cur.pc ≤ n.pos.pc && n.pos != goal &&
+    blocks[id]?.join.isNone && !(ctx.skip && ctx.history.contains n.pos))
+  return (n.pos, e, pc, n.pos.pc - cur.pc)
+
+private structure TestRun where
+  seen : Visits
+  pops : Nat
+  orders : Nat
+  child : Option SearchItem
+
+/-- A chain of test winners never changes the store, stack, stage or
+history. Charge each visited port and each successful enqueue separately.
+The first test has already passed the visited check. -/
+@[noinline] private def testRun (p : Program) (blocks : BigStep.Table p) (ctx : Gate)
+    (sl : Phase) (goal : Cursor) (bound : Option Nat) (fuel : Nat)
+    (path : FastPath) (remaining stage cut order : Nat) (visits : List (Cursor × Nat))
+    (seen : Visits) (i : Nat) (pos : Cursor) (expr : Expr) (alt : Nat)
+    (mask : RegMask) (proj : Projection) : TestRun := Id.run do
+  let mut seen := seen
+  let mut mask := mask
+  let mut proj := proj
+  let mut count := 1
+  let mut steps := 1
+  let mut i := i
+  let mut (state,edge) := testEdge path.state pos expr alt
+  let mut child? := none
+  repeat
+    let some j := ctx.calls.succ[i]![edge]? | return ⟨seen,count,count-1,none⟩
+    if sl.reprs[j]! == 0 then return ⟨seen,count,count-1,none⟩
+    let dist := sl.distance[j]!
+    if count ≤ fuel && bound.all (dist < ·) then
+      if let some (atTest,e,pc,gap) := ctx.nextTest blocks goal j state.cursor then
+        let live := sl.live[j]!
+        proj := projectLive ctx.graph.slots state.regs live true mask proj
+        mask := live
+        let (old,next) := visitPort seen j ⟨stage,proj,state.stack,visits⟩
+        seen := next
+        if old then return ⟨seen,count+1,count,none⟩
+        (state,edge) := testEdge state atTest e pc
+        i := j
+        steps := steps + gap + 1
+        count := count+1
+        continue
+    let child : SearchItem := ⟨remaining,dist,order+count-1,j,
+      ⟨state,push path.moves .advance steps⟩,stage,cut,visits,true,mask,proj⟩
+    child? := some child
+    break
+  return ⟨seen,count,count,child?⟩
+
 private def searchChunk (p : Program) (blocks : BigStep.Table p) (g : Graph) (cg : CallGraph)
     (phases : Array Phase) (goals : Array Observation)
     (history : Std.HashSet Cursor) (skip : Bool) (accept : Path → Nat → Bool)
     (pending : Array SearchItem) (nextOrder : Nat)
-    (seen : Std.HashSet EntryKey)
+    (seen : Visits)
     (fuel : Nat) (current : Option SearchItem) (chunkLimit : Nat) : ChunkResult := Id.run do
   let ctx : Gate := ⟨g,cg,history,skip⟩
   let mut pending := pending
@@ -447,17 +551,12 @@ private def searchChunk (p : Program) (blocks : BigStep.Table p) (g : Graph) (cg
     let table := g.slots
     if actions.length > 1 || (n.ins.op matches .test ..) then
       let mask := sl.live[i]!
-      let proj :=
-        if mask.isZero then default
-        else if curProjValid && curProjMask == mask then curProj
-        else if curProjValid && (mask.and curProjMask) == mask then
-          projectKey <| curProj.values.filter fun (code, _) => mask.testBit (table.bitIndexOfCode code)
-        else projectKey (path.state.regs.projectMask mask)
+      let proj := projectLive table path.state.regs mask curProjValid curProjMask curProj
       curProjValid := true
       curProjMask := mask
       curProj := proj
-      let key : EntryKey := ⟨i, stage, proj, path.state.stack, visits⟩
-      let (visited, nextSeen) := seen.containsThenInsert key
+      let key : EntryKey := ⟨stage, proj, path.state.stack, visits⟩
+      let (visited, nextSeen) := visitPort seen i key
       seen := nextSeen
       if visited then continue
     let edges := cg.succ[i]!
@@ -465,12 +564,14 @@ private def searchChunk (p : Program) (blocks : BigStep.Table p) (g : Graph) (cg
     -- and certificate construction when this test cannot hit the goal.
     if let .test expr alt := n.ins.op then
       if n.pos != goal.cursor then
-        let (state,edge) := testEdge path.state n.pos expr alt
-        let some j := edges[edge]? | continue
-        if sl.reprs[j]! == 0 then continue
-        let child : SearchItem := ⟨remaining, sl.distance[j]!, nextOrder, j,
-          ⟨state, push path.moves .advance⟩, stage, cut, visits, true, curProjMask, curProj⟩
-        nextOrder := nextOrder + 1
+        let bound := pending[0]?.bind fun top => distanceBound remaining top.remaining top.dist
+        let out := testRun p blocks ctx sl goal.cursor bound (min fuel (chunkLimit-popped))
+          path remaining stage cut nextOrder visits seen i n.pos expr alt curProjMask curProj
+        seen := out.seen
+        nextOrder := nextOrder + out.orders
+        popped := popped + (out.pops-1)
+        fuel := fuel - (out.pops-1)
+        let some child := out.child | continue
         if pending.isEmpty || child.lt pending[0]! then current := some child
         else pending := heapPush pending child
         continue
@@ -608,7 +709,7 @@ private def seedEntry (goalsArr : Array Observation)
     if prior then continue
     pending := heapPush pending ⟨goalsArr.size, phases[0]!.distance[i]!, nextOrder, i, path, 0, 0, [], true, mask, projectKey proj⟩
     nextOrder := nextOrder + 1
-  return { pending, nextOrder }
+  return { pending, nextOrder, seen := Array.mkArray phases[0]!.reprs.size {} }
 
 private inductive EntryProgress
   | fresh

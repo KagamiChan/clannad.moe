@@ -1083,6 +1083,22 @@ private def entryBlockTests : IO Unit := do
   unless (proved[task.key]?.map (·.start)) == some 4 &&
       (diags[task.key]?.map (·.checkerRejections)) == some 16 do
     throw (IO.userError "replay crossed the trace end or resumed at the wrong instruction")
+  -- These ports have the same live projection. The second test jumps over
+  -- a write, and the intervening narration costs a move but no heap pop.
+  let code := Code.flat #[⟨1,.test (.lit 1) 4⟩,⟨2,.nar none⟩,⟨3,.test (.lit 0) 4⟩,
+    ⟨4,.set slot (.lit 9)⟩,⟨5,.test (.lit 1) 4⟩,⟨6,.returnmenu⟩]
+  let p := {p with sceneTable := [Scene.mk 1 #[] code]}
+  let goal := {goal with cursor := ⟨1,4⟩}
+  let graph := Solver.buildGraph p #[goal]
+  let make := fun skip => Solver.newEntrySearch p graph (Solver.callGraph p graph) [goal]
+    #[{}] #[] {⟨1,2⟩} skip (fun _ cut => cut == 4)
+  let blocked ← make true
+  if (← blocked 6).isSome then throw (IO.userError "test chain crossed a forbidden history site")
+  let search ← make false
+  if (← search 2).isSome then throw (IO.userError "test chain crossed its pop limit")
+  let some path ← search 3 | throw (IO.userError "test chain lost a distinct port or goal")
+  unless path.moves == [(.advance,4),(.enter 0,1)] && path.state.regs.read slot == 0 do
+    throw (IO.userError "test chain changed the witness")
 
 private def automaticMutants : Test Unit := do
   let some scene := program.findScene? 1003 | throw "missing loop scene"
