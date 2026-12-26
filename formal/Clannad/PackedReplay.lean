@@ -71,20 +71,24 @@ decreasing_by
     omega
   · simp
 
-private theorem fold_eq {σ β : Type} {keepLast : Bool} {room : σ → Nat} {jump : σ → Nat → σ}
+private theorem fold_eq_inv {σ β : Type} {keepLast : Bool} {inv : σ → Prop}
+    {room : σ → Nat} {jump : σ → Nat → σ}
     {step : σ → Action → Option σ} {empty : σ → Option β} {last : σ → Action → Option β}
     (spec : σ → List Action → Option β)
-    (nil_ok : ∀ s, spec s [] = empty s)
-    (last_ok : ∀ s a, spec s [a] = last s a)
-    (step_ok : ∀ s a b tail, spec s (a::b::tail) = (step s a).bind (spec · (b::tail)))
-    (jump_ok : ∀ s n rest, 0 < n → n ≤ room s → (keepLast = true → rest ≠ []) →
-      spec s (List.replicate n .advance ++ rest) = spec (jump s n) rest) (s : σ) (xs : List Action) :
+    (nil_ok : ∀ s, inv s → spec s [] = empty s)
+    (last_ok : ∀ s a, inv s → spec s [a] = last s a)
+    (step_inv : ∀ s a u, inv s → step s a = some u → inv u)
+    (step_ok : ∀ s a b tail, inv s → spec s (a::b::tail) = (step s a).bind (spec · (b::tail)))
+    (jump_inv : ∀ s n, inv s → 0 < n → n ≤ room s → inv (jump s n))
+    (jump_ok : ∀ s n rest, inv s → 0 < n → n ≤ room s → (keepLast = true → rest ≠ []) →
+      spec s (List.replicate n .advance ++ rest) = spec (jump s n) rest)
+    (s : σ) (hs : inv s) (xs : List Action) :
     fold keepLast room jump step empty last s xs = spec s xs := by
   generalize len : xs.length = size
   induction size using Nat.strongRecOn generalizing xs s with
   | ind size ih =>
     cases xs with
-    | nil => simpa [fold] using (nil_ok s).symm
+    | nil => simpa [fold] using (nil_ok s hs).symm
     | cons a tail =>
       rw [fold]
       let chunk := takeAdvances keepLast (if a == .advance then room s else 0) (a::tail)
@@ -93,18 +97,22 @@ private theorem fold_eq {σ β : Type} {keepLast : Bool} {room : σ → Nat} {ju
       · rw [if_pos positive]
         have size := congrArg List.length chunk.split
         simp only [List.length_cons,List.length_append,List.length_replicate] at size
-        change fold _ _ _ _ _ _ (jump s chunk.count) chunk.rest = _
-        rw [ih chunk.rest.length (by simp at len; omega) _ _ rfl]
         have bound := chunk.bound
         split at bound <;> try omega
-        exact (jump_ok s _ _ positive bound (fun k => chunk.terminal k positive)).symm.trans
+        change fold _ _ _ _ _ _ (jump s chunk.count) chunk.rest = _
+        rw [ih chunk.rest.length (by simp at len; omega) _ (jump_inv s _ hs positive bound) _ rfl]
+        exact (jump_ok s _ _ hs positive bound (fun k => chunk.terminal k positive)).symm.trans
           (congrArg (spec s) chunk.split.symm)
       · rw [if_neg positive]
         cases tail with
-        | nil => simpa using (last_ok s a).symm
+        | nil => simpa using (last_ok s a hs).symm
         | cons b more =>
-          simp only [List.isEmpty_cons,Bool.false_eq_true,↓reduceIte,step_ok]
-          cases step s a <;> simp [ih (b::more).length (by simp at len ⊢; omega) _ _ rfl]
+          simp only [List.isEmpty_cons,Bool.false_eq_true,↓reduceIte,step_ok s a b more hs]
+          cases hst : step s a with
+          | none => rfl
+          | some u =>
+            simp only [Option.some_bind]
+            exact ih (b::more).length (by simp at len ⊢; omega) u (step_inv s a u hs hst) (b::more) rfl
 
 /-- Chain the individual transparent advances in a certified span. The
 terminal-sensitive checkers require another action after its last advance. -/
@@ -142,9 +150,11 @@ theorem run_eq {α β : Type} {p : Program} {keep : Bool} {limit : Cursor → α
     (s : State) (m : α) (xs : List Action) :
     run p keep limit step empty last s m xs = spec s m xs := by
   unfold run
-  apply fold_eq (σ := State × α) (fun (s,m) => spec s m) (fun (s,m) => nil_ok s m)
-    (fun (s,m) => last_ok s m) (fun (s,m) => step_ok s m)
-  rintro ⟨s,m⟩ n tail positive bound terminal
+  refine fold_eq_inv (σ := State × α) (inv := fun _ => True) (fun (s,m) => spec s m)
+    (fun (s,m) _ => nil_ok s m) (fun (s,m) a _ => last_ok s m a)
+    (fun _ _ _ _ _ => trivial) (fun (s,m) a b tail _ => step_ok s m a b tail)
+    (fun _ _ _ _ _ => trivial) ?_ _ trivial _
+  rintro ⟨s,m⟩ n tail _ positive bound terminal
   cases cur : s.cursor with
   | none => simp [cur] at bound; omega
   | some pos =>
@@ -204,49 +214,6 @@ counts directly, retaining the checker's update at every ordinary action. -/
 @[inline] def scanMoves {α : Type} (p : Program) (update : State → α → Action → α)
     (batch : α → Nat → α) (s : State) (m : α) (moves : List (Action × Nat)) :=
   moves.reverse.foldlM (fun (u,k) (a,n) => scanRun p update batch a u k n) (s,m)
-
-private theorem fold_eq_inv {σ β : Type} {keepLast : Bool} {inv : σ → Prop}
-    {room : σ → Nat} {jump : σ → Nat → σ}
-    {step : σ → Action → Option σ} {empty : σ → Option β} {last : σ → Action → Option β}
-    (spec : σ → List Action → Option β)
-    (nil_ok : ∀ s, inv s → spec s [] = empty s)
-    (last_ok : ∀ s a, inv s → spec s [a] = last s a)
-    (step_inv : ∀ s a u, inv s → step s a = some u → inv u)
-    (step_ok : ∀ s a b tail, inv s → spec s (a::b::tail) = (step s a).bind (spec · (b::tail)))
-    (jump_inv : ∀ s n, inv s → 0 < n → n ≤ room s → inv (jump s n))
-    (jump_ok : ∀ s n rest, inv s → 0 < n → n ≤ room s → (keepLast = true → rest ≠ []) →
-      spec s (List.replicate n .advance ++ rest) = spec (jump s n) rest)
-    (s : σ) (hs : inv s) (xs : List Action) :
-    fold keepLast room jump step empty last s xs = spec s xs := by
-  generalize len : xs.length = size
-  induction size using Nat.strongRecOn generalizing xs s with
-  | ind size ih =>
-    cases xs with
-    | nil => simpa [fold] using (nil_ok s hs).symm
-    | cons a tail =>
-      rw [fold]
-      let chunk := takeAdvances keepLast (if a == .advance then room s else 0) (a::tail)
-      change (if 0 < chunk.count then _ else _) = _
-      by_cases positive : 0 < chunk.count
-      · rw [if_pos positive]
-        have size := congrArg List.length chunk.split
-        simp only [List.length_cons,List.length_append,List.length_replicate] at size
-        have bound := chunk.bound
-        split at bound <;> try omega
-        change fold _ _ _ _ _ _ (jump s chunk.count) chunk.rest = _
-        rw [ih chunk.rest.length (by simp at len; omega) _ (jump_inv s _ hs positive bound) _ rfl]
-        exact (jump_ok s _ _ hs positive bound (fun k => chunk.terminal k positive)).symm.trans
-          (congrArg (spec s) chunk.split.symm)
-      · rw [if_neg positive]
-        cases tail with
-        | nil => simpa using (last_ok s a hs).symm
-        | cons b more =>
-          simp only [List.isEmpty_cons,Bool.false_eq_true,↓reduceIte,step_ok s a b more hs]
-          cases hst : step s a with
-          | none => rfl
-          | some u =>
-            simp only [Option.some_bind]
-            exact ih (b::more).length (by simp at len ⊢; omega) u (step_inv s a u hs hst) (b::more) rfl
 
 /-- Array-backed packed replay combinator. Threads `ArrState` across all steps without
 materializing list-backed `Store` until the caller explicitly projects a `State`. -/

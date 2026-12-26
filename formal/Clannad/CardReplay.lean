@@ -244,15 +244,20 @@ inductive Recorded (p : Program) : State → Choices → State → Choices → P
   | cons {s : State} {a : Action} {u : State} {m : Choices} {t : State} {last : Choices} :
       transition p s a = some u → Recorded p u (recordChoice p m s a) t last → Recorded p s m t last
 
-theorem withHistory_sound {p : Program} {s : State} {m : Choices} {actions : List Action}
-    {t : State} {last : Choices} (h : withHistory p s m actions = some (t,last)) : Recorded p s m t last := by
+private theorem withHistory_spec {p : Program} {s : State} {m : Choices} {actions : List Action}
+    {t : State} {last : Choices} (h : withHistory p s m actions = some (t,last)) : Recorded p s m t last
+    ∧ replay p s actions = some t := by
   induction actions generalizing s m with
-  | nil => cases Option.some.inj h; exact .nil
+  | nil => cases Option.some.inj h; exact ⟨.nil,rfl⟩
   | cons a rest ih =>
-    cases step : transition p s a with
-    | none => simp only [withHistory, step, Option.bind_eq_bind, Option.none_bind] at h; contradiction
-    | some u =>
-      exact .cons step (ih (by simpa only [withHistory, step, Option.bind_eq_bind, Option.some_bind] using h))
+    simp only [withHistory,Option.bind_eq_bind,Option.bind_eq_some] at h
+    obtain ⟨u,step,run⟩ := h
+    obtain ⟨tail,rep⟩ := ih run
+    exact ⟨.cons step tail, by rw [replay,step]; exact rep⟩
+
+theorem withHistory_sound {p : Program} {s : State} {m : Choices} {actions : List Action}
+    {t : State} {last : Choices} (h : withHistory p s m actions = some (t,last)) : Recorded p s m t last :=
+  (withHistory_spec h).1
 
 def sameStepEdge (src dst : String) : List (List String) → Bool
   | x::y::rest => (x == [src] && y == [dst]) || sameStepEdge src dst (y::rest)
@@ -333,34 +338,28 @@ private def nextMappedPacked (p : Program) (idx : CardIndex) (dst : String) :=
     | cons b rest =>
       simp only [nextMapped.eq_3,noLayers,PackedReplay.advance p s room,recordChoice_narration room]; rfl
 
-theorem nextMapped_sound {p : Program} {idx : CardIndex} {dst : String} {s : State}
+private theorem nextMapped_spec {p : Program} {idx : CardIndex} {dst : String} {s : State}
     {mem : Choices} {acts : List Action} {t : State}
-    (h : nextMapped p idx dst s mem acts = some t) : NextMapped p idx dst s mem t := by
+    (h : nextMapped p idx dst s mem acts = some t) : NextMapped p idx dst s mem t ∧ replay p s acts = some t := by
   induction acts generalizing s mem with
   | nil => contradiction
-  | cons a tail ih =>
-    cases tail with
+  | cons a rest ih =>
+    cases rest with
     | nil =>
       simp only [nextMapped] at h
       split at h
-      · exact .hit (eq_of_beq (by assumption)) h
+      · exact ⟨.hit (eq_of_beq (by assumption)) h,by rw [replay,h]; rfl⟩
       · contradiction
-    | cons b tail =>
-      cases ls : layers idx s a mem with
-      | nil =>
-        cases step : transition p s a with
-        | none =>
-          simp only [nextMapped, ls, step, guard, List.isEmpty_nil, ↓reduceIte,
-            Option.bind_eq_bind, Option.pure_def, Option.some_bind, Option.none_bind] at h
-          contradiction
-        | some u =>
-          exact .skip ls step (ih (by
-            simpa only [nextMapped, ls, step, guard, List.isEmpty_nil, ↓reduceIte,
-              Option.bind_eq_bind, Option.pure_def, Option.some_bind] using h))
-      | cons =>
-        simp only [nextMapped, ls, guard, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
-          failure, Option.bind_eq_bind, Option.none_bind] at h
-        contradiction
+    | cons b more =>
+      simp only [nextMapped,Option.bind_eq_bind,Option.bind_eq_some,replay_guard,List.isEmpty_iff] at h
+      obtain ⟨_,clear,u,step,run⟩ := h
+      obtain ⟨tail,rep⟩ := ih run
+      exact ⟨.skip clear step tail,by rw [replay,step]; exact rep⟩
+
+theorem nextMapped_sound {p : Program} {idx : CardIndex} {dst : String} {s : State}
+    {mem : Choices} {acts : List Action} {t : State}
+    (h : nextMapped p idx dst s mem acts = some t) : NextMapped p idx dst s mem t :=
+  (nextMapped_spec h).1
 
 inductive DirectMapped (p : Program) (idx : CardIndex) (src dst : String) : State → Choices → State → Prop where
   | together {s : State} {a : Action} {mem : Choices} {t : State} :
@@ -378,33 +377,30 @@ def mappedSegment (p : Program) (idx : CardIndex) (src dst : String) (s : State)
     guard ((layers idx s a mem).getLast? == some [src])
     nextMapped p idx dst (← transition p s a) (recordChoice p mem s a) (b::rest)
 
-theorem mappedSegment_sound {p : Program} {idx : CardIndex} {src dst : String} {s : State}
+private theorem mappedSegment_spec {p : Program} {idx : CardIndex} {src dst : String} {s : State}
     {mem : Choices} {acts : List Action} {t : State}
     (h : mappedSegment p idx src dst s mem acts = some t) :
-    DirectMapped p idx src dst s mem t := by
+    DirectMapped p idx src dst s mem t ∧ replay p s acts = some t := by
   cases acts with
   | nil => contradiction
-  | cons a more =>
-    cases more with
+  | cons a rest =>
+    cases rest with
     | nil =>
       simp only [mappedSegment] at h
       split at h
-      · exact .together (by assumption) h
+      · exact ⟨.together (by assumption) h,by rw [replay,h]; rfl⟩
       · contradiction
     | cons b more =>
-      by_cases last : (layers idx s a mem).getLast? = some [src]
-      · cases step : transition p s a with
-        | none =>
-          simp only [mappedSegment, last, beq_self_eq_true, step, guard, ↓reduceIte,
-            Option.bind_eq_bind, Option.pure_def, Option.some_bind, Option.none_bind] at h
-          contradiction
-        | some u =>
-          exact .apart last step (nextMapped_sound (by
-            simpa only [mappedSegment, last, beq_self_eq_true, step, guard, ↓reduceIte,
-              Option.bind_eq_bind, Option.pure_def, Option.some_bind] using h))
-      · simp only [mappedSegment, beq_eq_false_iff_ne.mpr last, Bool.false_eq_true, guard,
-          ↓reduceIte, failure, Option.bind_eq_bind, Option.none_bind] at h
-        contradiction
+      simp only [mappedSegment,Option.bind_eq_bind,Option.bind_eq_some,replay_guard,beq_iff_eq] at h
+      obtain ⟨_,clear,u,step,run⟩ := h
+      obtain ⟨tail,rep⟩ := nextMapped_spec run
+      exact ⟨.apart clear step tail,by rw [replay,step]; exact rep⟩
+
+theorem mappedSegment_sound {p : Program} {idx : CardIndex} {src dst : String} {s : State}
+    {mem : Choices} {acts : List Action} {t : State}
+    (h : mappedSegment p idx src dst s mem acts = some t) :
+    DirectMapped p idx src dst s mem t :=
+  (mappedSegment_spec h).1
 
 def checkMapped (p : Program) (idx : CardIndex) (src dst : String) (cert : Certificate) :=
   checkCertificate p [] cert && ((withHistory p {names := cert.names} {} cert.history).bind
@@ -419,61 +415,15 @@ private def checkMappedOnce (p : Program) (idx : CardIndex) (src dst : String) (
 
 theorem withHistory_replay {p : Program} {s : State} {m : Choices} {acts : List Action}
     {t : State} {last : Choices} (h : withHistory p s m acts = some (t,last)) :
-    replay p s acts = some t := by
-  induction acts generalizing s m with
-  | nil => cases Option.some.inj h; rfl
-  | cons a rest ih =>
-    cases step : transition p s a with
-    | none => simp only [withHistory, step, Option.bind_eq_bind, Option.none_bind] at h; contradiction
-    | some u =>
-      simpa only [replay, step, Option.some_bind] using
-        ih (by simpa only [withHistory, step, Option.bind_eq_bind, Option.some_bind] using h)
-
-private theorem nextMapped_replay {p : Program} {idx : CardIndex} {dst : String} {s : State}
-    {mem : Choices} {acts : List Action} {t : State} (h : nextMapped p idx dst s mem acts = some t) :
-    replay p s acts = some t := by
-  induction acts generalizing s mem with
-  | nil => contradiction
-  | cons a rest ih =>
-    cases rest with
-    | nil =>
-      simp only [nextMapped] at h
-      split at h
-      · simpa only [replay, Option.bind_some] using h
-      · contradiction
-    | cons b more =>
-      simp only [nextMapped, Option.bind_eq_bind, guard, Option.bind_eq_some] at h
-      obtain ⟨_, hguard, u, step, tail⟩ := h
-      rw [replay, step]; exact ih tail
-
-private theorem mappedSegment_replay {p : Program} {idx : CardIndex} {src dst : String} {s : State}
-    {mem : Choices} {acts : List Action} {t : State} (h : mappedSegment p idx src dst s mem acts = some t) :
-    replay p s acts = some t := by
-  cases acts with
-  | nil => contradiction
-  | cons a rest =>
-    cases rest with
-    | nil =>
-      simp only [mappedSegment] at h
-      split at h
-      · simpa only [replay, Option.bind_some] using h
-      · contradiction
-    | cons b more =>
-      simp only [mappedSegment, Option.bind_eq_bind, guard, Option.bind_eq_some] at h
-      obtain ⟨_, hguard, u, step, tail⟩ := h
-      rw [replay, step]; exact nextMapped_replay tail
+    replay p s acts = some t :=
+  (withHistory_spec h).2
 
 @[csimp] theorem checkMapped_eq_once : checkMapped = checkMappedOnce := by
   funext p idx src dst cert
   apply checkCertificate_and_eq
   intro hit
-  cases hist : withHistory p {names := cert.names} {} cert.history with
-  | none =>
-    simp only [hist, Option.none_bind] at hit
-    exact Option.noConfusion hit
-  | some pair =>
-    exact ⟨pair.1, withHistory_replay hist,
-      mappedSegment_replay (by simpa only [hist, Option.some_bind] using hit)⟩
+  obtain ⟨⟨s,m⟩,hist,run⟩ := Option.bind_eq_some.mp hit
+  exact ⟨s,withHistory_replay hist,(mappedSegment_spec run).2⟩
 
 theorem checkMapped_sound {p : Program} {idx : CardIndex} {src dst : String} {cert : Certificate}
     (ok : checkMapped p idx src dst cert = true) :
@@ -483,10 +433,7 @@ theorem checkMapped_sound {p : Program} {idx : CardIndex} {src dst : String} {ce
   simp only [checkMapped,Bool.and_eq_true,beq_iff_eq] at ok
   obtain ⟨profile,epoch,s,legal,suffix,_,_⟩ := checkCertificate_sound ok.1
   refine ⟨profile,epoch,legal.trans suffix,?_⟩
-  cases hist : withHistory p {names := cert.names} {} cert.history with
-  | none => simp only [hist, Option.none_bind] at ok; exact Option.noConfusion ok.2
-  | some pair =>
-    obtain ⟨t,m⟩ := pair
-    exact ⟨t,m,withHistory_sound hist,mappedSegment_sound (by simpa only [hist, Option.some_bind] using ok.2)⟩
+  obtain ⟨⟨t,m⟩,hist,run⟩ := Option.bind_eq_some.mp ok.2
+  exact ⟨t,m,withHistory_sound hist,mappedSegment_sound run⟩
 
 end Clannad

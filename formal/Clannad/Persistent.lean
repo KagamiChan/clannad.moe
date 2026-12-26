@@ -354,31 +354,6 @@ private theorem replayVisits_append_step {p : Program} {s s' target : State}
       simp only [hx, Option.some_bind] at hv ⊢
       exact ih hv
 
-private theorem replay_append {p : Program} {s u t : State} {xs ys : List Action}
-    (h1 : replay p s xs = some u) (h2 : replay p u ys = some t) :
-    replay p s (xs ++ ys) = some t := by
-  induction xs generalizing s with
-  | nil => cases Option.some.inj h1; exact h2
-  | cons a rest ih =>
-    simp only [List.cons_append, replay, Option.bind_eq_bind] at h1 ⊢
-    cases ht : transition p s a with
-    | none => simp [ht] at h1
-    | some v =>
-      simp only [ht, Option.some_bind] at h1 ⊢
-      exact ih h1
-
-private theorem visits_nil_of_step {p : Program} {s target : State} {a : Action}
-    (ht : transition p s a = some target) : Visits p s [] target :=
-  .skip ht .done
-
-private theorem visits_append_step {p : Program} {s u target : State} {os : List Observation} {a : Action}
-    (hv : Visits p s os u) (ht : transition p u a = some target) :
-    Visits p s os target := by
-  induction hv with
-  | done => exact .skip ht .done
-  | skip hstep _ ih => exact .skip hstep (ih ht)
-  | hit hm hstep _ ih => exact .hit hm hstep (ih ht)
-
 /-- Soundness of `checkPersistentSpan`: passing the bounded suffix check
 establishes `count + 1` consecutive `.advance` transitions from `start` to
 `target`, exact ordered observation visits of `b.goals`, and a matching site
@@ -400,22 +375,15 @@ theorem checkPersistentSpan_sound {p : Program} {c : Catalog} {b : PersistentBin
     simp only [has, Bool.and_eq_true, List.isEmpty_iff, beq_iff_eq] at h
     obtain ⟨⟨hsite, hgoals⟩, hstep⟩ := h
     obtain ⟨hwh, hrv⟩ := advanceSpan_sound has
-    have hrepCount : replay p start (List.replicate count .advance) = some s := withHistory_replay hwh
-    have hrepFull : replay p start (List.replicate (count + 1) .advance) = some target := by
-      have hcat : List.replicate (count + 1) Action.advance = List.replicate count .advance ++ [.advance] := by
-        rw [List.replicate_succ']
-      rw [hcat]
-      exact replay_append hrepCount (by simp [replay, hstep])
-    have hvis : Visits p start (b.goals.map (·.observation)) target := by
-      by_cases hspan : b.span > 0
-      · simp only [hspan, ↓reduceIte] at hgoals
-        have hrvFull := replayVisits_append_step hrv hstep
-        rw [hgoals] at hrvFull
-        exact replayVisits_sound hrvFull
-      · simp only [hspan, ↓reduceIte] at hgoals
-        rw [hgoals] at hrv
-        exact visits_append_step (replayVisits_sound hrv) hstep
-    exact ⟨hrepFull, hvis, s, mem', hwh, hsite, hstep⟩
+    have final := replayVisits_append_step hrv hstep
+    have finished : observe s .advance goals = [] := by
+      split at hgoals
+      · exact hgoals
+      · rw [hgoals]; rfl
+    rw [finished] at final
+    refine ⟨?_, replayVisits_sound final, s, mem', hwh, hsite, hstep⟩
+    rw [List.replicate_succ', replay_append, withHistory_replay hwh, Option.some_bind, replay, hstep]
+    rfl
 
 private theorem consumeOrdered_spec (c : Catalog) (b : PersistentBinding)
     (s : State) (a : Action) (mem : Choices) (pending : List BindingGoal) :
@@ -441,127 +409,83 @@ private theorem consumeOrdered_spec (c : Catalog) (b : PersistentBinding)
     · simp only [hm, Bool.false_eq_true, ↓reduceIte]
       exact ⟨[], rfl, (fun _ hc => by cases hc), by simp⟩
 
-private theorem checkOrderedLoop_replay {p : Program} {c : Catalog} {b : PersistentBinding}
-    {goals : List BindingGoal} {target s : State} {mem : Choices}
-    {pending : List BindingGoal} {started : Bool} {actions : List Action}
+-- A successful suffix either completes the current uninterrupted fragment
+-- or contains a fresh witness after a (possibly empty) recorded prefix.
+private theorem checkOrderedLoop_spec {p : Program} {c : Catalog} {b : PersistentBinding}
+    {goals pending : List BindingGoal} {target s : State} {mem : Choices}
+    {started : Bool} {actions : List Action} (init : started = false → pending = goals)
     (h : checkOrderedLoop p c b goals target s mem pending started actions = true) :
-    replay p s actions = some target := by
+    replay p s actions = some target ∧
+    ((started = true ∧ ∃ t, OrderedGoalsRest p c b s mem pending t ∧ Reachable p t target) ∨
+      ∃ u m t, Recorded p s mem u m ∧ OrderedGoals p c b u m goals t ∧ Reachable p t target) := by
   induction actions generalizing s mem pending started with
   | nil =>
-    simp only [checkOrderedLoop, Bool.and_eq_true, beq_iff_eq] at h
-    simp [replay, h.2]
-  | cons a rest ih =>
-    simp only [checkOrderedLoop] at h
-    cases ht : transition p s a with
-    | none => simp [ht] at h
-    | some u =>
-      simp only [ht] at h
-      simp only [replay, ht, Option.bind_eq_bind, Option.some_bind]
-      exact ih h
-
-private theorem checkOrderedLoop_sound_aux {p : Program} {c : Catalog} {b : PersistentBinding}
-    {goals : List BindingGoal} {target : State} :
-    ∀ {actions : List Action} {s : State} {mem : Choices} {pending : List BindingGoal} {started : Bool},
-    checkOrderedLoop p c b goals target s mem pending started actions = true →
-    (started = false → pending = goals →
-      ∃ s₁ m₁ s₂, Recorded p s mem s₁ m₁ ∧ OrderedGoals p c b s₁ m₁ goals s₂ ∧ Reachable p s₂ target) ∧
-    (started = true →
-      (∃ s₂, OrderedGoalsRest p c b s mem pending s₂ ∧ Reachable p s₂ target) ∨
-      (∃ s₁ m₁ s₂, Recorded p s mem s₁ m₁ ∧ OrderedGoals p c b s₁ m₁ goals s₂ ∧ Reachable p s₂ target)) := by
-  intro actions
-  induction actions with
-  | nil =>
-    intro s mem pending started h
     simp only [checkOrderedLoop, Bool.and_eq_true, List.isEmpty_iff, beq_iff_eq] at h
-    obtain ⟨⟨hpe, hst⟩, heq⟩ := h
-    subst hpe; subst heq
-    exact ⟨(fun hf _ => by rw [hf] at hst; cases hst),
-           fun _ => Or.inl ⟨s, .done, .refl _⟩⟩
+    obtain ⟨⟨rfl,yes⟩,rfl⟩ := h
+    exact ⟨rfl,.inl ⟨yes,_,.done,.refl _⟩⟩
   | cons a rest ih =>
-    intro s mem pending started h
-    have hrep := checkOrderedLoop_replay h
     simp only [checkOrderedLoop] at h
-    cases ht : transition p s a with
-    | none => simp [ht] at h
+    cases step : transition p s a with
+    | none => simp [step] at h
     | some u =>
-      simp only [ht] at h
-      have hreachU : Reachable p u target := by
-        simp only [replay, ht, Option.bind_eq_bind, Option.some_bind] at hrep
-        exact replay_sound hrep
-      constructor
-      · intro hst hpg
-        subst hst; cases hpg
-        simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
-        have hspec := consumeOrdered_spec c b s a mem goals
-        cases hc : consumeOrdered c b s a mem goals with
-        | mk rem matched =>
-          rw [hc] at hspec h
-          obtain ⟨pref, hgp, hall, hne⟩ := hspec
-          by_cases hm : matched = true
-          · simp only [hm, ↓reduceIte] at h
-            have hprefNe : pref ≠ [] := hne.mp hm
-            cases rem with
-            | nil =>
-              rw [List.append_nil] at hgp
-              rw [← hgp] at hprefNe hall
-              exact ⟨s, mem, u, .nil, .finish hprefNe hall ht, hreachU⟩
-            | cons g' gs' =>
-              have hremNe : g' :: gs' ≠ [] := List.cons_ne_nil _ _
-              rcases (ih h).2 rfl with ⟨s₂, hrest, hreach₂⟩ | ⟨s₁, m₁, s₂, hrec, hord, hreach₂⟩
-              · rw [hgp]
-                exact ⟨s, mem, s₂, .nil, .more hprefNe hremNe hall ht hrest, hreach₂⟩
-              · exact ⟨s₁, m₁, s₂, .cons ht hrec, hord, hreach₂⟩
-          · simp only [hm, Bool.false_eq_true, ↓reduceIte] at h
-            obtain ⟨s₁, m₁, s₂, hrec, hord, hreach₂⟩ := (ih h).1 rfl rfl
-            exact ⟨s₁, m₁, s₂, .cons ht hrec, hord, hreach₂⟩
-      · intro hst
-        subst hst
-        by_cases hreset : (!pending.isEmpty && isRunBoundary a) = true
-        · simp only [Bool.true_and, hreset, ↓reduceIte] at h
-          have hspec := consumeOrdered_spec c b s a mem goals
-          cases hc : consumeOrdered c b s a mem goals with
-          | mk rem matched =>
-            rw [hc] at hspec h
-            obtain ⟨pref, hgp, hall, hne⟩ := hspec
-            by_cases hm : matched = true
-            · simp only [hm, ↓reduceIte] at h
-              have hprefNe : pref ≠ [] := hne.mp hm
-              cases rem with
-              | nil =>
-                rw [List.append_nil] at hgp
-                rw [← hgp] at hprefNe hall
-                exact Or.inr ⟨s, mem, u, .nil, .finish hprefNe hall ht, hreachU⟩
-              | cons g' gs' =>
-                have hremNe : g' :: gs' ≠ [] := List.cons_ne_nil _ _
-                rcases (ih h).2 rfl with ⟨s₂, hrest, hreach₂⟩ | ⟨s₁, m₁, s₂, hrec, hord, hreach₂⟩
-                · rw [hgp]
-                  exact Or.inr ⟨s, mem, s₂, .nil, .more hprefNe hremNe hall ht hrest, hreach₂⟩
-                · exact Or.inr ⟨s₁, m₁, s₂, .cons ht hrec, hord, hreach₂⟩
-            · simp only [hm, Bool.false_eq_true, ↓reduceIte] at h
-              obtain ⟨s₁, m₁, s₂, hrec, hord, hreach₂⟩ := (ih h).1 rfl rfl
-              exact Or.inr ⟨s₁, m₁, s₂, .cons ht hrec, hord, hreach₂⟩
-        · cases pending with
+      simp only [step] at h
+      rw [replay,step,Option.some_bind]
+      -- A reset and the initial state use exactly the same first-match rule.
+      let reset := started && !pending.isEmpty && isRunBoundary a
+      let state := if reset then (goals,false) else (pending,started)
+      have fresh : state.2 = false → state.1 = goals := by
+        unfold state; split; exact fun _ => rfl; exact init
+      have active : state.2 = true → started = true ∧ state.1 = pending ∧
+          (pending.isEmpty ≠ true → isRunBoundary a = false) := by
+        unfold state
+        split
+        · intro bad; contradiction
+        · rename_i off
+          intro yes
+          change started = true at yes
+          refine ⟨yes,rfl,fun ne => ?_⟩
+          simpa [reset,yes,ne] using off
+      have spec := consumeOrdered_spec c b s a mem state.1
+      rcases consumed : consumeOrdered c b s a mem state.1 with ⟨rem,matched⟩
+      rw [consumed] at spec
+      obtain ⟨pref,splitGoals,all,nonempty⟩ := spec
+      have empty (no : matched = false) : state.1 = rem := by
+        cases pref with
+        | nil => exact splitGoals
+        | cons => exact (Bool.noConfusion (no.symm.trans (nonempty.mpr (List.cons_ne_nil _ _))))
+      have same : (if matched then (rem,true) else state) = (rem,matched || state.2) := by
+        cases flag : matched
+        · exact Prod.ext (empty flag) rfl
+        · rfl
+      rw [show (if started && !pending.isEmpty && isRunBoundary a then (goals,false)
+        else (pending,started)) = state from rfl,consumed] at h
+      simp only [same] at h
+      have valid : (matched || state.2) = false → rem = goals := by
+        intro off
+        obtain ⟨no,wait⟩ := Bool.or_eq_false_iff.mp off
+        exact (empty no).symm.trans (fresh wait)
+      obtain ⟨rep,result⟩ := ih valid h
+      refine ⟨rep,?_⟩
+      rcases result with ⟨yes,t,tail,reach⟩ | ⟨v,m,t,record,found,reach⟩
+      · cases flag : state.2 with
+        | false =>
+          have hit : matched = true := by simpa [flag] using yes
+          have eq := (fresh flag).symm.trans splitGoals
+          cases rem with
           | nil =>
-            exact Or.inl ⟨s, .done, .cons ⟨a, ht⟩ hreachU⟩
-          | cons g gs =>
-            have hnb : isRunBoundary a = false := by
-              simp only [List.isEmpty_cons, Bool.not_false, Bool.true_and, Bool.not_eq_true] at hreset
-              exact hreset
-            simp only [Bool.true_and, hreset, Bool.false_eq_true, ↓reduceIte] at h
-            have hspec := consumeOrdered_spec c b s a mem (g :: gs)
-            cases hc : consumeOrdered c b s a mem (g :: gs) with
-            | mk rem matched =>
-              rw [hc] at hspec h
-              obtain ⟨pref, hgp, hall, _⟩ := hspec
-              by_cases hm : matched = true
-              · simp only [hm, ↓reduceIte] at h
-                rcases (ih h).2 rfl with ⟨s₂, hrest, hreach₂⟩ | ⟨s₁, m₁, s₂, hrec, hord, hreach₂⟩
-                · rw [hgp]; exact Or.inl ⟨s₂, .step hnb hall ht hrest, hreach₂⟩
-                · exact Or.inr ⟨s₁, m₁, s₂, .cons ht hrec, hord, hreach₂⟩
-              · simp only [hm, Bool.false_eq_true, ↓reduceIte] at h
-                rcases (ih h).2 rfl with ⟨s₂, hrest, hreach₂⟩ | ⟨s₁, m₁, s₂, hrec, hord, hreach₂⟩
-                · exact Or.inl ⟨s₂, .step (pref := []) hnb (fun _ hx => by cases hx) ht hrest, hreach₂⟩
-                · exact Or.inr ⟨s₁, m₁, s₂, .cons ht hrec, hord, hreach₂⟩
+            rw [List.append_nil] at eq
+            exact .inr ⟨s,mem,u,.nil,eq.symm ▸ OrderedGoals.finish (nonempty.mp hit) all step,replay_sound rep⟩
+          | cons x xs =>
+            exact .inr ⟨s,mem,t,.nil,eq.symm ▸ OrderedGoals.more (nonempty.mp hit)
+              (List.cons_ne_nil _ _) all step tail,reach⟩
+        | true =>
+          obtain ⟨old,prev,inside⟩ := active flag
+          refine .inl ⟨old,?_⟩
+          by_cases no : pending.isEmpty = true
+          · rw [List.isEmpty_iff.mp no]; exact ⟨_,.done,.cons ⟨a,step⟩ (replay_sound rep)⟩
+          rw [← prev,splitGoals]
+          exact ⟨_,.step (inside no) all step tail,reach⟩
+      · exact .inr ⟨_,_,_,.cons step record,found,reach⟩
 
 /-- Soundness of `checkOrderedRunFrom`: passing the ordered persistent run check
 proves `actions` replays `start` to `target` and contains a contiguous same-run
@@ -570,53 +494,29 @@ theorem checkOrderedRunFrom_sound {p : Program} {c : Catalog} {b : PersistentBin
     {goals : List BindingGoal} {start target : State} {mem : Choices} {actions : List Action}
     (h : checkOrderedRunFrom p c b goals start mem actions target = true) :
     replay p start actions = some target ∧
-    ∃ s₁ m₁ s₂, Recorded p start mem s₁ m₁ ∧ OrderedGoals p c b s₁ m₁ goals s₂ ∧ Reachable p s₂ target :=
-  ⟨checkOrderedLoop_replay h, (checkOrderedLoop_sound_aux h).1 rfl rfl⟩
-
-private theorem length_takeWhile_le {α : Type} (p : α → Bool) (xs : List α) :
-    (xs.takeWhile p).length ≤ xs.length := by
-  induction xs with
-  | nil => exact Nat.le_refl 0
-  | cons a rest ih =>
-    simp only [List.takeWhile]
-    cases p a
-    · exact Nat.zero_le _
-    · simp only [List.length_cons]; omega
-
-private theorem takeWhile_beq_eq_replicate {α : Type} [BEq α] [LawfulBEq α]
-    (x : α) (xs : List α) :
-    xs.take ((xs.takeWhile (· == x)).length) = List.replicate (xs.takeWhile (· == x)).length x := by
-  induction xs with
-  | nil => rfl
-  | cons a rest ih =>
-    simp only [List.takeWhile]
-    by_cases ha : (a == x) = true
-    · have hax : a = x := eq_of_beq ha
-      simp only [ha, List.length_cons, List.take_succ_cons, List.replicate_succ]
-      rw [hax]
-      exact congrArg (x :: ·) ih
-    · simp only [Bool.not_eq_true] at ha
-      simp [ha]
+    ∃ s₁ m₁ s₂, Recorded p start mem s₁ m₁ ∧ OrderedGoals p c b s₁ m₁ goals s₂ ∧ Reachable p s₂ target := by
+  obtain ⟨rep,tail | found⟩ := checkOrderedLoop_spec (started := false) (fun _ => rfl) h
+  · cases tail.1
+  · exact ⟨rep,found⟩
 
 private theorem list_drop_reverse_append_advances (earlier : List Action) (k : Nat) :
     let count := ((earlier.take k).takeWhile (· == .advance)).length
-    (earlier.drop count).reverse ++ List.replicate (count + 1) .advance = earlier.reverse ++ [.advance] := by
-  intro count
-  have hle : count ≤ k := by
-    have h1 := length_takeWhile_le (· == Action.advance) (earlier.take k)
-    have h2 : (earlier.take k).length ≤ k := List.length_take_le k earlier
-    omega
-  have htake : earlier.take count = List.replicate count .advance := by
-    have h1 : earlier.take count = (earlier.take k).take count := by
-      rw [List.take_take, Nat.min_eq_left hle]
-    rw [h1]
-    exact takeWhile_beq_eq_replicate .advance (earlier.take k)
-  have hsplit : earlier = List.replicate count .advance ++ earlier.drop count := by
-    rw [← htake, List.take_append_drop]
-  have hrev : earlier.reverse = (earlier.drop count).reverse ++ List.replicate count .advance := by
-    have := congrArg List.reverse hsplit
-    simpa [List.reverse_append, List.reverse_replicate] using this
-  rw [hrev, List.append_assoc, ← List.replicate_succ']
+    count ≤ k ∧ (earlier.drop count).reverse ++ List.replicate (count + 1) .advance =
+      earlier.reverse ++ [.advance] := by
+  let advances := (earlier.take k).takeWhile (· == .advance)
+  have pref : advances <+: earlier.take k := List.takeWhile_prefix _
+  refine ⟨Nat.le_trans pref.length_le (List.length_take_le _ _),?_⟩
+  have same : advances = List.replicate advances.length .advance :=
+    List.eq_replicate_of_mem fun x mem => eq_of_beq (List.all_eq_true.mp
+      (show advances.all (· == .advance) = true from List.all_takeWhile) x mem)
+  obtain ⟨rest,eq⟩ := pref.trans (List.take_prefix k earlier)
+  have split : earlier = advances ++ earlier.drop advances.length := by
+    conv => rhs; arg 2; rw [← eq,List.drop_left]
+    exact eq.symm
+  have rev := congrArg List.reverse split
+  rw [List.reverse_append, same, List.reverse_replicate,List.length_replicate] at rev
+  change (earlier.drop advances.length).reverse ++ _ = _
+  rw [rev,List.append_assoc,← List.replicate_succ']
 
 /-- Full soundness of `checkPersistent`: every certificate accepted by
 `checkPersistent` uses a valid name profile, replays `cert.history ++ cert.actions`
@@ -658,7 +558,8 @@ theorem checkPersistent_sound {p : Program} {c : Catalog} {b : PersistentBinding
         rcases sm with ⟨start, mem⟩
         simp only [hwh] at h
         obtain ⟨hrepActs, s₁, m₁, s₂, hrec, hord, hreach₂⟩ := checkOrderedRunFrom_sound h
-        have hrepAll := replay_append (withHistory_replay hwh) hrepActs
+        have hrepAll : replay p {names := cert.names} (cert.history ++ cert.actions) = some cert.target := by
+          rw [replay_append,withHistory_replay hwh]; exact hrepActs
         exact ⟨hprof, hrepAll, replay_sound hrepAll,
           fun _ => ⟨start, mem, s₁, m₁, s₂, rfl, hrec, hord, hreach₂⟩,
           fun hwf => by rw [hw] at hwf; cases hwf⟩
@@ -677,20 +578,16 @@ theorem checkPersistent_sound {p : Program} {c : Catalog} {b : PersistentBinding
           rcases sm with ⟨start, mem⟩
           simp only [hwh] at h'
           obtain ⟨hrepSpan, hvis, s, mem', hwhSpan, hsite, hstep⟩ := checkPersistentSpan_sound h'
+          obtain ⟨hle,split⟩ := list_drop_reverse_append_advances earlier (b.span - 1)
           have hcat : cert.history ++ cert.actions = (earlier.drop count).reverse ++ List.replicate (count + 1) .advance := by
             have h1 : (cert.history ++ cert.actions).reverse = Action.advance :: earlier := by
               rw [List.reverse_append]; exact hrev
             have h2 : cert.history ++ cert.actions = earlier.reverse ++ [.advance] := by
               have := congrArg List.reverse h1
               simpa [List.reverse_reverse] using this
-            rw [h2, list_drop_reverse_append_advances earlier (b.span - 1)]
+            rw [h2,split]
           have hrepAll : replay p {names := cert.names} (cert.history ++ cert.actions) = some cert.target := by
-            rw [hcat]
-            exact replay_append (withHistory_replay hwh) hrepSpan
-          have hle : count ≤ b.span - 1 := by
-            have h1 := length_takeWhile_le (· == Action.advance) (earlier.take (b.span - 1))
-            have h2 := List.length_take_le (b.span - 1) earlier
-            omega
+            rw [hcat,replay_append,withHistory_replay hwh]; exact hrepSpan
           exact ⟨hprof, hrepAll, replay_sound hrepAll,
             fun hwt => absurd hwt hw,
             fun _ => ⟨(earlier.drop count).reverse, start, mem, count, s, mem', hle, hcat,
