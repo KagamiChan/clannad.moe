@@ -654,6 +654,7 @@ def savedSchoolTest (sections : Array Guide.Section) (table : Guide.Menus)
     let mut skipped := false
     for g in gs do
       for seed in lookup g.cursor do
+        unless g.matches seed.state .advance do continue
         let some next := seed.step p .advance | continue
         if verifies g ⟨seed.state.names,expand seed.moves,[.advance],next.state⟩ then
           skipped := true
@@ -757,7 +758,20 @@ def guideRegressionCorpus (sections : Array Guide.Section) (table : Guide.Menus)
   let mut sites := idx.sites
   for (sc,line,_) in formations do
     sites := sites.insertIfNew (← IO.ofExcept (atLine program sc line)) #[]
-  let read := Corpus.read program (idx.withSites sites)
+  let idx := idx.withSites sites
+  -- Accumulate contiguous runs in worker-local indexes. Merge in file order
+  -- with global trace numbers so first-hit indexes retain their witnesses.
+  let read := fun file => do
+    let tapes ← Corpus.parseTapes file
+    let width := 32
+    let count := (tapes.size + width - 1) / width
+    let parts ← runIndexed count (Array.range count) 8 fun block => do
+      let mut part : Corpus := {}
+      let start := block * width
+      for i in [start:min tapes.size (start + width)] do
+        part ← IO.ofExcept (part.indexTrace program idx tapes[i]! none i)
+      return part
+    return parts.foldl Corpus.mergeTrace {}
   if let some file := corpus then return ← read file
   IO.FS.withTempDir fun dir => do
     let file := dir / "guide-corpus.json"
