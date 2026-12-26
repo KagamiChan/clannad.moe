@@ -280,7 +280,7 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   -- OptionGroup event-contribution verification and negative controls.
   let ogTasks := sections.flatMap (optionGroupTasks program c)
   let ogProved ← replayProofs program ogTasks db
-  let ogRows := sections.flatMap (optionGroupFindings · ogProved)
+  let ogRows := sections.flatMap (optionGroupFindings program c · ogProved)
   unless ogRows.size == 103 && ogRows.all (·.status == "PASS") do
     throw (IO.userError s!"unexpected optionGroup results: count={ogRows.size}, failed={(ogRows.filter (·.status != "PASS")).map (·.id)}")
   -- Keep the real school save and cut the replay before Tomoyo's appearance.
@@ -390,7 +390,7 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let flippedG0Proved ← replayProofs program flippedG0Tasks db
   unless flippedG0Tasks.size == 1 &&
       !checkOptionGroup program c g0.choices (eventTargets "Baseball") g0Cert &&
-      (optionGroupFindings flippedG0 flippedG0Proved).any (fun f =>
+      (optionGroupFindings program c flippedG0 flippedG0Proved).any (fun f =>
         f.id == "apr23_1100/0:Baseball" && f.status == "EVIDENCE_GAP") do
     throw (IO.userError "flipped apr23_1100[0] to Baseball was accepted")
   -- Negative control 2: flip apr23_1100[1] (apr23_1120, Baseball) to Basketball and Graduation.
@@ -401,7 +401,7 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let flippedG1Proved ← replayProofs program flippedG1Tasks db
   unless flippedG1Tasks.map (·.key.2) == #["apr23_1100/1:Basketball"] &&
       #["apr23_1100/1:Basketball", "apr23_1100/1:Graduation"].all (fun id =>
-        (optionGroupFindings flippedG1 flippedG1Proved).any (fun f =>
+        (optionGroupFindings program c flippedG1 flippedG1Proved).any (fun f =>
           f.id == id && f.status == "EVIDENCE_GAP")) do
     throw (IO.userError "flipped apr23_1100[1] to Basketball/Graduation was accepted")
   -- Negative control 3: point kotomi_0020[0] (Impression) choiceRef to an incompatible branch (apr23_1120).
@@ -415,7 +415,7 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let badKotomiProved ← replayProofs program badKotomiTasks db
   unless badKotomiTasks.size == 1 &&
       !checkOptionGroup program c badChoiceGroup.choices (eventTargets "Impression") kg0Cert &&
-      (optionGroupFindings badKotomi badKotomiProved).any (fun f =>
+      (optionGroupFindings program c badKotomi badKotomiProved).any (fun f =>
         f.id == "kotomi_0020/0:Impression" && f.status == "EVIDENCE_GAP") do
     throw (IO.userError "incompatible choiceRef in kotomi_0020[0] was accepted")
   -- A genuine Impression witness for another menu must not transfer to this card.
@@ -435,11 +435,11 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let unchanged := setGroups kotomi "kotomi_0020" #[optional]
   let optionalTasks := (optionGroupTasks program c unchanged).filter (·.key.2 == "kotomi_0020/0:Impression")
   let optionalProved ← replayProofs program optionalTasks db
-  unless optionalTasks.size == 1 && (optionGroupFindings unchanged optionalProved).any
+  unless optionalTasks.size == 1 && (optionGroupFindings program c unchanged optionalProved).any
       (fun f => f.id == "kotomi_0020/0:Impression" && f.status == "EVIDENCE_GAP") do
     throw (IO.userError "kotomi_0760 was credited for reaching the ending without raising affection")
   -- Negative control 4: invalid choice.style sequences (unknown style, single '+', multi ending '+', multi starting '-').
-  let ogError := fun ch id => (optionGroupFindings ch ogProved).any fun f => f.id == id && f.status == "ERROR"
+  let ogError := fun ch id => (optionGroupFindings program c ch ogProved).any fun f => f.id == id && f.status == "ERROR"
   for badStyle in #["?", "+"] do
     let badChoices := #[{g0.choices[0]! with style := badStyle}]
     let badCh := setGroups apr23 "apr23_1100" #[{g0 with choices := badChoices}, g1]

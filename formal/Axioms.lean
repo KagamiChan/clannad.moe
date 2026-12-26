@@ -12,6 +12,7 @@ import Steam.Goals
 import Steam.Coverage
 import Clannad.Verify.Diagnose
 import Clannad.Verify.Progress
+import Clannad.Verify.ChoiceImpact
 import Checks.AxiomAudit
 
 run_cmd do
@@ -26,6 +27,8 @@ run_cmd do
     ``Clannad.Verify.refuteFormula_no_state,
     ``Clannad.Verify.refuteFormula_sound,
     ``Clannad.Verify.Progress.refutes_sound,
+    ``Clannad.Verify.ChoiceImpact.excludesIncrement_sound,
+    ``Clannad.Verify.refuteContributions_sound,
     ``Clannad.Verify.refuteReachableFormula_sound,
     ``Clannad.Verify.refuteSkippedOnly_sound,
     ``Clannad.Verify.checkSkippedOnlyWitness_sound,
