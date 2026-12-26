@@ -14,17 +14,20 @@ def rank (d : Table) (s : State) :=
   | none => 0
   | some c => weight d c + (s.stack.map (weight d)).sum
 
-def localOk (d : Table) (sc pc : Nat) (i : Instr) : Bool :=
-  let r := (d sc).rank
+@[simp] private def compareRanks (d : Nat → Nat → Nat) (sc pc : Nat) (i : Instr) : Bool :=
+  let r := d sc
   let next := r (pc+1)
   match i.op with
   | .test _ dest => max next (r dest) < r pc
   | .go dest => r dest < r pc
-  | .jump id dest => (d id).rank dest < r pc
-  | .call id dest => (d id).rank dest + next < r pc
+  | .jump id dest => d id dest < r pc
+  | .call id dest => d id dest + next < r pc
   | .ret | .returnmenu => 0 < r pc
   | .menu .. | .dialog .. => true
   | _ => next < r pc
+
+def localOk (d : Table) (sc pc : Nat) (i : Instr) : Bool :=
+  compareRanks (fun id => (d id).rank) sc pc i
 
 def check (p : Program) (d : Table) : Bool :=
   checkProgramAt p (localOk d) (fun sc b n => (d sc).span b (b+n))
@@ -54,7 +57,7 @@ theorem decreases {p : Program} {d : Table} (ok : check p d = true)
         localOk d c.scene c.pc ⟨i.line, o⟩ = true → rank d v < rank d s) run
       all_goals
         intros
-        simp only [localOk, decide_eq_true_eq, rank, weight, cur, title, List.map_cons,
+        simp only [localOk, compareRanks, decide_eq_true_eq, rank, weight, cur, title, List.map_cons,
           List.sum_cons] at *
         try contradiction
         try omega
@@ -124,9 +127,57 @@ theorem interrupt_exit {p : Program} {s t : State}
       apply execute_cases (motive := fun _ b v => b = .interrupt → v = title p s) run
       all_goals intros; first | contradiction | rfl
 
+-- Compile each band tree to its two decision procedures once. In particular
+-- a split tests the upper endpoint first, without expanding both children.
+noncomputable section
+
+private def countdown : Bands → Nat → Nat :=
+  Bands.rec (motive := fun _ => Nat → Nat) Nat.sub
+    (fun j _ _ l r i => bif Nat.ble j i then r i else l i)
+
+private def singleBand : Bands → Nat → Nat → Bool :=
+  Bands.rec (motive := fun _ => Nat → Nat → Bool)
+    (fun k _ hi => Nat.ble hi k)
+    (fun j _ _ l r lo hi => bif Nat.ble j hi then Nat.ble j lo && r lo hi else l lo hi)
+
+private theorem countdown_eq (a : Bands) (i : Nat) : countdown a i = a.rank i := by
+  induction a with
+  | stop => rfl
+  | split j l r il ir =>
+    change (bif Nat.ble j i then countdown r i else countdown l i) = _
+    by_cases h : j ≤ i
+    · simp [Nat.ble_eq.mpr h, Bands.rank, Nat.not_lt.mpr h,ir]
+    · have e : Nat.ble j i = false := by simp [← Bool.not_eq_true, Nat.ble_eq, h]
+      simp [e, Bands.rank, Nat.lt_of_not_ge h,il]
+
+private theorem singleBand_eq (a : Bands) (lo hi : Nat) : singleBand a lo hi = a.span lo hi := by
+  induction a with
+  | stop k => exact Bool.eq_iff_iff.mpr (by simp [singleBand, Bands.span, Nat.ble_eq])
+  | split j l r il ir =>
+    change (bif Nat.ble j hi then Nat.ble j lo && singleBand r lo hi else singleBand l lo hi) = _
+    by_cases h : j ≤ hi
+    · apply Bool.eq_iff_iff.mpr
+      simp [Nat.ble_eq.mpr h, Bands.span, Nat.not_lt.mpr h,ir,Nat.ble_eq]
+    · have e : Nat.ble j hi = false := by simp [← Bool.not_eq_true, Nat.ble_eq, h]
+      simp [e, Bands.span, Nat.lt_of_not_ge h,il]
+
+private def scanScene (op : Nat → Instr → Bool) (nar : Nat → Nat → Bool) : Code → Nat → Bool :=
+  Code.rec (motive := fun _ => Nat → Bool)
+    (fun rows b => checkFlatAt rows b op)
+    (fun n _ _ b => nar b n)
+    (fun n _ _ l r b => l b && r (Nat.add b n))
+
+private theorem scan_eq (op : Nat → Instr → Bool) (nar : Nat → Nat → Bool)
+    (c : Code) (b : Nat) : scanScene op nar c b = checkCodeAt b op nar c := by
+  induction c generalizing b with
+  | flat | narration => rfl
+  | branch n l r il ir =>
+    change (scanScene op nar l b && scanScene op nar r (b+n)) = _
+    rw [il,ir,checkCodeAt]
+
 private def sceneOk (sc : Scene) :=
-  checkCodeAt 0 (localOk certificate sc.id)
-    (fun b n => (certificate sc.id).span b (b+n)) sc.stream
+  scanScene (compareRanks (fun id => countdown (certificate id)) sc.id)
+    (fun b n => singleBand (certificate sc.id) b (b+n)) sc.stream 0
 
 set_option maxHeartbeats 0 in
 private theorem first : (Generated.program.sceneList.take 53).all sceneOk = true := by
@@ -145,6 +196,12 @@ private theorem fourth : (Generated.program.sceneList.drop 159).all sceneOk = tr
   decide +kernel
 
 theorem certified : check Generated.program certificate = true := by
+  unfold check checkProgramAt
+  have rank_eq : countdown = Bands.rank := funext fun a => funext (countdown_eq a)
+  have span_eq : singleBand = Bands.span := funext fun a => funext fun b => funext (singleBand_eq a b)
+  unfold localOk
+  rw [← rank_eq, ← span_eq]
+  simp only [← scan_eq]
   change Generated.program.sceneList.all sceneOk = true
   refine list_all_split 53 first (list_all_split 53 second ?_)
   rw [List.drop_drop]
@@ -157,4 +214,5 @@ theorem automatic_total_or_stuck (s : State) :
       transition Generated.program t .advance = none ∧ Boundary Generated.program t :=
   @total Generated.program certificate certified s
 
+end
 end Clannad.AutoDag

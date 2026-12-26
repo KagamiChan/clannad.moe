@@ -6,7 +6,11 @@ open Segment Generated Generated.Unlock
 /-- Final school-to-title summary, computed solely from the segment contracts. -/
 def result := (walk (attach inputs) segments (initial inputs)).getD default
 
-private theorem composed : walk (attach inputs) segments (initial inputs) = some result := by
+-- Reduce the composed store once for the run and all three exit facts.
+private theorem composed :
+    walk (attach inputs) segments (initial inputs) = some result ∧
+    result.state.cursor = none ∧ covered result.writes ⟨.g,1007⟩ = true ∧
+    2 ≤ result.state.regs.read ⟨.g,1007⟩ := by
   decide +kernel
 
 def entered (s : State) : State :=
@@ -27,11 +31,13 @@ theorem entry {s : State} (atTitle : s.cursor = none) (unlocked : 2 ≤ s.regs.r
 theorem unlocked (base : Store) (a : Accepts inputs (persistent base)) :
     ∃ s, Reachable program {regs := persistent base} s ∧ s.cursor = none ∧
       2 ≤ s.regs.read ⟨.g,1007⟩ ∧ Frame (persistent base) result.writes result.state.regs s.regs := by
-  obtain ⟨s,reach,ctrl,frame⟩ := compose a composed _ (title_start base inputs)
-  refine ⟨s,reach,(congrArg State.cursor ctrl).trans (show result.state.cursor = none by decide +kernel),?_,frame⟩
-  rw [frame]
-  simp only [show covered result.writes ⟨.g,1007⟩ = true by decide +kernel, if_true]
-  decide +kernel
+  have h := composed
+  generalize result = x at h ⊢
+  obtain ⟨run,atTitle,written,mode⟩ := h
+  obtain ⟨s,reach,ctrl,frame⟩ := compose a run _ (title_start base inputs)
+  refine ⟨s,reach,(congrArg State.cursor ctrl).trans atTitle,?_,frame⟩
+  rw [frame, written, if_pos rfl]
+  exact mode
 
 theorem reached (base : Store) (a : Accepts inputs (persistent base)) :
     ∃ t, Reachable program {regs := persistent base} t ∧ t.cursor = some ⟨6800,1⟩ ∧

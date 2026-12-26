@@ -325,8 +325,7 @@ def generate(path, target):
                        f"private def {name}Input : Store := {lean_store(m, required)}",
                        f"private def {name}Parts : List (Part program) := (attachViews {views} UnlockData.{name}).get rfl",
                        f"private def {name}Exit : Snapshot := ⟨{{regs := {regs}}},[{writes}]⟩",
-                       f"private theorem {name}Proof : walk (Part.run {name}Input) ({name}Parts) (initial {name}Input) = some {name}Exit := by decide +kernel",
-                       f"def {name} : Certified program := .ofParts {name}Input {name}Exit ({name}Parts) {name}Proof",
+                       f"def {name} : Certified program := .ofPlan {name}Input {name}Exit ({name}Parts) (by decide +kernel)",
                        "end Clannad.Generated.Unlock"]
         shard_files[f"{mod}.lean"] = "\n".join(shard_lines) + "\n"
         segments.append(name)
