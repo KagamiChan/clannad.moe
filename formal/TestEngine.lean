@@ -577,6 +577,43 @@ private def comboTests (c : Verify.Catalog) (data : Guide.SaveData) : Test Unit 
       if s.id == sc then {scene with stream := .flat code} else s}
     expect (status mutant data id == #["ERROR"]) s!"empty corpus accepted combo mutant {sc}:{pc}"
 
+private def routeExclusionTests (c : Verify.Catalog) : Test Unit := do
+  let chapter := fun id => c.chapters[c.sectionsByNode[id]!]!
+  let apr24 := chapter "apr24_0470"
+  let hall := chapter "nagisa_1630"
+  let apr22 := chapter "apr22_0820"
+  let status := fun (rows : Array Verify.Finding) id =>
+    (rows.filter (·.id == id)).map (·.status)
+  let g := Solver.buildGraph program #[]
+  let commit := fun p graph ch route =>
+    status (Verify.commitExclusivityFindings p graph c ch {}) s!"apr24_0450:apr24_0470:{route}"
+  let ending := fun p graph ch => status (Verify.endingExclusionFindings p graph c ch {})
+  let nagisa := "nagisa_1630/0:nagisa_1640"
+  let conditional := "apr22_0820/0:apr22_0820"
+  expect (commit program g apr24 "sunohara" == #["EVIDENCE_GAP"] &&
+    ending program g hall nagisa == #["EVIDENCE_GAP"] &&
+    ending program g apr22 conditional == #["EVIDENCE_GAP"]) "exclusions still need positive witnesses"
+  let wrong := {apr24 with nodes := apr24.nodes.map fun n =>
+    if n.id == "apr24_0480" then {n with jumps := #[⟨.transition,⟨"kotomi","kotomi_0010"⟩,none⟩]} else n}
+  expect (commit program g wrong "kotomi" == #["ERROR"]) "accepted the wrong committed route"
+  let swapped := {hall with nodes := hall.nodes.map fun n =>
+    {n with endingExclusions := n.endingExclusions.map fun xs =>
+      xs.map fun ex => {ex with excludedTargets := #[⟨"nagisa","nagisa_1710"⟩]}}}
+  expect (ending program g swapped nagisa == #["ERROR"]) "accepted a reachable excluded ending"
+  let mutate := fun (id pc : Nat) (op : Op) => {program with sceneTable := program.sceneList.map fun sc =>
+    if sc.id != id then sc else
+      {sc with stream := .flat (sc.code.set! pc {sc.code[pc]! with op})}}
+  -- Rebuild the search graph too, so stale edges cannot explain rejection.
+  let redirect := mutate 424 358 (.jump 4800 104)
+  expect (commit redirect (Solver.buildGraph redirect #[]) apr24 "sunohara" == #["ERROR"])
+    "accepted a jump into another School Life route"
+  let bypass := mutate 6430 1759 (.jump 6514 340)
+  expect (ending bypass (Solver.buildGraph bypass #[]) hall nagisa == #["ERROR"])
+    "accepted a jump into an excluded ending"
+  let prior := mutate 422 321 (.jump 7600 3370)
+  expect (ending prior (Solver.buildGraph prior #[]) apr22 conditional == #["ERROR"])
+    "accepted a bypass after the required earlier choice"
+
 private def rapTests (c : Verify.Catalog) (data : Guide.SaveData) : Test Unit := do
   let gate := c.nodes["apr14_0050"]!
   let status := fun p n => (Verify.formulaFindings p c n {}).map (·.status)
@@ -1031,6 +1068,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   skipFlowTests sections c skipCauses
   persistentAwardTests c sections
   comboTests c data
+  routeExclusionTests c
   rapTests c data
   formulaForkTests c
   formulaArmTests c
