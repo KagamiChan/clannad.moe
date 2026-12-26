@@ -1102,6 +1102,21 @@ private def sharedReplayTests : Test Unit := do
     ⟨2,.menu (g 1) #[⟨1,none⟩,⟨2,none⟩]⟩, ⟨3,.returnmenu⟩]
   let p : Program := ⟨[Scene.mk 1 #[] code], #[⟨1,1,.lit 1⟩], g 0, #[], #[]⟩
   let goal : Observation := ⟨⟨1,2⟩,some .advance,none,none,0⟩
+  let menu : Observation := ⟨⟨1,1⟩,some (.choose 0),none,some (.read (g 1),false),0⟩
+  let before : State := {cursor := some menu.cursor}
+  let scopedOut := {before with regs := [(g 1,1)]}
+  expect (lastVisit #[menu] [(scopedOut,0),(before,1)] == some (before,1))
+    "visit lookup ignored scope or filtered out the opposing choice"
+  let h := Verify.TrackedHistory.project #[menu] #[] {}
+  let prefixMoves := [Action.enter 0,.advance,.choose 0]
+  expect ((Verify.terminalGuard p menu {} h prefixMoves .advance).isNone &&
+    (Verify.terminalGuard p goal {} h prefixMoves .advance).isSome)
+    "an earlier menu matched in place of the terminal guard"
+  let scan := fun ms => PackedReplay.scanMovesArr p (fun _ n _ => n+1) Nat.add {} 0 ms
+  let moves := [(Action.choose 1,1),(.advance,1),(.enter 0,1)]
+  expect ((scan moves).any (fun (s,n) => n == 3 && s.regs.read (g 1) == 1) &&
+    (scan ((.advance,2)::moves)).isNone)
+    "compressed observation lost its endpoint or accepted an illegal suffix"
   let graph := Solver.buildGraph p #[goal]
   let task : Verify.Task := {
     key := ("test","sharedReplay"), plans := [[goal]], covered := fun _ => false
