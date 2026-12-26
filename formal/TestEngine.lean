@@ -276,6 +276,38 @@ private def schoolArchiveTests (c : Verify.Catalog) (data : Guide.SaveData) : Te
       if s.id == sid then {sc with stream := .flat code} else s}
     expect (status mutant school == #["ERROR"]) s!"empty corpus accepted archive mutant {sid}:{pc}"
 
+private def achievementCardTests (c : Verify.Catalog) (d : Guide.SaveData) : Test Unit := do
+  let localRows := d.achievements.filter (Verify.AchievementCard.required ·.flag)
+  let sites := localRows.flatMap fun a => Verify.sitesFor c (a.targetId.getD "")
+  expect (localRows.size == 16 && sites.size == 21) "achievement card coverage changed"
+  let failures := fun p catalog data =>
+    ((Verify.saveBindingsFindings p catalog data {}).filter fun row =>
+      row.kind == "steamAchievement" && row.status == "ERROR").map (·.id)
+  expect (failures program c d == #[]) "achievement cards rejected without witnesses"
+  let wrong := d.achievements.map fun a =>
+    if Verify.AchievementCard.required a.flag then
+      {a with targetId := some (if a.flag == 104 then "kotomi_0950" else "fuuko_1700")}
+    else a
+  expect (failures program c {d with achievements := wrong} ==
+    localRows.map fun a => s!"{a.id}/G{a.flag}") "empty corpus accepted swapped achievement targets"
+
+  -- A good first binding cannot excuse a spurious additional site.
+  let id := "after_story_1740"
+  let extra := (c.goals[id]?.getD #[]).push {cursor := ⟨6803,0⟩}
+  expect (failures program {c with goals := c.goals.insert id extra} d == #["ACH_TRUE_END/G116"])
+    "empty corpus accepted a premature True End observation"
+
+  -- Keep the complete first-award block intact. A bypass or an independent
+  -- clear writer would allow reaching the ending without the achievement.
+  for (sc,pc,op,id) in [(4800,91,Op.go 101,"ACH_KOTOMI/G105"),
+      (4800,88,.set ⟨.g,5⟩ (.lit 1),"ACH_KOTOMI/G105"),
+      (6514,340,.go 346,"ACH_NAGISA/G103")] do
+    let some scene := program.findScene? sc | throw "missing achievement scene"
+    let code := scene.code.set! pc {scene.code[pc]! with op}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sc then {scene with stream := .flat code} else s}
+    expect (failures mutant c d == #[id]) s!"empty corpus accepted achievement redirect {sc}:{pc}"
+
 private def saveProgressTests (c : Verify.Catalog) (data : Guide.SaveData) : Test Unit := do
   let clears := data.bindings.clears
   let achs := data.achievements
@@ -656,6 +688,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   menuPartitionTests sections c table
   endingBindingTests c sections table
   endingReturnTests c sections table
+  achievementCardTests c data
   saveProgressTests c data
   schoolArchiveTests c data
   skipCutTests sections c skipCauses

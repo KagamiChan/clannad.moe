@@ -1,3 +1,4 @@
+import Clannad.AchievementCard
 import Clannad.BigStep
 import Clannad.AutoDag
 import Clannad.CounterLoop
@@ -61,6 +62,7 @@ run_cmd do
     ``Clannad.Verify.Progress.refutes_sound,
     ``Clannad.Verify.SaveProgress.checkOrbs_sound,
     ``Clannad.Verify.SaveProgress.checkAggregate_sound,
+    ``Clannad.Verify.AchievementCard.check_sound,
     ``Clannad.Verify.SchoolArchive.save_sound,
     ``Clannad.Verify.SchoolArchive.restore_sound,
     ``Clannad.Verify.Planner.checkAfterGates_iff,

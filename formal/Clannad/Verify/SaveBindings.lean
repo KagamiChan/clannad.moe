@@ -1,3 +1,4 @@
+import Clannad.AchievementCard
 import Clannad.AutoDag
 import Clannad.SaveProgress
 import Clannad.SchoolArchive
@@ -378,6 +379,12 @@ private def verifySteamAchievements (writes : FlagWrites) (p : Program) (c : Cat
           s!"no audited Steamworks achievement ID binding for G[{a.flag}]" none)
       else
         rows.push row
+    if AchievementCard.required a.flag then
+      unless a.kind == .target && a.targetId.any (fun id =>
+          AchievementCard.check p (sitesFor c id) a.flag) do
+        rows := rows.push (finding "steamAchievement" rowId "ERROR"
+          s!"cannot certify the target card for G[{a.flag}]" none)
+        continue
     match a.kind with
     | .prologue =>
       match a.nodeId with
