@@ -25,7 +25,7 @@ def grant (b : LightBlock) : Cursor := ⟨b.gate.scene,b.gate.pc+1⟩
 
 def counter (b : LightBlock) : Cursor := ⟨b.gate.scene,b.finish⟩
 
-private def changed (atPC : Cursor) (i : Nat) (value : Expr) : Observation :=
+def changed (atPC : Cursor) (i : Nat) (value : Expr) : Observation :=
   ⟨atPC,some .advance,none,some (.bin .ne (.read ⟨.g,i⟩) value,true),0⟩
 
 private def path (b : LightBlock) : List Observation :=
@@ -50,7 +50,7 @@ def check (p : Program) (c : Catalog) (b : LightBlock) (a d : PersistentClaim) :
   d.change == changed (counter b) 0 (lightValue b.effect.orbs) &&
   a.bindings.any fun x => d.bindings.any (aligned c b x)
 
-private theorem cardHit {c : Catalog} {x : PersistentBinding} {s : State}
+theorem cardHit {c : Catalog} {x : PersistentBinding} {s : State}
     (hit : x.site.matches s .advance = true)
     (ok : (sitesFor c x.card).any (fun site =>
       site.site == x.site && site.prior.isNone && site.excludedChoices.isEmpty) = true)

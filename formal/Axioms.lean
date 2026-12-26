@@ -139,5 +139,9 @@ run_cmd do
     ``Clannad.EntryBound.trueEnd_title_minimum,
     ``Clannad.Verify.PersistentAward.check_sound,
     ``Clannad.Verify.PersistentAward.no_regrant,
+    ``Clannad.Verify.PersistentGrant.write_sound,
+    ``Clannad.Verify.PersistentGrant.direct_sound,
+    ``Clannad.Verify.PersistentGrant.later_sound,
+    ``Clannad.Verify.PersistentGrant.earlier_sound,
     ``Clannad.Verify.checkPersistent_sound]
   AxiomAudit.run [`Clannad, `Kanon, `Air, `Steam] roots
