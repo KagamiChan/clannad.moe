@@ -487,6 +487,41 @@ private def skipFlowTests (book : Array Guide.Section) (c : Verify.Catalog)
     expect (has bad id "ERROR" && !tasks.any (·.reportKey == ("skipCause",id)))
       s!"accepted or dispatched a bypassed menu at {id}"
 
+private def skipBypassTests (book : Array Guide.Section) (c : Verify.Catalog)
+    (causes : Guide.SkipCauses) : Test Unit := do
+  let findings := fun p catalog data => Verify.skipCausesFindings p catalog book book data {}
+  let rejected := fun (rs : Array Verify.Finding) id =>
+    rs.any fun r => r.id == id && r.status == "ERROR"
+  let base := findings program c causes
+  expect (base.size == 53 && base.all (·.status == "EVIDENCE_GAP"))
+    "static exclusion must retain every skip witness obligation"
+  -- Map the bypass onto its entrance, and a skipped-only goal onto
+  -- the very next instruction after taking its referenced menu.
+  let menu := "apr15_0140"
+  let only := "after_story_1170"
+  let goals := (c.goals.insert "apr15_0130" c.goals["apr15_0120"]!).insert only
+    #[{cursor := ⟨6800,4786⟩}]
+  let bad := findings program {c with goals} causes
+  expect (rejected bad menu && rejected bad only) "accepted overlapping skip observations"
+  let row := causes.causes[menu]!
+  expect (rejected (findings program c
+    {causes := causes.causes.insert menu {row with explicitBypasses := some #[]}}) menu)
+    "accepted a missing bypass"
+  -- Jump to the skipped branch after the entrance answer, before
+  -- visiting the menu. Also divert an observed entrance to the school save
+  -- and force F37 after the AFTER STORY menu. All entrance cuts remain valid.
+  let scenes := program.sceneList.map fun sc =>
+    match sc.id with
+    | 415 => {sc with stream := .flat (sc.code.set! 511 ⟨0,.go 691⟩)}
+    | 6422 => {sc with stream := .flat (sc.code.set! 42 ⟨0,.jump 6514 364⟩)}
+    | 6800 => {sc with stream := .flat ((sc.code.set! 4786 ⟨0,.set ⟨.f,37⟩ (.lit 1)⟩).set! 4787 ⟨0,.go 5958⟩)}
+    | _ => sc
+  let changed := findings {program with sceneTable := scenes} c causes
+  for id in [menu,"apr22_0180"] do
+    expect (changed.any fun r => r.id == id && r.status == "ERROR" &&
+      r.message.startsWith "cannot certify bypass separation") s!"accepted VM bypass at {id}"
+  expect (rejected changed only) "accepted a skipped-only branch after its menu"
+
 private def skipCutTests (book : Array Guide.Section) (c : Verify.Catalog)
     (causes : Guide.SkipCauses) : Test Unit := do
   let id := "after_story_0110"
@@ -1387,6 +1422,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   saveMetaTests c data
   saveProgressTests c data
   schoolArchiveTests c data
+  skipBypassTests sections c skipCauses
   skipCutTests sections c skipCauses
   skipArmTests sections c skipCauses
   skipFlowTests sections c skipCauses

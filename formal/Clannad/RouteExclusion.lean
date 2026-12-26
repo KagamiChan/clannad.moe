@@ -19,7 +19,7 @@ structure Point where
   active : Bool := false
   deriving DecidableEq, Hashable, Inhabited
 
-private def put (vs : Store) (r : Slot) (v : Option Int) :=
+def put (vs : Store) (r : Slot) (v : Option Int) :=
   let rest := vs.filter (·.1 != r)
   match v with
   | none => rest
@@ -157,9 +157,9 @@ def certify (p : Program) (g : Graph) (c : Catalog) (src : String) (ids : Array 
 
 variable {p : Program} {q : Query} {s t : State} {f : Point} {fs : Table} {a : Action}
 
-private def Agree (vs r : Store) := ∀ k v, vs.lookup k = some v → r.read k = v
+def Agree (vs r : Store) := ∀ k v, vs.lookup k = some v → r.read k = v
 
-private theorem put_sound {vs r : Store} {k : Slot} {v : Option Int} {x : Int}
+theorem put_sound {vs r : Store} {k : Slot} {v : Option Int} {x : Int}
     (h : Agree vs r) (known : ∀ i, v = some i → x = i) :
     Agree (put vs k v) (r.write k x) := by
   intro j w hw
@@ -171,8 +171,8 @@ private theorem put_sound {vs r : Store} {k : Slot} {v : Option Int} {x : Int}
   · cases v <;> simp [put,List.lookup_cons,filt,beq_false_of_ne eq,eq] at hw
     all_goals simpa [Store.read_write,eq] using h j w hw
 
-private theorem initial (e : Entry) (r : Store) :
-    Agree (root q e).known (r.filter (·.1.bank == .g)) := by
+theorem initial (keys : List Nat) (r : Store) :
+    Agree (keys.map fun i => (⟨.f,i⟩,0)) (r.filter (·.1.bank == .g)) := by
   intro k v h
   have aux : ∀ xs : List Nat, ((xs.map fun i => ((⟨.f,i⟩ : Slot),(0 : Int))).lookup k) = some v →
       k.bank = .f ∧ v = 0 := by
@@ -186,7 +186,7 @@ private theorem initial (e : Entry) (r : Store) :
         simp at eq
         simp [eq,eq_comm]
       · exact ih
-  have hv := aux q.keys h
+  have hv := aux keys h
   simp [Store.read,Store.lookupFilter r (·.bank == .g) k,hv.1,hv.2]
 
 
@@ -319,7 +319,7 @@ private theorem invariant {e : Entry} {r : Store} {names : NameMode}
   induction run with
   | nil =>
     simp only [check,Bool.and_eq_true,List.all_eq_true] at ok
-    exact admitPoint (ok.1.2 e (by simpa using entry)) ⟨rfl,rfl,initial e r,by simp [Fired]⟩
+    exact admitPoint (ok.1.2 e (by simpa using entry)) ⟨rfl,rfl,initial q.keys r,by simp [Fired]⟩
   | snoc run start step stay ih =>
     have h := advance ok ih start step stay
     rename_i a
