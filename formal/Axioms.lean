@@ -1,4 +1,5 @@
 import Clannad.ComboCounter
+import Clannad.RouteExclusion
 import Clannad.AchievementRoute
 import Clannad.BigStep
 import Clannad.AutoDag
@@ -24,6 +25,9 @@ import Checks.AxiomAudit
 
 run_cmd do
   let roots := [
+    ``Clannad.Verify.RouteExclusion.check_sound,
+    ``Clannad.Verify.RouteExclusion.certify_sound,
+    ``Clannad.Verify.RouteExclusion.certify_disjoint,
     ``Clannad.Verify.EventNecessity.eval_sound,
     ``Clannad.Verify.EventNecessity.checkLive_sound,
     ``Clannad.Verify.EventNecessity.checkExclusion_sound,

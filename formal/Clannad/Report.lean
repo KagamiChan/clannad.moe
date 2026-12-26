@@ -149,8 +149,8 @@ private structure DomainPhase2 where
 private def badgeRows (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array Guide.Section)
     (table : Guide.Menus) (db : Corpus) (proved : Proved) (opts : VerifyOptions) : Array Finding :=
   routeGuidanceFindings p graph c book table db opts.sectionId ++ chapters.flatMap fun ch =>
-    badgeFindings ch proved ++ commitExclusivityFindings ch db ++
-      endingExclusionFindings ch db ++ optionGroupFindings p c ch proved ++
+    badgeFindings ch proved ++ commitExclusivityFindings p graph c ch db ++
+      endingExclusionFindings p graph c ch db ++ optionGroupFindings p c ch proved ++
       eventRoleFindings p graph c ch proved
 
 /-- Launch all domain leaf tasks that do not depend on `TracePrefixCache`,
@@ -557,8 +557,8 @@ def refreshOpenGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters :
     match skipCauses with
     | some causes => keys (skipCausesFindings p c book chapters causes db opts.sectionId.isSome)
     | none => {}
-  let commitExclusivityGaps := Thunk.mk fun _ => ids (chapters.flatMap fun ch => commitExclusivityFindings ch db)
-  let endingExclusionGaps := Thunk.mk fun _ => ids (chapters.flatMap fun ch => endingExclusionFindings ch db)
+  let commitExclusivityGaps := Thunk.mk fun _ => ids (chapters.flatMap fun ch => commitExclusivityFindings p graph c ch db)
+  let endingExclusionGaps := Thunk.mk fun _ => ids (chapters.flatMap fun ch => endingExclusionFindings p graph c ch db)
   let eventRoleGaps := Thunk.mk fun _ => ids (chapters.flatMap fun ch => eventRoleFindings p graph c ch proved)
   let guidanceGaps := Thunk.mk fun _ =>
     let openIds := previous.foldl (fun acc (kind, id) =>

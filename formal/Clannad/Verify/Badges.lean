@@ -1,3 +1,4 @@
+import Clannad.RouteExclusion
 import Clannad.Graduation
 import Clannad.Verify.Graph
 import Clannad.Verify.EventNecessity
@@ -335,14 +336,19 @@ def badgeFindings (ch : Guide.Section) (proved : Proved) : Array Finding := Id.r
 
 /-- Verify that every route-commit option in `public/*` reaches its declared target route
 and never reaches any target of any other School Life route in the same run. -/
-def commitExclusivityFindings (ch : Guide.Section) (db : Corpus) : Array Finding := Id.run do
+def commitExclusivityFindings (p : Program) (graph : Solver.Graph) (c : Catalog)
+    (ch : Guide.Section) (db : Corpus) : Array Finding := Id.run do
   let mut rows := #[]
   for claim in commitClaims ch do
     let key := s!"{claim.menuId}:{claim.optionId}:{claim.targetSection}"
     let ownKeys := sectionRouteKeys claim.targetSection
     let ownTargets := Std.HashSet.ofList (ownKeys.flatMap routeTargets).toList
-    let otherTargets := Std.HashSet.ofList
-      ((schoolRouteKeys.filter (!ownKeys.contains ·)).flatMap routeTargets).toList
+    let excluded := (schoolRouteKeys.filter (!ownKeys.contains ·)).flatMap routeTargets
+    unless RouteExclusion.certify p graph c claim.optionId excluded do
+      rows := rows.push (finding "commitExclusivity" key "ERROR"
+        "cannot certify exclusion of the other School Life routes" none)
+      continue
+    let otherTargets := Std.HashSet.ofList excluded.toList
     let mut sawOption := false
     let mut sawOwn := false
     let mut violation : Option (Nat × String) := none
@@ -452,13 +458,26 @@ def endingExclusionTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Arra
         }
   return work
 
-def endingExclusionFindings (ch : Guide.Section) (db : Corpus) : Array Finding := Id.run do
+def endingExclusionFindings (p : Program) (graph : Solver.Graph) (c : Catalog)
+    (ch : Guide.Section) (db : Corpus) : Array Finding := Id.run do
   let mut rows := #[]
   for n in ch.nodes do
     for (idx, ex) in (n.endingExclusions.getD #[]).toList.enum do
       let srcId := ex.choiceId.getD n.id
       let key := s!"{n.id}/{idx}:{srcId}"
-      let exclSet := Std.HashSet.ofList (ex.excludedTargets.toList.map (·.nodeId))
+      -- For a picked precondition prove the stronger exclusion starting
+      -- at that earlier pick, even if the source is never visited.
+      let trigger := match ex.«when» with
+        | none => some srcId
+        | some (.picked ref) => some ref.nodeId
+        | _ => none
+      let excluded := ex.excludedTargets.map (·.nodeId)
+      unless !(sitesFor c srcId).isEmpty &&
+          trigger.any (fun id => RouteExclusion.certify p graph c id excluded) do
+        rows := rows.push (finding "endingExclusion" key "ERROR"
+          "cannot certify same-run exclusion of the declared endings" none)
+        continue
+      let exclSet := Std.HashSet.ofList excluded.toList
       let reachList := ex.reachableTargets.toList.map (·.nodeId)
       let watched := activationIds ex
       let mut sawSource := false
