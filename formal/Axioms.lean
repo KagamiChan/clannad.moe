@@ -64,6 +64,8 @@ run_cmd do
     ``Clannad.Verify.Planner.Dispatch.node_sound,
     ``Clannad.Verify.Planner.Dispatch.table_sound,
     ``Clannad.Verify.Planner.Dispatch.dispatch_sound,
+    ``Clannad.Verify.Planner.Dispatch.Mastery.check_sound,
+    ``Clannad.Verify.Planner.Dispatch.archived_sound,
     ``Clannad.Verify.PlannerResume.excludes_sound,
     ``Clannad.Verify.PlannerTarget.grant_sound,
     ``Clannad.Verify.PlannerTarget.unique_grant,

@@ -2525,9 +2525,75 @@ private def scopedHistoryTests (book : Array Guide.Section) (table : Guide.Menus
   check program {n with unlessChoice := none} "ERROR"
 
 open Verify Verify.Planner in
+/-- The engine job runs before planner export. Build the physical skill
+fixture independently from the guide columns, including every alternative
+answer and the seen-only outcome of the exit menu. -/
+private def masteryTests (prep : PreparedCorpus) : IO Unit := do
+  let id := "fuuko_0820"
+  let yes := "fuuko_0830"
+  let no := "fuuko_0840"
+  let seen := "fuuko_0190"
+  let some (.all groups) := prep.catalog.nodes[id]!.conditionFormula
+    | throw (IO.userError "missing mastery groups")
+  let gate := fun (opt : String) (hit : Bool) =>
+    let (key,value) := prep.picks[opt]!
+    let others := prep.picks.toList.filterMap fun (_,k,v) =>
+      if k == key && v != value then some (some v) else none
+    let misses := if key == seen then some seen :: others else others
+    Gate.mk "history" (some key) (some (if hit then #[some value] else (none::misses).toArray))
+      none none none none
+  let mut wins : Array (Array String) := #[#[]]
+  let mut losses : Array (Array String) := #[]
+  for group in groups do
+    match group with
+    | .picked r =>
+      wins := wins.map (·.push r.nodeId)
+      losses := losses.push #[r.nodeId]
+    | .atLeast 2 attempts =>
+      let ids := attempts.map fun a => match a with
+        | .picked r => r.nodeId
+        | _ => ""
+      let mut next := #[]
+      for x in ids do
+        losses := losses.push (ids.filter (· != x))
+        for y in ids do
+          if x >= y then continue
+          for w in wins do
+            if w.all (fun z => prep.picks[z]!.1 != prep.picks[x]!.1 &&
+                prep.picks[z]!.1 != prep.picks[y]!.1) then
+              next := next.push (w ++ #[x,y])
+      wins := next
+    | _ => throw (IO.userError "unexpected mastery clause")
+  let positive := wins.map fun w => Edge.mk yes (some (w.map (gate · true))) none
+  let negative := losses.map fun w => Edge.mk no (some (w.map (gate · false))) none
+  unless positive.size == 17 && negative.size == 24 do throw (IO.userError "invalid mastery fixture")
+  let ctx := {prep with
+    forks := Std.HashMap.ofList [(id,#[yes,no])], baseExpected := expect {} (id ++ "/" ++ yes)}
+  let check := fun (edges : Array Edge) (bad : Bool) => do
+    let src : Node := ⟨id,none,edges,none,none,none⟩
+    let nodes := #[src,{src with id := yes,edges := #[]},{src with id := no,edges := #[]},
+      {src with id := seen,edges := #[],seen := some true}]
+    let rows := evaluatePure ctx {(default : Export) with nodes} .observation
+    unless (rows.any fun r => r.id == "dispatch/" ++ id && r.status == "ERROR") == bad &&
+        rows.any (fun r => r.id == id ++ "/" ++ yes && r.status == "EVIDENCE_GAP") do
+      throw (IO.userError s!"unexpected empty-corpus mastery result, mutant={bad}")
+  check (positive ++ negative) false
+  check (positive.pop ++ negative) true
+  check (positive ++ negative.pop) true
+  let first := positive[0]!
+  let weaker := {first with gates := some first.gates.get!.pop}
+  check ((positive.set! 0 weaker) ++ negative) true
+  -- This failed attempt never appears in any subhistory of a winning set.
+  let broken := negative.map fun e => {e with gates := e.gates.map fun gs => gs.map fun g =>
+    {g with accepts := g.accepts.map fun vs => vs.filter (· != some "fuuko_0420")}}
+  check (positive ++ broken) true
+  check ((positive ++ negative).push {first with to := no}) true
+
+open Verify Verify.Planner in
 private def plannerPrefixTests (book : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   let c ← IO.ofExcept (catalog program book table)
   let prep := preparePure program c #[] table {}
+  masteryTests prep
   let rejected : Array Resume := #[
     ⟨"apr15_0290",#[("apr15_0140",some "apr15_0150"),("apr15_0260",some "apr15_0270")],#[],0,#[20],false⟩,
     ⟨"apr22_0630",#[("apr16_0080",some "apr16_0090"),("apr22_0600",none)],#[],0,#[20],false⟩,
@@ -2619,6 +2685,40 @@ private def plannerPrefixTests (book : Array Guide.Section) (table : Guide.Menus
     if sc.id != 417 then sc else
     {sc with stream := .flat (sc.code.set! 449 {sc.code[449]! with op := .go 501})}}
   checkDispatch redirect src a b "dispatch/apr17_0140" "ERROR"
+  -- A partial resume can carry the second answer without its opener.
+  -- Dropping the first edge guard would then enable two arms at once.
+  let question := "after_story_1140"
+  let left : Node := ⟨"after_story_1150",some #[gate "after_story_0820" #[some "after_story_0830"]],
+    #[],none,none,none⟩
+  let right := {left with
+    id := "after_story_1160",
+    gates := some #[gate "after_story_0820" #[some "after_story_0840"]]}
+  let skip := {left with id := "after_story_1170",gates := none}
+  let openGate := some #[gate "after_story_0790" #[some "after_story_0810"]]
+  let closed := some #[gate "after_story_0790" #[some "after_story_0800",none]]
+  let partialCtx := {prep with forks := Std.HashMap.ofList [(question,#[left.id,right.id,skip.id])]}
+  for dropGuard in [false,true] do
+    let edges := #[Edge.mk left.id (if dropGuard then none else openGate) none,
+      Edge.mk right.id openGate none,Edge.mk skip.id closed none]
+    let root := {skip with id := question,edges}
+    let g := {(default : Export) with nodes := #[root,left,right,skip]}
+    let rows := evaluatePure partialCtx g .observation
+    unless (rows.any fun r => r.id == "dispatch/" ++ question && r.status == "ERROR") == dropGuard do
+      throw (IO.userError "incorrect dispatch on a partial two-question resume")
+  -- A valid school observation reads its own restored slot, even if
+  -- another room has the same Boolean domain.
+  for (id,yes,no,key,flag) in [("after_story_1290","after_story_1300","after_story_1310","nagisa_0520",58),
+      ("after_story_1470","after_story_1480","after_story_1490","nagisa_0930",63)] do
+    let archivedGate := fun v => some #[{gate key #[v] with school := some true}]
+    let src := {skip with id,edges := #[⟨yes,archivedGate (some key),none⟩,⟨no,archivedGate none,none⟩]}
+    let nodes := #[src,{skip with id := yes},{skip with id := no},{skip with id := key,seen := some true}]
+    let ctx := {prep with forks := Std.HashMap.ofList [(id,#[yes,no])]}
+    for i in [flag,flag+1] do
+      let r : Guide.SchoolRecord := ⟨key,#[{flags := #[i],value := key}],none⟩
+      let g := {(default : Export) with nodes,school := ⟨1,true,#[r]⟩}
+      let rows := evaluatePure ctx g .observation
+      unless (rows.any fun row => row.id == "dispatch/" ++ id && row.status == "ERROR") == (i != flag) do
+        throw (IO.userError s!"incorrect school observation binding at {id}")
   let gains := #[{a with id := "tomoyo_0930"}, {a with id := "nagisa_1330"}]
   let missing := evaluatePure {prep with book} {(default : Export) with nodes := gains} .observation
   for gain in gains do

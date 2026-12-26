@@ -1,3 +1,4 @@
+import Clannad.SchoolArchive
 import Clannad.Verify.Formula
 
 namespace Clannad.Verify.Planner.Dispatch
@@ -173,42 +174,50 @@ structure Atom where
   picked : Bool
   deriving DecidableEq, Inhabited
 
-def decode (as : List Atom) (r : Frame) : FormulaEvents :=
-  as.foldl (fun h a =>
+def addAtom (r : Frame) (h : FormulaEvents) (a : Atom) :=
     if a.field.read r != some a.value then h else
     let add := fun (z : FormulaEventSet) =>
       {z with observed := z.observed.insert a.id,
               picked := if a.picked then z.picked.insert a.id else z.picked}
-    if a.field.school then {h with loaded := add h.loaded} else {h with current := add h.current}) {}
+    if a.field.school then {h with loaded := add h.loaded} else {h with current := add h.current}
+
+def decode (as : List Atom) (r : Frame) : FormulaEvents :=
+  as.foldl (addAtom r) {}
 
 def fields (as : List Atom) := (as.map (·.field)).eraseDups
 
-def dispatch (nodes : Nodes) (n : Guide.Node) (f : Guide.ConditionFormula)
-    (as : List Atom) (yes no : String) :=
-  FormulaTruth.localOnly f && table nodes n.id (fields as) fun r out =>
-    out == [if evalFormula (decode as r) f then yes else no]
+private theorem inFields {as : List Atom} {a : Atom} (m : a ∈ as) : a.field ∈ fields as := by
+  have aux (xs ys : List Field) (h : a.field ∈ xs ∨ a.field ∈ ys) :
+      a.field ∈ List.eraseDups.loop xs ys := by
+    induction xs generalizing ys with
+    | nil => simpa [List.eraseDups.loop] using h
+    | cons x xs ih =>
+      rw [List.eraseDups.loop]
+      simp only [List.mem_cons] at h
+      split
+      · rename_i eq
+        have mem := List.elem_iff.mp eq
+        apply ih
+        rcases h with (rfl|l)|r
+        · exact .inr mem
+        · exact .inl l
+        · exact .inr r
+      · apply ih
+        simp only [List.mem_cons]
+        exact or_left_comm.mp (or_assoc.mp h)
+  exact aux _ [] (.inl (List.mem_map.mpr ⟨a,m,rfl⟩))
 
-/-- Compose the independent VM prefix theorem with the compiled table.
-The frame must represent the referenced observations at this stage.
-The archive method, unlike a local prefix, requires a saved session. -/
-theorem dispatch_sound {p : Program} {c : Catalog} {n : Guide.Node} {f : Guide.ConditionFormula}
-    {as : List Atom} {yes no : String} {v : State} {m : Choices} {es : FormulaEvents}
-    {b : Bool} {z : CardSite} (ok : dispatch nodes n f as yes no)
-    (truth : FormulaTruth.certify p c n f)
-    (run : FormulaTruth.Prefix p (FormulaTruth.references c f) v m es (FormulaTruth.method c n))
-    (arm : z ∈ formulaGuards c n b) (hit : z.site.matches v .advance)
-    (valid : Valid (fields as) s) (events : EventFlags)
-    (agree : let a := FormulaTruth.collect (FormulaTruth.earlier (FormulaTruth.references c f)
-        z.site.order) v .advance m es
-      let d := decode as (project s (fields as))
-      ∀ r ∈ formulaRefs f, FormulaTruth.Same r.1.nodeId a.current d.current ∧
-        FormulaTruth.Same r.1.nodeId a.loaded d.loaded) :
-    enabled nodes s n.id events = [if b then yes else no] := by
-  obtain ⟨loc,t⟩ := Bool.and_eq_true_iff.mp ok
-  have eq := FormulaTruth.certify_sound truth run arm hit
-  rw [FormulaTruth.local_eval f _ (decode as (project s (fields as))) _ loc] at eq
-  · exact (eq_of_beq (table_sound t valid events)).trans (by rw [eq])
-  · exact agree
+private theorem decode_project {as : List Atom} (h : Valid (fields as) s) :
+    decode as (project s (fields as)) = decode as s := by
+  have aux (l : List Atom) (z : FormulaEvents) (m : ∀ a ∈ l, a ∈ as) :
+      l.foldl (addAtom (project s (fields as))) z = l.foldl (addAtom s) z := by
+    induction l generalizing z with
+    | nil => rfl
+    | cons a l ih =>
+      rw [List.foldl_cons,List.foldl_cons,ih _ (fun x hx => m x (.tail _ hx))]
+      have eq := (cover h).2 _ (inFields (m a (.head _)))
+      simp only [addAtom,← eq]
+  exact aux as {} (fun _ m => m)
 
 structure Rule where
   field : Field
@@ -286,29 +295,357 @@ def variants (ps : Picks) (vs : Values) (nodes : Nodes) (c : Catalog)
     tests.all fun (f,as,ids) => !evalFormula (decode as r) f ||
       (ids.all out.contains && (!exactSet || out.all ids.contains))
 
-/-- Products of mastery thresholds have millions of histories. Derive
-compatible sets of minimal successes from the independent formula. Check
-every subhistory of each such set, including all its missing-answer faces.
-This covers these subdomains only, not arbitrary failed attempts. -/
-def faces (nodes : Nodes) (n : Guide.Node) (f : Guide.ConditionFormula)
-    (as : List Atom) (yes no : String) : Option Bool := do
-  let .all clauses := f | none
-  let mut products : List (List Atom) := [[]]
-  for clause in clauses do
-    let group ← (formulaRefs clause).mapM fun (r,_) => as.find? (·.id == r.nodeId)
-    let choices ← match clause with
-      | .atLeast 2 _ => some (group.enum.flatMap fun (i,a) => (group.drop (i+1)).map fun b => [a,b])
-      | .picked _ => some [group]
-      | _ => none
-    products := products.flatMap fun xs => choices.filterMap fun ys =>
-      let zs := xs ++ ys
-      if (fields zs).length == zs.length then some zs else none
-  guard (!products.isEmpty && products.all fun xs => xs.length == (fields as).length)
-  return products.all fun xs =>
-    let narrow := as.map fun a =>
-      let v := (xs.find? (·.field == a.field)).getD a
-      {a with field := {a.field with values := [v.value]}}
-    dispatch nodes n f narrow yes no
+/- For a two-hit skill, success is witnessed by any pair. Failure is
+witnessed by missing every attempt except possibly one. Distribute the
+conjunction only on the success side. The failure side is a union. -/
+namespace Mastery
+
+abbrev F := Guide.ConditionFormula
+abbrev DNF := List (List F)
+
+def holds (v : F → Bool) (xs : DNF) := xs.any (·.all v)
+
+def pairs : List F → DNF
+  | [] => []
+  | x::xs => (xs.map fun y => [x,y]) ++ pairs xs
+
+def misses : List F → DNF
+  | [] => [[]]
+  | [_] => [[]]
+  | x::y::xs => (y::xs) :: (misses (y::xs)).map (x :: ·)
+
+private theorem anyFalse {α : Type} (l : List α) : l.any (fun _ => false) = false := by simp
+
+private theorem pair_eq (v : F → Bool) (xs : List F) :
+    holds v (pairs xs) = decide (2 ≤ xs.countP v) := by
+  induction xs with
+  | nil => simp [holds,pairs]
+  | cons x xs ih =>
+    have one : xs.any v = decide (0 < xs.countP v) := by
+      apply Bool.eq_iff_iff.mpr
+      simp only [decide_eq_true_eq,List.any_eq_true,List.countP_pos_iff]
+    simp only [pairs,holds,List.any_append,List.any_map,Function.comp_def,List.all_cons,
+      List.all_nil,Bool.and_true] at *
+    rw [List.countP_cons]
+    cases h : v x <;> simp only [Bool.false_and,Bool.true_and,anyFalse,ih,one] <;>
+      apply Bool.eq_iff_iff.mpr <;> simp only [Bool.or_eq_true,decide_eq_true_eq,if_true,
+        Bool.false_eq_true,if_false,false_or,or_false] <;> omega
+
+private theorem miss_eq (v : F → Bool) (xs : List F) :
+    holds (fun x => !v x) (misses xs) = !decide (2 ≤ xs.countP v) := by
+  have zero (ys : List F) : ys.all (fun x => !v x) = decide (ys.countP v = 0) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [decide_eq_true_eq,List.all_eq_true,Bool.not_eq_true',List.countP_eq_zero,Bool.not_eq_true]
+  induction xs using misses.induct with
+  | case1 => simp [holds,misses]
+  | case2 x => cases h : v x <;> simp [holds,misses,List.countP_cons,h]
+  | case3 x y xs ih =>
+    simp only [misses,holds,List.any_cons,List.any_map,Function.comp_def] at *
+    rw [zero,List.countP_cons v x]
+    cases h : v x <;> simp only [Bool.not_true,Bool.not_false,List.all_cons,Bool.false_and,
+      Bool.true_and,h,anyFalse,ih] <;> apply Bool.eq_iff_iff.mpr <;>
+      simp only [Bool.or_eq_true,decide_eq_true_eq,if_true,Bool.false_eq_true,if_false,false_or,or_false,
+        Bool.not_eq_true',decide_eq_false_iff_not] <;> omega
+
+def group (b : Bool) : F → DNF
+  | .atLeast 2 xs => if b then pairs xs.toList else misses xs.toList
+  | f => [[f]]
+
+def terms (b : Bool) : List F → DNF
+  | [] => if b then [[]] else []
+  | f::fs =>
+    let rest := terms b fs
+    if b then (group true f).flatMap fun xs => rest.map (xs ++ ·)
+    else group false f ++ rest
+
+def expand (b : Bool) : F → DNF
+  | .all fs => terms b fs.toList
+  | f => group b f
+
+private theorem threshold (e : FormulaEvents) (xs : Array F) :
+    evalFormula e (.atLeast 2 xs) = decide (2 ≤ xs.toList.countP (evalFormula e)) := by
+  let step := fun (n : Nat) (f : F) => if evalFormula e f then n+1 else n
+  have aux (l : List F) (k : Nat) : l.foldl step k = k + l.countP (evalFormula e) := by
+    induction l generalizing k with
+    | nil => simp
+    | cons x l ih =>
+      rw [List.foldl_cons,ih,List.countP_cons]
+      unfold step
+      split <;> omega
+  rw [evalFormula,Array.foldl_attach xs step,← Array.foldl_toList,aux,Nat.zero_add]
+
+private theorem group_eq (e : FormulaEvents) (b : Bool) (f : F) :
+    holds (fun x => evalFormula e x == b) (group b f) = (evalFormula e f == b) := by
+  unfold group
+  split
+  · cases b <;> simp [threshold,pair_eq,miss_eq]
+  · simp [holds]
+
+private theorem terms_eq (e : FormulaEvents) (b : Bool) (fs : List F) :
+    holds (fun x => evalFormula e x == b) (terms b fs) = (fs.all (evalFormula e) == b) := by
+  induction fs with
+  | nil => cases b <;> simp [terms,holds]
+  | cons f fs ih =>
+    have h := group_eq e b f
+    cases b <;> simp only [holds,terms,List.any_append,List.any_flatMap,List.any_map,
+      Function.comp_def,List.all_append,List.all_cons,if_true,if_false,Bool.false_eq_true] at *
+    · rw [h,ih]; simp
+    · have prod (l r : DNF) (v : List F → Bool) :
+          (l.any fun a => r.any fun x => v a && v x) = (l.any v && r.any v) := by
+        apply Bool.eq_iff_iff.mpr
+        simp only [List.any_eq_true,Bool.and_eq_true]
+        exact ⟨fun ⟨a,m,x,n,i,j⟩ => ⟨⟨a,m,i⟩,x,n,j⟩,fun ⟨⟨a,m,i⟩,x,n,j⟩ => ⟨a,m,x,n,i,j⟩⟩
+      rw [prod _ _ (fun a => a.all fun x => evalFormula e x == true),h,ih]
+      simp
+
+private theorem expand_eq (e : FormulaEvents) (b : Bool) (f : F) :
+    holds (fun x => evalFormula e x == b) (expand b f) = (evalFormula e f == b) := by
+  unfold expand
+  split
+  · rw [terms_eq,evalFormula]
+    congr 1
+    apply Bool.eq_iff_iff.mpr
+    simp only [Array.all_eq_true_iff_forall_mem,List.all_eq_true,Array.mem_toList,Array.mem_attach, true_implies]
+    exact ⟨fun h i => h _ i.property,fun h x hx => h ⟨x,hx⟩⟩
+  · exact group_eq _ _ _
+
+def resolve (as : List Atom) : F → Option Atom
+  | .picked r => match as.filter (fun a => a.id == r.nodeId && a.picked) with
+    | [a] => some a
+    | _ => none
+  | _ => none
+
+variable {as : List Atom} {a : Atom} {f : F} {s : Frame}
+
+private theorem read_atom (h : resolve as f = some a) (s : Frame) :
+    a ∈ as ∧ evalFormula (decode as s) f = (a.field.read s == some a.value) := by
+  unfold resolve at h
+  split at h <;> try contradiction
+  rename_i r
+  split at h <;> try contradiction
+  rename_i x eq
+  cases h
+  refine ⟨(List.mem_filter.mp (show a ∈ as.filter (fun a => a.id == r.nodeId && a.picked)
+    from eq.symm ▸ List.mem_singleton_self _)).1,?_⟩
+  let seen := fun (z : FormulaEvents) =>
+    z.current.picked.contains r.nodeId || z.loaded.picked.contains r.nodeId
+  let hit := fun (a : Atom) => a.field.read s == some a.value
+  have aux (l : List Atom) (z : FormulaEvents) :
+      seen (l.foldl (addAtom s) z) =
+      (seen z || (l.filter (fun a => a.id == r.nodeId && a.picked)).any hit) := by
+    induction l generalizing z with
+    | nil => simp
+    | cons t l ih =>
+      rw [List.foldl_cons,ih,List.filter_cons]
+      have upd : seen (addAtom s z t) = (seen z || (t.id == r.nodeId && t.picked && hit t)) := by
+        unfold addAtom
+        split
+        · rename_i ne; simp [hit,bne] at ne; simp [hit,ne]
+        · rename_i he; simp [bne] at he
+          cases hs : t.field.school <;> cases hp : t.picked <;>
+            simp [seen,hit,he,hs,hp,Std.HashSet.contains_insert,Bool.or_assoc,Bool.or_left_comm,Bool.or_comm]
+      rw [upd]
+      split <;> simp_all only [Bool.false_and,Bool.or_false,Bool.true_and,List.any_cons,Bool.or_assoc]
+  rw [evalFormula]
+  change seen (as.foldl (addAtom s) {}) = _
+  rw [aux,eq]
+  simp [seen,hit]
+
+/-- Two distinct answers to one question cannot coexist in a frame. -/
+def conflict (as : List Atom) (xs : List F) :=
+  xs.any fun f => xs.any fun g => match resolve as f,resolve as g with
+    | some a,some b => a.field == b.field && a.value != b.value
+    | _,_ => false
+
+private theorem compatible {xs : List F} (ok : xs.all (evalFormula (decode as s))) :
+    conflict as xs = false := by
+  apply Bool.eq_false_iff.mpr
+  intro bad
+  obtain ⟨f,hf,more⟩ := List.any_eq_true.mp bad
+  obtain ⟨g,hg,clash⟩ := List.any_eq_true.mp more
+  split at clash <;> try contradiction
+  rename_i a b l r
+  have x := List.all_eq_true.mp ok f hf
+  have y := List.all_eq_true.mp ok g hg
+  rw [(read_atom l s).2] at x
+  rw [(read_atom r s).2] at y
+  simp only [Bool.and_eq_true,beq_iff_eq,bne_iff_ne] at x y clash
+  rw [clash.1,y] at x
+  exact clash.2 (Option.some.inj x.symm)
+
+/-- Check the whole unary truth table, including an absent answer.
+    In particular, a different answer can be a legitimate miss. -/
+def literal (as : List Atom) (b : Bool) (f : F) (g : Gate) :=
+  (resolve as f).any fun a => g.kind == "history" && g.key == some a.field.key &&
+    (g.school == some true) == a.field.school &&
+    (none :: a.field.values.map some).all fun v =>
+      g.accepts.any (·.contains v) == ((v == some a.value) == b)
+
+private theorem literal_eq {b : Bool} {g : Gate} (ok : literal as b f g)
+    (h : Valid (fields as) s) (events : EventFlags) :
+    permits s g events = (evalFormula (decode as s) f == b) := by
+  unfold literal at ok
+  cases eq : resolve as f with
+  | none => simp [eq] at ok
+  | some a =>
+    obtain ⟨mem,ev⟩ := read_atom eq s
+    simp only [eq,Option.any_some,Bool.and_eq_true,beq_iff_eq] at ok
+    obtain ⟨⟨⟨kind,key⟩,school⟩,test⟩ := ok
+    have m : a.field.read s ∈ none :: a.field.values.map some := by
+      have good := h _ (inFields mem)
+      cases v : a.field.read s <;> simp_all
+    rw [ev]
+    simpa only [permits,Id.run,kind,key,school,Option.getD_some,Field.read] using
+      eq_of_beq (List.all_eq_true.mp test _ m)
+
+def represents (nodes : Nodes) (as : List Atom) (id : String) (b : Bool) (xs : List F) (e : Edge) :=
+  e.to == id && e.unresolved != some true &&
+  nodes[e.to]?.any (fun n => (n.gates.getD #[]).isEmpty) &&
+  xs.all (fun f => (e.gates.getD #[]).toList.any (literal as b f)) &&
+  (e.gates.getD #[]).all fun g => xs.any fun f => literal as b f g
+
+variable {nodes : Nodes} {id : String} {b : Bool} {xs : List F} {e : Edge}
+
+private theorem represents_eq (ok : represents nodes as id b xs e)
+    (h : Valid (fields as) s) (events : EventFlags) :
+    destination nodes s events e =
+      if xs.all (fun f => evalFormula (decode as s) f == b) then some id else none := by
+  simp only [represents,Bool.and_eq_true,beq_iff_eq,bne_iff_ne] at ok
+  obtain ⟨⟨⟨⟨toId,res⟩,child⟩,l⟩,r⟩ := ok
+  have eq : (e.gates.getD #[]).all (permits s · events) =
+      xs.all (fun f => evalFormula (decode as s) f == b) := by
+    apply Bool.eq_iff_iff.mpr
+    constructor
+    · intro a
+      apply List.all_eq_true.mpr
+      intro f m
+      obtain ⟨g,mg,lit⟩ := List.any_eq_true.mp (List.all_eq_true.mp l f m)
+      rw [← literal_eq lit h events]
+      exact Array.all_eq_true_iff_forall_mem.mp a g (Array.mem_toList.mp mg)
+    · intro a
+      apply Array.all_eq_true_iff_forall_mem.mpr
+      intro g mg
+      obtain ⟨f,m,lit⟩ := List.any_eq_true.mp (Array.all_eq_true_iff_forall_mem.mp r g mg)
+      rw [literal_eq lit h events]
+      exact List.all_eq_true.mp a f m
+  cases get : nodes[e.to]? with
+  | none => simp [get] at child
+  | some t =>
+    simp [get] at child
+    simp only [destination,get,eq,child,bne,res,guard]
+    cases hv : xs.all (fun f => evalFormula (decode as s) f == b) <;> simp [toId,child,res] <;> rfl
+
+def cubes (as : List Atom) (b : Bool) (f : F) :=
+  (expand b f).filter fun xs => !(b && conflict as xs)
+
+private theorem cubes_eq (as : List Atom) (s : Frame) (f : F) (b : Bool) :
+    holds (fun x => evalFormula (decode as s) x == b) (cubes as b f) =
+      (evalFormula (decode as s) f == b) := by
+  rw [← expand_eq]
+  apply Bool.eq_iff_iff.mpr
+  simp only [holds,cubes,List.any_eq_true,List.mem_filter]
+  refine ⟨fun ⟨x,hx,v⟩ => ⟨x,hx.1,v⟩,fun ⟨x,hx,v⟩ => ⟨x,⟨hx,?_⟩,v⟩⟩
+  cases b
+  · simp
+  · simp at v
+    have yes : x.all (evalFormula (decode as s)) := List.all_eq_true.mpr v
+    simp [compatible yes]
+
+private theorem singleton {l : List String} {x : String} (mem : x ∈ l)
+    (only : ∀ y ∈ l, y = x) : l.eraseDups = [x] := by
+  have loop (ys : List String) (h : ∀ y ∈ ys, y = x) :
+      List.eraseDups.loop ys [x] = [x] := by
+    induction ys with
+    | nil => rfl
+    | cons y ys ih =>
+      rw [h y (.head _), List.eraseDups.loop]
+      simpa using ih (fun z m => h z (.tail _ m))
+  cases l with
+  | nil => contradiction
+  | cons y ys =>
+    rw [only y (.head _)]
+    exact loop ys (fun z m => only z (.tail _ m))
+
+/-- Both inclusions matter. Every feasible cube needs a compiled edge
+and every compiled edge must implement a cube with the correct polarity. -/
+def check (nodes : Nodes) (src : String) (as : List Atom) (f : F) (yes no : String) :=
+  nodes[src]?.any fun n =>
+    let win := cubes as true f
+    let lose := cubes as false f
+    let paths := fun (b : Bool) => if b then win else lose
+    let matchesEdge := fun b => represents nodes as (if b then yes else no) b
+    [true,false].all (fun b => (paths b).all fun xs => n.edges.toList.any (matchesEdge b xs)) &&
+    n.edges.toList.all fun edge => [true,false].any fun b => (paths b).any fun xs => matchesEdge b xs edge
+
+/-- All legal assignments, including unsuccessful attempts and arbitrary
+unrelated observations. No reachability or witness premise is required. -/
+theorem check_sound {src yes no : String} (ok : check nodes src as f yes no)
+    (valid : Valid (fields as) s) (events : EventFlags) :
+    enabled nodes s src events =
+      [if evalFormula (decode as s) f then yes else no] := by
+  unfold check at ok
+  unfold enabled
+  cases get : nodes[src]? with
+  | none => simp [get] at ok
+  | some n =>
+    simp only [get,Option.any_some,Bool.and_eq_true] at ok
+    have paths (v : Bool) : (if v then cubes as true f else cubes as false f) = cubes as v f := by
+      cases v <;> rfl
+    simp only [paths] at ok
+    let b := evalFormula (decode as s) f
+    apply singleton
+    · have winner := cubes_eq as s f b
+      rw [show evalFormula (decode as s) f = b from rfl,beq_self_eq_true] at winner
+      obtain ⟨xs,m,hits⟩ := List.any_eq_true.mp winner
+      have mb : b ∈ [true,false] := by cases b <;> simp
+      obtain ⟨edge,me,rep⟩ := List.any_eq_true.mp (List.all_eq_true.mp
+        (List.all_eq_true.mp ok.1 b mb) xs m)
+      exact List.mem_filterMap.mpr ⟨edge,me,by rw [represents_eq rep valid events,if_pos hits]⟩
+    · intro y hy
+      obtain ⟨edge,me,dst⟩ := List.mem_filterMap.mp hy
+      obtain ⟨v,_,w⟩ := List.any_eq_true.mp (List.all_eq_true.mp ok.2 edge me)
+      obtain ⟨xs,m,rep⟩ := List.any_eq_true.mp w
+      rw [represents_eq rep valid events] at dst
+      split at dst <;> try contradiction
+      rename_i hits
+      have eq := cubes_eq as s f v
+      rw [show holds _ _ = true from List.any_eq_true.mpr ⟨xs,m,hits⟩] at eq
+      rw [eq_of_beq eq.symm]
+      exact (Option.some.inj dst).symm
+end Mastery
+
+def dispatch (nodes : Nodes) (n : Guide.Node) (f : Guide.ConditionFormula)
+    (as : List Atom) (yes no : String) :=
+  FormulaTruth.localOnly f &&
+    if (fields as).foldl (fun size d => size * (d.values.length+1)) 1 > 50000 then
+      Mastery.check nodes n.id as f yes no
+    else table nodes n.id (fields as) fun r out =>
+      out == [if evalFormula (decode as r) f then yes else no]
+
+/-- Compose the independent VM prefix theorem with the compiled table.
+The frame must represent the referenced observations at this stage.
+The archive method, unlike a local prefix, requires a saved session. -/
+theorem dispatch_sound {p : Program} {c : Catalog} {n : Guide.Node} {f : Guide.ConditionFormula}
+    {as : List Atom} {yes no : String} {v : State} {m : Choices} {es : FormulaEvents}
+    {b : Bool} {z : CardSite} (ok : dispatch nodes n f as yes no)
+    (truth : FormulaTruth.certify p c n f)
+    (run : FormulaTruth.Prefix p (FormulaTruth.references c f) v m es (FormulaTruth.method c n))
+    (arm : z ∈ formulaGuards c n b) (hit : z.site.matches v .advance)
+    (valid : Valid (fields as) s) (events : EventFlags)
+    (agree : let a := FormulaTruth.collect (FormulaTruth.earlier (FormulaTruth.references c f)
+        z.site.order) v .advance m es
+      let d := decode as s
+      ∀ r ∈ formulaRefs f, FormulaTruth.Same r.1.nodeId a.current d.current ∧
+        FormulaTruth.Same r.1.nodeId a.loaded d.loaded) :
+    enabled nodes s n.id events = [if b then yes else no] := by
+  obtain ⟨loc,t⟩ := Bool.and_eq_true_iff.mp ok
+  have eq := FormulaTruth.certify_sound truth run arm hit
+  rw [FormulaTruth.local_eval f _ (decode as s) _ loc] at eq
+  · split at t
+    · exact (Mastery.check_sound t valid events).trans (by rw [eq])
+    · apply (eq_of_beq (table_sound t valid events)).trans
+      rw [decode_project valid,eq]
+  · exact agree
 
 /-- Read the repeated test via the earlier observed card. Its identity
 comes from the scoped catalog, never from the candidate history key. -/
@@ -339,9 +676,41 @@ def guards (p : Program) (c : Catalog) (n : Guide.Node) : Bool :=
           | some k => (conjuncts e)[k]? == some expected
       valid.toOption == some true
 
+def answer (s : Frame) (r : Guide.SchoolRecord) :=
+  let a := r.answers.find? fun a =>
+    (a.flags.any fun i => s.g i != 0) &&
+    ((a.require.getD #[]).all fun i => s.g i != 0) &&
+    ((a.absent.getD #[]).all fun i => s.g i == 0)
+  (a.map (·.value)).orElse fun _ => r.fallback
+
+/-- A saved observation has no alternative answer. Bind its decoder
+to the register restored for the actual projected VM guard. -/
+def archived (r : Guide.SchoolRecord) (term : Expr) :=
+  SchoolArchive.pairs.any fun (i,j) =>
+    term == .bin .eq (.read ⟨.f,i⟩) (.lit 1) &&
+    r == {question := r.question,answers := #[{flags := #[j],value := r.question}],fallback := none}
+
+theorem archived_sound {r : Guide.SchoolRecord} {term : Expr} (ok : archived r term)
+    {p : Program} {school : Guide.SchoolSave} {start : Cursor} {gate : Expr} {t : State}
+    (checked : SchoolArchive.check p school start gate) (idle : t.cursor = none)
+    (enter : gate.eval t.regs ≠ 0)
+    (bits : ∀ j ∈ r.answers.toList.flatMap (·.flags.toList),
+      t.regs.read ⟨.g,j⟩ = 0 ∨ t.regs.read ⟨.g,j⟩ = 1) :
+    ∃ v u, transition p t (.enter 1) = some v ∧ SchoolArchive.Run p v [] u ∧
+      u.cursor = some ⟨6800,14⟩ ∧
+      answer {regs := t.regs} r = (if term.eval u.regs != 0 then some r.question else none) := by
+  obtain ⟨v,u,step,run,pos,restored⟩ := SchoolArchive.restore_sound checked idle enter
+  refine ⟨v,u,step,run,pos,?_⟩
+  obtain ⟨⟨i,j⟩,mem,h⟩ := List.any_eq_true.mp ok
+  simp only [Bool.and_eq_true,beq_iff_eq] at h
+  have eq : u.regs.read ⟨.f,i⟩ = t.regs.read ⟨.g,j⟩ := restored (i,j) mem
+  rw [h.1,h.2]
+  rcases bits j (by rw [h.2]; simp) with val|val <;>
+    simp [answer,Frame.g,Expr.eval,eq,truth,val,Option.orElse]
+
 /-- The main formula audit independently certifies the VM side. For
 observed aliases with no corresponding formula row, check it here. -/
-def formula (p : Program) (ps : Picks) (vs : Values) (nodes : Nodes) (c : Catalog)
+def formula (p : Program) (school : Guide.SchoolSave) (ps : Picks) (vs : Values) (nodes : Nodes) (c : Catalog)
     (n : Guide.Node) : Option Bool := do
   guard (FormulaTruth.required c n)
   let first ← (sitesFor c n.id)[0]?
@@ -352,12 +721,16 @@ def formula (p : Program) (ps : Picks) (vs : Values) (nodes : Nodes) (c : Catalo
   let yes ← (formulaGuards c n true)[0]?
   let no ← (formulaGuards c n false)[0]?
   let as ← atoms ps vs c n f
-  let large := (fields as).foldl (fun size d => size * (d.values.length+1)) 1 > 50000
-  let vm := guards p c n && ((n.conditionFormula.isSome && !alias) ||
-    as.all (·.field.school) || FormulaTruth.certify p c n f)
-  let reduced ← if large then faces nodes n f as yes.id no.id else some true
+  let vm := guards p c n && Id.run do
+    if n.conditionFormula.isSome && !alias then return true
+    if let [a] := as then
+      if a.field.school && !a.picked then
+        let #[r] := school.records.filter (·.question == a.id) | return false
+        let some #[(_,term)] := c.conditionTests[n.id]? | return false
+        return archived r term
+    return FormulaTruth.certify p c n f
   return vm && as.all (fun a => a.picked || nodes[a.id]?.any (·.seen == some true)) &&
-    (if large then reduced else dispatch nodes n f as yes.id no.id)
+    dispatch nodes n f as yes.id no.id
 
 /-- With a missing default child binding, no visit to the referenced
 question selects that arm. Other choices may be ruled out by the scope. -/
@@ -365,26 +738,25 @@ def branches (ps : Picks) (vs : Values) (nodes : Nodes) (c : Catalog)
     (n : Guide.Node) (arms : Array String) : Option Bool := do
   let children ← arms.toList.mapM fun id => c.nodes[id]?
   guard (children.any (·.choiceRef.isSome))
-  let tests ← children.mapM fun child => do
-    if let some rs := rules ps vs c child then return (child.id,rs)
-    let ref ← n.conditionRef
-    let vals ← vs[ref.nodeId]?
-    let d := Field.mk ref.nodeId false vals
-    return (child.id,vals.map fun v => Rule.mk d v true true)
-  -- If a unique preceding option opens this question, restrict the
-  -- product to histories where the two visits agree.
-  let via : Option (Field × Field × String) := do
+  -- If one option opens the question, it enables the answer arms
+  -- and its complement enables the default. Check even partial resumes
+  -- where the opening choice and the recorded visit disagree.
+  let via : Option Rule := do
     let ref ← n.conditionRef
     let ch ← c.chapters[ref.sectionId]?
     let #[edge] := (ch.edges.filter fun e => e.to == ref.nodeId) | none
     let (key,v) ← ps[edge.fromId]?
     guard (children.any (·.choiceRef.isNone) && !children.any (·.unlessChoice.isSome))
-    let q := Field.mk ref.nodeId false (← vs[ref.nodeId]?)
-    let d := Field.mk key false (← vs[key]?)
-    return (q,d,v)
-  let ds := ((via.toList.map fun t => t.2.1) ++ tests.flatMap fun t => domain t.2).eraseDups
+    return ⟨⟨key,false,← vs[key]?⟩,v,false,false⟩
+  let tests ← children.mapM fun child => do
+    if let some rs := rules ps vs c child then return (child.id,via.toList ++ rs)
+    if let some op := via then return (child.id,[{op with absent := true, excluded := true}])
+    let ref ← n.conditionRef
+    let vals ← vs[ref.nodeId]?
+    let d := Field.mk ref.nodeId false vals
+    return (child.id,vals.map fun v => Rule.mk d v true true)
+  let ds := (tests.flatMap fun t => domain t.2).eraseDups
   return table nodes n.id ds fun r out =>
-    via.any (fun (q,d,v) => (q.read r).isSome != (d.read r == some v)) ||
     out == tests.filterMap fun (id,rs) => if rs.all (Rule.holds r) then some id else none
 
 /-- Single G tests projected out of a conjunction or a later predicate
