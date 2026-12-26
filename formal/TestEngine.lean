@@ -491,6 +491,14 @@ private def automaticMutants : Test Unit := do
   expect (!(KleeneLoop.Scene1003.check (mutate 34 (.set ⟨.f,100⟩ (.lit 0)))))
     "accepted a write that breaks first-return stuttering"
 
+  let some region := KleeneLoop.MenuCycles.regions.find? (·.site.scene == 1003)
+    | throw "missing retry certificate"
+  expect (!KleeneLoop.MenuCycles.certify (mutate 35 (.go 35)) region)
+    "accepted a cycle avoiding the feedback menu"
+  expect (!KleeneLoop.MenuCycles.certify
+    (mutate 34 (.set (f 100) (.bin .add (.read (f 100)) (.lit 1)))) region)
+    "accepted an unbounded write in a stuttering loop"
+
   let menu := Cursor.mk 1003 31
   let start : State := { cursor := some ⟨1003,30⟩ }
   match Verify.advanceUntil program start menu with
@@ -541,6 +549,21 @@ private def counterLoop : Test Unit := do
       if sc.id == scene.id then changed else sc }
   expect (accepts 3) "rejected the original counter guard"
   expect (!(accepts 5)) "accepted a guard distinguishing overflow values"
+
+  -- A negative threshold allows arbitrarily many retries from zero.
+  -- Replay the first forbidden return and require the production diagnostic.
+  let changed := { scene with stream := Code.flat (scene.code.set! 394
+    ⟨0,.test (.bin .eq (.read (f 800)) (.lit (-1))) 409⟩) }
+  let mutant := { program with sceneTable := program.sceneList.map fun sc =>
+    if sc.id == scene.id then changed else sc }
+  let start : State := {cursor := some ⟨1503,385⟩}
+  let tape := (List.replicate 3 (Action.choose 1 :: List.replicate 8 .advance)).flatten
+  let some returned := replay mutant start tape | throw "invalid retry mutant"
+  expect (returned.cursor == start.cursor && KleeneLoop.Scene1503.count returned == 3)
+    "the mutant did not actually bypass the threshold"
+  let rows := Verify.menuLoopFindings mutant {} #[] {} {} none #[]
+  expect (rows.any fun row => row.id == "1503@385" && row.status == "ERROR")
+    "menu loop verification accepted the unbounded retry"
 
 open Clannad.Verify.Planner in
 private def plannerEntryTests : Test Unit := do
