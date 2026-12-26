@@ -1,5 +1,6 @@
 import Clannad.Verify.Corpus
 import Clannad.PlannerEntry
+import Clannad.PlannerEffect
 
 namespace Clannad.Verify.Planner
 open Lean
@@ -2065,6 +2066,64 @@ def auditProgressForks (p : Program) (c : Catalog) (forks : Std.HashMap String (
         s!"compiled arms disagree with VM G[{i}] test at {site.cursor.scene}@{site.cursor.pc}"
   return out
 
+/-- Anchor both endpoints to the guide binding. Check the actual candidate
+effect against the bytecode before consulting any sampled first/repeat hit. -/
+private def auditLight (p : Program) (c : Catalog) (nodes : Nodes)
+    (ch : Guide.Section) (a : Guide.ClearAward) (out : Results) : Results :=
+  let valid := do
+    let effect ← nodes[a.cardId]?.bind (·.award)
+    let (w,bindings) ← (clearAwardBindings p c ch a).toOption
+    let gate := Cursor.mk w.scene (w.pc-1)
+    let block ← lightBlocks.find? (·.gate == gate)
+    return effect.flag == a.flag && effect.flag == block.effect.flag && effect.orbs == block.effect.orbs &&
+      bindings.any (·.site.cursor == ⟨w.scene,block.finish⟩) &&
+      checkLight p {block with effect}
+  if valid == some true then out else
+    record out ("award/" ++ a.cardId) false "missing or inconsistent first-clear VM effect"
+
+/-- A clear-only ending can bind a separate persistent write. Scoped variants
+of the same ending may instead share its terminal return. This identifies
+the write, not the scope: the run witness is still required for each card. -/
+private def endingGrants (p : Program) (c : Catalog) (book : Array Guide.Section) :
+    Std.HashMap String Cursor := Id.run do
+  let mut grants := {}
+  for ch in book do
+    let ends := ch.nodes.filter (·.endingKind.isSome)
+    for n in ends do
+      let sites := c.goals[n.id]?.getD #[]
+      for o in sites ++ writeOnlySites p c n.id do
+        let some (.set ⟨.g,i⟩ (.lit 1)) := (p.fetch o.cursor).map Instr.op | continue
+        unless (GlobalInvariants.schoolClearFlags.contains i && !GlobalInvariants.orbFlags.contains i) ||
+            i == 43 do continue
+        grants := grants.insert n.id o.cursor
+        for site in sites do
+          unless (p.fetch site.cursor).map Instr.op == some .returnmenu do continue
+          for variant in ends do
+            if (c.goals[variant.id]?.getD #[]).any (·.cursor == site.cursor) then
+              grants := grants.insert variant.id o.cursor
+  return grants
+
+def auditEffects (p : Program) (c : Catalog) (book : Array Guide.Section)
+    (nodes : Nodes) (endings : Std.HashMap String Nat) (out : Results) : Results := Id.run do
+  let mut out := out
+  let grants := endingGrants p c book
+  let mut lights : Std.HashSet String := {}
+  for ch in book do
+    for a in ch.clearAwards.getD #[] do
+      lights := lights.insert a.cardId
+      out := auditLight p c nodes ch a out
+  for (id,w) in grants do
+    unless (nodes[id]?.bind (·.award)).any (fun effect =>
+        endings[id]? == some effect.flag && checkGrant p w effect) do
+      out := record out ("clear/" ++ id) false "missing or inconsistent VM ending grant"
+  for (id,_) in endings do
+    unless grants.contains id do
+      out := record out ("clear/" ++ id) false "ending has no bound VM grant"
+  for (id,node) in nodes do
+    if node.award.isSome && !lights.contains id && !grants.contains id then
+      out := record out ("award/" ++ id) false "unbound persistent effect"
+  return out
+
 private def observationContext (prep : PreparedCorpus) (g : Export) :
     Nodes × List Nat × Std.HashMap String Nat × Std.HashMap String (Array Resume) × Results := Id.run do
   let nodes := buildNodes g
@@ -2075,6 +2134,7 @@ private def observationContext (prep : PreparedCorpus) (g : Export) :
     resumesByStart := resumesByStart.insert r.start ((resumesByStart[r.start]?.getD #[]).push r)
   let mut out := auditAfterRoot nodes g.roots.after prep.baseExpected
   out := auditProgressForks prep.program prep.catalog prep.forks nodes out
+  out := auditEffects prep.program prep.catalog prep.book nodes endings out
   for (id,_) in g.endings do out := expect out ("clear/" ++ id)
   for r in g.resumes do out := expect out (resumeId r)
   for key in g.transfers.keys do out := expect out ("school/" ++ key)
@@ -2089,6 +2149,7 @@ private def evalAwardsFiltered (prep : PreparedCorpus) (nodes : Nodes) (events :
   let mut acc : Results := {}
   for pa in prep.awards do
     if cardId.all (pa.award.cardId == ·) then
+      if cardId.isSome then acc := auditLight prep.program prep.catalog nodes pa.ch pa.award acc
       acc := evalAward nodes prep.picks events pa acc
   return acc
 

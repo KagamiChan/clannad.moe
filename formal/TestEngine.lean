@@ -700,10 +700,48 @@ private def plannerChainTests : Test Unit := do
   expect (run program == some ⟨6429,145⟩ && run mutant == some ⟨6429,169⟩ &&
     rejects (audit mutant gates skip)) "missed changed second VM guard"
 
+open Clannad.Verify.Planner in
+private def plannerEffectTests : Test Unit := do
+  let ending : Guide.Node := {(default : Guide.Node) with id := "end", endingKind := some .good}
+  let ch : Guide.Section := {(default : Guide.Section) with
+    sectionId := "test", nodes := #[ending]
+    clearAwards := some #[⟨"seen2514.ss",2667,3,"gain"⟩,⟨"seen6429.ss",413,32,"wish"⟩]}
+  let c : Verify.Catalog := {sectionsByNode := Std.HashMap.ofList [("gain","test"),("wish","test")]}
+  let c := ((c.add "gain" {cursor := ⟨2514,1189⟩}).add "wish" {cursor := ⟨6429,151⟩}).add
+    "end" {cursor := ⟨6514,340⟩}
+  let node := fun id effect => Node.mk id none #[] none none effect
+  let gain := node "gain" (some ⟨3,1⟩)
+  let wish := node "wish" (some ⟨32,-1⟩)
+  let grant := node "end" (some ⟨1,0⟩)
+  let nodes := #[gain,wish,grant]
+  let byId := fun (ns : Array Node) => Std.HashMap.ofList (ns.toList.map fun n => (n.id,n))
+  let endings := #[("end",1)]
+  expect (auditEffects program c #[ch] (byId nodes) (Std.HashMap.ofList endings.toList) {}).isEmpty
+    "rejected valid persistent effects"
+  let rejects := fun p ns id =>
+    let prep : PreparedCorpus := {(default : PreparedCorpus) with program := p, book := #[ch], catalog := c, db := {}}
+    let g : Export := {(default : Export) with nodes := ns, endings}
+    (evaluatePure prep g .observation).any fun row => row.id == id && row.status == "ERROR"
+  for effect in #[none,some (Award.mk 3 (-1)),some ⟨4,1⟩] do
+    expect (rejects program (nodes.set! 0 (node "gain" effect)) "award/gain") "bad first clear"
+  expect (rejects program (nodes.set! 1 (node "wish" (some ⟨32,1⟩))) "award/wish") "wrong wish sign"
+  expect (rejects program (nodes.set! 2 (node "end" (some ⟨1,1⟩))) "clear/end") "orb on clear-only grant"
+  expect (rejects program (nodes.push (node "extra" gain.award)) "award/extra") "spurious grant"
+  -- Corrupt only the achievement arm: the gain itself still appears correct.
+  let some scene := program.findScene? 2514 | throw "missing award scene"
+  let changed := {scene with stream := Code.flat (scene.code.set! 1185 ⟨0,.set ⟨.g,7⟩ (.lit 1)⟩)}
+  let mutant := {program with sceneTable := program.sceneList.map fun sc =>
+    if sc.id == scene.id then changed else sc}
+  let some t := replay mutant {cursor := some ⟨2514,1182⟩} (List.replicate 7 .advance)
+    | throw "mutated award failed to execute"
+  expect (t.regs.read ⟨.g,0⟩ == 1 && t.regs.read ⟨.g,7⟩ == 1 && rejects mutant nodes "award/gain")
+    "accepted a hidden progress write in the award block"
+
 def main (_args : List String) : IO Unit := do
   IO.ofExcept plannerEntryTests
   IO.ofExcept plannerDispatchTests
   IO.ofExcept plannerChainTests
+  IO.ofExcept plannerEffectTests
   IO.ofExcept forkMutants
   IO.ofExcept blockTests
   entryBlockTests
