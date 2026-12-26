@@ -149,7 +149,7 @@ private structure DomainPhase2 where
 private def badgeRows (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array Guide.Section)
     (table : Guide.Menus) (db : Corpus) (proved : Proved) (opts : VerifyOptions) : Array Finding :=
   routeGuidanceFindings p graph c book table db opts.sectionId ++ chapters.flatMap fun ch =>
-    badgeFindings ch proved ++ commitExclusivityFindings p graph c ch db ++
+    badgeFindings ch proved (some (p, graph, c)) ++ commitExclusivityFindings p graph c ch db ++
       endingExclusionFindings p graph c ch db ++ optionGroupFindings p c ch proved ++
       eventRoleFindings p graph c ch proved
 
