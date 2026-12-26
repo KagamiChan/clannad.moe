@@ -5,25 +5,18 @@ namespace Clannad.Verify
 /-- After a write, execution stays in the terminal region or its helpers
 until title resets the volatile bank. A helper may return only with a
 protected continuation underneath it. -/
-structure FreshFlag where
-  index : Nat
-  writer : Cursor → Bool
+structure Fence where
   terminal : Cursor → Bool
   helper : Nat → Bool
   jumps : Bool := false
 
-namespace FreshFlag
+namespace Fence
 open GlobalInvariants
-variable (q : FreshFlag)
-
-private def key := Slot.mk .f q.index
+variable (q : Fence)
 
 private def sealedStack : List Cursor → Prop
   | [] => False
   | c::ks => q.terminal c = true ∨ (q.helper c.scene = true ∧ sealedStack ks)
-
-private def Safe (s : State) :=
-  (∃ c, s.cursor = some c ∧ q.sealedStack (c::s.stack)) ∨ s.regs.read q.key = 0
 
 private def stays (c d : Cursor) :=
   q.terminal d || (!q.terminal c && q.helper d.scene)
@@ -39,23 +32,7 @@ private def confined (c : Cursor) (op : Op) :=
   | .returnmenu => true
   | _ => q.stays c next
 
-private def legal (sc pc : Nat) (op : Op) :=
-  let c := Cursor.mk sc pc
-  (op.destination != some q.key ||
-    (q.writer c && op == .set q.key (.lit 1) && q.terminal ⟨sc,pc+1⟩)) &&
-  (!(q.terminal c || q.helper sc) || q.confined c op)
-
-def check (p : Program) :=
-  p.mode.bank == .g && checkProgramAt p (fun sc pc i => q.legal sc pc i.op)
-    (fun sc b n => (List.range' b n).all fun pc => q.legal sc pc (.nar none))
-
 variable {p : Program} {s t : State} {c : Cursor} {a : Action}
-
-private theorem title_zero (mode : p.mode.bank = .g) :
-    (title p s).regs.read q.key = 0 := by
-  have ne : q.key ≠ p.mode := by intro eq; rw [← eq] at mode; contradiction
-  simp only [title,titleUpdate_read_ne ne]
-  rw [Store.read,Store.lookupFilter s.regs (·.bank == .g) q.key]; rfl
 
 private theorem move {d : Cursor} (h : q.sealedStack (c::s.stack))
     (ok : q.stays c d = true) : q.sealedStack (d::s.stack) := by
@@ -63,12 +40,20 @@ private theorem move {d : Cursor} (h : q.sealedStack (c::s.stack))
   simp only [stays,Bool.or_eq_true,Bool.and_eq_true,Bool.not_eq_true'] at ok
   exact ok.imp_right fun ⟨no,helper⟩ => ⟨helper,(h.resolve_left (by simp [no])).2⟩
 
-private theorem confined_step {op : Op} (mode : p.mode.bank = .g)
-    (h : q.sealedStack (c::s.stack)) (allowed : q.confined c op = true)
-    (run : execute p s c op a = some t) : q.Safe t := by
-  have exit : q.Safe (title p s) := .inr (q.title_zero mode)
+def Trapped (s : State) := ∃ c, s.cursor = some c ∧ q.sealedStack (c::s.stack)
+
+private def legal (c : Cursor) (op : Op) :=
+  !(q.terminal c || q.helper c.scene) || q.confined c op
+
+private theorem confined_step {op : Op}
+    (h : q.sealedStack (c::s.stack)) (allowed : q.legal c op = true)
+    (run : execute p s c op a = some t) : q.Trapped t ∨ t = title p s := by
+  have exit : q.Trapped (title p s) ∨ title p s = title p s := .inr rfl
+  have allowed : q.confined c op = true := by
+    simp only [legal,Bool.or_eq_true] at allowed
+    exact allowed.resolve_left (by rw [sealedStack] at h; rcases h with l | ⟨u,_⟩ <;> simp_all)
   revert allowed
-  apply execute_cases (motive := fun o _ u => q.confined c o = true → q.Safe u) run <;> intros
+  apply execute_cases (motive := fun o _ u => q.confined c o = true → q.Trapped u ∨ u = title p s) run <;> intros
   all_goals try first | exact exit | exact .inl ⟨_,rfl,q.move h (by assumption)⟩
   all_goals rename_i ok
   all_goals simp only [confined,Bool.and_eq_true,Bool.not_eq_true'] at ok
@@ -83,6 +68,59 @@ private theorem confined_step {op : Op} (mode : p.mode.bank = .g)
     · exact exit
     · rename_i d ks eq
       exact .inl ⟨d,rfl,eq ▸ sub⟩
+
+def check (p : Program) :=
+  checkProgramAt p (fun sc pc i => q.legal ⟨sc,pc⟩ i.op)
+    (fun sc b n => (List.range' b n).all fun pc => q.legal ⟨sc,pc⟩ (.nar none))
+
+theorem trapped (h : s.cursor = some c) (inside : q.terminal c = true) : q.Trapped s :=
+  ⟨c,h,by rw [sealedStack]; exact .inl inside⟩
+
+theorem outside (h : s.cursor = some c) (early : q.terminal c = false)
+    (main : q.helper c.scene = false) : ¬ q.Trapped s := by
+  rintro ⟨d,pos,stack⟩
+  cases Option.some.inj (pos.symm.trans h)
+  simp [sealedStack,early,main] at stack
+
+theorem check_sound (ok : q.check p = true) (pre : q.Trapped s) (step : Step p s t) :
+    q.Trapped t ∨ t = title p s := by
+  obtain ⟨c,pos,stack⟩ := pre
+  obtain ⟨a,move⟩ := step
+  cases f : p.fetch c <;> simp [transition,pos,f] at move
+  exact q.confined_step stack (checkProgramAt_sound ok (by
+    intro sc b n pc all lo hi _ _
+    exact List.all_eq_true.mp all pc (by simp; omega)) f) move
+
+end Fence
+
+structure FreshFlag extends Fence where
+  index : Nat
+  writer : Cursor → Bool
+
+namespace FreshFlag
+open GlobalInvariants
+variable (q : FreshFlag) {p : Program} {s t : State} {c : Cursor}
+
+private def key := Slot.mk .f q.index
+
+private def Safe (s : State) :=
+  q.Trapped s ∨ s.regs.read q.key = 0
+
+private def legal (sc pc : Nat) (op : Op) :=
+  let c := Cursor.mk sc pc
+  (op.destination != some q.key ||
+    (q.writer c && op == .set q.key (.lit 1) && q.terminal ⟨sc,pc+1⟩)) &&
+  q.toFence.legal c op
+
+def check (p : Program) :=
+  p.mode.bank == .g && checkProgramAt p (fun sc pc i => q.legal sc pc i.op)
+    (fun sc b n => (List.range' b n).all fun pc => q.legal sc pc (.nar none))
+
+private theorem title_zero (mode : p.mode.bank = .g) :
+    (title p s).regs.read q.key = 0 := by
+  have ne : q.key ≠ p.mode := by intro eq; rw [← eq] at mode; contradiction
+  simp only [title,titleUpdate_read_ne ne]
+  rw [Store.read,Store.lookupFilter s.regs (·.bank == .g) q.key]; rfl
 
 private theorem preserve (ok : q.check p = true) (step : Step p s t) (h : q.Safe s) : q.Safe t := by
   obtain ⟨a,move⟩ := step
@@ -104,10 +142,7 @@ private theorem preserve (ok : q.check p = true) (step : Step p s t) (h : q.Safe
     simp only [legal,Bool.and_eq_true,Bool.or_eq_true,Bool.not_eq_true',bne_iff_ne,beq_iff_eq] at law
     rcases h with ⟨d,cur,stack⟩ | zero
     · cases Option.some.inj (cur.symm.trans pos)
-      apply q.confined_step (eq_of_beq mode) stack _ move
-      apply law.2.resolve_left
-      rw [sealedStack] at stack
-      rcases stack with l | ⟨u,_⟩ <;> simp_all
+      exact (q.toFence.confined_step stack law.2 move).imp_right (by rintro rfl; exact q.title_zero (eq_of_beq mode))
     have exit : q.Safe (title p s) := .inr (q.title_zero (eq_of_beq mode))
     rcases law.1 with ne | ⟨⟨_,op⟩,late⟩
     · revert ne
@@ -118,7 +153,7 @@ private theorem preserve (ok : q.check p = true) (step : Step p s t) (h : q.Safe
       all_goals right; simp [Store.read_write,Ne.symm ne,zero]
     · cases a <;> simp [op,execute] at move
       cases move
-      left; refine ⟨_,rfl,?_⟩; rw [sealedStack]; exact .inl late
+      left; refine ⟨_,rfl,?_⟩; rw [Fence.sealedStack]; exact .inl late
 
 theorem zero {names : NameMode} (ok : q.check p = true)
     (reach : Reachable p {names} s) (pos : s.cursor = some c)
@@ -127,7 +162,7 @@ theorem zero {names : NameMode} (ok : q.check p = true)
   rcases reach.invariant (P := q.Safe) (fun _ _ => q.preserve ok) (.inr rfl) with ⟨d,cur,h⟩ | z
   · simp [pos] at cur
     subst d
-    simp [sealedStack,early,main] at h
+    simp [Fence.sealedStack,early,main] at h
   · exact z
 
 end FreshFlag

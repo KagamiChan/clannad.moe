@@ -661,17 +661,21 @@ private def formulaArmTests (c : Verify.Catalog) : Test Unit := do
     let some g := yes[0]? | throw n.id
     let replace := fun xs => {c with goals := c.goals.insert g.id xs}
     -- Count only real production failures on an empty corpus.
-    unless rejected program (replace #[]) n do continue
+    expect (rejected program (replace #[]) n) s!"accepted missing arm at {n.id}"
     let xs := c.goals[g.id]!
     let flip := xs.map fun o => {o with branch := o.branch.map fun (e,b) => (e,!b)}
-    expect (rejected program (replace flip) n && rejected program (replace (xs.push g.site)) n)
+    let reversed := match n.conditionMatch with
+      | some (.stage _) => (Verify.formulaGuards c n false)[0]?.any fun other =>
+        rejected program c {n with conditionMatch := some (.stage other.id)}
+      | _ => rejected program (replace flip) n
+    expect (reversed && rejected program (replace (xs.push g.site)) n)
       s!"accepted reversed or duplicate arm at {n.id}"
     expect ((Verify.formulaFindings program c n {}).map (·.status) == #["EVIDENCE_GAP"] &&
       (Verify.formulaTasks program c n).size == 2) s!"lost reachability requirement at {n.id}"
     count := count + 1
     sites := sites + (Verify.sitesFor c n.id).size
     arms := arms + yes.size + (Verify.formulaGuards c n false).size
-  expect ((count,sites,arms) == (34,42,82)) s!"formula arms {count}/{sites}/{arms}"
+  expect ((count,sites,arms) == (41,60,105)) s!"formula arms {count}/{sites}/{arms}"
   -- Widen the parent and its sole local arm together. Agreement of the
   -- two scopes no longer justifies omitting the negative outcome.
   let id := "apr21_0560"
@@ -689,6 +693,44 @@ private def formulaArmTests (c : Verify.Catalog) : Test Unit := do
       if s.id != sid then s else
       {s with stream := .flat (sc.code.set! pc {ins with op := .test e (dst+1)})}}
     expect (rejected redirect c c.nodes[id]!) s!"accepted redirected guard at {id}"
+
+private def formulaDispatchTests (c : Verify.Catalog) : Test Unit := do
+  let rejected := fun p (n : Guide.Node) =>
+    (Verify.formulaFindings p c n {}).any (fun row => row.id == n.id && row.status == "ERROR") &&
+    (Verify.formulaTasks p c n).isEmpty
+  let mutate := fun (x : Cursor) (op : Op) =>
+    {program with sceneTable := program.sceneList.map fun sc =>
+      if sc.id != x.scene then sc else
+      {sc with stream := .flat (sc.code.set! x.pc {sc.code[x.pc]! with op})}}
+  let mut count := 0
+  for (_,n) in c.nodes.toList do
+    let parents := Verify.sitesFor c n.id
+    unless n.kind == "condition" && parents.any Verify.FormulaDispatch.required do continue
+    count := count + 1
+    let some f := n.conditionFormula | throw n.id
+    let change := fun g => rejected program {n with conditionFormula := some g}
+    let shorten : Guide.ConditionFormula := match f with
+      | .not (.any xs) => .not (.any xs.pop)
+      | .any xs => .any xs.pop
+      | .all xs => .all xs.pop
+      | _ => Guide.ConditionFormula.any #[]
+    expect (rejected program {n with conditionFormula := none} && change (.not f) && change shorten)
+      s!"missing, reversed or incomplete formula accepted at {n.id}"
+    if let Guide.ConditionFormula.all xs := f then
+      let some (Guide.ConditionFormula.atLeast k opts) := xs[0]? | throw n.id
+      expect (change (.all (xs.set! 0 (.atLeast (k+1) opts))) &&
+        change (.all (xs.set! 0 (.atLeast k opts.pop)))) "lost a Master threshold or option"
+    for z in parents do
+      let x := z.site.cursor
+      let some (.test _ d) := (program.fetch x).map Instr.op | throw n.id
+      expect (rejected (mutate x (.test (.lit 1) d)) n) s!"accepted altered guard at {n.id}/{x.pc}"
+  expect (count == 7) s!"expected seven complex formula checks, found {count}"
+  let master := c.nodes["fuuko_0820"]!
+  expect (rejected (mutate ⟨1430,542⟩ (.test (.lit 0) 552)) master &&
+    rejected (mutate ⟨9070,2⟩ (.set ⟨.f,125⟩ (.lit 1))) master) "unchecked second test or helper"
+  let recruit := c.nodes["nagisa_0980"]!
+  expect (rejected (mutate ⟨6428,595⟩ (.go 1348)) recruit &&
+    rejected (mutate ⟨6428,551⟩ (.go 159)) recruit) "unchecked recruitment bypass or return"
 
 private def formulaForkTests (c : Verify.Catalog) : Test Unit := do
   let rejected := fun p n =>
@@ -1110,6 +1152,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   rapTests c data
   formulaForkTests c
   formulaArmTests c
+  formulaDispatchTests c
   return (occurrences, physical)
 
 private def tagsCacheKeyTest : IO Unit := do
