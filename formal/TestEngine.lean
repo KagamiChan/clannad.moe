@@ -1146,6 +1146,43 @@ private def castDispatchTests (c : Verify.Catalog) (table : Guide.Menus) : Test 
     expect (row.status == "ERROR" && row.message.startsWith msg)
       s!"{id} mutant {sid}:{pc} returned {row.status} {row.message}"
 
+private def guidanceDispatchTests (c : Verify.Catalog) (sections : Array Guide.Section)
+    (table : Guide.Menus) : Test Unit := do
+  let graph := Solver.buildGraph program #[]
+  let rows := fun p catalog id =>
+    Verify.routeGuidanceFindings p graph catalog sections table {} none (· == id)
+  let entry := "apr20_0270"
+  let confession := "endings/confession"
+  let cat := "endings/cat"
+  let hall := "endings/hallway"
+  for id in [entry,confession,cat,hall] do
+    let #[row] := rows program c id | throw id
+    expect (row.status == "EVIDENCE_GAP") s!"{id} still needs replay: {row.message}"
+  -- Change one physical answer or target, keeping the rest of the guide intact.
+  for (id,key) in [(entry,"apr21_0640"),(entry,"misae_0010"),(confession,"fujibayashi_0530"),
+      (confession,"fujibayashi_0641"),(cat,"apr20_0230"),(cat,"apr20_0270"),
+      (hall,"apr26_0150"),(hall,"fuuko_1870")] do
+    let some sites := c.goals[key]? | throw key
+    let some o := sites[0]? | throw key
+    let changed := match o.action with
+      | some (.choose i) => {o with action := some (.choose (1-i))}
+      | _ => {o with cursor := {o.cursor with pc := o.cursor.pc+1}}
+    let bad := {c with goals := c.goals.insert key (sites.set! 0 changed)}
+    expect ((rows program bad id).map (·.status) == #["ERROR"]) s!"accepted {id} binding {key}"
+  for (id,sid,pc,op) in [
+      (entry,421,201,Op.jump 7500 294), (entry,421,217,.jump 422 0),
+      (entry,421,210,.go 213), (confession,3513,554,.test (.lit 1) 594),
+      (cat,420,51,.test (.lit 0) 54), (cat,7100,110,.go 111),
+      (hall,6425,798,.jump 6426 1), (hall,6426,217,.go 218),
+      (hall,1517,74,.test (.lit 1) 76)] do
+    let some sc := program.findScene? sid | throw id
+    let code := sc.code.set! pc {sc.code[pc]! with op}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sid then {sc with stream := .flat code} else s}
+    let #[row] := rows mutant c id | throw id
+    expect (row.status == "ERROR" && row.message.startsWith "automatic dispatch failed")
+      s!"{id} mutant {sid}:{pc} returned {row.status} {row.message}"
+
 private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
   expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"
   let mut refs := 0
@@ -1169,6 +1206,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   -- Catalog checks coverage at every physical cursor, including hidden menus and partner variants.
   let c ← Verify.catalog program sections table
   castDispatchTests c table
+  guidanceDispatchTests c sections table
   eventGrantTests c
   graduationTests c sections
   quizTests c table
