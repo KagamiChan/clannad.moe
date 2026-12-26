@@ -114,7 +114,7 @@ private def Program.fetchFlat (p : Program) (c : Cursor) : Option Instr := do
 
 /-- All explicit instructions satisfy the predicate. Packed leaves contain only narration. -/
 def Code.checkExplicit (test : Instr → Bool) : Code → Bool
-  | .flat rows => rows.all test
+  | .flat rows => rows.toList.all test
   | .narration .. => true
   | .branch _ l r => l.checkExplicit test && r.checkExplicit test
 
@@ -124,6 +124,7 @@ theorem Code.checkExplicit_sound {code : Code} {test : Instr → Bool} {pc : Nat
     (fetched : code.fetch pc = some ins) : test ins = true := by
   induction code generalizing pc with
   | flat rows =>
+    rw [Code.checkExplicit, Array.all_toList] at passed
     exact Array.all_eq_true_iff_forall_mem.mp passed ins (Array.mem_of_getElem? fetched)
   | narration n lines serials =>
     simp only [Code.fetch] at fetched
