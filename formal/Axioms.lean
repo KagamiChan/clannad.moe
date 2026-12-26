@@ -19,6 +19,10 @@ import Checks.AxiomAudit
 run_cmd do
   let roots := [
     ``Clannad.BigStep.run_sound,
+    ``Clannad.BigStep.run_append,
+    ``Clannad.BigStep.leaf_return,
+    ``Clannad.BigStep.leaf_write,
+    ``Clannad.Solver.FastStore.read_write,
     ``Clannad.AutoDag.automatic_total_or_stuck,
     ``Clannad.KleeneLoop.first_return_decomposition,
     ``Clannad.KleeneLoop.Scene1003.reduced_paths,

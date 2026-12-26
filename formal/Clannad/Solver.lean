@@ -1,6 +1,102 @@
 import Clannad.SearchState
 import Std
 
+namespace Clannad.BigStep
+open Solver
+
+/-- The index is the exact source cursor. A guard has two certified
+continuations. Inputs and observable effects are ports, never advances. -/
+inductive Block (p : Program) : Cursor → Type where
+  | port (c : Cursor) : Block p c
+  | check {c : Cursor} (id : Nat) (tail : Block p c) : Block p c
+  | hop {c d : Cursor} (count cost : Nat)
+      (ok : ∀ s : State, s.cursor = some c →
+        replay p s (List.replicate count .advance) = some {s with cursor := some d})
+      (tail : Block p d) : Block p c
+  | write {c : Cursor} (slot : Slot) (e : Expr)
+      (ok : (p.fetch c).map Instr.op = some (.set slot e))
+      (tail : Block p {c with pc := c.pc+1}) : Block p c
+  | branch (c : Cursor) (e : Expr) (alt : Nat)
+      (ok : (p.fetch c).map Instr.op = some (.test e alt))
+      (yes : Block p {c with pc := c.pc+1}) (no : Block p {c with pc := alt}) : Block p c
+
+structure Exit (α : Type) where
+  pos : Cursor
+  regs : FastStore
+  log : α
+  steps : Nat
+  left : Nat
+
+/-- A gate can stop before a graph instruction. Only the VM guard
+selects an arm. Narration spans cost physical moves but no graph ticks. -/
+@[specialize] def runWith {α : Type} {p : Program}
+    (gate : α → Nat → Option α) (observe : α → FastStore → Option Cursor → Expr → α) :
+    {c : Cursor} → Block p c → FastStore → α → Nat → Nat → Exit α
+  | c, _, regs, log, n, 0 => ⟨c, regs, log, n, 0⟩
+  | _, .port c, regs, log, n, k+1 => ⟨c, regs, log, n, k+1⟩
+  | c, .check id tail, regs, log, n, k+1 =>
+    match gate log id with
+    | none => ⟨c, regs, log, n, k+1⟩
+    | some next => runWith gate observe tail regs next n (k+1)
+  | _, .hop m cost _ tail, regs, log, n, k+1 =>
+    runWith gate observe tail regs log (n+m) (k+1-cost)
+  | _, .write r e _ tail, regs, log, n, k+1 =>
+    let log := observe log regs none e
+    runWith gate observe tail (regs.write r (regs.eval e)) log (n+1) k
+  | _, .branch c e _ _ yes no, regs, log, n, k+1 =>
+    let log := observe log regs (some c) e
+    if regs.eval e != 0 then runWith gate observe yes regs log (n+1) k
+    else runWith gate observe no regs log (n+1) k
+
+/-- Nodes are compiled in reverse order. An unresolved or backwards edge
+ends this block, so even an untrusted cyclic program builds a finite DAG. -/
+abbrev Table (p : Program) := Array (Option ((c : Cursor) × Block p c))
+
+/-- A leaf that immediately returns restores the caller's entire stack. -/
+theorem leaf_return {p : Program} {c target : Cursor}
+    (call : (p.fetch c).map Instr.op = some (.call target.scene target.pc))
+    (ret : (p.fetch target).map Instr.op = some .ret) (s : State) (cur : s.cursor = some c) :
+    replay p s (List.replicate 2 .advance) = some {s with cursor := some {c with pc := c.pc+1}} := by
+  obtain ⟨i, fetch, op⟩ := Option.map_eq_some.mp call
+  obtain ⟨j, fetchRet, opRet⟩ := Option.map_eq_some.mp ret
+  simp [List.replicate_succ, replay, transition, cur, fetch, op, execute, fetchRet, opRet]
+
+theorem leaf_write {p : Program} {c target : Cursor} {r : Slot} {e : Expr}
+    (call : (p.fetch c).map Instr.op = some (.call target.scene target.pc))
+    (write : (p.fetch target).map Instr.op = some (.set r e))
+    (ret : (p.fetch {target with pc := target.pc+1}).map Instr.op = some .ret)
+    (s : State) (cur : s.cursor = some c) :
+    replay p s (List.replicate 3 .advance) = some {s with
+      cursor := some {c with pc := c.pc+1}, regs := s.regs.write r (e.eval s.regs)} := by
+  obtain ⟨i, fetch, op⟩ := Option.map_eq_some.mp call
+  obtain ⟨j, fetchWrite, opWrite⟩ := Option.map_eq_some.mp write
+  obtain ⟨l, fetchRet, opRet⟩ := Option.map_eq_some.mp ret
+  simp [List.replicate_succ, replay, transition, cur, fetch, op, execute, fetchWrite, opWrite, fetchRet, opRet]
+
+/-- In a fork there are no intermediate search observations. These
+leaf shapes have no interrupt port and can use the caller's list store
+directly, without constructing a stack frame or converting registers. -/
+structure Leaf (p : Program) (c : Cursor) where
+  steps : Nat
+  apply : State → State
+  sound : ∀ s : State, s.cursor = some c →
+    replay p s (List.replicate steps .advance) = some (apply s)
+
+def leaf? (p : Program) (c target : Cursor) : Option (Leaf p c) :=
+  if call : (p.fetch c).map Instr.op = some (.call target.scene target.pc) then
+    let next := some {c with pc := c.pc+1}
+    match op : (p.fetch target).map Instr.op with
+    | some .ret => some ⟨2, fun s => {s with cursor := next}, leaf_return call op⟩
+    | some (.set r e) =>
+      if ret : (p.fetch {target with pc := target.pc+1}).map Instr.op = some .ret then
+        some ⟨3, fun s => {s with cursor := next, regs := s.regs.write r (e.eval s.regs)},
+          leaf_write call op ret⟩
+      else none
+    | _ => none
+  else none
+
+end Clannad.BigStep
+
 namespace Clannad.Solver
 open Clannad
 
@@ -573,13 +669,24 @@ private abbrev SearchNode := FastPath × Nat × Nat × Bool × List (Cursor × N
   let children := actions.filterMap (stepSearchChild p g ret sl n goal historySites stage cut visits written true path)
   (children.mergeSort (·.1 ≤ ·.1)).map (·.2) ++ pending
 
+private def recordAccess (table : SlotTable) (op : Op) (acc : RegMask × RegMask) : RegMask × RegMask :=
+  let footprint := match op with
+    | .test e _ | .set _ e => acc.1.or (readsMask table e)
+    | _ => acc.1
+  match op.destination with
+  | some dst => if dst.bank == .g then
+      let bit := table.bitIndex dst
+      (footprint.setBit bit, acc.2.setBit bit)
+    else (footprint, acc.2)
+  | none => (footprint, acc.2)
+
 -- One DFS order and budget for both modes. With a checker we stop at the
 -- first accepted prefix. Without one we collect all suffixes and their
 -- read/write footprint for later grafting onto equivalent title states.
 private def traverseSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Observation)
     (slices : Array Slice) (starts : Array Path) (budget : Nat)
     (accept : Option (Path → Path → Nat → Bool)) (historySites : Std.HashSet Cursor)
-    (forbiddenMenus : List Cursor) : SearchReport × SuffixSearchReport := Id.run do
+    (forbiddenMenus : List Cursor) (blocks : BigStep.Table p) : SearchReport × SuffixSearchReport := Id.run do
   let goalCount := goals.size
   let mut rejected := Array.mkArray starts.size false
   if slices.size != goalCount then
@@ -631,7 +738,27 @@ private def traverseSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : 
     if closer g sl ret id path.state.stack ≥ g.nodes.size + 1 then continue
     let n := g.nodes[id]!
     let goal := goals[stage]!
+    -- A block runs in DFS order. Stop before any goal, unreachable
+    -- successor or keyed jump, charging exactly one pop per graph node.
+    let mut path := path
     let atGoal := n.pos == goal.cursor
+    if let some ⟨_, block⟩ := (if atGoal then none else blocks[id]?.join) then
+      let stack := path.state.stack
+      let collect := accept.isNone
+      let gate := fun acc i => do
+        let node := g.nodes[i]!
+        guard (node.pos != goal.cursor && (sl.distance[i]! ≤ g.nodes.size ||
+          closer g sl ret i stack ≤ g.nodes.size))
+        return if collect then recordAccess g.slots node.ins.op acc else acc
+      let left := (budget + 1) * 64 + 1 - popped
+      let out := BigStep.runWith gate (fun acc _ _ _ => acc) block path.state.regs (footprint,written) 0 left
+      let state := {path.state with cursor := some out.pos, regs := out.regs}
+      path := ⟨state, push path.moves .advance out.steps⟩
+      if out.steps != 0 then
+        popped := popped + (left - out.left) - 1
+        footprint := out.log.1
+        pending := (path,stage,cut,false,visits,out.log.2) :: pending
+        continue
     -- A search only enters at its root. After choosing here the visit
     -- persists until the end of this run, regardless of the answer.
     if n.ins.op matches .menu .. then
@@ -654,14 +781,7 @@ private def traverseSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : 
       -- Every untouched global is constant across the entire search tree, so
       -- it cannot distinguish two visited keys at the same node and stage.
       -- Count writes too, including clears that leave no row in the result.
-      match n.ins.op with
-      | .test e _ | .set _ e => footprint := footprint.or (readsMask g.slots e)
-      | _ => pure ()
-      if let some dst := n.ins.op.destination then
-        if dst.bank == .g then
-          let bit := g.slots.bitIndex dst
-          written := written.setBit bit
-          footprint := footprint.setBit bit
+      (footprint, written) := recordAccess g.slots n.ins.op (footprint, written)
     match actions with
     | [a] =>
       -- Avoid retaining the parent register table or computing an unused rank.
@@ -685,8 +805,8 @@ All initial roots share one budget; roots are consumed in order. -/
 def searchSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Observation)
     (slices : Array Slice) (starts : Array Path) (budget : Nat)
     (accept : Path → Path → Nat → Bool := fun _ _ _ => true)
-    (historySites : Std.HashSet Cursor := {}) (forbiddenMenus : List Cursor := []) : SearchReport :=
-  (traverseSlices p g ret goals slices starts budget (some accept) historySites forbiddenMenus).1
+    (historySites : Std.HashSet Cursor := {}) (forbiddenMenus : List Cursor := []) (blocks : BigStep.Table p := #[]) : SearchReport :=
+  (traverseSlices p g ret goals slices starts budget (some accept) historySites forbiddenMenus blocks).1
 
 /-- State-only forward suffix collector for a single canonical title root
 `{state := titleState, moves := []}`. Collects every completion reaching
@@ -695,8 +815,8 @@ checker, so callers can cache and graft completions across all prefixes sharing
 `titleState`. -/
 def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Observation)
     (slices : Array Slice) (titleState : State) (budget : Nat)
-    (historySites : Std.HashSet Cursor := {}) (forbiddenMenus : List Cursor := []) : SuffixSearchReport :=
-  (traverseSlices p g ret goals slices #[{state := titleState}] budget none historySites forbiddenMenus).2
+    (historySites : Std.HashSet Cursor := {}) (forbiddenMenus : List Cursor := []) (blocks : BigStep.Table p := #[]) : SuffixSearchReport :=
+  (traverseSlices p g ret goals slices #[{state := titleState}] budget none historySites forbiddenMenus blocks).2
 
 /-- Explore reachable titles, retaining a legal action sequence for each.
 The bound counts popped queue entries. A nonempty tail records a budget cut. -/
@@ -833,6 +953,13 @@ def continueFork (p : Program) (start : Path) (limit : Option Nat := none)
       left := left-count
       continue
     let some ins := p.fetch pos | break
+    -- A partial replay may cut between the call and the return.
+    if let .call scene pc := ins.op then
+      if let some leaf := BigStep.leaf? p pos ⟨scene,pc⟩ then
+        if leaf.steps ≤ left then
+          path := ⟨leaf.apply path.state, push path.moves .advance leaf.steps⟩
+          left := left - leaf.steps
+          continue
     let action := match ins.op with
       | .menu .. => Action.choose 0
       | .dialog _ => .answer true

@@ -3,44 +3,10 @@ import Clannad.Solver
 namespace Clannad.BigStep
 open Solver
 
-/-- The index is the exact source cursor. A guard has two certified
-continuations. Inputs and observable effects are ports, never advances. -/
-inductive Block (p : Program) : Cursor → Type where
-  | port (c : Cursor) : Block p c
-  | hop {c d : Cursor} (count cost : Nat)
-      (ok : ∀ s : State, s.cursor = some c →
-        replay p s (List.replicate count .advance) = some {s with cursor := some d})
-      (tail : Block p d) : Block p c
-  | write {c : Cursor} (slot : Slot) (e : Expr)
-      (ok : (p.fetch c).map Instr.op = some (.set slot e))
-      (tail : Block p {c with pc := c.pc+1}) : Block p c
-  | branch (c : Cursor) (e : Expr) (alt : Nat)
-      (ok : (p.fetch c).map Instr.op = some (.test e alt))
-      (yes : Block p {c with pc := c.pc+1}) (no : Block p {c with pc := alt}) : Block p c
-
-structure Exit (α : Type) where
-  pos : Cursor
-  regs : FastStore
-  log : α
-  steps : Nat
-  left : Nat
-
-/-- Run the decision DAG with a register backend and an observer. Neither
-the observer nor the accumulated action count can influence a decision. -/
-@[specialize] def run {α : Type} {p : Program}
-    (observe : α → FastStore → Option Cursor → Expr → α) :
-    {c : Cursor} → Block p c → FastStore → α → Nat → Nat → Exit α
-  | c, _, regs, log, n, 0 => ⟨c, regs, log, n, 0⟩
-  | _, .port c, regs, log, n, k+1 => ⟨c, regs, log, n, k+1⟩
-  | _, .hop m cost _ tail, regs, log, n, k+1 =>
-    run observe tail regs log (n+m) (k+1-cost)
-  | _, .write r e _ tail, regs, log, n, k+1 =>
-    let log := observe log regs none e
-    run observe tail (regs.write r (regs.eval e)) log (n+1) k
-  | _, .branch c e _ _ yes no, regs, log, n, k+1 =>
-    let log := observe log regs (some c) e
-    if regs.eval e != 0 then run observe yes regs log (n+1) k
-    else run observe no regs log (n+1) k
+@[inline] def run {α : Type} {p : Program}
+    (observe : α → FastStore → Option Cursor → Expr → α)
+    {c : Cursor} (block : Block p c) (r : FastStore) (log : α) (n left : Nat) :=
+  runWith (fun x _ => some x) observe block r log n left
 
 private theorem extend {p : Program} {a b t : State} {n k : Nat}
     (pre : replay p a (List.replicate n .advance) = some b)
@@ -48,15 +14,18 @@ private theorem extend {p : Program} {a b t : State} {n k : Nat}
     replay p a (List.replicate (n+k) .advance) = some t := by
   rw [← List.append_replicate_replicate, replay_append, pre, Option.some_bind, post]
 
-private theorem run_append {p : Program} {c : Cursor} (block : Block p c)
-    {α : Type} (observe : α → FastStore → Option Cursor → Expr → α) (log : α) (left : Nat) (s : State)
+theorem run_append {p : Program} {c : Cursor} (block : Block p c)
+    {α : Type} (gate : α → Nat → Option α) (observe : α → FastStore → Option Cursor → Expr → α) (log : α) (left : Nat) (s : State)
     (cur : s.cursor = some c) (r : FastStore) (rel : r.Models s.regs) {a : State} {n : Nat}
     (pre : replay p a (List.replicate n .advance) = some s) :
-    let out := run observe block r log n left
+    let out := runWith gate observe block r log n left
     ∃ regs, out.regs.Models regs ∧ replay p a (List.replicate out.steps .advance) =
       some {s with cursor := some out.pos, regs} := by
   induction block generalizing log left s r n <;> cases left <;>
-    try exact ⟨s.regs, rel, by simpa [run, ← cur] using pre⟩
+    try exact ⟨s.regs, rel, by simpa [runWith, ← cur] using pre⟩
+  case check.succ c id tail ih k =>
+    simp only [runWith]
+    split <;> first | exact ih _ (k+1) s cur r rel pre | exact ⟨s.regs, rel, by simpa [← cur] using pre⟩
   case hop.succ src d count cost ok tail ih k =>
     exact ih log (k+1-cost) {s with cursor := some d} rfl r rel (extend pre (ok s cur))
   case write.succ c slot e ok tail ih k =>
@@ -66,14 +35,14 @@ private theorem run_append {p : Program} {c : Cursor} (block : Block p c)
     simp [replay, transition, cur, fetch, op, execute, rel.eval]
   case branch.succ c e alt ok yes no iy ino k =>
     obtain ⟨ins, fetch, op⟩ := Option.map_eq_some.mp ok
-    simp only [run]
+    simp only [runWith]
     split <;> rename_i h <;> simp [rel.eval] at h
     · apply iy (observe log r (some c) e) k {s with cursor := some {c with pc := c.pc+1}} rfl r rel
       simp [List.replicate_succ', replay_append, pre, replay, transition, cur, fetch, op, execute, h]
     · apply ino (observe log r (some c) e) k {s with cursor := some {c with pc := alt}} rfl r rel
       simp [List.replicate_succ', replay_append, pre, replay, transition, cur, fetch, op, execute, h]
 
-/-- From matching sparse search registers and VM state, the returned count
+/-- From matching dense or sparse search registers and VM state, the returned count
 of ordinary advances replays to the same exit with the same register reads.
 This also holds for an arbitrary observer and a partial block traversal. -/
 theorem run_sound {p : Program} {c : Cursor} (block : Block p c)
@@ -82,11 +51,7 @@ theorem run_sound {p : Program} {c : Cursor} (block : Block p c)
     let out := run observe block r log 0 left
     ∃ regs, out.regs.Models regs ∧ replay p s (List.replicate out.steps .advance) =
       some {s with cursor := some out.pos, regs} :=
-  run_append block observe log left s cur r rel (a := s) (n := 0) rfl
-
-/-- Nodes are compiled in reverse order. An unresolved or backwards edge
-ends this block, so even an untrusted cyclic program builds a finite DAG. -/
-abbrev Table (p : Program) := Array (Option ((c : Cursor) × Block p c))
+  run_append block (fun x _ => some x) observe log left s cur r rel (a := s) (n := 0) rfl
 
 private def link (p : Program) (g : Graph) (table : Table p) (c : Cursor) : Block p c :=
   match table[g.vertex c]?.join with
@@ -122,14 +87,14 @@ def checked (p : Program) (g : Graph) (table : Table p) (c : Cursor) (op : Op) :
     | _ => none
   else none
 
-def compile (p : Program) (g : Graph) (barrier : Node → Bool) : Table p := Id.run do
+def compile (p : Program) (g : Graph) (barrier : Node → Bool) (gated := false) : Table p := Id.run do
   let mut table : Table p := Array.mkArray g.nodes.size none
   for j in [:g.nodes.size] do
     let i := g.nodes.size-1-j
     let n := g.nodes[i]!
     if barrier n then continue
     if let some block := checked p g table n.pos n.ins.op then
-      table := table.set! i (some ⟨n.pos, block⟩)
+      table := table.set! i (some ⟨n.pos, if gated then .check i block else block⟩)
   return table
 
 end Clannad.BigStep
