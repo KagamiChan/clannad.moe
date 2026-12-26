@@ -867,8 +867,8 @@ theorem monitor_sound {o : Observation} {skip : Bool} {keys : List Nat}
         | none => skip
         | some (u,i) => o.matches u (.choose i)) = true) := by
   have cert := ok
-  simp only [checkExclusion,Bool.and_eq_true,List.all_eq_true] at cert
-  rcases invariant ok run (init entry r names cert.1.2) (by simp [Avoids,Picked]) with dead | ord | ⟨z,hz,m⟩
+  simp only [checkExclusion,checkFrames,Bool.and_eq_true,List.all_eq_true] at cert
+  rcases invariant ok run (init entry r names cert.2.1) (by simp [Avoids,Picked]) with dead | ord | ⟨z,hz,m⟩
   · exact absurd onPath (Bool.eq_false_iff.mp (dead.1 c pos))
   · suffices ∀ {ys n}, Ordered #[#[{o with action := none}]] ys n → n = 0 from Nat.one_ne_zero (this ord) |>.elim
     intro ys n h
