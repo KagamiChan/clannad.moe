@@ -145,8 +145,11 @@ def picked (c : Catalog) (cp : Checkpoint) (n : Guide.Node) : Bool :=
   cp.memory.current.any fun (s,i) =>
     (c.goals[n.id]?.getD #[]).any fun o => s.cursor == some o.cursor && o.action == some (.choose i)
 
-def report (id : String) (r : Check String) : Finding :=
-  match r with
+/-- Delay each check until its row is requested. Only gap refresh narrows
+the selection. The initial and final reports evaluate every scoped row. -/
+def pushReport (rows : Array Finding) (wanted : String → Bool) (id : String)
+    (check : Unit → Check String) : Array Finding :=
+  if !wanted id then rows else rows.push <| match check () with
   | .ok message => finding "routeGuidance" id "PASS" message none
   | .error (status, message) => finding "routeGuidance" id status message none
 

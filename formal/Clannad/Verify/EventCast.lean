@@ -333,7 +333,8 @@ private def combo (ev : Evidence) (links : Guide.OptionLinks) : Check String := 
   witness ev.db #[lunch.id,guardCard.id] #[(← branch ev.c guardCard false).id] #[bonus.id]
   return "checked Koumura's combo contribution with and without the prior clear"
 
-def findings (ev : Evidence) (table : Guide.Menus) (sectionId : Option String) : Array Finding := Id.run do
+def findings (ev : Evidence) (table : Guide.Menus) (sectionId : Option String)
+    (wanted : String → Bool := fun _ => true) : Array Finding := Id.run do
   let some links := table.optionLinks | return #[]
   let chapter := sectionId.bind (ev.c.chapters[·]?)
   let groups := chapter.toArray.flatMap fun ch => ch.nodes.flatMap fun n =>
@@ -341,18 +342,18 @@ def findings (ev : Evidence) (table : Guide.Menus) (sectionId : Option String) :
   let mut rows := #[]
   if sectionId.all (fun s => s == links.Spell.sectionId || s == links.FakeGF.sectionId) ||
       groups.any (·.graduationGuest == some .schoolTransfer) then
-    rows := rows.push (report "cast/spell" (spell ev links))
+    rows := pushReport rows wanted "cast/spell" (fun _ => (spell ev links))
   if sectionId.all (fun s => s == links.Storage.sectionId || s == links.Spell.sectionId) ||
       groups.any (fun g => (g.participants.getD #[]).any (fun k => k == "nagisa" || k == "fuko")) then
-    rows := rows.push (report "cast/storage" (storage ev links))
+    rows := pushReport rows wanted "cast/storage" (fun _ => (storage ev links))
   let team := chapter.all (fun ch => ch.nodes.any (·.eventMark == some "Basketball"))
-  if team then rows := rows.push (report "cast/basketball" (basketball ev table))
+  if team then rows := pushReport rows wanted "cast/basketball" (fun _ => (basketball ev table))
   if team || sectionId == some links.Graduation.sectionId then
-    rows := rows.push (report "cast/guests" (guests ev links))
+    rows := pushReport rows wanted "cast/guests" (fun _ => (guests ev links))
   if sectionId.all (· == links.Graduation.sectionId) then
-    rows := rows.push (report "cast/story" (story ev links))
+    rows := pushReport rows wanted "cast/story" (fun _ => (story ev links))
   if sectionId.all (· == links.«64HIT».sectionId) then
-    rows := rows.push (report "cast/combo" (combo ev links))
+    rows := pushReport rows wanted "cast/combo" (fun _ => (combo ev links))
   return rows
 
 end Clannad.Verify.RouteGuidance.EventCast

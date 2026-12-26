@@ -73,38 +73,27 @@ private def isAchievementBlock (code : Array Instr) (pc flag aggCounter aggFlag 
     guardOk && setOk && incOk && aggGuardOk && aggSetOk
   else false
 
-/-- Collect all cursors where `G[flag]` is set to literal `1`. -/
-private def flagOneWriteSites (p : Program) (flag : Nat) : Array Cursor := Id.run do
-  let mut sites : Array Cursor := #[]
-  let slot : Slot := ⟨.g, flag⟩
-  for scene in p.scenes do
-    let code := scene.code
-    for pc in [:code.size] do
-      if code[pc]!.op == .set slot (.lit 1) then
-        sites := sites.push ⟨scene.id, pc⟩
-  return sites
+/-- Index global assignments once in scene/PC order. Retain the original
+code for guarded blocks, including when two scene records share an ID. -/
+private abbrev FlagWrites := Std.HashMap Nat (Array (Cursor × Array Instr))
 
-/-- Collect all cursors where `G[flag]` is written with any value. -/
-private def flagAnyWriteSites (p : Program) (flag : Nat) : Array Cursor := Id.run do
-  let mut sites : Array Cursor := #[]
-  let slot : Slot := ⟨.g, flag⟩
+private def indexWrites (p : Program) : FlagWrites := Id.run do
+  let mut writes : FlagWrites := {}
   for scene in p.scenes do
     let code := scene.code
-    for pc in [:code.size] do
-      match code[pc]!.op with
-      | .set dst _ => if dst == slot then sites := sites.push ⟨scene.id, pc⟩
-      | _ => pure ()
-  return sites
+    for h : pc in [:code.size] do
+      let .set ⟨.g, flag⟩ _ := code[pc].op | continue
+      writes := writes.alter flag fun old => some ((old.getD #[]).push (⟨scene.id, pc⟩, code))
+  return writes
 
-/-- Collect all guarded Steam achievement write-sites matching `isAchievementBlock`. -/
-private def guardedAchievementSites (p : Program) (flag aggCounter aggFlag totalOthers : Nat) : Array Cursor := Id.run do
-  let mut sites : Array Cursor := #[]
-  for scene in p.scenes do
-    let code := scene.code
-    for pc in [:code.size] do
-      if isAchievementBlock code pc flag aggCounter aggFlag totalOthers then
-        sites := sites.push ⟨scene.id, pc⟩
-  return sites
+private def flagOneWriteSites (writes : FlagWrites) (flag : Nat) : Array Cursor :=
+  (writes[flag]?.getD #[]).filterMap fun (pos, code) =>
+    if code[pos.pc]!.op == .set ⟨.g, flag⟩ (.lit 1) then some pos else none
+
+private def guardedAchievementSites (writes : FlagWrites) (flag aggCounter aggFlag totalOthers : Nat) :
+    Array Cursor :=
+  (writes[flag]?.getD #[]).filterMap fun (pos, code) =>
+    if isAchievementBlock code pos.pc flag aggCounter aggFlag totalOthers then some pos else none
 
 /-- Collect all `G[aggCounter]` write-sites and inspect whether each is a valid
 achievement increment feeding `G[aggFlag]`. -/
@@ -359,7 +348,7 @@ private def verifyOptionControlsAchievement (p : Program) (c : Catalog) (tid : S
               return g.cursor.pc
   throw s!"option {tid} does not uniquely control G[{flag}] write-site scene {site.scene}:{site.pc}"
 
-private def verifySteamAchievements (p : Program) (c : Catalog) (saveData : Guide.SaveData)
+private def verifySteamAchievements (writes : FlagWrites) (p : Program) (c : Catalog) (saveData : Guide.SaveData)
     (scan : SaveCorpusScan) : Array Finding := Id.run do
   let mut rows : Array Finding := #[]
   let achs := saveData.achievements
@@ -395,7 +384,7 @@ private def verifySteamAchievements (p : Program) (c : Catalog) (saveData : Guid
         if !c.nodes.contains nid then
           rows := pushChecked rows (finding "steamAchievement" rowId "ERROR" s!"unknown guide node {nid}" none)
         else
-          let sites := guardedAchievementSites p a.flag aggCounter aggFlag totalOthers
+          let sites := guardedAchievementSites writes a.flag aggCounter aggFlag totalOthers
           if sites.size != 1 then
             rows := pushChecked rows (finding "steamAchievement" rowId "ERROR"
               s!"expected 1 guarded write-site for G[{a.flag}], found {sites.size}" none)
@@ -412,7 +401,7 @@ private def verifySteamAchievements (p : Program) (c : Catalog) (saveData : Guid
         if !c.nodes.contains tid then
           rows := pushChecked rows (finding "steamAchievement" rowId "ERROR" s!"unknown guide target {tid}" none)
         else
-          let sites := guardedAchievementSites p a.flag aggCounter aggFlag totalOthers
+          let sites := guardedAchievementSites writes a.flag aggCounter aggFlag totalOthers
           if sites.size != 1 then
             rows := pushChecked rows (finding "steamAchievement" rowId "ERROR"
               s!"expected 1 guarded write-site for G[{a.flag}], found {sites.size}" none)
@@ -443,7 +432,7 @@ private def verifySteamAchievements (p : Program) (c : Catalog) (saveData : Guid
         if req == 0 then
           rows := pushChecked rows (finding "steamAchievement" rowId "ERROR" "requiredOrbs must be positive" none)
         else
-          let sites := guardedAchievementSites p a.flag aggCounter aggFlag totalOthers
+          let sites := guardedAchievementSites writes a.flag aggCounter aggFlag totalOthers
           let in9079 := sites.filter (·.scene == 9079)
           if sites.size != 1 || in9079.size != 1 then
             rows := pushChecked rows (finding "steamAchievement" rowId "ERROR"
@@ -522,7 +511,7 @@ private def verifySteamAchievements (p : Program) (c : Catalog) (saveData : Guid
             s!"verified all {aggSites.size} G[{a.flag}] write-sites across {distinctScenes} scenes (2 in seen9079) with guard G[{aggCounter}]=={totalOthers}" none)
   return rows
 
-private def verifySaveTargets (p : Program) (c : Catalog) (saveData : Guide.SaveData)
+private def verifySaveTargets (writes : FlagWrites) (c : Catalog) (saveData : Guide.SaveData)
     (scan : SaveCorpusScan) : Array Finding := Id.run do
   let mut rows : Array Finding := #[]
   for t in saveData.bindings.targets do
@@ -531,7 +520,7 @@ private def verifySaveTargets (p : Program) (c : Catalog) (saveData : Guide.Save
       continue
     for f in t.both.getD #[] do
       let rowId := s!"{t.id}/G{f}"
-      let sites := flagOneWriteSites p f
+      let sites := flagOneWriteSites writes f
       if sites.isEmpty then
         rows := rows.push (finding "saveTarget" rowId "ERROR" s!"no VM write-site setting G[{f}] := 1" none)
       else
@@ -545,7 +534,7 @@ private def verifySaveTargets (p : Program) (c : Catalog) (saveData : Guide.Save
         rows := rows.push (finding "saveTarget" rowId "ERROR"
           s!"target {t.id} has steam=true without a matching target achievement in steam-achievements.json" none)
       | some a =>
-        let sites := flagOneWriteSites p a.flag
+        let sites := flagOneWriteSites writes a.flag
         if sites.isEmpty then
           rows := rows.push (finding "saveTarget" rowId "ERROR"
             s!"no VM write-site setting Steam flag G[{a.flag}] := 1" none)
@@ -555,7 +544,7 @@ private def verifySaveTargets (p : Program) (c : Catalog) (saveData : Guide.Save
             (checkCoOccurrence scan a.flag t.id false))
     for f in t.realLive.getD #[] do
       let rowId := s!"{t.id}/realLive/G{f}"
-      let sites := flagAnyWriteSites p f
+      let sites := (writes[f]?.getD #[]).map Prod.fst
       if isRealLiveOnlyTargetFlag t.id f then
         if !sites.isEmpty then
           rows := rows.push (finding "saveTarget" rowId "ERROR"
@@ -710,7 +699,7 @@ private def verifyCombo (p : Program) (c : Catalog) (db : Corpus) (target : Stri
   unless earned.all id && skipped.all id do missingSave "missing a taken or skipped combo bonus"
   return s!"checked {pairs} sibling pairs and both outcomes of {gates.size} bonuses of {bonus} hits"
 
-private def verifySaveEvents (p : Program) (c : Catalog) (saveData : Guide.SaveData)
+private def verifySaveEvents (writes : FlagWrites) (p : Program) (c : Catalog) (saveData : Guide.SaveData)
     (db : Corpus) (scan : SaveCorpusScan) : Array Finding := Id.run do
   let mut rows : Array Finding := #[]
   for expectedKey in #["Master", "64HIT"] do
@@ -727,7 +716,7 @@ private def verifySaveEvents (p : Program) (c : Catalog) (saveData : Guide.SaveD
       rows := rows.push (finding "saveEvent" s!"{ev.key}/steam" "ERROR"
         s!"event {ev.key} target {ev.target} has no matching Steam achievement" none)
     | some a =>
-      let sites := flagOneWriteSites p a.flag
+      let sites := flagOneWriteSites writes a.flag
       if sites.isEmpty then
         rows := rows.push (finding "saveEvent" s!"{ev.key}/steam" "ERROR"
           s!"no VM write-site for Steam flag G[{a.flag}]" none)
@@ -737,7 +726,7 @@ private def verifySaveEvents (p : Program) (c : Catalog) (saveData : Guide.SaveD
           (checkCoOccurrence scan a.flag ev.target true))
     for f in ev.both.getD #[] ++ ev.realLive.getD #[] do
       let rowId := s!"{ev.key}/G{f}"
-      let sites := flagOneWriteSites p f
+      let sites := flagOneWriteSites writes f
       if sites.isEmpty then
         rows := rows.push (finding "saveEvent" rowId "ERROR" s!"no VM write-site setting G[{f}] := 1" none)
       else
@@ -923,7 +912,7 @@ private def verifyRapCycle (p : Program) (c : Catalog) (cl : SaveClear)
       versions := versions.push song
   return s!"verified initial recording, early returns, both answers and wrap across {versions.size} versions"
 
-private def verifySaveClears (p : Program) (c : Catalog) (saveData : Guide.SaveData)
+private def verifySaveClears (writes : FlagWrites) (p : Program) (c : Catalog) (saveData : Guide.SaveData)
     (db : Corpus) (scan : SaveCorpusScan) : Array Finding := Id.run do
   let mut rows : Array Finding := #[]
   rows := rows.push (saveEvidence "school/overwrite" (verifySchoolEnding p c db saveData.bindings))
@@ -1017,7 +1006,7 @@ private def verifySaveClears (p : Program) (c : Catalog) (saveData : Guide.SaveD
         if enabled.isEmpty then
           rows := rows.push (finding "saveClear" rowId "ERROR" "spend clear entry has empty enables list" none)
         else
-          let spendSites := flagOneWriteSites p cl.flag
+          let spendSites := flagOneWriteSites writes cl.flag
           if spendSites.isEmpty then
             rows := rows.push (finding "saveClear" rowId "ERROR" s!"no VM write-site setting spend flag G[{cl.flag}] := 1" none)
           else
@@ -1064,7 +1053,7 @@ private def verifySaveClears (p : Program) (c : Catalog) (saveData : Guide.SaveD
                 unless clears.any (fun x => x.flag == ef && x.kind == .orb) do
                   enableErr := some s!"enabled flag G[{ef}] is not declared as kind='orb' in clears"
                   break
-                let efSites := flagOneWriteSites p ef
+                let efSites := flagOneWriteSites writes ef
                 if efSites.isEmpty then
                   enableErr := some s!"enabled orb flag G[{ef}] has no VM write-site"
                   break
@@ -1105,7 +1094,7 @@ private def verifySaveClears (p : Program) (c : Catalog) (saveData : Guide.SaveD
       else if ends.any (!c.nodes.contains ·) then
         rows := rows.push (finding "saveClear" rowId "ERROR" s!"replay clear entry references unknown ending in {ends}" none)
       else
-        let sites := flagOneWriteSites p cl.flag
+        let sites := flagOneWriteSites writes cl.flag
         let hasReplayMenu := sites.any fun pos =>
           match p.scenes.find? (·.id == pos.scene) with
           | none => false
@@ -1181,10 +1170,11 @@ def saveBindingsFindings (p : Program) (c : Catalog) (saveData : Guide.SaveData)
       watchedOneFlags := watchedOneFlags.insert cl.flag
       for eid in cl.endings.getD #[] do watchedCards := watchedCards.insert eid
   let scan := scanSaveCorpus watchedCards watchedOneFlags watchedCounters orbAchFlags spendPairs db
-  let achRows := verifySteamAchievements p c saveData scan
-  let targetRows := verifySaveTargets p c saveData scan
-  let eventRows := verifySaveEvents p c saveData db scan
-  let clearRows := verifySaveClears p c saveData db scan
+  let writes := indexWrites p
+  let achRows := verifySteamAchievements writes p c saveData scan
+  let targetRows := verifySaveTargets writes c saveData scan
+  let eventRows := verifySaveEvents writes p c saveData db scan
+  let clearRows := verifySaveClears writes p c saveData db scan
   return achRows ++ targetRows ++ eventRows ++ clearRows
 
 end Clannad.Verify

@@ -192,18 +192,19 @@ end RouteGuidance
 
 open RouteGuidance in
 def routeGuidanceFindings (p : Program) (g : Solver.Graph) (c : Catalog)
-    (book : Array Guide.Section) (table : Guide.Menus) (db : Corpus) (sectionId : Option String) : Array Finding := Id.run do
+    (book : Array Guide.Section) (table : Guide.Menus) (db : Corpus) (sectionId : Option String)
+    (wanted : String → Bool := fun _ => true) : Array Finding := Id.run do
   let ev : RouteGuidance.Evidence := ⟨p, g, c, db⟩
-  let mut rows := EventCast.findings ev table sectionId ++ EndingGuidance.findings ev table sectionId
+  let mut rows := EventCast.findings ev table sectionId wanted ++ EndingGuidance.findings ev table sectionId wanted
   for ch in book do
     for n in ch.nodes do
       let some spec := n.routeGuidance | continue
       -- A single declaration also owns the earlier encounter-only note.
       if let .encounter help meet alt := spec then
         if sectionId.all (· == alt.sectionId) then
-          rows := rows.push (report alt.nodeId (encounter ev n help meet alt true))
+          rows := pushReport rows wanted alt.nodeId (fun _ => (encounter ev n help meet alt true))
       unless sectionId.all (· == ch.sectionId) do continue
-      rows := rows.push (report n.id (match spec with
+      rows := pushReport rows wanted n.id (fun _ => (match spec with
         | .sequence ending => sequence ev n ending
         | .encounter help meet alt => encounter ev n help meet alt false
         | .conditionalEntry via => conditionalEntry ev n via))
