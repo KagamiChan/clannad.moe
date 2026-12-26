@@ -1,6 +1,7 @@
 import Clannad.PromptAnchor
 import Clannad.MenuOutcome
 import Clannad.MenuPartition
+import Clannad.MenuAvailability
 import Clannad.AutoDag
 import Clannad.MenuCycles
 import Clannad.Hidden
@@ -1320,16 +1321,81 @@ private def partitionErrors (p : Program) (c : Catalog) (table : Guide.Menus) :
       errors := errors.push (fail s!"{pos.scene}:{pos.pc}" "cannot separate logical menu scopes")
   return errors
 
-/-- Verify conditional menu availability, alternate prompt conditions,
-sibling `live-choice` mutual exclusivity, and node availability predicates
-against the Siglus VM replay corpus. -/
-def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (db : Corpus) :
+private def certifyDecision (p : Program) (g : Graph) (c : Catalog) (guard : Guide.ScriptGuard)
+    (context : Option Guide.ScriptGuard) (f : Guide.ConditionFormula) : Bool := Id.run do
+  let .ok scene := sceneId guard.scene | return false
+  let .ok pos := atLine p scene guard.line | return false
+  let .ok test := sourceGuard p guard | return false
+  let .ok scope := context.mapM (sourceGuard p) | return false
+  return MenuAvailability.certify p g c [pos] scope.toList f (.decision test)
+
+private def certifyPrompt (p : Program) (g : Graph) (c : Catalog) (positions : Array Cursor)
+    (scope : Option (Expr × Bool)) (alts : Array Guide.AlternatePrompt)
+    (a : Guide.AlternatePrompt) : Bool := Id.run do
+  let source := fun (z : Guide.AlternatePrompt) => do
+    let sc ← sceneId z.promptSource.scene
+    atLine p sc z.promptSource.line
+  let .ok src := source a | return false
+  if a.promptSource.trailingSilence.isSome then return false
+  let mut room := []
+  let mut gate := none
+  if let some r := a.returnGuard then
+    if r.disjunct.isSome || r.conjunct.isSome || scope.isSome then return false
+    let .ok scene := sceneId r.scene | return false
+    let .ok pos := atLine p scene r.line | return false
+    let .ok test := sourceGuard p r | return false
+    gate := some (pos,test)
+    let paired := alts.filter (·.returnGuard.isSome)
+    unless paired.size == 2 && paired.any (·.returnGuard == some {r with taken := !r.taken}) do
+      return false
+    let .ok sources := paired.mapM source | return false
+    room := sources.toList
+  return MenuAvailability.certify p g c (positions.toList ++ gate.toList.map Prod.fst)
+    scope.toList a.availability (.prompt src room gate)
+
+private def certifyNode (p : Program) (g : Graph) (c : Catalog) (spec : Guide.NodeAvailability) :
+    Bool := Id.run do
+  let clauses := match spec.availability with
+    | .all items => if spec.guards.size > 1 then items else #[spec.availability]
+    | _ => #[spec.availability]
+  unless clauses.size == spec.guards.size do return false
+  for h in spec.guards, f in clauses do
+    unless certifyDecision p g c h.source h.scope f do return false
+  if let some id := spec.target then
+    let sites := sitesFor c id
+    return !sites.isEmpty && sites.all fun z =>
+      MenuAvailability.certify p g c [z.site.cursor] (z.site.scope.toList ++ z.site.branch.toList)
+        spec.availability
+  return true
+
+private abbrev Variant := String × Cursor × Option (Expr × Bool) × Option Guide.ConditionFormula
+
+private def certifySiblings (p : Program) (g : Graph) (c : Catalog)
+    (rows : Array Variant) (positions : Array Cursor) : Bool := Id.run do
+  for (_,_,scope,f) in rows, i in [:rows.size] do
+    for (_,_,other,h) in rows.extract (i+1) rows.size do
+      let some a := f | return false
+      let some b := h | return false
+      unless MenuAvailability.certify p g c positions.toList (scope.toList ++ other.toList)
+          (.not (.all #[a,b])) do return false
+  return true
+
+/-- Structure-only checks shared with the dispatch and partition mutation tests. -/
+def menuStructureErrors (p : Program) (c : Catalog) (table : Guide.Menus) :
     Array Finding := Id.run do
   let mut rows := partitionErrors p c table
   if let .error why := certifyHiddenDispatch p table then
     rows := rows.push (finding "hiddenMenu" "dispatch" "ERROR" why none)
   if let .error why := certifyQuiz p c table then
     rows := rows.push (finding "hiddenMenu" "shrinkingQuiz" "ERROR" why none)
+  return rows
+
+/-- Certify prerequisites and exclusive variants on all VM plays.
+Keep concrete contradictions and both sides of every replay obligation. -/
+def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (db : Corpus) :
+    Array Finding := Id.run do
+  let mut jobs : Array (Nat × (Program → Graph → Bool)) := #[]
+  let mut rows := menuStructureErrors p c table
   for m in table.bindings do
     let suffix := m.scope.map (fun g => s!"/{g.scene}:{g.line}/{g.taken}") |>.getD ""
     let id := s!"{m.scriptMenuId}/{m.parentId}{suffix}"
@@ -1346,6 +1412,8 @@ def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (
       match validateFormulaRefs c f with
       | .error why => rows := rows.push (finding "menuAvailability" id "ERROR" why none)
       | .ok () =>
+        jobs := jobs.push (rows.size,fun p g =>
+          MenuAvailability.certify p g c [pos] scope.toList f)
         if visits.isEmpty then
           rows := rows.push (finding "menuAvailability" id "EVIDENCE_GAP"
             "no scoped replay reached this menu binding" none)
@@ -1381,6 +1449,8 @@ def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (
           rows := rows.push (finding "menuAvailability" altId "ERROR" why none)
           continue
         let .ok matchesAlt := matcher | continue
+        jobs := jobs.push (rows.size,fun p g =>
+          certifyPrompt p g c altPositions scope alts alt)
         if let some g := alt.returnGuard then
           let row := checkAvailabilityGuard p db "menuAvailability" altId g none alt.availability
           if row.status != "PASS" then
@@ -1398,7 +1468,7 @@ def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (
   let siblingParents := (byParent.toArray.filter fun (_, bs) =>
     bs.size > 1 && bs.any fun m => m.availability.isSome || m.scope.isSome).qsort fun a b => a.1 < b.1
   for (parentId, group) in siblingParents do
-    let mut prepared : Array (String × Cursor × Option (Expr × Bool) × Option Guide.ConditionFormula) := #[]
+    let mut prepared : Array Variant := #[]
     let mut prepError : Option String := none
     for m in group do
       let suffix := m.scope.map (fun g => s!"/{g.scene}:{g.line}/{g.taken}") |>.getD ""
@@ -1432,6 +1502,7 @@ def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (
           if scopeMatches scope v.regs && avail.all (evalFormula v.events ·) then some label else none
         if matching.size > 1 && overlap.isNone then
           overlap := some (matching, v.hit)
+    jobs := jobs.push (rows.size,fun p g => certifySiblings p g c prepared cursors)
     if let some (matching, hit) := overlap then
       rows := rows.push (finding "menuExclusivity" parentId "ERROR"
         s!"sibling variants {String.intercalate ", " matching.toList} matched simultaneously on trace {hit.trace} step {hit.start}" (some hit.stop))
@@ -1444,7 +1515,17 @@ def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (
   -- Node-level availability predicates (from menus.json nodes).
   let nodeEntries := table.nodeAvailability.toArray.qsort fun a b => a.1 < b.1
   for (nodeId, spec) in nodeEntries do
+    jobs := jobs.push (rows.size,fun p g => certifyNode p g c spec)
     rows := rows.push (nodeAvailabilityFinding p c db nodeId spec)
+  -- Keep the hot PC directory local and avoid nested waits inside worker pools.
+  unless jobs.isEmpty do
+    let program := MenuAvailability.localIndex p
+    let graph := buildGraph program #[]
+    for (i,job) in jobs do
+      let row := rows[i]!
+      if row.status != "ERROR" && !job program graph then
+        rows := rows.set! i (finding row.kind row.id "ERROR"
+          "cannot certify availability against the VM paths and scoped choice history" none)
   return rows
 
 end Clannad.Verify

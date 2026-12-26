@@ -799,9 +799,39 @@ private def formulaForkTests (c : Verify.Catalog) : Test Unit := do
   let redirect := flat (sc.code.set! 4326 {ins with op := .test e (dst+1)})
   expect (rejected redirect gate) "empty corpus hid a changed VM branch destination"
 
+private def menuAvailabilityTests (c : Verify.Catalog) (table : Guide.Menus) : Test Unit := do
+  let rows := fun p menus => Verify.menuAvailabilityFindings p c menus {}
+  let base := rows program table
+  expect (base.size == 45 && base.all (·.status == "EVIDENCE_GAP"))
+    "availability certificates must still require witnesses"
+  let some left := table.bindings.find? (·.scriptMenuId == "5422:406") | throw "missing variant"
+  let some right := table.bindings.find? (·.scriptMenuId == "5422:816") | throw "missing sibling"
+  let some room := table.bindings.find? (·.scriptMenuId == "6428:769") | throw "missing room"
+  let some node := table.nodeAvailability["apr24_0250"]? | throw "missing decision"
+  let rejected := fun p ms =>
+    let menus := {table with bindings := ms, nodeAvailability := ({} : Std.HashMap String Guide.NodeAvailability).insert "apr24_0250" node}
+    let errors := (rows p menus).filter (·.status == "ERROR")
+    fun id => errors.any (·.id == id)
+  let overlap := rejected program #[left,{right with availability := left.availability}]
+  expect (overlap "5422:816/apr22_0530" && overlap "apr22_0530")
+    "empty corpus accepted a false prerequisite or simultaneous sibling match"
+  let some #[a,b] := room.alternatePrompts | throw "missing return prompts"
+  let alt := "6428:769/nagisa_0300/altPrompt/0"
+  for bad in [{a with returnGuard := b.returnGuard},{a with promptSource := b.promptSource}] do
+    expect (rejected program #[{room with alternatePrompts := some #[bad,b]}] alt)
+      "empty corpus accepted a swapped return arm or source"
+  for (sc,pc,op,id) in [(5422,130,Op.go 131,"5422:406/apr22_0530"),
+      (6428,1174,.test (.bin .eq (.read ⟨.f,630⟩) (.lit 0)) 1344,alt),
+      (6428,1341,.go 1343,alt),(424,65,.test (.lit 1) 133,"apr24_0250")] do
+    let some scene := program.findScene? sc | throw "missing availability scene"
+    let code := scene.code.set! pc {scene.code[pc]! with op}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sc then {scene with stream := .flat code} else s}
+    expect (rejected mutant #[left,right,room] id) s!"empty corpus accepted availability bypass {sc}:{pc}"
+
 private def hiddenDispatchTests (c : Verify.Catalog) (table : Guide.Menus) : Test Unit := do
   let statuses := fun p menus =>
-    ((Verify.menuAvailabilityFindings p c menus {}).filter fun row =>
+    ((Verify.menuStructureErrors p c menus).filter fun row =>
       row.kind == "hiddenMenu" && row.id == "dispatch").map (·.status)
   expect (statuses program table == #[]) "valid hidden dispatch required a witness"
   let other := table.hidden.filter fun h => h.scene != "seen7500.ss"
@@ -830,7 +860,7 @@ private def hiddenDispatchTests (c : Verify.Catalog) (table : Guide.Menus) : Tes
 
 private def quizTests (c : Verify.Catalog) (table : Guide.Menus) : Test Unit := do
   let rows := fun p catalog menus =>
-    (Verify.menuAvailabilityFindings p catalog menus {}).filter fun row =>
+    (Verify.menuStructureErrors p catalog menus).filter fun row =>
       row.kind == "hiddenMenu" && row.id == "shrinkingQuiz"
   let rejected := fun p catalog menus => (rows p catalog menus).map (·.status) == #["ERROR"]
   expect (rows program c table).isEmpty "quiz certificate needs no corpus"
@@ -857,7 +887,7 @@ private def quizTests (c : Verify.Catalog) (table : Guide.Menus) : Test Unit := 
 private def menuPartitionTests (book : Array Guide.Section) (c : Verify.Catalog)
     (table : Guide.Menus) : Test Unit := do
   let rejected := fun p catalog menus =>
-    (Verify.menuAvailabilityFindings p catalog menus {}).any fun row =>
+    (Verify.menuStructureErrors p catalog menus).any fun row =>
       row.kind == "menuPartition" && row.status == "ERROR"
   expect (!rejected program c table) "valid menu partition required a corpus"
   -- Both retry cards now name the first round. Rebuild the catalog so that
@@ -1317,6 +1347,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   eventGrantTests c
   graduationTests c sections
   quizTests c table
+  menuAvailabilityTests c table
   hiddenDispatchTests c table
   menuPartitionTests sections c table
   endingBindingTests c sections table

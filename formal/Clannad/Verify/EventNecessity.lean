@@ -34,7 +34,7 @@ abbrev Values := Array (Option Int)
 def read (keys : List Nat) (regs : Values) (r : Slot) : Option Int :=
   if r.bank == .f then (regs[keys.indexOf r.index]?).join else none
 
-private def write (keys : List Nat) (regs : Values) (r : Slot) (v : Option Int) : Values :=
+def write (keys : List Nat) (regs : Values) (r : Slot) (v : Option Int) : Values :=
   let i := keys.indexOf r.index
   if r.bank == .f then if h : i < regs.size then regs.set i v h else regs else regs
 
@@ -113,7 +113,7 @@ private def dest (g : Graph) (c : Cursor) : Op → Nat
   | .go j | .test _ j => g.vertex ⟨c.scene,j⟩
   | _ => g.nodes.size
 
-private def hot (live : Array Bool) (i : Nat) := live[i]?.getD false
+def hot (live : Array Bool) (i : Nat) := live[i]?.getD false
 
 private def edges (g : Graph) (live : Array Bool) (c : Cursor) (o : Op) : Bool :=
   match o with
@@ -155,7 +155,7 @@ def Dead (g : Graph) (live : Array Bool) (s : State) :=
   (∀ d, s.cursor = some d → hot live (g.vertex d) = false) ∧
   (∀ d ∈ s.stack, hot live (g.vertex d) = false)
 
-private theorem dead_step (ok : checkLive p g goals live = true) (dead : Dead g live s)
+theorem dead_step (ok : checkLive p g goals live = true) (dead : Dead g live s)
     (inside : s.cursor.isSome = true) (run : transition p s a = some t) :
     Dead g live t := by
   cases pos : s.cursor <;> simp [pos] at inside
@@ -207,7 +207,7 @@ theorem checkLive_sound {xs : History} (ok : checkLive p g goals live = true)
   have on := Array.all_eq_true_iff_forall_mem.mp (Bool.and_eq_true_iff.mp ok).1 _ mem
   simp [h.1 c pos] at on
 
-private def Agree (keys : List Nat) (vs : Values) (r : Store) :=
+def Agree (keys : List Nat) (vs : Values) (r : Store) :=
   vs.size = keys.length ∧ ∀ k v, read keys vs k = some v → r.read k = v
 
 private theorem uniqueIndex {keys : List Nat} {i j : Nat}
@@ -218,7 +218,7 @@ private theorem uniqueIndex {keys : List Nat} {i j : Nat}
   rw [eq] at a
   exact beq_iff_eq.mp (List.findIdx_of_getElem?_eq_some (p := (· == j)) a)
 
-private theorem write_ok {keys : List Nat} {vs : Values} {r : Store} {v : Option Int}
+theorem write_ok {keys : List Nat} {vs : Values} {r : Store} {v : Option Int}
     {n : Int} (h : Agree keys vs r) (k : Slot) (val : ∀ w, v = some w → n = w) :
     Agree keys (write keys vs k v) (r.write k n) := by
   constructor
