@@ -30,6 +30,21 @@ private def loops (op : Steam.Op) : Bool :=
 #guard loops (.jump ⟨"loop", 0⟩)
 #guard loops (.call ⟨"loop", 0⟩)
 
+-- A changing counter can reach the exit, including through repeated
+-- calls from one site after the previous invocation has returned.
+private def countsToThree (op : Steam.Op) : Bool :=
+  (compile #[⟨⟨"count", 0⟩, op, 1⟩,
+    ⟨⟨"count", 1⟩, .branch 1 .eq 3 ⟨"count", 0⟩, 2⟩,
+    ⟨⟨"count", 2⟩, .exit, 3⟩,
+    ⟨⟨"inc", 0⟩, .add 1 1, 1⟩, ⟨⟨"inc", 1⟩, .ret, 2⟩]).any fun p =>
+      (run p "count" [] [] ⟨"count", 2⟩).any fun t => t.regs.read (slot 1) == 3
+
+#guard countsToThree (.add 1 1)
+#guard countsToThree (.call ⟨"inc", 0⟩)
+#guard loops (.jump ⟨"loop", 1⟩)
+-- The branch always retries as the counter moves away from zero.
+#guard loops (.branch 1 .eq 0 ⟨"loop", 0⟩)
+
 -- A second visit after consuming an answer can legitimately exit.
 #guard (compile #[⟨⟨"retry", 0⟩, .menu 1 2, 1⟩,
     ⟨⟨"retry", 1⟩, .branch 1 .eq 1 ⟨"retry", 0⟩, 2⟩, ⟨⟨"retry", 2⟩, .exit, 3⟩]).any
