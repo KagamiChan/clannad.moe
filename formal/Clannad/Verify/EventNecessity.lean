@@ -852,4 +852,26 @@ theorem certify_sound {targets : List CardSite} (ok : certify p g targets d = tr
     (by rw [← (all target mem).1]; exact hit.1.1.2)
 
 end Entrance
+
+/-- Expose the last-visit component of the checked invariant at any live
+point. The action-free monitor observes visits but cannot consume a pick. -/
+theorem monitor_sound {o : Observation} {skip : Bool} {keys : List Nat}
+    (ok : checkExclusion p g #[]
+      {steps := #[#[{o with action := none}]], prior := some o, skipped := skip, keys} live fs = true)
+    {e : Entry} (entry : e ∈ p.entries) (r : Store) (names : NameMode)
+    (run : Run p {names,cursor := some ⟨e.scene,0⟩,regs := r.filter (·.1.bank == .g)} xs s)
+    (pos : s.cursor = some c) (onPath : live[g.vertex c]?.getD false = true) :
+    ∃ z ∈ fs, z.pc = g.vertex c ∧
+      (∀ k v, read keys z.regs k = some v → s.regs.read k = v) ∧
+      (z.ready = true → (match lastVisit #[o] xs with
+        | none => skip
+        | some (u,i) => o.matches u (.choose i)) = true) := by
+  have cert := ok
+  simp only [checkExclusion,checkFrames,Bool.and_eq_true,List.all_eq_true] at cert
+  rcases invariant ok run (init entry r names cert.2.1) (by simp [Avoids,Picked]) with dead | ord | ⟨z,hz,m⟩
+  · exact absurd onPath (Bool.eq_false_iff.mp (dead.1 c pos))
+  · suffices ∀ {ys n}, Ordered #[#[{o with action := none}]] ys n → n = 0 from Nat.one_ne_zero (this ord) |>.elim
+    intro ys n h
+    induction h <;> simp_all [atStep,Picked]
+  exact ⟨z,hz,by simpa [pos] using m.1,m.2.2.1.2,fun h => m.2.2.2.2.2 h o rfl⟩
 end Clannad.Verify.EventNecessity

@@ -2189,7 +2189,45 @@ private def hiddenOutcomeTests (book : Array Guide.Section) (table : Guide.Menus
   IO.ofExcept (expect (HiddenOutcome.arms changed j) "changed the pre-join segment")
   reject changed book {bindings := table.bindings.filter (·.scriptMenuId == "0424:249")} "hiddenMenu" "0424:249"
 
+open Verify in
+private def choiceHistoryTests : IO Unit := do
+  let answer : Slot := ⟨.f,0⟩
+  let flag : Slot := ⟨.f,1⟩
+  let eq := fun k => Expr.bin .eq (.read k) (.lit 1)
+  let make := fun v dst =>
+    let scene := Scene.mk 1 #[] (.flat #[
+      ⟨1,.menu answer #[⟨1,none⟩,⟨2,none⟩]⟩,
+      ⟨2,.test (eq answer) dst⟩, ⟨3,.set flag (.lit v)⟩,
+      ⟨4,.test (eq flag) 5⟩, ⟨5,.returnmenu⟩, ⟨6,.returnmenu⟩])
+    let bypass := Scene.mk 2 #[] (.flat #[⟨1,.jump 1 3⟩])
+    Program.mk [scene,bypass] #[⟨1,1,.lit 1⟩,⟨2,2,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  let check := fun (p : Program) (i : Nat) (taken skip bad : Bool) => do
+    let card : Guide.Node := {
+      id := "arm",kind := "selection",jumps := #[],routeBadges := #[],
+      choiceRef := some ⟨"test","pick"⟩,includesSkipped := some skip}
+    let ch : Guide.Section := {sectionId := "test",route := "",subgraphs := #[],nodes := #[card],edges := #[]}
+    let c : Catalog := {
+      sectionsByNode := ({} : Std.HashMap String String).insert "pick" "test"
+      goals := ({} : Std.HashMap String (Array Observation))
+        |>.insert "pick" #[⟨⟨1,0⟩,some (.choose i),none,none,0⟩]
+        |>.insert "arm" #[⟨⟨1,3⟩,none,some (eq flag,taken),none,0⟩] }
+    let rows ← historyFindings p c #[ch] {} {}
+    let status := if bad then "ERROR" else "EVIDENCE_GAP"
+    for kind in (if skip then ["choiceRef","includesSkipped"] else ["choiceRef"]) do
+      unless rows.any (fun r => r.kind == kind && r.id == "arm" && r.status == status) do
+        throw (IO.userError s!"empty history: expected {status} on {kind} for {i}/{taken}/{skip}")
+  let p := make 1 3
+  check p 1 true false false
+  check p 0 false true false
+  check p 0 true false true
+  check p 1 false false true
+  check p 0 false false true
+  check p 1 true true true
+  check (make 0 3) 0 false true true
+  check (make 1 2) 1 true false true
+
 def main (_args : List String) : IO Unit := do
+  choiceHistoryTests
   IO.ofExcept necessityTests
   IO.ofExcept plannerEntryTests
   IO.ofExcept plannerDispatchTests

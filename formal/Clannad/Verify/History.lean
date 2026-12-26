@@ -1,3 +1,4 @@
+import Clannad.ChoiceHistory
 import Clannad.GuideHistory
 import Clannad.Verify.Corpus
 import Clannad.Verify.Task
@@ -144,7 +145,7 @@ private def chapterChoices (p : Program) (c : Catalog) (ch : Guide.Section) (cor
 
 private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
     (proved : Proved) (choices : ChoiceResults) (cache : TracePrefixCache := #[])
-    (gapsOnly := false) : Array Finding := Id.run do
+    (graph : Option Graph := none) : Array Finding := Id.run do
   let lookup := historyLookup corpus
   let mut rows := #[]
   for n in ch.nodes do
@@ -163,7 +164,7 @@ private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (cor
         (if usesSchoolSave c n then "replayed both school choices through the accepted save, load and current test"
          else "replayed the current-run choice and checked the alternate guard outcome"))
       -- An undeclared bypass can produce an error, but never a gap.
-      if !gapsOnly || n.includesSkipped == some true then
+      if graph.isSome || n.includesSkipped == some true then
         let skipped := nodeSkipEvidence p c ch lookup proved n (some corpus) cache
         if let some row := skipFinding p c ch n (evidence.map (·.steps)) (skipped.map (·.steps)) then
           rows := rows.push row
@@ -194,7 +195,26 @@ private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (cor
       | none =>
         let evidence := conditionEvidence p c ch n ref choices lookup
         rows := rows.push (result "conditionRef" n.id (evidence.map (·.steps)))
-  return rows
+  let some g := graph | return rows
+  -- Fail closed when an in-scope binary choice card cannot be certified against
+  -- the VM, while preserving concrete corpus contradictions and witness gaps.
+  let mut failures : Std.HashSet String := {}
+  for n in ch.nodes do
+    if n.choiceRef.isSome && ChoiceHistory.audit p g c n == some false then
+      failures := failures.insert n.id
+  return rows.map fun row => Id.run do
+    if row.status == "ERROR" then return row
+    if row.kind == "conditionRef" then
+      let some ref := c.nodes[row.id]?.bind (·.conditionRef) | return row
+      for edge in ch.edges do
+        unless edge.fromId == row.id do continue
+        let some opt := c.nodes[edge.to]?.bind (·.choiceRef) | continue
+        if failures.contains edge.to || ref.sectionId != opt.sectionId ||
+            (ref.nodeId != opt.nodeId && !c.menuPairs.contains (ref.nodeId,opt.nodeId)) then
+          return finding row.kind row.id "ERROR" "condition lacks a consistent choice history" none
+    else if failures.contains row.id then
+      return finding row.kind row.id "ERROR" "cannot certify the last answer at the scoped guard" none
+    return row
 
 def launchChapterChoices (p : Program) (c : Catalog) (book : Array Guide.Section) (corpus : Corpus)
     (proved : Proved) : IO (Array (_root_.Task (Except IO.Error ChoiceResults))) :=
@@ -209,7 +229,8 @@ def joinChapterChoices (jobs : Array (_root_.Task (Except IO.Error ChoiceResults
 def launchChapterHistory (p : Program) (c : Catalog) (book : Array Guide.Section) (corpus : Corpus)
     (proved : Proved) (choices : ChoiceResults) (cache : TracePrefixCache := #[]) :
     IO (Array (_root_.Task (Except IO.Error (Array Finding)))) :=
-  book.mapM fun ch => IO.asTask (IO.lazyPure fun _ => chapterHistory p c ch corpus proved choices cache)
+  let g := buildGraph p #[]
+  book.mapM fun ch => IO.asTask (IO.lazyPure fun _ => chapterHistory p c ch corpus proved choices cache (some g))
 
 def joinChapterHistory (jobs : Array (_root_.Task (Except IO.Error (Array Finding)))) : IO (Array Finding) := do
   let mut rows := #[]
@@ -223,13 +244,15 @@ def historyFindings (p : Program) (c : Catalog) (book : Array Guide.Section) (co
   let histJobs ← launchChapterHistory p c book corpus proved choices cache
   joinChapterHistory histJobs
 
-/-- Lightweight history gap scan: identical to `historyFindings` for `EVIDENCE_GAP`
-rows, skipping `precedingChoice` skip scans on nodes without `includesSkipped = true`. -/
+/-- Search only for replayable history gaps during worklist discovery,
+skipping `precedingChoice` scans on nodes without `includesSkipped = true`.
+The final report (`launchChapterHistory`) independently runs the fail-closed
+`ChoiceHistory` static audit, which cannot be resolved by collecting more tapes. -/
 def historyOpenGaps (p : Program) (c : Catalog) (book : Array Guide.Section) (corpus : Corpus)
     (proved : Proved) : IO (Array (String × String)) := do
   let choices ← joinChapterChoices (← launchChapterChoices p c book corpus proved)
   let jobs ← book.mapM fun ch => IO.asTask (IO.lazyPure fun _ =>
-    (chapterHistory p c ch corpus proved choices (gapsOnly := true)).filterMap fun row =>
+    (chapterHistory p c ch corpus proved choices).filterMap fun row =>
       if row.status == "EVIDENCE_GAP" then some (row.kind,row.id) else none)
   let mut gaps := #[]
   for job in jobs do gaps := gaps ++ (← IO.wait job >>= IO.ofExcept)

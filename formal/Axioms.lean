@@ -1,3 +1,4 @@
+import Clannad.ChoiceHistory
 import Clannad.SaveMeta
 import Clannad.MenuAvailability
 import Clannad.ComboCounter
@@ -35,6 +36,9 @@ run_cmd do
     ``Clannad.EdgeFlow.direct_sound,
     ``Clannad.EdgeFlow.cross_sound,
     ``Clannad.EdgeFlow.frontier_sound,
+    ``Clannad.Verify.EventNecessity.monitor_sound,
+    ``Clannad.Verify.ChoiceHistory.check_sound,
+    ``Clannad.Verify.ChoiceHistory.certify_sound,
     ``Clannad.Verify.RouteExclusion.check_sound,
     ``Clannad.Verify.RouteExclusion.certify_sound,
     ``Clannad.Verify.RouteExclusion.certify_disjoint,
