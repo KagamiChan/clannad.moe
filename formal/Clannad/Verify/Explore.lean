@@ -1,3 +1,4 @@
+import Clannad.BigStep
 import Clannad.Generated.Program
 import Clannad.Generated.UnlockData
 import Clannad.Generated.EndingSegmentsData
@@ -115,7 +116,21 @@ private def interruptBefore (p : Program) (current : FastPath) (last : Nat) : Op
     if let some t := (current.toPath.afterNarrations pos (pc-pos.pc)).step p .interrupt then return some t
   return none
 
-private partial def scanLoop (p : Program) (graph : Graph) (idx : Tags) (run : InputRun)
+/-- Do not cross a requested observation, mapped successor, persistent
+write or archive load. Title/interrupt collection uses the full observer. -/
+private def compileScan (p : Program) (g : Graph) (idx : Tags) (goals : List Cursor := []) :=
+  BigStep.compile p g fun n =>
+    idx.ordered.contains n.pos || goals.contains n.pos ||
+    n.ins.op.destination.any (·.bank == .g) || isSchoolTransferInstr n.pos n.ins false
+
+private def observeBlock (coverage : Bool) (acc : InputCoverage × Option TransferReads)
+    (regs : FastStore) (site : Option Cursor) (e : Expr) : InputCoverage × Option TransferReads :=
+  let seen := match site with
+    | some c => if coverage then acc.1.insert (.branch c (guardBitsBy regs.eval e)) else acc.1
+    | none => acc.1
+  (seen, acc.2.map (·.observeExpr e))
+
+private partial def scanLoop (p : Program) (graph : Graph) (blocks : BigStep.Table p) (idx : Tags) (run : InputRun)
     (forks firstUnrecorded : Bool) (stopBefore : Option Observation)
     (trackCoverage collectTitles hasOrdered hasHistory : Bool)
     (current : FastPath) (played : InputTape) (memory : Choices) (previous : Std.HashMap String String)
@@ -128,91 +143,101 @@ private partial def scanLoop (p : Program) (graph : Graph) (idx : Tags) (run : I
     ((⟨current.toPath,played,memory,previous⟩,seen,choices),if current.state.cursor.isNone then reads else none,
       if collectTitles && current.state.cursor.isNone then titles.push current.toPath else titles)
   | some (path,id) =>
-    let n := graph.nodes[id]!
-    let reads := reads.map (·.observe n.ins.op)
-    if stopBefore.any (fun o => path.state.matches o (o.action.getD .advance)) then
-      ((⟨path.toPath,played,memory,previous⟩,seen,choices),reads,titles)
-    else
-      let input := match n.ins.op with
-        | .menu _ options => (List.range options.size).map Action.choose
-        | .dialog _ => [.answer true,.answer false]
-        | _ => []
-      let record := fun action =>
-        let seen := if trackCoverage then
-            match traceFeatureAt n.ins.op path.state.regs.eval action with
-            | some f => seen.insert (.branch n.pos f)
-            | none => seen
-          else seen
-        if !hasOrdered then (false,previous,seen) else
-          (idx.ordered[n.pos]?.getD #[]).foldl (fun (mapped,prev,cov) tag =>
-            if tag.card.matchesFast path.state action memory then
-              let cov := if trackCoverage then
-                  cov.insert (.successor (prev[tag.sectionId]?.getD "") tag.card.id)
-                else cov
-              (true,prev.insert tag.sectionId tag.card.id,cov)
-            else (mapped,prev,cov)) (false,previous,seen)
-      -- An interrupt inside skipped cues precedes the next instruction.
-      let title := if dirty && current.state.syscomEnabled then
-          interruptBefore p current n.pos.pc
-        else none
-      let titles := match title with | some t => titles.push t | none => titles
-      let dirty := dirty && title.isNone
-      if input.isEmpty then
-        match (if left == 0 then rememberControl extra n.pos path.state.stack else some extra) with
-        | none => ((⟨path.toPath,played,memory,previous⟩,seen,choices),none,titles)
-        | some extra =>
-          let (mapped,prev,seen) := record .advance
-          match path.state.execute p n.pos n.ins.op .advance with
-          | none => ((⟨path.toPath,played,memory,prev⟩,seen,choices),reads,titles)
-          | some next =>
-            let (seen,dirty) := match n.ins.op with
-              | .set slot _ =>
-                if slot.bank == .g && path.state.regs.read slot != next.regs.read slot then
-                  let seen := if trackCoverage && !mapped then
-                      seen.insert (.unmappedWrite n.pos slot (path.state.regs.read slot) (next.regs.read slot))
-                    else seen
-                  (seen,dirty || collectTitles)
-                else (seen,dirty)
-              | _ => (seen,dirty)
-            let memory := if isSchoolTransferInstr n.pos n.ins true then {memory with saved := some memory.current}
-              else if isSchoolTransferInstr n.pos n.ins false then {memory with loaded := memory.saved}
-              else memory
-            scanLoop p graph idx run forks firstUnrecorded stopBefore trackCoverage collectTitles hasOrdered hasHistory
-              ⟨next,push path.moves .advance⟩ played memory prev seen choices loops reads titles
-              dirty (left-1) extra
+    match if left == 0 then none else blocks[id]?.join with
+    | some ⟨_,block⟩ =>
+      let out := BigStep.run (observeBlock trackCoverage)
+        block path.state.regs (seen,reads) 0 left
+      let next := {path.state with cursor := some out.pos, regs := out.regs}
+      scanLoop p graph blocks idx run forks firstUnrecorded stopBefore trackCoverage collectTitles hasOrdered hasHistory
+        ⟨next,push path.moves .advance out.steps⟩ played memory previous out.log.1 choices loops out.log.2 titles
+        dirty out.left extra
+    | none =>
+      let n := graph.nodes[id]!
+      let reads := reads.map (·.observe n.ins.op)
+      if stopBefore.any (fun o => path.state.matches o (o.action.getD .advance)) then
+        ((⟨path.toPath,played,memory,previous⟩,seen,choices),reads,titles)
       else
-        let state := Thunk.mk fun _ => path.state.toState
-        let used := played[n.pos]?.getD #[]
-        let sequence := run.tape[n.pos]?.getD #[]
-        let recorded := sequence[used.size]?
-        let visited := loops[n.pos]?.getD []
-        let reads := if recorded.isNone && !visited.isEmpty then none else reads
-        match recorded.orElse (fun _ =>
-          if visited.length >= 128 then none
-          else input.find? (fun a => !(visited.any fun (prev,a') => a' == a && prev.get == state.get))) with
-        | none => ((⟨path.toPath,played,memory,previous⟩,seen,choices),reads,titles)
-        | some a =>
-          let choices := if forks || (firstUnrecorded && recorded.isNone && choices.isEmpty) then
-              pushInputForks input a state path.moves played memory previous run.tape n.pos used sequence choices
-            else choices
-          let played := played.insert n.pos (used.push a)
-          let (_,prev,seen) := record a
-          match path.state.execute p n.pos n.ins.op a with
-          | none => ((⟨path.toPath,played,memory,prev⟩,seen,choices),reads,titles)
-          | some next =>
-            let memory := match a with
-              | .choose i => if hasHistory && idx.historySites.contains n.pos then
-                  {memory with current := (state.get,i) :: memory.current} else memory
-              | _ => memory
-            scanLoop p graph idx run forks firstUnrecorded stopBefore trackCoverage collectTitles hasOrdered hasHistory
-              ⟨next,push path.moves a⟩ played memory prev seen choices (loops.insert n.pos ((state,a)::visited))
-              reads titles dirty (AutoDag.rank AutoDag.certificate {cursor := next.cursor, stack := next.stack}) {}
+        let input := match n.ins.op with
+          | .menu _ options => (List.range options.size).map Action.choose
+          | .dialog _ => [.answer true,.answer false]
+          | _ => []
+        let record := fun action =>
+          let seen := if trackCoverage then
+              match traceFeatureAt n.ins.op path.state.regs.eval action with
+              | some f => seen.insert (.branch n.pos f)
+              | none => seen
+            else seen
+          if !hasOrdered then (false,previous,seen) else
+            (idx.ordered[n.pos]?.getD #[]).foldl (fun (mapped,prev,cov) tag =>
+              if tag.card.matchesFast path.state action memory then
+                let cov := if trackCoverage then
+                    cov.insert (.successor (prev[tag.sectionId]?.getD "") tag.card.id)
+                  else cov
+                (true,prev.insert tag.sectionId tag.card.id,cov)
+              else (mapped,prev,cov)) (false,previous,seen)
+        -- An interrupt inside skipped cues precedes the next instruction.
+        let title := if dirty && current.state.syscomEnabled then
+            interruptBefore p current n.pos.pc
+          else none
+        let titles := match title with | some t => titles.push t | none => titles
+        let dirty := dirty && title.isNone
+        if input.isEmpty then
+          match (if left == 0 then rememberControl extra n.pos path.state.stack else some extra) with
+          | none => ((⟨path.toPath,played,memory,previous⟩,seen,choices),none,titles)
+          | some extra =>
+            let (mapped,prev,seen) := record .advance
+            match path.state.execute p n.pos n.ins.op .advance with
+            | none => ((⟨path.toPath,played,memory,prev⟩,seen,choices),reads,titles)
+            | some next =>
+              let (seen,dirty) := match n.ins.op with
+                | .set slot _ =>
+                  if slot.bank == .g && path.state.regs.read slot != next.regs.read slot then
+                    let seen := if trackCoverage && !mapped then
+                        seen.insert (.unmappedWrite n.pos slot (path.state.regs.read slot) (next.regs.read slot))
+                      else seen
+                    (seen,dirty || collectTitles)
+                  else (seen,dirty)
+                | _ => (seen,dirty)
+              let memory := if isSchoolTransferInstr n.pos n.ins true then {memory with saved := some memory.current}
+                else if isSchoolTransferInstr n.pos n.ins false then {memory with loaded := memory.saved}
+                else memory
+              scanLoop p graph blocks idx run forks firstUnrecorded stopBefore trackCoverage collectTitles hasOrdered hasHistory
+                ⟨next,push path.moves .advance⟩ played memory prev seen choices loops reads titles
+                dirty (left-1) extra
+        else
+          let state := Thunk.mk fun _ => path.state.toState
+          let used := played[n.pos]?.getD #[]
+          let sequence := run.tape[n.pos]?.getD #[]
+          let recorded := sequence[used.size]?
+          let visited := loops[n.pos]?.getD []
+          let reads := if recorded.isNone && !visited.isEmpty then none else reads
+          match recorded.orElse (fun _ =>
+            if visited.length >= 128 then none
+            else input.find? (fun a => !(visited.any fun (prev,a') => a' == a && prev.get == state.get))) with
+          | none => ((⟨path.toPath,played,memory,previous⟩,seen,choices),reads,titles)
+          | some a =>
+            let choices := if forks || (firstUnrecorded && recorded.isNone && choices.isEmpty) then
+                pushInputForks input a state path.moves played memory previous run.tape n.pos used sequence choices
+              else choices
+            let played := played.insert n.pos (used.push a)
+            let (_,prev,seen) := record a
+            match path.state.execute p n.pos n.ins.op a with
+            | none => ((⟨path.toPath,played,memory,prev⟩,seen,choices),reads,titles)
+            | some next =>
+              let memory := match a with
+                | .choose i => if hasHistory && idx.historySites.contains n.pos then
+                    {memory with current := (state.get,i) :: memory.current} else memory
+                | _ => memory
+              scanLoop p graph blocks idx run forks firstUnrecorded stopBefore trackCoverage collectTitles hasOrdered hasHistory
+                ⟨next,push path.moves a⟩ played memory prev seen choices (loops.insert n.pos ((state,a)::visited))
+                reads titles dirty (AutoDag.rank AutoDag.certificate {cursor := next.cursor, stack := next.stack}) {}
 
 private def scanInputsCore (p : Program) (graph : Graph) (idx : Tags) (run : InputRun)
     (coverage : InputCoverage) (forks firstUnrecorded : Bool) (stopBefore : Option Observation)
-    (trackCoverage : Bool) (reads : Option TransferReads) (collectTitles := false) :
+    (trackCoverage : Bool) (reads : Option TransferReads) (collectTitles := false)
+    (blocks : BigStep.Table p := #[]) :
     (InputPrefix × InputCoverage × Array InputRun) × Option TransferReads × Array Path :=
-  scanLoop p graph idx run forks firstUnrecorded stopBefore trackCoverage collectTitles
+  scanLoop p graph blocks idx run forks firstUnrecorded stopBefore trackCoverage collectTitles
     (!idx.ordered.isEmpty) (!idx.historySites.isEmpty) (FastPath.ofPath run.start.path) run.start.played
     run.start.memory run.start.previous coverage #[] {} reads #[] false
     (AutoDag.rank AutoDag.certificate run.start.path.state) {}
@@ -389,20 +414,26 @@ private def expandBatchSize : Nat := 16
 
 private abbrev ScanOutcome := InputPrefix × InputCoverage × Array InputRun
 
-@[noinline] private def runBatchForkTrials (p : Program) (idx : Tags) (graph : Graph)
+private abbrev Scan := InputRun → Bool → Bool → Bool → ScanOutcome
+
+private def scanWith (p : Program) (idx : Tags) (graph : Graph) (blocks : BigStep.Table p) : Scan :=
+  fun run forks first coverage =>
+    (scanInputsCore p graph idx run {} forks first none coverage none false blocks).1
+
+@[noinline] private def runBatchForkTrials (scan : Scan)
     (entries : Array (InputRun × InputPrefix)) :
     IO (Array (Array InputRun) × Array (Array ScanOutcome)) := do
   -- `scanInputs` never branches on `coverage`, so fork discovery runs in parallel with `{}`.
   let forkJobs ← entries.mapM fun (run,_) =>
-    IO.asTask (IO.lazyPure fun _ => (scanInputs p graph idx run {} true (trackCoverage := false)).2.2)
+    IO.asTask (IO.lazyPure fun _ => (scan run true false false).2.2)
   let allForks ← forkJobs.mapM fun job => IO.wait job >>= IO.ofExcept
   -- Launch the entire batch before waiting, preserving profile and fork order.
   let jobs ← allForks.mapM fun forks => forks.mapM fun fork =>
-    IO.asTask (IO.lazyPure fun _ => scanInputs p graph idx fork {} false true)
+    IO.asTask (IO.lazyPure fun _ => scan fork false true true)
   let allTrialResults ← jobs.mapM fun batch => batch.mapM fun job => IO.wait job >>= IO.ofExcept
   return (allForks, allTrialResults)
 
-@[noinline] private def launchPreUnrecordedJobs (p : Program) (idx : Tags) (graph : Graph)
+@[noinline] private def launchPreUnrecordedJobs (scan : Scan)
     (coverage : InputCoverage) (allTrialResults : Array (Array ScanOutcome)) :
     IO (Std.HashMap (Nat × Nat) (Array (_root_.Task (Except IO.Error ScanOutcome)))) := do
   let mut preJobs : Std.HashMap (Nat × Nat) (Array (_root_.Task (Except IO.Error ScanOutcome))) := {}
@@ -411,7 +442,7 @@ private abbrev ScanOutcome := InputPrefix × InputCoverage × Array InputRun
     for fIdx in [:trialResults.size] do
       let (_, features, unrecorded) := trialResults[fIdx]!
       if !unrecorded.isEmpty && !hasNovelFeature coverage features then
-        let jobs ← unrecorded.mapM fun cand => IO.asTask (IO.lazyPure fun _ => scanInputs p graph idx cand {} false)
+        let jobs ← unrecorded.mapM fun cand => IO.asTask (IO.lazyPure fun _ => scan cand false false true)
         preJobs := preJobs.insert (pIdx, fIdx) jobs
   return preJobs
 
@@ -423,7 +454,7 @@ private abbrev ScanOutcome := InputPrefix × InputCoverage × Array InputRun
     tape.insert pos (used ++ prior.extract used.size prior.size)) candidate.tape
   (pendingPaths.push endPath.path, added.push ({ start := start, tape }, start))
 
-@[noinline] private def commitBatchResults (p : Program) (idx : Tags) (graph : Graph)
+@[noinline] private def commitBatchResults (scan : Scan)
     (entries : Array (InputRun × InputPrefix)) (allForks : Array (Array InputRun))
     (allTrialResults : Array (Array ScanOutcome))
     (preJobs : Std.HashMap (Nat × Nat) (Array (_root_.Task (Except IO.Error ScanOutcome))))
@@ -450,7 +481,7 @@ private abbrev ScanOutcome := InputPrefix × InputCoverage × Array InputRun
       else if !unrecorded.isEmpty then
         let jobs ← match preJobs[(pIdx, fIdx)]? with
           | some jobs => pure jobs
-          | none => unrecorded.mapM fun cand => IO.asTask (IO.lazyPure fun _ => scanInputs p graph idx cand {} false)
+          | none => unrecorded.mapM fun cand => IO.asTask (IO.lazyPure fun _ => scan cand false false true)
         for (candidate, job) in unrecorded.zip jobs do
           let (endPath, candFeatures, _) ← IO.wait job >>= IO.ofExcept
           let (novel, seen) := mergeNovel coverage candFeatures
@@ -463,22 +494,22 @@ private abbrev ScanOutcome := InputPrefix × InputCoverage × Array InputRun
 
 /-- Process a bounded wave of queued profiles in parallel, then commit novel features,
 queued continuations, and indexed traces strictly in original `(profileIndex, forkIndex)` order. -/
-private def expandBatch (p : Program) (idx : Tags) (graph : Graph) (done_ : Corpus → Bool)
+private def expandBatch (p : Program) (idx : Tags) (scan : Scan) (done_ : Corpus → Bool)
     (entries : Array (InputRun × InputPrefix)) (coverage : InputCoverage) (db : Corpus) :
     IO (InputCoverage × Corpus × Array (InputRun × InputPrefix) × Bool) := do
-  let (allForks, allTrialResults) ← runBatchForkTrials p idx graph entries
-  let preJobs ← launchPreUnrecordedJobs p idx graph coverage allTrialResults
+  let (allForks, allTrialResults) ← runBatchForkTrials scan entries
+  let preJobs ← launchPreUnrecordedJobs scan coverage allTrialResults
   let (coverage, pendingPaths, added) ←
-    commitBatchResults p idx graph entries allForks allTrialResults preJobs coverage
+    commitBatchResults scan entries allForks allTrialResults preJobs coverage
   let (db, stopped) ← indexPathBatch p idx done_ db pendingPaths
   return (coverage, db, added, stopped)
 
-@[noinline] private def expandStep (p : Program) (idx : Tags) (graph : Graph) (done_ : Corpus → Bool)
+@[noinline] private def expandStep (p : Program) (idx : Tags) (scan : Scan) (done_ : Corpus → Bool)
     (head : Nat) (queue : Array (InputRun × InputPrefix)) (coverage : InputCoverage) (db : Corpus) :
     IO (Nat × Array (InputRun × InputPrefix) × InputCoverage × Corpus × Bool) := do
   let stop := min queue.size (head + expandBatchSize)
   let batch := queue.extract head stop
-  let (coverage,db,added,stopped) ← expandBatch p idx graph done_ batch coverage db
+  let (coverage,db,added,stopped) ← expandBatch p idx scan done_ batch coverage db
   if stopped then
     IO.println s!"Input exploration: {stop} profiles, {db.traces.size} checked replays."
     (← IO.getStdout).flush
@@ -493,19 +524,20 @@ private def expandBatch (p : Program) (idx : Tags) (graph : Graph) (done_ : Corp
   IO.println s!"Input exploration: {head} profiles, {db.traces.size} checked replays."
   (← IO.getStdout).flush
 
-private partial def expandQueue (p : Program) (idx : Tags) (graph : Graph) (done_ : Corpus → Bool)
+private partial def expandQueue (p : Program) (idx : Tags) (scan : Scan) (done_ : Corpus → Bool)
     (head : Nat) (queue : Array (InputRun × InputPrefix)) (coverage : InputCoverage)
     (db : Corpus) : IO Corpus := do
   if head < queue.size then
-    let (nextHead,queue,coverage,db,stopped) ← expandStep p idx graph done_ head queue coverage db
+    let (nextHead,queue,coverage,db,stopped) ← expandStep p idx scan done_ head queue coverage db
     if stopped then return db
-    else expandQueue p idx graph done_ nextHead queue coverage db
+    else expandQueue p idx scan done_ nextHead queue coverage db
   else
     expandFinish head db
     return db
 
 private def expandRuns (p : Program) (idx : Tags) (graph : Graph)
     (initial : Corpus) (runs : Array InputRun) (done_ : Corpus → Bool) : IO Corpus := do
+  let scan := scanWith p idx graph (compileScan p graph idx)
   let mut queue := runs.map fun run => (run,run.start)
   let mut coverage : InputCoverage := initial.features.foldl (fun fs tape => tape.fold (·.insert ·) fs) {}
   let mut db := initial
@@ -515,7 +547,7 @@ private def expandRuns (p : Program) (idx : Tags) (graph : Graph)
     let stopIdx := min runs.size (base + expandBatchSize)
     let batch := runs.extract base stopIdx
     let jobs ← batch.mapM fun run =>
-      IO.asTask (IO.lazyPure fun _ => scanInputs p graph idx run {} false)
+      IO.asTask (IO.lazyPure fun _ => scan run false false true)
     for job in jobs do
       let (stop,features,_) ← IO.wait job >>= IO.ofExcept
       if stopped then continue
@@ -524,7 +556,7 @@ private def expandRuns (p : Program) (idx : Tags) (graph : Graph)
         db ← IO.ofExcept (db.add p idx stop.path)
         if done_ db then stopped := true else coverage := next
   if stopped then return db
-  expandQueue p idx graph done_ 0 queue coverage db
+  expandQueue p idx scan done_ 0 queue coverage db
 
 /-- Expand downstream decisions on existing legal input profiles. A changed
     guard or successor can expose another useful fork on the same continuation. -/
@@ -585,15 +617,16 @@ def neighboringInputs (p : Program) (idx : Tags) (g : Graph) (db : Corpus)
   let runs := runs.qsort (fun a b => a.start.path.moves.length < b.start.path.moves.length)
   let mut coverage := db.features.foldl (fun fs tape => tape.fold (·.insert ·) fs) ({} : InputCoverage)
   let mut result := db
+  let scan := scanWith p idx g (compileScan p g idx)
   let entries := runs.map fun run => (run,run.start)
   for base in [:entries.size:expandBatchSize] do
     let batch := entries.extract base (min entries.size (base + expandBatchSize))
-    let (next,added,_,_) ← expandBatch p idx g (fun _ => false) batch coverage result
+    let (next,added,_,_) ← expandBatch p idx scan (fun _ => false) batch coverage result
     coverage := next
     result := added
   return result
 
-@[noinline] private def tryTransferPlan (p : Program) (g : Graph) (initial : InputRun)
+@[noinline] private def tryTransferPlan (p : Program) (g : Graph) (blocks : BigStep.Table p) (initial : InputRun)
     (plan : List Observation) (reads : Option TransferReads) :
     Option (Path × Nat) × Option TransferReads := Id.run do
   let mut run := initial
@@ -602,7 +635,7 @@ def neighboringInputs (p : Program) (idx : Tags) (g : Graph) (db : Corpus)
   for goal in plan do
     let deps := reads.map fun r =>
       (goal.branch.toList ++ goal.scope.toList).foldl (fun acc pred => acc.observeExpr pred.1) r
-    let ((stop, _, _), observed, _) := scanInputsCore p g {} run {} false false (some goal) false deps
+    let ((stop, _, _), observed, _) := scanInputsCore p g {} run {} false false (some goal) false deps false blocks
     reads := observed
     let a := goal.action.getD .advance
     unless goal.matches stop.path.state a do return (none, reads)
@@ -619,11 +652,12 @@ reachable title can change the guards along the run or enable a repeat award. -/
 def transferPlans (p : Program) (g : Graph) (db : Corpus)
     (plans : List (List Observation)) (accept : Path → Nat → Bool) : Option Path := Id.run do
   let donors := planInputs p {} db (plans.flatten.map (·.cursor)) fun entry run => (entry, run.tape.toList)
+  let blocks := compileScan p g {} (plans.flatten.map (·.cursor))
   for donor in donors do
     for title in db.titles do
       let some initial := fromTitle p title {} donor | continue
       for plan in plans do
-        if let some (path, cut) := (tryTransferPlan p g initial plan none).1 then
+        if let some (path, cut) := (tryTransferPlan p g blocks initial plan none).1 then
           if accept path cut then return some path
   return none
 
@@ -655,7 +689,7 @@ private def groupTitles (p : Program) (titles : Array Path) (titleStateOnly : Bo
 /-- Scan one donor in title order. A structural miss applies to later
 entries with the same inputs. Reaching the checker, even on a rejection,
 invalidates that shortcut because it can inspect the entire prefix. -/
-private def transferDonor (p : Program) (g : Graph) (groups : Array TitleGroup)
+private def transferDonor (p : Program) (g : Graph) (blocks : BigStep.Table p) (groups : Array TitleGroup)
     (plans : List (List Observation)) (accept : Path → Nat → Bool)
     (donor : InputRun) (priority : PlanPriority) : IO (Option Path) := do
   let mut failed : Array (NameMode × Store) := #[]
@@ -669,7 +703,7 @@ private def transferDonor (p : Program) (g : Graph) (groups : Array TitleGroup)
     let mut reads : Option TransferReads := some {}
     for plan in plans do
       if ← priority.cancelled then return none
-      let (candidate, observed) := tryTransferPlan p g initial plan reads
+      let (candidate, observed) := tryTransferPlan p g blocks initial plan reads
       reads := observed
       let some (suffixPath, suffixCut) := candidate | continue
       reads := none
@@ -695,12 +729,13 @@ def transferPlansIO (p : Program) (g : Graph) (db : Corpus)
     (titleStateOnly : Bool := false) : IO (Option Path) := do
   let donors := planInputs p {} db (plans.flatten.map (·.cursor)) fun entry run => (entry,run.tape.toList)
   if donors.isEmpty || db.titles.isEmpty || plans.isEmpty then return none
+  let blocks := compileScan p g {} (plans.flatten.map (·.cursor))
   let groups := groupTitles p db.titles titleStateOnly
   for base in [:donors.size:transferWaveSize] do
     let batch := donors.extract base (base + transferWaveSize)
     let flags ← batch.mapM fun _ => IO.mkRef false
     let jobs ← (batch.zip flags).zipWithIndex.mapM fun ((donor, flag), i) =>
-      IO.asTask (transferDonor p g groups plans accept donor ⟨flags.extract 0 i, flag⟩)
+      IO.asTask (transferDonor p g blocks groups plans accept donor ⟨flags.extract 0 i, flag⟩)
     let mut winner := none
     for job in jobs do
       let result ← IO.wait job >>= IO.ofExcept

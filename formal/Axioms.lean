@@ -1,3 +1,4 @@
+import Clannad.BigStep
 import Clannad.AutoDag
 import Clannad.CounterLoop
 import Steam.Opportunities
@@ -17,6 +18,7 @@ import Checks.AxiomAudit
 
 run_cmd do
   let roots := [
+    ``Clannad.BigStep.run_sound,
     ``Clannad.AutoDag.automatic_total_or_stuck,
     ``Clannad.KleeneLoop.first_return_decomposition,
     ``Clannad.KleeneLoop.Scene1003.reduced_paths,
