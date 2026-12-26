@@ -1317,6 +1317,34 @@ private def exitTests (c : Verify.Catalog) (book : Array Guide.Section) : Test U
       if s.id == sid then {sc with stream := .flat code} else s}
     expect (rejects mutant (focus id) s!"{id}:exit:{route}") s!"exit bypass {sid}:{pc}"
 
+private def edgeFlowTests (c : Verify.Catalog) : Test Unit := do
+  let some ch := c.chapters["public/apr-14"]? | throw "missing prologue"
+  let some edge := ch.edges.find? (·.fromId == "apr14_0010") | throw "missing first edge"
+  let key := ch.sectionId ++ "/" ++ edge.id
+  let check := fun (p : Program) (chapter : Guide.Section) kind id status =>
+    (Verify.graphFindings p c chapter {} {}).any fun r =>
+      r.kind == kind && r.id == id && r.status == status && r.steps.isNone
+  expect (check program ch "edge" key "EVIDENCE_GAP") "local path substituted for a title witness"
+  let rest := ch.edges.filter (·.id != edge.id)
+  expect (check program {ch with edges := rest} "missingSuccessor"
+    (edge.fromId ++ " → " ++ edge.to) "ERROR") "unreported deleted direct successor"
+  let forged := {ch with edges := rest.push {edge with to := "apr14_0050"}}
+  expect (check program forged "edge" key "ERROR") "accepted an edge across a mapped question"
+  let some sc := program.findScene? 414 | throw "missing first day"
+  let code := sc.code.set! 5 {sc.code[5]! with op := .go 287}
+  let mutant := {program with sceneTable := program.sceneList.map fun s =>
+    if s.id == 414 then {sc with stream := .flat code} else s}
+  expect (check mutant ch "edge" key "ERROR") "VM bypass of first question escaped certification"
+  expect (check mutant ch "missingSuccessor" "apr14_0010 → apr14_0050" "ERROR")
+    "VM bypass did not expose its new direct successor"
+  let some src := ch.nodes.find? (·.id == "apr14_0110") | throw "missing chapter exit"
+  let some j := src.jumps[0]? | throw "missing transition"
+  let wrong := {src with jumps := #[{j with target := ⟨"after-story","after_story_0010"⟩}]}
+  let changed := {ch with nodes := ch.nodes.map fun n => if n.id == src.id then wrong else n}
+  expect ((Verify.jumpFindings program c changed {} {}).any fun r =>
+    r.id == Verify.jumpKey wrong 0 && r.status == "ERROR" && r.message == "no certified VM jump interval")
+    "accepted an unreachable cross-chapter target"
+
 private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
   expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"
   let mut refs := 0
@@ -1342,6 +1370,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   deadlineTests c sections
   promptAnchorTests table
   exitTests c sections
+  edgeFlowTests c
   castDispatchTests c table
   guidanceDispatchTests c sections table
   eventGrantTests c
