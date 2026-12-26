@@ -71,15 +71,12 @@ theorem allLt_true {n : Nat} {p : (i : Nat) → i < n → Bool} {k : Nat}
     (ok : allLt n p k = true) : ∀ i (h : i < n), k ≤ i → p i h = true := by
   intro i h hk
   unfold allLt at ok
+  rw [dif_pos (Nat.lt_of_le_of_lt hk h)] at ok
   split at ok
-  · rename_i hk'
-    split at ok
-    · rename_i hp
-      by_cases heq : i = k
-      · subst heq; exact hp
-      · exact allLt_true ok i h (by omega)
-    · contradiction
-  · omega
+  · rcases Nat.eq_or_lt_of_le hk with rfl | lt
+    · assumption
+    · exact allLt_true ok i h lt
+  · contradiction
 termination_by n - k
 
 /-- Each lane represents paths avoiding one label everywhere it occurs.
@@ -204,24 +201,15 @@ theorem meet_paths {rows : Array Row} {goal : String} {l : Lanes} {k : Nat}
   · suffices Supported rows goal skipLabel k (replayMasks rows goal l order) from this i
     have init : Supported rows goal skipLabel k (seed rows goal l) := by
       intro u hu
-      simp only [seed, bits, Array.getElem?_map] at hu
-      cases hr : rows[u]? with
-      | none => simp [hr] at hu
-      | some r =>
-        obtain ⟨h,rfl⟩ := Array.getElem?_eq_some_iff.mp hr
-        simp only [Array.getElem?_eq_getElem h, Option.map_some', Option.getD_some] at hu
+      by_cases h : u < rows.size
+      · simp only [seed, bits, Array.getElem?_map, Array.getElem?_eq_getElem h,
+          Option.map_some', Option.getD_some] at hu
         split at hu
-        · rename_i yes
-          exact .done h yes.1 yes.2
+        · rename_i yes; exact .done h yes.1 yes.2
         · simp at hu
-    unfold replayMasks
-    rw [← Array.foldl_toList]
-    suffices ∀ (es : List (Nat × Nat)) a, Supported rows goal skipLabel k a →
-        Supported rows goal skipLabel k (es.foldl (relax rows l) a) from this _ _ init
-    intro es
-    induction es with
-    | nil => exact fun _ h => h
-    | cons e es ih => exact fun _ h => ih _ (relax_sound rep h e)
+      · simp [seed, bits, Array.getElem?_eq_none (Nat.le_of_not_lt h)] at hu
+    exact Array.foldl_induction (as := order) (fun _ => Supported rows goal skipLabel k)
+      init (f := relax rows l) fun _ _ before => relax_sound rep before _
   · generalize replayMasks rows goal l order = a at ok ⊢
     intro path
     induction path with
@@ -241,6 +229,29 @@ theorem meet_paths {rows : Array Row} {goal : String} {l : Lanes} {k : Nat}
       simp only [Nat.testBit_or,Nat.testBit_and,ih,(rep.2 _).mpr other,
         Bool.and_true,Bool.or_true] at he
       exact he.symm
+
+/-- One-based BFS levels up to the given limit, with zero for unseen rows.
+Forward shortest paths and backward route reachability independently
+check these candidate labels against their respective edge inequalities. -/
+def levels (size : Nat) (edges : Nat → Array Nat) (seeds : Array Nat) (limit : Nat) : Array Nat := Id.run do
+  let mut d := Array.mkArray size 0
+  if limit == 0 then return d
+  let mut queue := #[]
+  for i in seeds do
+    if d[i]? == some 0 then
+      d := d.set! i 1
+      queue := queue.push i
+  let mut head := 0
+  while head < queue.size do
+    let i := queue[head]!
+    head := head + 1
+    let next := d[i]! + 1
+    if next > limit then continue
+    for j in edges i do
+      if d[j]? == some 0 then
+        d := d.set! j next
+        queue := queue.push j
+  return d
 
 /-- Reverse adjacency is shared by all goals in a chapter bundle. The
 kernel theorem does not assume the scheduler or this index is correct. -/
@@ -308,8 +319,7 @@ theorem batch_sound {rows back start goal labels mandatory}
   intro p hp
   obtain ⟨present,eq⟩ := ok.2 p hp
   have iff := meet_paths (l.selected p present) order ok.1.1 start
-  have flip {x y : Bool} (ne : x ≠ y) : y = false ↔ x = true := by
-    cases x <;> cases y <;> simp_all
-  exact (flip eq).trans iff
+  rw [Bool.eq_not_of_ne eq] at iff
+  simpa using iff
 
 end Steam.Required

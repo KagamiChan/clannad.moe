@@ -19,8 +19,8 @@ def scoreEdges (rows : Reduction.Rows) (scores : Array Int) (i : Nat) (gains : A
   match rows[i]?, scores[i]? with
   | some row, some total =>
     if h : row.children.size = gains.size then
-      (List.finRange gains.size).all fun j =>
-        scores[row.children[j.val]'(by rw [h]; exact j.isLt)]? == some (total + gains[j])
+      Required.allLt gains.size fun j valid =>
+        scores[row.children[j]'(by rwa [h])]? == some (total + gains[j])
     else false
   | _, _ => false
 
@@ -30,8 +30,7 @@ theorem scoreEdges_sound {rows : Reduction.Rows} {scores gains : Array Int} {i :
     scores[rows[i].children[j.val]]? = some (total + gains[j]) := by
   simp [scoreEdges, b, found] at ok
   split at ok
-  · have mem : j ∈ List.finRange gains.size := List.mem_iff_getElem.mpr ⟨j, by simp, by simp [Fin.ext_iff]⟩
-    exact eq_of_beq (List.all_eq_true.mp ok j mem)
+  · exact eq_of_beq (Required.allLt_true ok j.val j.isLt (Nat.zero_le _))
   · contradiction
 
 /-- Intermediate guards can precede the award. Compare only at the next decision or exit. -/

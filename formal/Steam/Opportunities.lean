@@ -14,8 +14,8 @@ inductive Reaches (rows : Rows) (goal : String → Bool) : Nat → Prop where
 /-- Zero labels are closed under all answers. A positive label must lead
 to a target or admit a strictly decreasing positive continuation. -/
 def certified (rows : Rows) (goal : String → Bool) (rank : Nat → Nat) : Bool :=
-  (List.finRange rows.size).all fun i =>
-    let row := rows[i]
+  Required.allLt rows.size fun i b =>
+    let row := rows[i]'b
     if row.children.isEmpty then (rank i > 0) == goal row.site
     else if rank i = 0 then row.children.all fun j => rank j == 0
     else row.children.any fun j => j < rows.size && 0 < rank j && rank j < rank i
@@ -23,8 +23,7 @@ def certified (rows : Rows) (goal : String → Bool) (rank : Nat → Nat) : Bool
 theorem certified_iff {rows : Rows} {goal : String → Bool} {rank : Nat → Nat}
     (ok : certified rows goal rank = true) {i : Nat} (b : i < rows.size) :
     0 < rank i ↔ Reaches rows goal i := by
-  have atRow (u : Nat) (h : u < rows.size) :=
-    List.all_eq_true.mp ok ⟨u,h⟩ (List.mem_iff_getElem.mpr ⟨u, by simpa using h, by simp [Fin.ext_iff]⟩)
+  have atRow (u : Nat) (h : u < rows.size) := Required.allLt_true ok u h (Nat.zero_le _)
   constructor
   · intro positive
     generalize eq : rank i = n
@@ -51,23 +50,6 @@ theorem certified_iff {rows : Rows} {goal : String → Bool} {rank : Nat → Nat
         exact False.elim ((Nat.ne_of_gt ih) (row j valid))
       · exact Nat.pos_of_ne_zero zero
 
-private def labels (parents : Array (List Nat)) (seeds : List Nat) : Array Nat := Id.run do
-  let mut d := Array.mkArray parents.size 0
-  let mut todo := #[]
-  for i in seeds do
-    d := d.set! i 1
-    todo := todo.push i
-  let mut head := 0
-  while head < todo.size do
-    let child := todo[head]!
-    head := head + 1
-    let next := d[child]! + 1
-    for i in parents[child]! do
-      if d[i]! == 0 then
-        d := d.set! i next
-        todo := todo.push i
-  return d
-
 /-- Every occurrence used for aggregation must belong to at least one
 checked chapter history. The caller validates the root names against the VM. -/
 def verifyRoots (rows : Rows) (roots : Json) : Except String Unit := do
@@ -85,7 +67,7 @@ def verifyRoots (rows : Rows) (roots : Json) : Except String Unit := do
 private def expected (rows : Rows) (events graph : Json) : Except String Json := do
   let routes : List String ← fromJson? (← events.getObjVal? "routes")
   let nodes ← graph.getObjVal? "nodes"
-  let mut parents := Array.mkArray rows.size ([] : List Nat)
+  let mut parents := Array.mkArray rows.size (#[] : Array Nat)
   let mut menus : Std.HashMap String (List Nat) := {}
   let mut sections : Std.HashMap String String := {}
   for h : i in [:rows.size] do
@@ -98,12 +80,12 @@ private def expected (rows : Rows) (events graph : Json) : Except String Json :=
       menus := menus.insert row.site (i :: menus.getD row.site [])
       for child in row.children do
         unless child < rows.size do throw s!"Unknown successor at {row.site}"
-        parents := parents.modify child (i :: ·)
+        parents := parents.modify child (·.push i)
   let mut tables := #[]
   for route in routes.mergeSort do
     let goal := fun site => sections[site]? == some route
     let seeds := (List.range rows.size).filter fun i => goal rows[i]!.site
-    let d := labels parents seeds
+    let d := Required.levels rows.size (parents[·]!) seeds.toArray rows.size
     unless certified rows goal (fun i => d[i]?.getD 0) do throw s!"Invalid reachability for {route}"
     tables := tables.push (route,d)
   let mut out := []

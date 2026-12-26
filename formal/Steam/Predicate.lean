@@ -70,20 +70,25 @@ private theorem reduce_eval (s : Store) (op : Bin) (x y : Expr) :
   split <;> try rfl
   all_goals simp [Expr.eval,truth] <;> split <;> split <;> omega
 
-private def subst (k : Slot) (v : Expr) : Expr → Expr
+-- Both assignment and save projection are simultaneous substitutions.
+private def transform (read : Slot → Expr) : Expr → Expr
   | .lit n => .lit n
-  | .read r => if r = k then v else .read r
-  | .bin op a b =>
-    reduce op (subst k v a) (subst k v b)
+  | .read r => read r
+  | .bin op a b => reduce op (transform read a) (transform read b)
 
-private theorem subst_eval (s : Store) (k : Slot) (v e : Expr) :
-    (subst k v e).eval s = e.eval (s.write k (v.eval s)) := by
+private theorem transform_eval {s t : Store} {read : Slot → Expr}
+    (agree : ∀ r, (read r).eval s = t.read r) (e : Expr) :
+    (transform read e).eval s = e.eval t := by
   induction e with
   | lit => rfl
-  | read r => by_cases h : r = k <;> simp [subst, Expr.eval, Store.read_write, h]
-  | bin op a b ia ib =>
-    rw [subst, reduce_eval]
-    simp only [Expr.eval, ia, ib]
+  | read r => exact agree r
+  | bin op a b ia ib => rw [transform, reduce_eval]; simp only [Expr.eval, ia, ib]
+
+private def subst (k : Slot) (v : Expr) := transform fun r => if r = k then v else .read r
+
+private theorem subst_eval (s : Store) (k : Slot) (v e : Expr) :
+    (subst k v e).eval s = e.eval (s.write k (v.eval s)) :=
+  transform_eval (fun r => by by_cases h : r = k <;> simp [Expr.eval, Store.read_write, h]) e
 
 -- Fold register indices into a machine-sized mask. Collisions only cause
 -- extra rewrites, since only a missing bit justifies skipping a write.
@@ -231,6 +236,27 @@ def liftF {Key : Type} [BEq Key] [Hashable Key] {P : Key → Store → Prop} {α
 def reject {P : Store → Prop} : Cert P :=
   ⟨.lit false, by simp [eval]⟩
 
+/-- Fold menu obligations in answer order. Each interpreter supplies its own
+store update. The conjunction certifies every legal answer. -/
+def allChoices {Key : Type} [BEq Key] [Hashable Key] {M : Key → Store → Prop} {n : Nat}
+    (P : Fin n → Store → Prop) (branch : ∀ j, StateM (Memo Key M) (Cert (P j))) :
+    StateM (Memo Key M) (Cert fun s => ∀ j, P j s) := do
+  let rec loop (js : List (Fin n)) : StateM (Memo Key M) (Cert fun s => ∀ j ∈ js, P j s) := do
+    match js with
+    | [] => return ⟨.lit true, by simp⟩
+    | j :: rest =>
+      let a ← branch j
+      let b ← loop rest
+      let out ← liftF (join none a.val b.val)
+      return ⟨out.val, by
+        intro s pass i mem
+        simp only [out.property, combine, Bool.and_eq_true] at pass
+        exact (List.mem_cons.mp mem).elim (fun eq => eq.symm ▸ a.property s pass.1)
+          (b.property s pass.2 i)⟩
+  let r ← loop (List.finRange n)
+  return ⟨r.val, fun s pass j => r.property s pass j
+    (List.mem_iff_getElem.mpr ⟨j.val, by simp, by simp [Fin.ext_iff]⟩)⟩
+
 def memoSolve {Key : Type} [BEq Key] [LawfulBEq Key] [Hashable Key]
     {P : Key → Store → Prop}
     (step : (∀ q, StateM (Memo Key P) (Cert (P q))) → ∀ q, StateM (Memo Key P) (Cert (P q)))
@@ -279,10 +305,8 @@ def guardedJoin (guard rest : Formula) :
 
 -- Fold newly constant tests here. A later write outside the support
 -- can now skip the whole subtree, and AIR checks for a literal result.
-private def projectExpr (keep : Slot → Bool) : Expr → Expr
-  | .lit n => .lit n
-  | .read r => if keep r then .read r else .lit 0
-  | .bin op l r => reduce op (projectExpr keep l) (projectExpr keep r)
+private def projectExpr (keep : Slot → Bool) :=
+  transform fun r => if keep r then .read r else .lit 0
 
 def project (keep : Slot → Bool) : Formula → Formula
   | .lit b => .lit b
@@ -292,11 +316,7 @@ theorem project_eval (keep : Slot → Bool) (s t : Store)
     (agree : ∀ r, t.read r = if keep r then s.read r else 0) (f : Formula) :
     (project keep f).eval s = f.eval t := by
   have ev : ∀ e : Expr, (projectExpr keep e).eval s = e.eval t := by
-    intro e
-    induction e with
-    | lit => rfl
-    | read r => cases h : keep r <;> simp [projectExpr, h, Expr.eval, agree]
-    | bin op a b ia ib => simp [projectExpr, reduce_eval, Expr.eval, ia, ib]
+    exact transform_eval (fun r => by cases h : keep r <;> simp [h, Expr.eval, agree])
   induction f with
   | lit => rfl
   | fork _ test l r ih il =>

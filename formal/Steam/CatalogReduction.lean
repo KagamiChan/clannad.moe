@@ -42,23 +42,6 @@ private def adjust (n : Int) (f : Formula) : Compute c rows post
     let a ← Formula.liftF (Formula.rewrite score (.bin .add (.read score) (.lit n)) f)
     return ⟨a.val, by simp [a.property,addPoints,h,Expr.eval]⟩
 
-private def choices {n : Nat} (k : Slot) (points : Fin n → Int) (P : Fin n → Store → Prop)
-    (child : ∀ j : Fin n, Compute c rows post (Formula.Cert (P j))) (js : List (Fin n)) :
-    Compute c rows post (Formula.Cert fun s => ∀ j ∈ js, P j (select s k j.val (points j))) := do
-  match js with
-  | [] => return ⟨.lit true, by simp⟩
-  | j :: rest =>
-    let a ← child j
-    let b ← adjust (points j) a.val
-    let d ← Formula.liftF (Formula.rewrite k (.lit (j.val + 1)) b.val)
-    let tail ← choices k points P child rest
-    let out ← Formula.liftF (Formula.join none d.val tail.val)
-    return ⟨out.val, by
-      intro s h i hi
-      simp only [out.property, Formula.combine, Bool.and_eq_true, d.property, b.property, Expr.eval] at h
-      exact (List.mem_cons.mp hi).elim (fun eq => eq.symm ▸ a.property _ h.1)
-        (fun mem => tail.property s h.2 _ mem)⟩
-
 private abbrev Result (c : Catalog) (rows : Rows) (post : Post) (p : Position) :=
   Formula.Cert (Matches c rows post p)
 
@@ -79,11 +62,14 @@ private def calculate (c : Catalog) (rows : Rows) (post : Post)
         let child := fun j : Fin opts.size =>
           (opts[j],rows[i].children[j.val]'(by rw [ok.2.1]; exact j.isLt))
         let pts := fun j : Fin opts.size => points[j.val]'(by rw [ok.2.2.1]; exact j.isLt)
-        let r ← choices k pts (fun j => Matches c rows post (child j))
-          (fun j => recall (child j)) (List.finRange opts.size)
-        return ⟨r.val, fun s pass => .menu card b ok.1 ok.2.1 ok.2.2.1 ok.2.2.2
-          (fun j => r.property s pass j
-            (List.mem_iff_getElem.mpr ⟨j.val, by simp, by simp [Fin.ext_iff]⟩))⟩
+        let r ← Formula.allChoices (fun j s => Matches c rows post (child j) (select s k j.val (pts j)))
+            fun j => do
+          let a ← recall (child j)
+          let b ← adjust (pts j) a.val
+          let d ← Formula.liftF (Formula.rewrite k (.lit (j.val + 1)) b.val)
+          return ⟨d.val, fun s pass => a.property _ (by
+            simpa only [d.property, b.property, Expr.eval, select] using pass)⟩
+        return ⟨r.val, fun s pass => .menu card b ok.1 ok.2.1 ok.2.2.1 ok.2.2.2 (r.property s pass)⟩
     return Formula.reject
   | some (.gate t yes no) =>
     let a ← recall (yes,i)
