@@ -1,3 +1,4 @@
+import Clannad.Quiz
 import Clannad.Verify
 import Clannad.ReadFlow
 
@@ -123,17 +124,14 @@ def misaeArmsAt (p : Program) (root : Path) (arms : ArmReplay := fun start stop 
   unless words.size == 27 do throw "missing three-menu sequence"
   return runs
 
-def checkMisaeShrinkingQuiz (p : Program) (c : Catalog) (table : Guide.Menus)
-    (arms : Array Arm) : R Unit := do
+private def quizBindings (p : Program) (c : Catalog) (table : Guide.Menus)
+    (steps : Array (Cursor × Nat)) : R Unit := do
   let some owner := c.nodes["misae_0020"]?
     | throw "missing misae_0020 for shrinkingQuiz verification"
   let some quiz := owner.shrinkingQuiz
     | throw "misae_0020 is missing shrinkingQuiz declaration"
   unless quiz.menus.size == 3 && quiz.winningChoices.size == 3 && quiz.wrongChoices.size == 2 do
     throw "misae_0020 shrinkingQuiz must declare 3 menus, 3 winningChoices, and 2 wrongChoices"
-  let some winningArm := arms.find? fun arm => (arm.decisions.map Prod.snd).reverse == [0, 0, 0]
-    | throw "missing [0,0,0] winning arm for shrinkingQuiz"
-  let steps := winningArm.decisions.reverse.toArray
   unless steps.size == 3 do throw "winning shrinkingQuiz arm did not record 3 menu decisions"
   for i in [0:3] do
     let menuId := quiz.menus[i]!
@@ -151,6 +149,7 @@ def checkMisaeShrinkingQuiz (p : Program) (c : Catalog) (table : Guide.Menus)
       throw s!"shrinkingQuiz winning choice mismatch at {menuId}: expected {choice.nodeId.getD "<none>"}, got {winId}"
   let some firstBinding := table.bindings.find? (fun m => m.role == "live-choice" && m.parentId == quiz.menus[0]!)
     | throw "missing first shrinkingQuiz menu binding"
+  unless quiz.wrongChoices[0]! != quiz.wrongChoices[1]! do throw "duplicate shrinkingQuiz wrongChoice"
   for wrongId in quiz.wrongChoices do
     unless wrongId != quiz.winningChoices[0]! &&
         firstBinding.choices.any (fun opt => opt.nodeId == some wrongId) do
@@ -162,12 +161,37 @@ def checkMisaeShrinkingQuiz (p : Program) (c : Catalog) (table : Guide.Menus)
   let goodGoals := c.goals[quiz.goodEnding]?.getD #[]
   let badGoals := c.goals[quiz.badEnding]?.getD #[]
   unless goodNode.kind == "quit" && !goodGoals.isEmpty && goodGoals.all (·.cursor == success) &&
-      winningArm.suffix.any (·.contains success) do
+      success == Quiz.result true do
     throw s!"shrinkingQuiz goodEnding {quiz.goodEnding} does not match proven success cursor"
-  let losingArms := arms.filter fun arm => (arm.decisions.map Prod.snd).reverse != [0, 0, 0]
   unless badNode.kind == "quit" && !badGoals.isEmpty && badGoals.all (·.cursor == badReturn) &&
-      !losingArms.isEmpty && losingArms.all (fun arm => arm.suffix.any (·.head? == some badReturn)) do
+      badReturn == Quiz.result false do
     throw s!"shrinkingQuiz badEnding {quiz.badEnding} does not match proven bad return cursor"
+
+/-- Check all physical question bindings independently of collected paths. -/
+def certifyQuiz (p : Program) (c : Catalog) (table : Guide.Menus) : R Unit := do
+  let steps := (Quiz.picks 0 0 0).map fun (pc,i) => (Cursor.mk 7500 pc,i)
+  quizBindings p c table steps.toArray
+  let hidden := table.hidden.filter fun m => (sceneId m.scene).toOption == some 7500
+  let expected := Quiz.second.tail ++ Quiz.third.tail
+  unless hidden.size == expected.length do throw "wrong hidden quiz inventory"
+  for pc in expected do
+    let some ⟨line,.menu _ opts⟩ := p.fetch ⟨7500,pc⟩ | throw s!"missing quiz prompt at {pc}"
+    let #[m] := hidden.filter (·.menuLine == line) | throw s!"missing or repeated quiz line {line}"
+    unless (← atLine p 7500 line) == ⟨7500,pc⟩ && m.scriptMenuId == scriptKey 7500 line && exactOptions opts m.choices do
+      throw s!"incorrect hidden quiz choices at {line}"
+  unless Quiz.check p do throw "uncertified quiz dispatch or ending"
+
+def checkMisaeShrinkingQuiz (p : Program) (c : Catalog) (table : Guide.Menus)
+    (arms : Array Arm) : R Unit := do
+  let some winningArm := arms.find? fun arm => (arm.decisions.map Prod.snd).reverse == [0, 0, 0]
+    | throw "missing [0,0,0] winning arm for shrinkingQuiz"
+  let steps := winningArm.decisions.reverse.toArray
+  quizBindings p c table steps
+  unless winningArm.suffix.any (·.contains (Quiz.result true)) do
+    throw "shrinkingQuiz winning arm missed success"
+  let losingArms := arms.filter fun arm => (arm.decisions.map Prod.snd).reverse != [0, 0, 0]
+  unless !losingArms.isEmpty && losingArms.all (fun arm => arm.suffix.any (·.head? == some (Quiz.result false))) do
+    throw "shrinkingQuiz losing arm missed bad return"
 
 def bookArmsAt (p : Program) (root : Path) (arms : ArmReplay := fun start stop marker => walkArms p start stop marker) : R (Array Arm) := do
   let retry ← atLine p 555 20

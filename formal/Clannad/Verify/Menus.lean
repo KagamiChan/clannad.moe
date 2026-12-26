@@ -1283,6 +1283,8 @@ against the Siglus VM replay corpus. -/
 def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (db : Corpus) :
     Array Finding := Id.run do
   let mut rows := partitionErrors p c table
+  if let .error why := certifyQuiz p c table then
+    rows := rows.push (finding "hiddenMenu" "shrinkingQuiz" "ERROR" why none)
   for m in table.bindings do
     let suffix := m.scope.map (fun g => s!"/{g.scene}:{g.line}/{g.taken}") |>.getD ""
     let id := s!"{m.scriptMenuId}/{m.parentId}{suffix}"
