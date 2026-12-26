@@ -2439,6 +2439,51 @@ private def scopedHistoryTests (book : Array Guide.Section) (table : Guide.Menus
   check program n "EVIDENCE_GAP"
   check program {n with unlessChoice := none} "ERROR"
 
+open Verify Verify.Planner in
+private def plannerPrefixTests (book : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
+  let c ← IO.ofExcept (catalog program book table)
+  let prep := preparePure program c #[] table {}
+  let rejected : Array Resume := #[
+    ⟨"apr15_0290",#[("apr15_0140",some "apr15_0150"),("apr15_0260",some "apr15_0270")],#[],0,#[20],false⟩,
+    ⟨"apr22_0630",#[("apr16_0080",some "apr16_0090"),("apr22_0600",none)],#[],0,#[20],false⟩,
+    ⟨"tomoyo_0330",#[("tomoyo_0170",some "tomoyo_0180"),("tomoyo_0300",none)],#[],0,#[],false⟩]
+  let accepted := {rejected[0]! with
+    accepted := true,
+    current := #[("apr15_0140",some "apr15_0160"),("apr15_0260",some "apr15_0270")]}
+  let check := fun (ctx : PreparedCorpus) (rs : Array Resume) (status : String) => do
+    let rows := evaluatePure ctx {(default : Export) with resumes := rs} .observation
+    for r in rs do
+      unless rows.any (fun row => row.id == resumeId r && row.status == status) do
+        throw (IO.userError s!"expected {status} on empty corpus for {resumeId r}")
+  let rs := rejected.push accepted
+  check prep rs "EVIDENCE_GAP"
+  check prep (rs.map fun r => {r with accepted := !r.accepted}) "ERROR"
+  -- Force entry to the second menu even after declining the first.
+  let changed := {program with sceneTable := program.sceneList.map fun sc =>
+    if sc.id != 415 then sc else
+    {sc with stream := .flat (sc.code.set! 691 {sc.code[691]! with op := .go 696})}}
+  check {prep with program := changed} #[rejected[0]!] "ERROR"
+  let menu := "after_story_1680"
+  let some m := table.bindings.find? (·.parentId == menu) | throw (IO.userError "missing fork")
+  let binding : Binding := ⟨m.scriptMenuId,menu,m.choices.map (·.nodeId),m.scope,m.additionalScope,m.dateWrites,m.round⟩
+  let f : Fork := ⟨menu,"after_story_1700","after_story_1860","after_story_1690","after_story_1740"⟩
+  let fork := fun (ctx : PreparedCorpus) (claim : Fork) (status : String) => do
+    let g : Export := {(default : Export) with menus := #[binding]}
+    let goals := (g.forks.find? claim.choice).getD {}
+    let g := {g with
+      forks := g.forks.insert claim.choice
+        (goals.insert claim.goal #[⟨claim.other,#[claim.target]⟩])}
+    let rows := evaluatePure ctx g (.fork claim.id)
+    unless rows.any (fun row => row.id == claim.id && row.status == status) do
+      throw (IO.userError s!"expected {status} on empty corpus for {claim.id}")
+  fork prep f "EVIDENCE_GAP"
+  fork prep {f with target := "after_story_1760"} "ERROR"
+  fork prep {f with goal := "kotomi_0950"} "ERROR"
+  fork prep {f with other := f.choice} "ERROR"
+  let broken := table.bindings.map fun k =>
+    if k.parentId != menu then k else {k with choices := k.choices.map fun opt => {opt with index := 0}}
+  fork {prep with table := {table with bindings := broken}} f "ERROR"
+
 def main (_args : List String) : IO Unit := do
   choiceHistoryTests
   IO.ofExcept necessityTests
@@ -2468,6 +2513,7 @@ def main (_args : List String) : IO Unit := do
   Clannad.Verify.diagnosticsTest
   let (sections, table, skipCauses, saveData) ← loadGuide "../data"
   scopedHistoryTests sections table
+  plannerPrefixTests sections table
   hiddenOutcomeTests sections table
   let (outcomes,_) ← loadMenuOutcomes "../data/locales" sections table
   IO.ofExcept (menuOutcomeTests outcomes)

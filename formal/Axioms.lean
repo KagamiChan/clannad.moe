@@ -47,6 +47,7 @@ run_cmd do
     ``Clannad.FlagBits.binary,
     ``Clannad.Verify.GuidanceDispatch.check_sound,
     ``Clannad.Verify.RunMonitor.check_sound,
+    ``Clannad.Verify.PlannerResume.excludes_sound,
     ``Clannad.Verify.PlannerTarget.grant_sound,
     ``Clannad.Verify.PlannerTarget.unique_grant,
     ``Clannad.Verify.PlannerTarget.necessity_sound,
