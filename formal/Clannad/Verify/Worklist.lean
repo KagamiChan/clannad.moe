@@ -280,11 +280,6 @@ private instance : Hashable Observation where
         mixHash (hash o.branch) <|
           mixHash (hash o.scope) (hash o.stage)
 
-private def historyKey (history : Std.HashSet Cursor) : List Cursor :=
-  if history.isEmpty then []
-  else history.toList.mergeSort fun a b =>
-    a.scene < b.scene || (a.scene == b.scene && a.pc ≤ b.pc)
-
 structure HistoryKey where
   tracked : List Cursor
   forbidden : List Cursor
@@ -401,18 +396,18 @@ private def prepareEntryPlans (graph : Graph) (ret : Array Nat) (sliceCache : Sl
 def Pending.cached (entry : Pending) (title : Path)
     (stateKey : State → State := id) : Bool :=
   entry.searchedStates.contains (stateKey title.state) ||
-    (!entry.task.titleStateOnly &&
+    (!entry.task.titleStateOnly && !entry.searchedPrefixes.isEmpty &&
       entry.searchedPrefixes.contains (title.state.names,title.moves))
 
 private def replayMovesSplit (p : Program) (base : EdgeStart) (moves : Moves) (limit : Nat) :
     Option (EdgeStart × List Action) := do
   let tape : Trace := ⟨base.state.names, moves.reverse.toArray⟩
   let start ← (replayTraceStarts p tape #[limit] base)[limit]?
-  return (start, tape.slice limit (moves.foldl (fun n x => n+x.2) 0))
+  return (start, tape.slice limit (actionCount moves))
 
 private def replayMovesFrom (p : Program) (base : EdgeStart) (moves : Moves) :
     Option EdgeStart :=
-  let stop := moves.foldl (fun n x => n+x.2) 0
+  let stop := actionCount moves
   (replayTraceStarts p ⟨base.state.names, moves.reverse.toArray⟩ #[stop] base)[stop]?
 
 private abbrev PrefixStarts := Std.HashMap (NameMode × Moves) (Option EdgeStart)
@@ -494,7 +489,7 @@ private def screenFrom (task : Task) :
     let quick : Option Bool := do
       let checkFrom ← screenFrom task
       let base ← prefixes[(root.state.names, root.moves)]?.join
-      let len := root.moves.foldl (fun n x => n+x.2) 0
+      let len := actionCount root.moves
       guard (len ≤ cut)
       let rest ← (Trace.ofPath path).afterPrefix root
       let (start, actions) ← replayMovesSplit p base rest.reverse (cut-len)
@@ -508,12 +503,16 @@ private def screenFrom (task : Task) :
     diag := diag.merge (SearchDiag.ofReport report starts.size 0 (checker := checker))
     match report.result with
     | .found path cut =>
-      return (some (path, cut, path.moves.foldl (fun n x => n + x.2) 0), remaining, diag)
+      return (some (path, cut, actionCount path.moves), remaining, diag)
     | .limit .. => remaining := remaining.set! planIdx 0
     | .exhausted =>
       let rem := if report.hitExpandedLimit || report.hitPoppedLimit then 0 else 192 - report.expanded
       remaining := remaining.set! planIdx rem
   return (none, remaining, diag)
+
+private def Task.acceptPath (task : Task) (path : Path) (cut : Nat) : Bool :=
+  let actions := expand path.moves
+  task.accepts ⟨path.state.names, actions.take cut, actions.drop cut, path.state⟩
 
 private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
     (entry : Pending) (points : Std.HashMap Cursor (Array Checkpoint))
@@ -525,13 +524,26 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
     missingGoal := entry.goalMissing
     missingGoalReason := entry.goalMissingReason
     checker }
-  let accept := fun (path : Path) (cut : Nat) =>
-    let tape := Trace.ofPath path
-    let stop := tape.moves.foldl (fun n r => n+r.2) 0
-    entry.task.accepts ⟨tape.names,tape.slice 0 cut,tape.slice cut stop,path.state⟩
+  let accept := entry.task.acceptPath
   let (hit, remaining, diag) :=
     solveCheckpointSeeds p graph ret plans points accept entry.task sharedPrefixStarts checker diag
   return (entry, hit, diag, remaining)
+
+private def remainingBudget (report : SuffixSearchReport) (budget : Nat) : Nat :=
+  if report.hitExpandedLimit || report.hitPoppedLimit then 0 else budget - report.expanded
+
+-- A fast screen can only reject. Grafted candidates still pass the full checker.
+private def checkCompletion (p : Program) (task : Task) (title : Path) (base : Option EdgeStart)
+    (comp : SuffixCompletion) (prefixLength : Thunk Nat) (accept : Path → Nat → Bool) :
+    Option (Path × Nat × Nat) := do
+  if let some check := screenFrom task then
+    if let some base := base then
+      let (start, actions) ← replayMovesSplit p base comp.moves comp.cut
+      guard (check title.state.names start actions comp.endState)
+  let path : Path := ⟨comp.endState, graftMoves title.moves comp.moves⟩
+  let cut := prefixLength.get + comp.cut
+  guard (accept path cut)
+  return (path, cut, prefixLength.get + actionCount comp.moves)
 
 @[noinline] private def solveStateOnlyTitles (p : Program) (graph : Graph) (ret : Array Nat)
     (entry : Pending) (plans : Array PreparedPlan) (dedupTitles : Array (State × Path))
@@ -541,76 +553,49 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
   let mut entry := entry
   let mut remaining := remaining
   let mut diag := diag
-  let found := fun (path : Path) (cut : Nat) =>
-    some (path,cut,path.moves.foldl (fun n x => n+x.2) 0)
   let hKey := entry.task.monitor
   for (key, title) in dedupTitles do
     if isolated && remaining.all (· == 0) then
       return ({entry with hasDeferredTitles := true}, none, diag)
-    let mut prefixMoveCount? : Option Nat := none
+    let prefixLength := Thunk.mk fun _ => actionCount title.moves
+    let base := if title.state.cursor.isNone then some (⟨title.state, {}, none, []⟩ : EdgeStart) else none
     let mut allRetired := true
     for planIdx in [:plans.size] do
-      if entry.searchedPlanStates.contains (planIdx, key) then continue
+      if !entry.searchedPlanStates.isEmpty && entry.searchedPlanStates.contains (planIdx, key) then continue
       let plan := plans[planIdx]!
       let cacheKey : SharedSuffixKey := ⟨plan.goals, hKey, key⟩
       let cached := if isolated then none else sharedSuffixCache[cacheKey]?
-      let report? : Option (SuffixSearchReport × Bool) ← match cached with
-        | some cached =>
-          diag := diag.merge (SearchDiag.ofSuffixReport cached 1 (checker := checker))
-          let rem := remaining[planIdx]!
-          let nextRem := if cached.hitExpandedLimit || cached.hitPoppedLimit || cached.expanded >= rem then 0 else rem - cached.expanded
-          remaining := remaining.set! planIdx nextRem
-          pure (some (cached, true))
+      let rem := remaining[planIdx]!
+      let (report, retired) ← match cached with
+        | some report => pure (report, true)
         | none =>
-          let rem := remaining[planIdx]!
           if rem == 0 then
             allRetired := false
-            pure none
-          else
-            -- A partial search stays deferred, but another owner with
-            -- exactly this remaining budget can reuse its completions.
-            let prior := match entry.owned with
-              | some own => own[planIdx]!
-              | none => classes[(plan.goals, hKey)]?.getD {}
-            let (r, next) := collectByClass p graph ret plan.goals plan.slices entry.task.historySites
-              key rem prior entry.task.forbiddenMenus
-            if let some own := entry.owned then
-              entry := {entry with owned := some (own.set! planIdx next)}
-            diag := diag.merge (SearchDiag.ofSuffixReport r 1 (checker := checker))
-            let retired := r.exhausted || rem == 192
-            let nextRem := if r.hitExpandedLimit || r.hitPoppedLimit then 0 else rem - r.expanded
-            remaining := remaining.set! planIdx nextRem
-            pure (some (r, retired))
-      let some (report, retired) := report? | continue
+            continue
+          -- Partial searches are reusable only at the same remaining budget.
+          let prior := match entry.owned with
+            | some own => own[planIdx]!
+            | none => classes[(plan.goals, hKey)]?.getD {}
+          let (r, next) := collectByClass p graph ret plan.goals plan.slices entry.task.historySites
+            key rem prior entry.task.forbiddenMenus
+          if let some own := entry.owned then
+            entry := {entry with owned := some (own.set! planIdx next)}
+          pure (r, r.exhausted || rem == 192)
+      diag := diag.merge (SearchDiag.ofSuffixReport report 1 (checker := checker))
+      remaining := remaining.set! planIdx (remainingBudget report rem)
       for comp in report.completions do
-        let endState := comp.endState
-        let fastOk := match screenFrom entry.task with
-          | some checkFrom =>
-            if title.state.cursor.isNone then
-              match replayMovesSplit p ⟨title.state, {}, none, []⟩ comp.moves comp.cut with
-              | some (start, tailActions) => checkFrom title.state.names start tailActions endState
-              | none => false
-            else true
-          | none => true
-        if fastOk then
-          let prefixMoveCount := match prefixMoveCount? with
-            | some n => n
-            | none => title.moves.foldl (fun n x => n+x.2) 0
-          prefixMoveCount? := some prefixMoveCount
-          let moves := graftMoves title.moves comp.moves
-          let path : Path := {state := endState, moves}
-          let cut := prefixMoveCount + comp.cut
-          if accept path cut then
-            return (entry,found path cut,diag)
+        if let some hit := checkCompletion p entry.task title base comp prefixLength accept then
+          return (entry,some hit,diag)
         diag := {diag with checkerRejections := diag.checkerRejections + 1}
-      if retired then
+      if !retired then allRetired := false
+      else if plans.size > 1 then
+        -- A single retired plan immediately retires its entire state.
         entry := {entry with searchedPlanStates := entry.searchedPlanStates.insert (planIdx, key)}
-      else
-        allRetired := false
     if allRetired then
       let mut searchedPlanStates := entry.searchedPlanStates
-      for planIdx in [:plans.size] do
-        searchedPlanStates := searchedPlanStates.erase (planIdx, key)
+      unless searchedPlanStates.isEmpty do
+        for planIdx in [:plans.size] do
+          searchedPlanStates := searchedPlanStates.erase (planIdx, key)
       entry := {entry with
         searchedStates := entry.searchedStates.insert key
         searchedPlanStates}
@@ -618,12 +603,13 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
       entry := {entry with hasDeferredTitles := true}
   return (entry,none,diag)
 
-@[noinline] private def groupTitlesByState (stateKey : State → State) (eligible : Array Path) :
+@[noinline] private def groupTitlesByState (entry : Pending) (stateKey : State → State) (titles : Array Path) :
     Array State × Std.HashMap State (Array Path) := Id.run do
   let mut stateOrder : Array State := #[]
   let mut groups : Std.HashMap State (Array Path) := {}
-  for title in eligible do
+  for title in titles do
     let key := stateKey title.state
+    if entry.cached title (fun _ => key) then continue
     match groups[key]? with
     | some arr =>
       groups := groups.insert key (arr.push title)
@@ -640,8 +626,6 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
   let mut entry := entry
   let mut remaining := remaining
   let mut diag := diag
-  let found := fun (path : Path) (cut : Nat) =>
-    some (path,cut,path.moves.foldl (fun n x => n+x.2) 0)
   let mut prefixStarts : PrefixStarts := {}
   let mut allQualified := true
   let mut anyCompletions := false
@@ -663,7 +647,7 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
             entry := {entry with suffixCache := entry.suffixCache.insert cacheKey r}
           else
             allQualified := false
-          let nextRem := if r.hitExpandedLimit || r.hitPoppedLimit then 0 else rem - r.expanded
+          let nextRem := remainingBudget r rem
           remaining := remaining.set! planIdx nextRem
           pure (some r)
     let some report := report? | continue
@@ -672,7 +656,7 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
       unless report.missingGoal do
         diag := {diag with rootsTried := diag.rootsTried + 1}
       if report.completions.isEmpty then continue
-      let prefixMoveCount := title.moves.foldl (fun n x => n+x.2) 0
+      let prefixLength := Thunk.mk fun _ => actionCount title.moves
       let prefixStart? : Option EdgeStart ← match screenFrom entry.task with
         | none => pure none
         | some _ =>
@@ -687,19 +671,8 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
               prefixStarts := prefixStarts.insert tkey computed
               pure computed
       for comp in report.completions do
-        let endState := comp.endState
-        let fastOk := match screenFrom entry.task, prefixStart? with
-          | some checkFrom, some baseStart =>
-            match replayMovesSplit p baseStart comp.moves comp.cut with
-            | some (start, tailActions) => checkFrom title.state.names start tailActions endState
-            | none => false
-          | _, _ => true
-        if fastOk then
-          let moves := graftMoves title.moves comp.moves
-          let path : Path := {state := endState, moves}
-          let cut := prefixMoveCount + comp.cut
-          if accept path cut then
-            return (entry,found path cut,remaining,diag)
+        if let some hit := checkCompletion p entry.task title prefixStart? comp prefixLength accept then
+          return (entry,some hit,remaining,diag)
         diag := {diag with checkerRejections := diag.checkerRejections + 1}
   if allQualified then
     if !anyCompletions then
@@ -715,6 +688,23 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
         searchedPrefixes := searchedPrefixes.insert (title.state.names, title.moves)
       entry := {entry with searchedPrefixes}
   return (entry, none, remaining, diag)
+
+@[noinline] private def dedupStateRoots (stateKey : State → State) (roots : Array Path)
+    (deferredTitles : Array (State × Path)) : Array (State × Path) := Id.run do
+  -- Deduplicate within this round and pre-key canonical title states once.
+  -- Only each task's retirement records can rule out a canonical state across rounds.
+  let mut seenTitleStates : Std.HashSet State := {}
+  let mut keyedStateRoots : Array (State × Path) := #[]
+  for (key, title) in deferredTitles do
+    if seenTitleStates.contains key then continue
+    seenTitleStates := seenTitleStates.insert key
+    keyedStateRoots := keyedStateRoots.push (key, title)
+  for title in roots do
+    let key := stateKey title.state
+    if seenTitleStates.contains key then continue
+    seenTitleStates := seenTitleStates.insert key
+    keyedStateRoots := keyedStateRoots.push (key, title)
+  return keyedStateRoots
 
 def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
     (entry : Pending) (points : Std.HashMap Cursor (Array Checkpoint)) (titles : Array Path)
@@ -732,10 +722,7 @@ def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
     missingGoal := entry.goalMissing
     missingGoalReason := entry.goalMissingReason
     checker }
-  let accept := fun (path : Path) (cut : Nat) =>
-    let tape := Trace.ofPath path
-    let stop := tape.moves.foldl (fun n r => n+r.2) 0
-    entry.task.accepts ⟨tape.names,tape.slice 0 cut,tape.slice cut stop,path.state⟩
+  let accept := entry.task.acceptPath
   let stateKey := titleKeyStateWithMask guardMask
   if plans.isEmpty then return (entry,none,diag)
   -- State-only tasks already have at most one root per canonical title state.
@@ -745,17 +732,10 @@ def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
   -- exhausts or completes a full 192-step search.
   if entry.task.titleStateOnly then
     entry := {entry with hasDeferredTitles := false}
-    let dedupTitles : Array (State × Path) := match preKeyedTitles with
-      | some keyed => keyed.filter fun (key, _) => !entry.searchedStates.contains key
-      | none => Id.run do
-        let mut seenStates : Std.HashSet State := {}
-        let mut out := #[]
-        for title in titles do
-          let key := stateKey title.state
-          if entry.searchedStates.contains key || seenStates.contains key then continue
-          seenStates := seenStates.insert key
-          out := out.push (key, title)
-        return out
+    let keyed := match preKeyedTitles with
+      | some keyed => keyed
+      | none => dedupStateRoots stateKey titles #[]
+    let dedupTitles := keyed.filter fun (key, _) => !entry.searchedStates.contains key
     if (points.isEmpty || prePointsRemaining.isSome) && dedupTitles.isEmpty then return (entry,none,diag)
     let (hit, remaining, nextDiag) := match prePointsRemaining with
       | some rem => (none, rem, diag)
@@ -765,16 +745,14 @@ def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
     return solveStateOnlyTitles p graph ret entry plans dedupTitles remaining isolated
       sharedSuffixCache classes accept checker nextDiag
   -- Remove roots already retired by this task. History-sensitive tasks keep every prefix.
-  let eligible := titles.filter fun title => !entry.cached title stateKey
-  if (points.isEmpty || prePointsRemaining.isSome) && eligible.isEmpty then return (entry,none,diag)
+  let (stateOrder, groups) := groupTitlesByState entry stateKey titles
+  if (points.isEmpty || prePointsRemaining.isSome) && stateOrder.isEmpty then return (entry,none,diag)
   -- History-sensitive tasks: run non-title checkpoint seeds through searchSlices
   -- first, tracking each plan's remaining expansion budget for uncached title states.
   let (hit?, remaining, nextDiag) :=
     solveCheckpointSeeds p graph ret plans points accept entry.task sharedPrefixStarts checker diag
   diag := nextDiag
   if let some hit := hit? then return (entry, some hit, diag)
-  if eligible.isEmpty then return (entry, none, diag)
-  let (stateOrder, groups) := groupTitlesByState stateKey eligible
   let mut remaining := remaining
   for state in stateOrder do
     let (nextEntry, found?, nextRem, nextDiag) :=
@@ -917,23 +895,6 @@ private def ensureEdgeStarts (p : Program)
   let titles := db.titles.extract titleOffset db.titles.size
   return (points, newRoots, titles)
 
-@[noinline] private def dedupStateRoots (stateKey : State → State) (roots : Array Path)
-    (deferredTitles : Array (State × Path)) : Array (State × Path) := Id.run do
-  -- Deduplicate within this round and pre-key canonical title states once.
-  -- Only each task's retirement records can rule out a canonical state across rounds.
-  let mut seenTitleStates : Std.HashSet State := {}
-  let mut keyedStateRoots : Array (State × Path) := #[]
-  for (key, title) in deferredTitles do
-    if seenTitleStates.contains key then continue
-    seenTitleStates := seenTitleStates.insert key
-    keyedStateRoots := keyedStateRoots.push (key, title)
-  for title in roots do
-    let key := stateKey title.state
-    if seenTitleStates.contains key then continue
-    seenTitleStates := seenTitleStates.insert key
-    keyedStateRoots := keyedStateRoots.push (key, title)
-  return keyedStateRoots
-
 @[noinline] private def partitionCandidates (d : Discovery) (pending : Array Pending)
     (stateKey : State → State) (keyedStateRoots : Array (State × Path)) (roots : Array Path)
     (changed pointsEmpty frontierLimited : Bool) :
@@ -992,6 +953,17 @@ private def coveredSince (p : Program) (db : Corpus) (checked : Nat) (task : Tas
       plansToPrepare := plansToPrepare.push plan.toArray
   return plansToPrepare
 
+private def Discovery.recordSearch (d : Discovery) (p : Program) (idx : Tags) (frontierLimited : Bool)
+    (task : Task) (found : Option (Path × Nat × Nat)) (diag : SearchDiag) : IO (Discovery × Bool) := do
+  let key := task.reportKey
+  let merged := (d.diags[key]?.getD {}).merge diag
+  let merged := if frontierLimited then {merged with titleFrontierLimited := true} else merged
+  let d := {d with diags := d.diags.insert key merged}
+  let some (path, cut, stop) := found | return (d, false)
+  if d.proved.contains task.key then return (d, false)
+  let db ← IO.ofExcept (d.db.add p idx (if task.extend then continueRankedFork p path else path))
+  return ({d with db, proved := d.proved.insert task.key ⟨cut, stop, d.db.traces.size⟩}, true)
+
 @[noinline] private def joinDiscoveryWorkers (p : Program) (idx : Tags) (d : Discovery)
     (frontierLimited : Bool) (retry : Array Pending)
     (workers : Array (_root_.Task (Except IO.Error (Pending × Option (Path × Nat × Nat) × SearchDiag)))) :
@@ -1001,17 +973,10 @@ private def coveredSince (p : Program) (db : Corpus) (checked : Nat) (task : Tas
   let mut added := false
   for worker in workers do
     let (entry, found, diag) ← IO.wait worker >>= IO.ofExcept
-    let key := entry.task.reportKey
-    let merged := (d.diags[key]?.getD {}).merge diag
-    let merged := if frontierLimited then { merged with titleFrontierLimited := true } else merged
-    d := { d with diags := d.diags.insert key merged }
-    if let some (path, cut, stop) := found then
-      unless d.proved.contains entry.task.key do
-        let trace := d.db.traces.size
-        let db ← IO.ofExcept (d.db.add p idx (if entry.task.extend then continueRankedFork p path else path))
-        d := { d with db, proved := d.proved.insert entry.task.key ⟨cut, stop, trace⟩ }
-        added := true
-    else retry := retry.push entry
+    let (next, fresh) ← d.recordSearch p idx frontierLimited entry.task found diag
+    d := next
+    added := added || fresh
+    if found.isNone then retry := retry.push entry
   return (d, retry, added)
 
 private structure DiscoverState where
@@ -1090,10 +1055,7 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
             cases := next
             if report.exhausted || rem == 192 then
               results := results.push (⟨gKey.1, gKey.2, key⟩, report)
-            if report.hitExpandedLimit || report.hitPoppedLimit || report.expanded >= rem then
-              rem := 0
-            else
-              rem := rem - report.expanded
+            rem := remainingBudget report rem
         return (results, gKey, cases))
     for job in suffixJobs do
       let (results, gKey, cases) ← IO.wait job >>= IO.ofExcept
@@ -1125,20 +1087,12 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
       | none => postPoints := postPoints.push (entry, none)
       | some job =>
         let (entry, found, diag, rem) ← IO.wait job >>= IO.ofExcept
-        let key := entry.task.reportKey
-        let merged := (d.diags[key]?.getD {}).merge diag
-        let merged := if frontierLimited then {merged with titleFrontierLimited := true} else merged
-        d := {d with diags := d.diags.insert key merged}
-        if let some (path, cut, stop) := found then
-          unless d.proved.contains entry.task.key do
-            let trace := d.db.traces.size
-            let db ← IO.ofExcept (d.db.add p idx (if entry.task.extend then continueRankedFork p path else path))
-            d := {d with db, proved := d.proved.insert entry.task.key ⟨cut, stop, trace⟩}
-            added := true
-        else if noRoots then
-          retry := retry.push entry
-        else
-          postPoints := postPoints.push (entry, some rem)
+        let (next, fresh) ← d.recordSearch p idx frontierLimited entry.task found diag
+        d := next
+        added := added || fresh
+        if found.isNone then
+          if noRoots then retry := retry.push entry
+          else postPoints := postPoints.push (entry, some rem)
   else
     for entry in uncovered do
       postPoints := postPoints.push (entry, none)
@@ -1329,9 +1283,7 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
         match (replayTraceStarts p tape #[cut])[cut]? with
         | some start => checkFrom tape.names start (tape.slice cut stop) path.state
         | none => false
-      | none => fun path cut =>
-        let actions := expand path.moves
-        task.accepts ⟨path.state.names,actions.take cut,actions.drop cut,path.state⟩
+      | none => task.acceptPath
     (task, plans, accept)
   let transferred : Array (Option Path) ←
     if pass == .transfer || pass == .finish then

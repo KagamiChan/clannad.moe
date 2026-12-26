@@ -74,17 +74,6 @@ abbrev InputCoverage := Std.HashSet TraceFeature
   else
     pos.scene == 6800 && ins.line == 21 && ins.op == .set ⟨.f, 833⟩ (.read ⟨.g, 63⟩)
 
-private def buildForkTape (used sequence : Array Action) (usedLen : Nat) (alt : Action) : Array Action := Id.run do
-  let tailStart := usedLen + 1
-  let tailLen := if tailStart < sequence.size then sequence.size - tailStart else 0
-  let mut changed := Array.mkEmpty (usedLen + 1 + tailLen)
-  for x in used do
-    changed := changed.push x
-  changed := changed.push alt
-  for j in [tailStart:sequence.size] do
-    changed := changed.push sequence[j]!
-  return changed
-
 @[noinline] private def pushInputForks (input : List Action) (chosen : Action)
     (state : Thunk State) (moves : Moves) (played : InputTape) (memory : Choices)
     (previous : Std.HashMap String String) (runTape : InputTape) (pos : Cursor)
@@ -92,7 +81,7 @@ private def buildForkTape (used sequence : Array Action) (usedLen : Nat) (alt : 
   let mut choices := choices
   for alt in input do
     if alt == chosen then continue
-    let changed := buildForkTape used sequence used.size alt
+    let changed := (used.push alt) ++ sequence.extract (used.size + 1) sequence.size
     choices := choices.push { start := ⟨⟨state.get, moves⟩, played, memory, previous⟩, tape := runTape.insert pos changed }
   return choices
 
@@ -562,7 +551,7 @@ private def planInputs {α : Type} [BEq α] [Hashable α] (p : Program) (idx : T
     (sites : List Cursor) (keyOf : Nat → InputRun → α) : Array InputRun := Id.run do
   let mut donors := #[]
   let mut known : Std.HashSet α := {}
-  let mut cache : Std.HashMap Nat (Array InputRun) := {}
+  let mut cache : Std.HashMap Nat (Array (Nat × InputRun)) := {}
   for site in sites.eraseDups do
     let mut traces : Std.HashSet Nat := {}
     for point in db.pool[site]?.getD #[] do
@@ -570,12 +559,12 @@ private def planInputs {α : Type} [BEq α] [Hashable α] (p : Program) (idx : T
       traces := traces.insert point.hit.trace
       let runs := match cache[point.hit.trace]? with
         | some runs => runs
-        | none => (inputRuns p idx #[db.traces[point.hit.trace]!]).runs
+        | none => (inputRuns p idx #[db.traces[point.hit.trace]!]).runs.map fun r =>
+          (actionCount r.start.path.moves, r)
       cache := cache.insert point.hit.trace runs
       let mut best := none
       let mut offset := 0
-      for run in runs do
-        let n := run.start.path.moves.foldl (fun k x => k+x.2) 0
+      for (n, run) in runs do
         if offset < n && n ≤ point.hit.start then
           best := some run
           offset := n
@@ -618,7 +607,7 @@ def neighboringInputs (p : Program) (idx : Tags) (g : Graph) (db : Corpus)
     let a := goal.action.getD .advance
     unless goal.matches stop.path.state a do return (none, reads)
     let some path := stop.path.step p a | return (none, reads)
-    if cut.isNone then cut := some (stop.path.moves.foldl (fun k x => k + x.2) 0)
+    if cut.isNone then cut := some (actionCount stop.path.moves)
     let played := if a matches .choose _ | .answer _ then
       stop.played.alter goal.cursor fun arr? => some ((arr?.getD #[]).push a)
       else stop.played
@@ -646,22 +635,21 @@ private structure TitleGroup where
 
 private def groupTitles (p : Program) (titles : Array Path) (titleStateOnly : Bool) :
     Array TitleGroup := Id.run do
-  let stateKey := titleKeyState p
+  let stateKey := titleKeyStateWithMask (titleGuardMask p)
   let mut groups : Array TitleGroup := #[]
   let mut byKey : Std.HashMap State Nat := {}
   for idx in [:titles.size] do
     let title := titles[idx]!
     let key := stateKey title.state
-    let moveCount := title.moves.foldl (fun k x => k + x.2) 0
     match byKey[key]? with
     | some gIdx =>
       unless titleStateOnly do
         let g := groups[gIdx]!
-        groups := groups.set! gIdx {g with members := g.members.push (idx, title, moveCount)}
+        groups := groups.set! gIdx {g with members := g.members.push (idx, title, actionCount title.moves)}
     | none =>
       let gIdx := groups.size
       byKey := byKey.insert key gIdx
-      groups := groups.push ⟨idx, title, #[(idx, title, moveCount)]⟩
+      groups := groups.push ⟨idx, title, #[(idx, title, actionCount title.moves)]⟩
   return groups
 
 /-- Scan one donor in title order. A structural miss applies to later
