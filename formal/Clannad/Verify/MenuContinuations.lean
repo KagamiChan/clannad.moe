@@ -1,3 +1,4 @@
+import Clannad.MenuPath
 import Clannad.Verify.Corpus
 
 namespace Clannad.Verify.MenuContinuations
@@ -59,7 +60,11 @@ private def reduced (p : Program) (db : Corpus) (table : Guide.Menus)
     throw (.error "expected a single direct exit and two distinct detours")
   let some stop := menuDispatchEnd? p pos | throw (.error "missing common option continuation")
   let join : Cursor := ⟨pos.scene,stop⟩
-  let roots ← points db pos
+  if (p.fetch join).isNone then throw (.error "missing rejoin instruction")
+  let some (_,opts) := menuShape p pos | throw (.error "missing original menu")
+  unless opts.size == 3 && (Array.range 3).all (fun i => menu.choices.any (·.index == i)) do
+    throw (.error "incomplete original answers")
+  let mut arms := #[]
   let mut seen := #[]
   for opt in menu.choices do
     let some id := opt.nodeId | throw (.error "missing option binding")
@@ -77,6 +82,20 @@ private def reduced (p : Program) (db : Corpus) (table : Guide.Menus)
           throw (.error s!"{id}: expected a distinct menu with one option removed")
         pure loc
     if destination.isSome then seen := seen.push target
+    -- At the original question the previous-detour marker is clear.
+    -- With the marker set the script must bypass the submenu and rejoin.
+    let valid := MenuPath.reduced p pos opt.index target join [] ||
+      (destination.isSome && target != join && Id.run do
+        let some marker := (match pos with
+          | ⟨4418,226⟩ => some 406
+          | ⟨425,561⟩ => some 843
+          | _ => none) | return false
+        return MenuPath.marked p pos opt.index target join ⟨.f,marker⟩)
+    unless valid && (destination.isNone || target != join) do
+      throw (.error s!"{id}: invalid automatic detour or rejoin")
+    arms := arms.push (opt,id,destination,target)
+  let roots ← points db pos
+  for (opt,id,destination,target) in arms do
     for root in roots do
       let boundary ← advance p (← choose p root.path.state opt.index) #[join]
       unless boundary.cursor == some target do
@@ -121,18 +140,17 @@ private def checkRooms (p : Program) (guardSite : Cursor) (flags : List Slot) : 
     throw (.error s!"declared rooms disagree with the VM guard at {repr guardSite}")
   return no
 
-private def isVisited (s : State) (flags : List Slot) : Bool :=
-  flags.all (fun flag => s.regs.read flag == 1)
-
 private def search (p : Program) (db : Corpus) (nodes : Std.HashMap String Guide.Node)
     (menus : Std.HashMap String Cursor) (ch : Guide.Section) (menu : Guide.Menu)
     (pos : Cursor) (returns : Array Guide.Node) (loops : Std.HashSet (Cursor × Nat)) : Check String := do
   let some rooms := nodes[menu.parentId]?.bind (·.searchRooms) |
     throw (.error "search returns have no room inventory")
+  unless MenuPath.isMenu p pos do throw (.error "invalid search menu")
   let flags ← roomFlags p nodes rooms
   unless returns.size == rooms.size && !returns.isEmpty do
     throw (.error "the search needs one return per room")
   let mut common : Option (Cursor × String) := none
+  let mut stops := #[]
   let mut exhausted := false
   let mut repeated := false
   for n in returns do
@@ -140,22 +158,25 @@ private def search (p : Program) (db : Corpus) (nodes : Std.HashMap String Guide
       throw (.error s!"{n.id}: expected one exit after exhaustion")
     let exits ← ((nodes[edge.to]?.bind (·.scriptPoints)).getD #[]).mapM fun pt => site p pt.scene pt.line
     let sources := n.scriptPoints.getD #[]
-    if exits.isEmpty || sources.isEmpty then throw (.error s!"{n.id}: missing search return or exit")
+    if exits.isEmpty || sources.isEmpty || exits.any (fun dst => (p.fetch dst).isNone) then throw (.error s!"{n.id}: missing search return or exit")
     for pt in sources do
       let src ← site p pt.scene pt.line
       let some (.go pc) := (p.fetch src).map Instr.op | throw (.error s!"{n.id}: expected a loop jump")
       let gate : Cursor := ⟨src.scene,pc⟩
       if common.any (· != (gate,edge.to)) || (← checkRooms p gate flags) != pos then
         throw (.error s!"{n.id}: search returns disagree on the exhaustion guard, menu or exit")
+      unless MenuPath.search p src pos flags exits.toList none do
+        throw (.error s!"{n.id}: invalid exhaustion continuation")
+      stops := exits
       common := some (gate,edge.to)
       for cp in db.pool[src]?.getD #[] do
-        let done := isVisited cp.path.state flags
+        let done := MenuPath.visited cp.path.state.regs flags
         let next ← advance p cp.path.state exits
         unless (if done then next.cursor.any exits.contains else next.cursor == some pos) do
           throw (.error s!"{n.id}: VM search continuation disagrees with visited rooms")
         exhausted := exhausted || done
         repeated := repeated || !done
-  unless exhausted && repeated do throw (.gap "need both exhausted and continuing search replays")
+  let mut missing := none
   for opt in menu.choices do
     let some id := opt.nodeId | throw (.error "missing search choice")
     let some n := nodes[id]? | throw (.error s!"unknown search choice {id}")
@@ -170,16 +191,21 @@ private def search (p : Program) (db : Corpus) (nodes : Std.HashMap String Guide
     let #[edge] := ch.edges.filter (fun e => e.fromId == id && e.to != menu.parentId) |
       throw (.error s!"{id}: missing submenu")
     unless menus[edge.to]? == some forward do throw (.error s!"{id}: wrong search submenu")
+    unless !stops.contains forward && MenuPath.isMenu p forward &&
+        MenuPath.search p pos pos flags stops.toList (some (opt.index,subFlags,forward)) do
+      throw (.error s!"{id}: invalid retry continuation")
     let mut retried := false
     let mut continued := false
-    for cp in ← points db pos do
-      let done := isVisited cp.path.state subFlags
+    for cp in db.pool[pos]?.getD #[] do
+      let done := MenuPath.visited cp.path.state.regs subFlags
       let next ← advance p (← choose p cp.path.state opt.index) #[]
       unless next.cursor == some (if done then pos else forward) do
         throw (.error s!"{id}: retry disagrees with VM at trace {cp.hit.trace}")
       retried := retried || done
       continued := continued || !done
-    unless retried && continued do throw (.gap s!"{id}: missing one side of the retry")
+    unless retried && continued do missing := some id
+  unless exhausted && repeated do throw (.gap "need both exhausted and continuing search replays")
+  if let some id := missing then throw (.gap s!"{id}: missing one side of the retry")
   return s!"checked {flags.length} distinct room flags, search exhaustion, returns and submenu retries"
 
 /-- Read the tested skill register from this option's own dispatch arm.
@@ -191,6 +217,8 @@ private def master (p : Program) (db : Corpus) (pos : Cursor) (opt : Guide.Choic
     throw (.error "missing skill-level test")
   let .bin .eq (.read level) (.lit _) :: _ := conjuncts expr |
     throw (.error "expected a skill-level register")
+  unless MenuPath.master p pos opt.index level do
+    throw (.error "invalid skill retry or level change")
   let mut retried := false
   let mut continued := false
   for cp in ← points db pos do
@@ -213,20 +241,26 @@ private def master (p : Program) (db : Corpus) (pos : Cursor) (opt : Guide.Choic
 
 private def directReturn (p : Program) (db : Corpus) (n : Guide.Node) (dst : Cursor)
     (table : Guide.Menus) : Check String := do
-  let mut count := 0
+  let mut sources := #[]
   for m in table.bindings do
     unless m.role == "live-choice" do continue
-    let some opt := m.choices.find? (·.nodeId == some n.id) | continue
-    for cp in ← points db (← site p m.scene m.menuLine) do
-      let next ← advance p (← choose p cp.path.state opt.index) #[]
-      unless next.cursor == some dst do throw (.error "option does not return to the declared menu")
-      count := count + 1
+    for opt in m.choices do
+      if opt.nodeId == some n.id then
+        sources := sources.push (← site p m.scene m.menuLine,some opt.index)
   for pt in n.scriptPoints.getD #[] do
-    for cp in ← points db (← site p pt.scene pt.line) do
-      let next ← advance p cp.path.state #[]
+    sources := sources.push (← site p pt.scene pt.line,none)
+  unless !sources.isEmpty && sources.all (fun (src,i) => MenuPath.direct p src i dst) do
+    throw (.error "unbound or invalid automatic menu return")
+  let mut count := 0
+  for (src,i) in sources do
+    for cp in ← points db src do
+      let s := cp.path.state
+      let start ← match i with
+        | some k => choose p s k
+        | none => pure s
+      let next ← advance p start #[]
       unless next.cursor == some dst do throw (.error "first decision is not the declared return menu")
       count := count + 1
-  if count == 0 then throw (.gap "no reachable menu return")
   return s!"next input is the return menu at {count} reachable entries"
 
 /-- A removed declaration must not hide its own obligation. Look for a
@@ -239,10 +273,10 @@ private def reachesReduced (p : Program) (db : Corpus) (table : Guide.Menus)
   -- different detours must lead to distinct physical menus.
   if smaller.size < 2 then return false
   let some pc := menuDispatchEnd? p pos | return false
-  let some root := db.pool[pos]?.bind (·[0]?) | return false
+  let root := ((db.pool[pos]?.bind (·[0]?)).map (·.path.state)).getD {cursor := some pos}
   let mut targets := #[]
   for opt in menu.choices do
-    let .ok s := choose p root.path.state opt.index | continue
+    let .ok s := choose p root opt.index | continue
     let .ok next := advance p s #[⟨pos.scene,pc⟩] | continue
     if smaller.any (fun h => (atLine p pos.scene h.menuLine).toOption == next.cursor) &&
         !targets.contains next.cursor then
@@ -419,12 +453,21 @@ def findings (p : Program) (c : Catalog) (book : Array Guide.Section) (table : G
           out := out.push (row ("return/" ++ n.id) (directReturn p db n pos table))
     for m in table.bindings do
       unless m.role == "live-choice" && nodes.contains m.parentId do continue
-      let some pos := menus[m.parentId]? | continue
       let opts := (optionIds m).filterMap (fun id => nodes[id]?)
+      let searchMenu := returns.contains m.parentId || (nodes[m.parentId]?.bind (·.searchRooms)).isSome ||
+        opts.any (·.retryAfter.isSome)
+      let some pos := menus[m.parentId]? |
+        let missing := fun id => row id (.error (.error "unbound continuation menu"))
+        if opts.any (·.returnsToReducedMenu.isSome) then
+          out := out.push (missing ("reduced/" ++ m.parentId))
+        if searchMenu then out := out.push (missing ("search/" ++ m.parentId))
+        else if !m.choices.any (·.outcome.isSome) then
+          for n in opts do
+            if n.jumps.any (·.kind == .retry) then out := out.push (missing ("master/" ++ n.id))
+        continue
       if opts.any (·.returnsToReducedMenu.isSome) || reachesReduced p db table pos m then
         out := out.push (row ("reduced/" ++ m.parentId) (reduced p db table nodes m pos))
-      if returns.contains m.parentId || (nodes[m.parentId]?.bind (·.searchRooms)).isSome ||
-          opts.any (·.retryAfter.isSome) then
+      if searchMenu then
         out := out.push (row ("search/" ++ m.parentId)
           (search p db nodes menus ch m pos (returns[m.parentId]?.getD #[]) loops))
         continue

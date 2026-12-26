@@ -780,6 +780,41 @@ private def eventGrantTests (c : Verify.Catalog) : Test Unit := do
   expect (rejected (edit 423 707 (.set ⟨.f,17⟩ (.lit 0))) c "apr23_1100" "apr23_1100/1:Baseball")
     "accepted a lockout without the sibling grant"
 
+private def continuationTests (c : Verify.Catalog) (book : Array Guide.Section)
+    (table : Guide.Menus) : Test Unit := do
+  let mut parents : Std.HashMap String Cursor := {}
+  for m in table.bindings do
+    let pos ← Verify.atLine program (← Verify.sceneId m.scene) m.menuLine
+    parents := parents.insert m.parentId pos
+  let rows := fun p menus => Verify.MenuContinuations.findings p c book table {} menus {}
+  let has := fun (rs : Array Verify.Finding) id status =>
+    rs.any fun r => r.id == id && r.kind == "menuLoop" && r.status == status
+  let base := rows program parents
+  let search := "search/nagisa_0300"
+  let skill := "master/apr23_1040"
+  -- Leave each declaration intact and change only one instruction.
+  for (id,scene,pc,op) in [
+      ("reduced/apr18_0420",4418,240,Op.go 242),
+      ("reduced/apr18_0420",4418,244,Op.go 242),
+      ("reduced/gunfight_0180",425,613,.go 638),
+      ("return/sunohara_0160",7400,125,.go 576),
+      ("return/sunohara_0590",7400,602,.go 576),
+      (search,6428,256,.set ⟨.f,823⟩ (.lit 1)),
+      (search,6428,160,.go 249),
+      (search,6428,902,.go 249),
+      (search,6428,902,.go 903),
+      (skill,1003,35,.ret),
+      (skill,1003,70,.set ⟨.f,100⟩ (.lit 2))] do
+    let mutant := {program with sceneTable := program.sceneList.map fun sc =>
+      if sc.id != scene then sc else
+        {sc with stream := .flat (sc.code.set! pc {sc.code[pc]! with op})}}
+    expect (has base id "EVIDENCE_GAP" && has (rows mutant parents) id "ERROR")
+      s!"{id}: missing static rejection at {scene}:{pc}"
+  let swapped := parents.insert "nagisa_0340" ⟨6428,251⟩
+  expect (has (rows program swapped) search "ERROR") "empty corpus hid the wrong retry submenu"
+  let wrong := parents.insert "sunohara_0030" ⟨7400,576⟩
+  expect (has (rows program wrong) "return/sunohara_0610" "ERROR") "accepted the wrong return menu"
+
 private def endingReturnTests (c : Verify.Catalog) (book : Array Guide.Section)
     (table : Guide.Menus) : Test Unit := do
   let cards := (book.flatMap (·.nodes)).filter fun n => n.endingKind.isSome && n.presentation.isNone
@@ -874,6 +909,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   hiddenDispatchTests c table
   menuPartitionTests sections c table
   endingBindingTests c sections table
+  continuationTests c sections table
   endingReturnTests c sections table
   achievementCardTests c data
   saveProgressTests c data
