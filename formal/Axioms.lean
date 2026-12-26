@@ -1,3 +1,4 @@
+import Clannad.ComboCounter
 import Clannad.AchievementRoute
 import Clannad.BigStep
 import Clannad.AutoDag
@@ -96,6 +97,10 @@ run_cmd do
     ``Clannad.Verify.Planner.guardChain_sound,
     ``Clannad.Verify.FormulaFork.check_sound,
     ``Clannad.Verify.FormulaArms.check_sound,
+    ``Clannad.ComboCounter.threshold_sound,
+    ``Clannad.ComboCounter.record_sound,
+    ``Clannad.ComboCounter.pair_sound,
+    ``Clannad.ComboCounter.siblings_sound,
     ``Clannad.RapCounter.bounds,
     ``Clannad.RapCounter.generated,
     ``Clannad.RapCounter.cycle_sound,

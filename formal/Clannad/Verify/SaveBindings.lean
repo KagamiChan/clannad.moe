@@ -1,3 +1,4 @@
+import Clannad.ComboCounter
 import Clannad.RapCounter
 import Clannad.AchievementRoute
 import Clannad.AutoDag
@@ -578,44 +579,15 @@ private def verifySaveTargets (writes : FlagWrites) (c : Catalog) (saveData : Gu
             (checkCoOccurrence scan f t.id true))
   return rows
 
-/-- Find the max-update counter site where `G[counterFlag]` is updated from
-some register `src` under guard `G[counterFlag] < src`, and check that `steamFlag`
-in the same scene is guarded by `threshold <= src`. -/
-private def verifyEventCounterInVM (writes : FlagWrites) (counterFlag steamFlag : Nat) (expectedMin : Nat) :
-    Except String (Nat × Nat × Slot) := do
-  let counterSlot : Slot := ⟨.g, counterFlag⟩
-  let mut found : Option (Nat × Nat × Slot) := none
-  for (pos, code) in writes[counterFlag]?.getD #[] do
-    let pc := pos.pc
-    if pc == 0 then continue
-    let .set _ (.read src) := code[pc]!.op | continue
-    let .test (.bin .lt (.read gSlot) (.read src')) _ := code[pc - 1]!.op | continue
-    unless gSlot == counterSlot && src' == src do continue
-    -- Verify steamFlag write in the same scene is guarded by `expectedMin <= src`.
-    let mut steamWritePc : Option Nat := none
-    for j in [:code.size] do
-      if code[j]!.op == .set ⟨.g, steamFlag⟩ (.lit 1) then
-        steamWritePc := some j
-    let some swPc := steamWritePc
-      | throw s!"scene {pos.scene}: counter G[{counterFlag}] updated from {repr src}, but Steam flag G[{steamFlag}] not written in scene"
-    let searchStart := swPc - 8
-    let mut thresholdFound : Option Int := none
-    for j in [searchStart:swPc] do
-      match code[j]!.op with
-      | .test (.bin .le (.lit n) (.read r)) _
-      | .test (.bin .ge (.read r) (.lit n)) _ =>
-        if r == src then thresholdFound := some n
-      | _ => pure ()
-    match thresholdFound with
-    | none =>
-      throw s!"scene {pos.scene}: missing threshold guard on {repr src} before G[{steamFlag}] := 1"
-    | some n =>
-      if n != Int.ofNat expectedMin then
-        throw s!"scene {pos.scene}: VM threshold {n} on {repr src} does not match declared minimum {expectedMin}"
-      found := some (pos.scene, pc, src)
-  match found with
-  | some info => return info
-  | none => throw s!"no max-update counter site found for G[{counterFlag}] in VM"
+/-- Bind the shared 9071 helper independently of the attempt-specific
+achievement evidence checked by AchievementRoute. -/
+private def verifyEventCounterInVM (p : Program) (writes : FlagWrites)
+    (counterFlag steamFlag expectedMin : Nat) : Except String (Nat × Nat × Slot) := do
+  let record := ComboCounter.record
+  unless ComboCounter.counter p counterFlag steamFlag expectedMin &&
+      (writes[counterFlag]?.getD #[]).map Prod.fst == #[{record with pc := record.pc + 1}] do
+    throw s!"uncertified max update G[{counterFlag}] or threshold {expectedMin} for G[{steamFlag}]"
+  return (record.scene, record.pc + 1, ComboCounter.score)
 
 private abbrev SaveCheck := Except (String × String)
 
@@ -666,8 +638,8 @@ private def comboGates (p : Program) (c : Catalog) (target : String) :
       | invalidSave s!"missing combo test for {group}"
     unless endPc > pos.pc do invalidSave "expected a forward bonus branch"
     gates := gates.push (pos,expr,{pos with pc := endPc})
-  unless gates.any (fun (_,e,_) => exprReadsSlot ⟨.g,prior⟩ e) do
-    invalidSave s!"no bonus reads prior clear G[{prior}]"
+  unless prior == 15 && gates.toList == ComboCounter.gates do
+    invalidSave s!"incorrect bonus guards or prior clear G[{prior}]"
   return (edge.fromId, gates)
 
 private def verifyCombo (p : Program) (c : Catalog) (db : Corpus) (target : String)
@@ -677,9 +649,12 @@ private def verifyCombo (p : Program) (c : Catalog) (db : Corpus) (target : Stri
   let mut skipped := Array.mkArray gates.size false
   let mut pairs := 0
   let bonus := Int.ofNat ctr.bonus
-  if bonus == 0 then invalidSave "empty combo bonus"
-  for id in #[ctr.recordChoice, activation] do
-    let (menu, pick, other) ← pairedChoice p c id
+  let early ← pairedChoice p c ctr.recordChoice
+  let late ← pairedChoice p c activation
+  unless ComboCounter.pair p early.1 early.2.1 early.2.2 bonus [] &&
+      ComboCounter.pair p late.1 late.2.1 late.2.2 bonus gates.toList do
+    invalidSave "uncertified combo option, bonus path or sibling score"
+  for (id, menu, pick, other) in #[(ctr.recordChoice, early), (activation, late)] do
     let starts := db.atSite menu
     if starts.isEmpty then missingSave s!"no legal combo choice at {id}"
     for path in starts do
@@ -755,7 +730,7 @@ private def verifySaveEvents (writes : FlagWrites) (p : Program) (c : Catalog) (
         rows := rows.push (finding "saveEvent" rowId "ERROR"
           s!"cannot verify counter G[{ctr.flag}] without Steam achievement for {ev.target}" none)
       | some a =>
-        match verifyEventCounterInVM writes ctr.flag a.flag ctr.minimum with
+        match verifyEventCounterInVM p writes ctr.flag a.flag ctr.minimum with
         | .error msg =>
           rows := rows.push (finding "saveEvent" rowId "ERROR" msg none)
         | .ok (sceneId, pc, src) =>
