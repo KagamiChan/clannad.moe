@@ -1555,7 +1555,54 @@ private def plannerEffectTests : Test Unit := do
   expect (t.regs.read ⟨.g,0⟩ == 1 && t.regs.read ⟨.g,7⟩ == 1 && rejects mutant nodes "award/gain")
     "accepted a hidden progress write in the award block"
 
+open Verify.EventNecessity in
+private def necessityTests : Test Unit := do
+  -- The first menu has unknown scope. Both sides of the subsequent
+  -- persistent test lead through a helper whose only live PC is on
+  -- the stack. The second menu's first answer is required for the goal.
+  let k : Slot := ⟨.f,1089⟩
+  let guard := Expr.read ⟨.g,7⟩
+  let opts : Array Choice := #[⟨1,none⟩,⟨2,none⟩]
+  let make := fun (branch : Op) => Program.mk [
+    Scene.mk 1 #[] (.flat #[⟨0,.nar none⟩,⟨1,.menu k (opts.take 1)⟩,⟨2,.test guard 4⟩,
+      ⟨3,.go 5⟩,⟨4,branch⟩,⟨5,.call 2 0⟩,⟨6,.menu k opts⟩,
+      ⟨7,.test (.bin .eq (.read k) (.lit 0)) 9⟩,⟨8,.returnmenu⟩,⟨9,.returnmenu⟩]),
+    Scene.mk 2 #[] (.flat #[⟨10,.ret⟩])] #[⟨0,1,.lit 1⟩] ⟨.g,1007⟩ #[] #[]
+  let p := make (.syscom true)
+  let graph := Solver.buildGraph p #[]
+  let goal := graph.vertex ⟨1,8⟩
+  let live := predecessors graph #[goal]
+  let early : Observation := {cursor := ⟨1,1⟩,action := some (.choose 0),scope := some (guard,true)}
+  let required : Observation := {cursor := ⟨1,6⟩,action := some (.choose 0)}
+  let q : Query := {steps := #[#[early,required]], keys := [1089], ifVisited := true}
+  let some fs := candidate p graph #[goal] q live | throw "missing exclusion certificate"
+  let valid := checkExclusion p graph #[goal] q live
+  expect (valid fs) "valid exclusion certificate rejected"
+  for pos in [Cursor.mk 1 0,⟨1,3⟩,⟨1,4⟩,⟨2,0⟩] do
+    let some f := fs.toList.find? (·.pc == graph.vertex pos) | throw s!"missing frame {repr pos}"
+    expect (!valid (fs.erase f)) s!"accepted missing entry or successor at {repr pos}"
+  let fake := live.set! (graph.vertex ⟨1,5⟩) false
+  expect (!checkLive p graph #[goal] fake && !checkExclusion p graph #[goal] q fake fs)
+    "a dead call hid its live continuation"
+  expect (!valid (fs.insert {pc := goal, regs := #[none], visited := true}))
+    "unsafe goal inside exclusion invariant"
+  let certain := {q with steps := #[#[{early with scope := none},required]]}
+  let some short := candidate p graph #[goal] certain live | throw "missing short proof"
+  expect (checkExclusion p graph #[goal] certain live short && !valid short)
+    "unknown scope discharged a step"
+  let bypass := {q with bypass := #[early]}
+  expect (!checkExclusion p graph #[goal] bypass live short)
+    "unknown scope discharged a bypass"
+  let node := {(default : Guide.Node) with id := "needed"}
+  let catalog : Verify.Catalog := {nodes := .ofList [(node.id,node)], goals := .ofList [(node.id,#[required])]}
+  let certifies := fun vm (g : Solver.Graph) =>
+    requiresSequence vm g catalog #[node.id] #[g.vertex ⟨1,8⟩] false #[[]]
+  let bad := make (.go 8)
+  expect (certifies p graph && !certifies bad graph && !certifies bad (Solver.buildGraph bad #[]))
+    "a stale graph or a fresh search certified a bypass to the goal"
+
 def main (_args : List String) : IO Unit := do
+  IO.ofExcept necessityTests
   IO.ofExcept plannerEntryTests
   IO.ofExcept plannerDispatchTests
   IO.ofExcept plannerChainTests

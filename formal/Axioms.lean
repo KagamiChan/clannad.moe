@@ -23,6 +23,11 @@ import Checks.AxiomAudit
 
 run_cmd do
   let roots := [
+    ``Clannad.Verify.EventNecessity.eval_sound,
+    ``Clannad.Verify.EventNecessity.checkLive_sound,
+    ``Clannad.Verify.EventNecessity.checkExclusion_sound,
+    ``Clannad.Verify.EventNecessity.requiresSequence_sound,
+    ``Clannad.Verify.EventNecessity.check_sound,
     ``Clannad.BigStep.run_sound,
     ``Clannad.BigStep.run_append,
     ``Clannad.Solver.entryImages_sound,
