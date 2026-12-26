@@ -1,4 +1,5 @@
 import Clannad.Verify.Task
+import Clannad.Verify.Progress
 
 namespace Clannad.Verify
 
@@ -117,6 +118,18 @@ theorem checkSkippedOnlyWitness_sound {p : Program} {c : Catalog} {n : Guide.Nod
   obtain ⟨⟨profile, hso⟩, ⟨s, m⟩, hist, ⟨⟨acts, step⟩, guard⟩, st, hst, events, hev, hnot⟩ := h
   exact ⟨profile, hso, s, m, st, events, hist, recorded_reachable (withHistory_sound hist),
     acts, step, guard, hst, hev, hnot⟩
+
+def refuteSkippedOnly (p : Program) (c : Catalog) (n : Guide.Node) : Bool :=
+  Progress.refutes p (sitesFor c n.id) fun _ => true
+
+theorem refuteSkippedOnly_sound {p : Program} {c : Catalog} {n : Guide.Node}
+    (h : refuteSkippedOnly p c n = true) (menuId : String) (cert : Certificate) :
+    ¬ checkSkippedOnlyWitness p c n menuId cert = true := by
+  intro accepted
+  obtain ⟨_,_,s,m,_,_,_,reach,_,_,hit,_⟩ := checkSkippedOnlyWitness_sound accepted
+  obtain ⟨i,hi,matched⟩ := Array.any_eq_true.mp hit
+  exact Progress.refutes_sound (possible := fun _ => true) h reach
+    (Array.getElem_mem hi) matched (fun _ _ => rfl)
 
 theorem checkSkipBypassWitness_sound {p : Program} {c : Catalog} {menuId : String}
     {bypass : Guide.SkipBypass} {rejoinId : String} {cert : Certificate}
@@ -534,7 +547,10 @@ def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.
   let scan := scanSkipCorpus causes branchById rejoinTargets activeCauses db
   -- Emit findings for skippedOnly nodes
   for (n, menuId) in skippedOnlyNodes do
-    if let some err := scan.skippedOnlyError[n.id]? then
+    if refuteSkippedOnly p c n then
+      rows := rows.push (finding "skippedOnly" n.id "ERROR"
+        "no reachable state can satisfy a mapped skipped-only guard" none)
+    else if let some err := scan.skippedOnlyError[n.id]? then
       rows := rows.push (finding "skippedOnly" n.id "ERROR" err none)
     else
       let cands := scan.skippedOnlyCandidates[n.id]?.getD #[]
@@ -676,6 +692,7 @@ def skipCausesTasks (p : Program) (c : Catalog) (book : Array Guide.Section)
       | .ok (_, menuId) =>
         activeMenus := activeMenus.insert menuId
         if n.skippedOnly == some true && causes.causes.contains menuId then
+          if refuteSkippedOnly p c n then continue
           let check := checkSkippedOnlyWitness p c n menuId
           let fromSave := isCrossRun c n menuId
           work := work.push {

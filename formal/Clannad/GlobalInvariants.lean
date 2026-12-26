@@ -2458,18 +2458,22 @@ theorem generated_checkLightOrbs : checkLightOrbs Generated.program = true := by
 `0 ≤ G[0] ≤ 13`, spending an orb (`G[32] = 1`) requires Fuko clear (`G[2] = 1`),
 both After Story wish orbs (`G[33]`, `G[10]`) require `G[32] = 1`, and reaching
 `G[0] = 13` forces `G[32] = 1` and all 14 orb flags set. -/
-theorem lightOrbs_bounds {names : NameMode} {s : State}
-    (reach : Reachable Generated.program {names} s) :
+theorem lightOrbs_bounds_gen {p : Program} (ok : checkLightOrbs p = true)
+    {names : NameMode} {s : State}
+    (reach : Reachable p {names} s) :
     0 ≤ s.regs.read ⟨.g, 0⟩ ∧ s.regs.read ⟨.g, 0⟩ ≤ 13 ∧
     (s.regs.read ⟨.g, 32⟩ = 1 → s.regs.read ⟨.g, 2⟩ = 1) ∧
     (s.regs.read ⟨.g, 33⟩ = 1 → s.regs.read ⟨.g, 32⟩ = 1) ∧
     (s.regs.read ⟨.g, 10⟩ = 1 → s.regs.read ⟨.g, 32⟩ = 1) ∧
     (s.regs.read ⟨.g, 0⟩ = 13 → s.regs.read ⟨.g, 32⟩ = 1 ∧ orbPending s.cursor = 0) := by
-  have hinv := checkLightOrbs_sound generated_checkLightOrbs names reach
+  have mono : checkMonotone p = true := by
+    simp only [checkLightOrbs, Bool.and_eq_true] at ok
+    exact ok.1.1.1
+  have hinv := checkLightOrbs_sound ok names reach
   have hbin : ∀ f ∈ orbFlags, s.regs.read ⟨.g, f⟩ = 0 ∨ s.regs.read ⟨.g, f⟩ = 1 :=
-    fun f hf => progress_binary reach (orbFlags_subset_monotone f hf)
+    fun f hf => (checkMonotone_sound mono).2 names reach _ (orbFlags_subset_monotone f hf)
   have hbin32 : s.regs.read ⟨.g, 32⟩ = 0 ∨ s.regs.read ⟨.g, 32⟩ = 1 :=
-    progress_binary reach (by decide : isMonotoneSlot ⟨.g, 32⟩ = true)
+    (checkMonotone_sound mono).2 names reach _ (by decide : isMonotoneSlot ⟨.g, 32⟩ = true)
   have hsum := flagSum_bounds hbin
   have hlen : Int.ofNat orbFlags.length = 14 := rfl
   rw [hlen] at hsum
@@ -2509,6 +2513,15 @@ theorem lightOrbs_bounds {names : NameMode} {s : State}
       rw [hpm1] at heq
       exact ⟨by omega, fun h13 => by omega⟩
   exact ⟨hinv.nonneg, hle13.1, hinv.spendReqFuko, hinv.wish33ReqSpend, hinv.wish10ReqSpend, hle13.2⟩
+
+theorem lightOrbs_bounds {names : NameMode} {s : State}
+    (reach : Reachable Generated.program {names} s) :
+    0 ≤ s.regs.read ⟨.g, 0⟩ ∧ s.regs.read ⟨.g, 0⟩ ≤ 13 ∧
+    (s.regs.read ⟨.g, 32⟩ = 1 → s.regs.read ⟨.g, 2⟩ = 1) ∧
+    (s.regs.read ⟨.g, 33⟩ = 1 → s.regs.read ⟨.g, 32⟩ = 1) ∧
+    (s.regs.read ⟨.g, 10⟩ = 1 → s.regs.read ⟨.g, 32⟩ = 1) ∧
+    (s.regs.read ⟨.g, 0⟩ = 13 → s.regs.read ⟨.g, 32⟩ = 1 ∧ orbPending s.cursor = 0) :=
+  lightOrbs_bounds_gen generated_checkLightOrbs reach
 
 /-- Universal Light Orb algebraic conservation law at every reachable title state
 (`s.cursor = none`): `G[0]` equals the exact sum of the 14 orb source flags minus

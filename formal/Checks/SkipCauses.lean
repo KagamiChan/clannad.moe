@@ -40,6 +40,16 @@ private def checkSkipCandidates (book : Array Section) (c : Catalog) (causes : S
 
 def skipBypassTests (book : Array Section) (c : Catalog) (causes : SkipCauses) : IO Unit := do
   checkSkipCandidates book c causes
+  let id := "after_story_1170"
+  let guards := c.goals[id]!.map fun o =>
+    {o with scope := some (.bin .ge (.read ⟨.g,0⟩) (.lit 14),true)}
+  let bad := {c with goals := c.goals.insert id guards}
+  let key := ("skippedOnlyWitness", id)
+  unless (skipCausesTasks program c book causes {}).any (·.key == key) &&
+      !(skipCausesTasks program bad book causes {}).any (·.key == key) &&
+      (skipCausesFindings program bad book book causes {}).any
+        (fun r => r.kind == "skippedOnly" && r.id == id && r.status == "ERROR") do
+    throw (IO.userError "impossible skipped-only scope was not rejected before search")
   -- 1. Reject malformed SkipCause JSON
   let badNot := Json.mkObj [("kind", toJson "other"), ("expr", Json.mkObj [("kind", toJson "any"), ("items", .arr #[])])]
   if (fromJson? (α := SkipCause) badNot).isOk then

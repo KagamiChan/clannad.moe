@@ -1,4 +1,5 @@
 import Clannad.Verify.Task
+import Clannad.Verify.Progress
 
 namespace Clannad.Verify
 
@@ -160,6 +161,90 @@ theorem refuteFormula_sound {p : Program} {c : Catalog} {n : Guide.Node} {b : Bo
   obtain ⟨_,_,rfl⟩ := Option.map_eq_some.mp recorded
   exact refuteFormula_no_state h hf hg matched _ rfl value
 
+private theorem count_mono {α : Type} {f g : α → Bool}
+    (le : ∀ x, f x = true → g x = true) (xs : Array α) :
+    xs.foldl (fun n x => if f x then n+1 else n) 0 ≤
+    xs.foldl (fun n x => if g x then n+1 else n) 0 := by
+  simp only [← Array.foldl_toList]
+  suffices ∀ (l : List α) (a b : Nat), a ≤ b →
+      l.foldl (fun n x => if f x then n+1 else n) a ≤
+      l.foldl (fun n x => if g x then n+1 else n) b from this _ _ _ (Nat.le_refl _)
+  intro l
+  induction l <;> simp only [List.foldl]
+  · exact fun _ _ h => h
+  rename_i x _ ih
+  intro a b h
+  apply ih
+  by_cases hx : f x <;> simp [hx, le, h]
+  split <;> omega
+
+/-- Upper and lower truth bounds. Negation swaps bounds, while threshold
+groups count all possible or all mandatory votes respectively. -/
+private def estimate (read : Nat → Option Int) (count : Int) (upper : Bool) :
+    Guide.ConditionFormula → Bool
+  | .picked _ | .observed _ => upper
+  | .flag i => ((read i).map (· != 0)).getD upper
+  | .orbs lo hi eq =>
+    lo.all (fun m => (m : Int) ≤ count) && hi.all (fun m => count ≤ (m : Int)) &&
+      eq.all (fun m => count == (m : Int))
+  | .not f => !estimate read count (!upper) f
+  | .all xs => xs.attach.all fun x =>
+    have := Array.sizeOf_lt_of_mem x.property
+    estimate read count upper x.val
+  | .any xs => xs.attach.any fun x =>
+    have := Array.sizeOf_lt_of_mem x.property
+    estimate read count upper x.val
+  | .atLeast k xs =>
+    let votes := xs.attach.foldl (fun n x =>
+      have := Array.sizeOf_lt_of_mem x.property
+      if estimate read count upper x.val then n+1 else n) 0
+    k ≤ votes
+
+private theorem estimate_sound (events : FormulaEvents) (read : Nat → Option Int)
+    (known : ∀ i v, read i = some v → events.regs.read ⟨.g,i⟩ = v)
+    (count : Int) (hcount : events.regs.read ⟨.g,0⟩ = count)
+    (f : Guide.ConditionFormula) (upper : Bool) :
+    evalFormula events f = upper → estimate read count upper f = upper := by
+  induction f using evalFormula.induct events generalizing upper <;>
+    simp only [evalFormula, estimate, hcount]
+  case case8 k xs ih =>
+    cases upper <;> simp only [decide_eq_true_eq, decide_eq_false_iff_not]
+    · exact fun h h' => h (Nat.le_trans h' (count_mono (fun x => by
+        simpa only [Bool.not_eq_true, Bool.not_eq_false] using mt (ih x false)) xs.attach))
+    · exact fun h => Nat.le_trans h (count_mono (fun x => ih x true) xs.attach)
+  case case3 i => cases h : read i <;> simp [known, h]
+  case case5 e ih => cases upper <;> simp <;> apply ih
+  all_goals try simp only [imp_self, implies_true]
+  all_goals rename_i xs ih
+  all_goals cases upper <;> simp only [Array.all_eq_true, Array.any_eq_true, Bool.eq_false_iff, ne_eq, not_exists]
+  · exact fun h h₂ => h fun i hi => (show estimate read count false xs.attach[i].val = true →
+      evalFormula events xs.attach[i].val = true by simpa only [Bool.not_eq_false] using mt (ih xs.attach[i] false)) (h₂ i hi)
+  · exact fun h i hi => ih _ true (h i hi)
+  · exact fun h i hi => by
+      simpa only [Bool.not_eq_true] using
+        ih xs.attach[i] false (by simpa only [Bool.not_eq_true] using h i hi)
+  · exact fun ⟨i,hi,v⟩ => ⟨i,hi,ih _ true v⟩
+
+def refuteReachableFormula (p : Program) (c : Catalog) (n : Guide.Node) (b : Bool) : Bool :=
+  refuteFormula c n b || n.conditionFormula.any fun f =>
+    Progress.refutes p (formulaGuards c n b) fun w => estimate w.read w.count b f == b
+
+theorem refuteReachableFormula_sound {p : Program} {c : Catalog} {n : Guide.Node} {b : Bool}
+    (h : refuteReachableFormula p c n b = true) (cert : Certificate) :
+    ¬ checkFormulaWitness p c n b cert = true := by
+  intro accepted
+  obtain ⟨_,f,s,m,g,events,hf,_,reach,_,_,hg,matched,recorded,value⟩ :=
+    checkFormulaWitness_sound accepted
+  simp only [refuteReachableFormula, hf, Option.any_some, Bool.or_eq_true] at h
+  refine h.elim (fun localHit => refuteFormula_sound localHit cert accepted)
+    (fun hit => Progress.refutes_sound hit reach hg matched ?_)
+  obtain ⟨_,_,rfl⟩ := Option.map_eq_some.mp recorded
+  intro w cover
+  apply beq_iff_eq.mpr
+  refine estimate_sound _ _ ?_ _ ?_ _ _ value
+  · exact fun i v hv => (Store.read_persistent _ i).trans (cover i v hv)
+  · exact (Store.read_persistent _ 0).trans (cover 0 _ (by simp [Progress.Cell.read]))
+
 private def armOutcome (n : Guide.Node) (armId : String) (branch : Option Bool) : Option Bool :=
   match n.conditionMatch with
   | some (.stage matched) => some (armId == matched)
@@ -181,7 +266,7 @@ def formulaTasks (p : Program) (c : Catalog) (n : Guide.Node) : Array Task := Id
   let some f := n.conditionFormula | return #[]
   let sites := (formulaRefs f).flatMap fun (r,_) => (sitesFor c r.nodeId).toList.map (·.site.cursor)
   -- Refuted outcomes never enter Worklist or any subsequent entry pass.
-  return (#[true,false].filter (!refuteFormula c n ·)).map fun b => {
+  return (#[true,false].filter (!refuteReachableFormula p c n ·)).map fun b => {
     key := ("formulaWitness",s!"{n.id}/{b}")
     reportKey := ("conditionFormula",n.id)
     plans := (formulaGuards c n b).toList.map fun g => [g.site]
@@ -210,8 +295,8 @@ def formulaFindings (p : Program) (c : Catalog) (n : Guide.Node) (db : Corpus) :
     let line := (p.fetch bad.cursor).map (·.line) |>.getD 0
     return #[row "ERROR" s!"trace {bad.hit.trace} step {bad.hit.start} seen{bad.cursor.scene}:{line} took {outcome}, formula returned {!outcome}" (some bad.hit.stop)]
   for b in [true,false] do
-    if refuteFormula c n b then
-      return #[row "ERROR" s!"all mapped guards contradict the {b} formula witness" none]
+    if refuteReachableFormula p c n b then
+      return #[row "ERROR" s!"no reachable state can satisfy the {b} formula witness at a mapped guard" none]
   let mut steps := 0
   for b in [true,false] do
     let some hit := witnessed p c n b db hits | return #[row "EVIDENCE_GAP" s!"no checked {b} witness" none]
