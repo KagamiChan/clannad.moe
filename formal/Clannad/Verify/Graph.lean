@@ -195,15 +195,22 @@ private def cueOK (p : Program) (c : Catalog) (e : Guide.Edge) (w : EdgeFlow.Seg
 /-- A complete frontier must close at every physical binding. On a
 residual node we still report every concrete counterexample. -/
 private def missingStatic (p : Program) (c : Catalog) (ch : Guide.Section) (idx : CardIndex)
-    (declared : Std.HashSet (String × String)) (observed : Array Finding) : Array Finding := Id.run do
+    (cs : Thunk EdgeFlow.Callers) (declared : Std.HashSet (String × String)) (observed : Array Finding) : Array Finding := Id.run do
+  let some checked := EdgeFlow.returns p cs.get | return observed
   let mut rows := observed
   for n in ch.nodes do
     if n.kind == "quit" || n.terminal == some true || n.dateRole == some "exit" then continue
     let roots := (sitesFor c n.id).toList.map (·.site.cursor)
-    let some ds := roots.mapM (EdgeFlow.frontier p idx n.id) | continue
-    for dst in ds.flatten.eraseDups do
-      if declared.contains (n.id,dst) || n.jumps.any (fun j => j.kind == .menuReturn &&
-          j.target.sectionId == ch.sectionId && j.target.nodeId == dst) then continue
+    let some cuts := roots.eraseDups.mapM (EdgeFlow.frontier p checked idx n.id) | continue
+    let listed := fun dst => declared.contains (n.id,dst) || n.jumps.any (fun j =>
+      j.kind == .menuReturn && j.target.sectionId == ch.sectionId && j.target.nodeId == dst)
+    if EdgeFlow.covered cuts listed then continue
+    let ds := (cuts.flatMap Prod.fst).eraseDups
+    -- A multi-target upper bound may mix incompatible histories.
+    -- Only simultaneous or convergent cuts diagnose omissions by themselves.
+    if ds.length > 1 && !cuts.all Prod.snd then continue
+    for dst in ds do
+      if listed dst then continue
       let key := n.id ++ " → " ++ dst
       unless observed.any (·.id == key) do
         rows := rows.push (finding "missingSuccessor" key "ERROR"
@@ -215,6 +222,7 @@ def graphFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Cor
   let idx := sectionIndex c ch
   let cs := Thunk.mk fun _ => EdgeFlow.callers p
   let mut rows := mappingFindings c ch
+  let complete := rows.isEmpty
   let declared := Std.HashSet.ofList (ch.edges.toList.map fun e => (e.fromId,e.to))
   for (src,dst) in c.menuPairs do
     if c.sectionsByNode[src]? == some ch.sectionId && !declared.contains (src,dst) then
@@ -234,12 +242,13 @@ def graphFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Cor
         s!"duplicate edge id {e.id} in {ch.sectionId}: {e.fromId} → {e.to} conflicts with {detail}" none)
       continue
     let evidence := edgeEvidence p c ch corpus proved e cache
-    if feasible p c idx cs e.fromId e.to false (cueOK p c e) then
+    if !complete || feasible p c idx cs e.fromId e.to false (cueOK p c e) then
       rows := rows.push (result "edge" key (evidence.map (·.steps)))
     else
       rows := rows.push (finding "edge" key "ERROR"
         s!"no certified direct VM interval for {e.fromId} → {e.to}" none)
-  return rows ++ missingStatic p c ch idx declared (missingObserved p c #[ch] corpus cache)
+  let seen := missingObserved p c #[ch] corpus cache
+  return rows ++ (if complete then missingStatic p c ch idx cs declared seen else seen)
 
 /-- Search only for replay gaps here. The final report independently checks
 static intervals and omitted successors, which cannot be fixed by more tapes. -/

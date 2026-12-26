@@ -36,6 +36,7 @@ run_cmd do
     ``Clannad.EdgeFlow.direct_sound,
     ``Clannad.EdgeFlow.cross_sound,
     ``Clannad.EdgeFlow.frontier_sound,
+    ``Clannad.EdgeFlow.covered_sound,
     ``Clannad.Verify.EventNecessity.monitor_sound,
     ``Clannad.Verify.ChoiceHistory.check_sound,
     ``Clannad.Verify.ChoiceHistory.certify_sound,

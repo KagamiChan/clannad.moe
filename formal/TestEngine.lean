@@ -1416,6 +1416,34 @@ private def edgeFlowTests (c : Verify.Catalog) : Test Unit := do
   expect (check mutant ch "edge" key "ERROR") "VM bypass of first question escaped certification"
   expect (check mutant ch "missingSuccessor" "apr14_0010 → apr14_0050" "ERROR")
     "VM bypass did not expose its new direct successor"
+  -- One arm ends the run. The surviving arm still requires its edge.
+  let fork := (sc.code.set! 5 {sc.code[5]! with op := .test (.read ⟨.g,0⟩) sc.code.size}).push
+    {sc.code[5]! with op := .returnmenu}
+  let split := {program with sceneTable := program.sceneList.map fun s =>
+    if s.id == 414 then {sc with stream := .flat fork} else s}
+  expect (check split {ch with edges := rest} "missingSuccessor" "apr14_0010 → apr14_0020" "ERROR")
+    "title exit hid the other successor"
+  -- An absent intermediate mapping cannot justify a static shortcut.
+  let incomplete := {c with goals := c.goals.erase "apr14_0020"}
+  let gaps := Verify.graphFindings program incomplete forged {} {}
+  expect (gaps.any (fun r => r.kind == "cardMapping" && r.id == "apr14_0020") &&
+    !gaps.any (fun r => r.status == "ERROR" && (r.kind == "missingSuccessor" || r.id == key)))
+    "partial chapter treated as a complete frontier"
+  for (sectionId,x,y) in [("after-story","after_story_0630","after_story_0640"),
+      ("fuuko","fuuko_1070","fuuko_1080"),("public/apr-23","apr23_0030","apr23_0050")] do
+    let some sectionData := c.chapters[sectionId]? | throw "missing frontier chapter"
+    let edges := sectionData.edges.filter fun e => e.fromId != x || e.to != y
+    expect (edges.size < sectionData.edges.size &&
+      check program {sectionData with edges} "missingSuccessor" (x ++ " → " ++ y) "ERROR")
+      s!"lost return, shared cursor or scoped successor from {x}"
+  -- Scene 7000 returns to the instruction immediately after this call.
+  let some story := c.chapters["after-story"]? | throw "missing AFTER STORY"
+  let some caller := program.findScene? 6800 | throw "missing caller"
+  let redirected := caller.code.set! 4354 {caller.code[4354]! with op := .go 4467}
+  let bypass := {program with sceneTable := program.sceneList.map fun s =>
+    if s.id == 6800 then {caller with stream := .flat redirected} else s}
+  expect (check bypass story "missingSuccessor" "after_story_0630 → after_story_0790" "ERROR")
+    "ignored changed caller continuation"
   let some src := ch.nodes.find? (·.id == "apr14_0110") | throw "missing chapter exit"
   let some j := src.jumps[0]? | throw "missing transition"
   let wrong := {src with jumps := #[{j with target := ⟨"after-story","after_story_0010"⟩}]}
