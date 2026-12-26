@@ -770,7 +770,7 @@ private def formulaArmTests (c : Verify.Catalog) : Test Unit := do
 private def formulaTruthTests (c : Verify.Catalog) : Test Unit := do
   let certified := c.nodes.toList.filter fun (_,n) =>
     n.conditionFormula.isSome && Verify.FormulaTruth.required c n
-  expect (certified.length == 38) s!"unexpected history formula coverage: {certified.length}"
+  expect (certified.length == 41) s!"unexpected history formula coverage: {certified.length}"
   let rejected := fun p (n : Guide.Node) =>
     (Verify.formulaFindings p c n {}).any fun row => row.id == n.id &&
       row.status == "ERROR" && row.message == "history formula is not certified at the VM arms"
@@ -796,11 +796,44 @@ private def formulaTruthTests (c : Verify.Catalog) : Test Unit := do
     let bad := {program with sceneTable := program.sceneList.map fun sc =>
       if sc.id != 415 then sc else
         {sc with stream := .flat (sc.code.set! 900 {sc.code[900]! with op})}}
-    let arms := [true,false].flatMap fun side =>
-      (Verify.formulaGuards c both side).toList.map (·,side)
+    let arms := Verify.FormulaTruth.armsFor c both
     let q := Verify.FormulaTruth.query c (.all #[.picked r,b]) arms
     expect (rejected bad both && !Verify.FormulaTruth.check bad (Solver.buildGraph bad #[]) q)
       "accepted a missing F630 grant"
+
+  let april := c.nodes["apr23_0500"]!
+  let some (.all cs) := april.conditionFormula | throw april.id
+  expect (wrong april (.all cs.pop) && wrong april (.all (cs.set! 5 (.not cs[5]!))))
+    "accepted a dropped conjunct or inverted April 20 prerequisite"
+  let meeting := c.nodes["after_story_1540"]!
+  let some (.any visits) := meeting.conditionFormula | throw meeting.id
+  expect (wrong meeting (.any visits.pop) && wrong meeting (.any (visits.set! 0 visits[1]!)))
+    "accepted an incomplete school meeting history"
+  let master := c.nodes["fuuko_0820"]!
+  let some (.all skills) := master.conditionFormula | throw master.id
+  let some (Guide.ConditionFormula.atLeast k items) := skills[0]? | throw master.id
+  -- The dispatch checker already rejects a changed checklist. Exercise
+  -- the independent history proof as well, even if dispatch fails first.
+  for group in [Guide.ConditionFormula.atLeast (k+1) items,.atLeast k items.pop] do
+    let f := Guide.ConditionFormula.all (skills.set! 0 group)
+    let rows := Verify.formulaFindings program c {master with conditionFormula := some f} {}
+    expect (rows.any (·.status == "ERROR") && !Verify.FormulaTruth.certify program c master f)
+      "accepted an altered skill threshold or missing training day"
+  for (n,scene,pc,op) in [
+      (meeting,6514,351,Op.set ⟨.g,51⟩ (.lit 0)),
+      (meeting,6800,0,.set ⟨.f,29⟩ (.read ⟨.g,52⟩)),
+      (meeting,6429,200,.set ⟨.f,29⟩ (.lit 0)),
+      (april,420,8,.test (.bin .eq (.read ⟨.f,9⟩) (.lit 0)) 14),
+      (master,1009,222,.set ⟨.f,125⟩ (.lit 0))] do
+    let bad := {program with sceneTable := program.sceneList.map fun sc =>
+      if sc.id != scene then sc else
+        {sc with stream := .flat (sc.code.set! pc {sc.code[pc]! with op})}}
+    let some f := n.conditionFormula | throw n.id
+    let g := Solver.buildGraph bad #[]
+    let arms := Verify.FormulaTruth.armsFor c n
+    let accepted := if n.id == meeting.id then Verify.FormulaArchive.check bad g c f arms
+      else Verify.FormulaTruth.parts bad g c f arms (n.id == master.id)
+    expect (rejected bad n && !accepted) s!"history certificate survived {scene}:{pc}"
 
 private def formulaDispatchTests (c : Verify.Catalog) : Test Unit := do
   let rejected := fun p (n : Guide.Node) =>

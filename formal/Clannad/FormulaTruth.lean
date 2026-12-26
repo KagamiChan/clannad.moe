@@ -46,23 +46,42 @@ def update (p : Program) (cards : List CardSite) (s : State) (a : Action) (m : C
     if schoolTransfer p c false then h.transfer false else h
   | _,_ => h
 
-private def localOnly : Guide.ConditionFormula → Bool
+def record (p : Program) (xs : List CardSite) (s : State) (a : Action) (m : Choices)
+    (es : FormulaEvents) :=
+  update p xs s a m (if a matches .enter _ then es.onEnter else es)
+
+def localOnly : Guide.ConditionFormula → Bool
   | .picked _ | .observed _ => true
   | .flag _ | .orbs .. => false
   | .not e => localOnly e
   | .all xs | .any xs | .atLeast _ xs =>
     xs.attach.all fun x => have := Array.sizeOf_lt_of_mem x.property; localOnly x.val
 
-private theorem local_eval (x : Guide.ConditionFormula) (a b : FormulaEvents)
-    (hc : a.current = b.current) (hl : a.loaded = b.loaded) (h : localOnly x = true) :
+def Same (id : String) (u v : FormulaEventSet) :=
+  u.observed.contains id = v.observed.contains id ∧ u.picked.contains id = v.picked.contains id
+
+theorem local_eval (x : Guide.ConditionFormula) (a b : FormulaEvents)
+    (same : ∀ r ∈ formulaRefs x, Same r.1.nodeId a.current b.current ∧
+      Same r.1.nodeId a.loaded b.loaded) (h : localOnly x = true) :
     evalFormula a x = evalFormula b x := by
   induction x using evalFormula.induct a <;> simp only [localOnly] at h
   all_goals try contradiction
-  all_goals try solve | simp [evalFormula,hc,hl] | rename_i ih; simp [evalFormula,ih h]
+  case case1 r =>
+    have t := same (r,true) (by simp [formulaRefs])
+    simp [evalFormula,t.1.2,t.2.2]
+  case case2 r =>
+    have t := same (r,false) (by simp [formulaRefs])
+    simp [evalFormula,t.1.1,t.2.1]
+  case case5 ih => simp [evalFormula,ih (by simpa [formulaRefs] using same) h]
   all_goals
     rename_i xs ih
-    have eq : ∀ i : {x // x ∈ xs}, evalFormula a i.val = evalFormula b i.val :=
-      fun i => ih i (Array.all_eq_true'.mp h i (by simp))
+    have eq : ∀ i : {x // x ∈ xs}, evalFormula a i.val = evalFormula b i.val := by
+      intro i
+      apply ih i _ (Array.all_eq_true'.mp h i (by simp))
+      intro r hr
+      apply same
+      rw [formulaRefs]
+      exact List.mem_flatMap.mpr ⟨i,Array.mem_toList.mpr (by simp),hr⟩
     simp only [evalFormula,eq]
 
 structure Query where
@@ -93,6 +112,41 @@ private def events : Log → FormulaEventSet
     { observed := es.observed.insert id
       picked := if pick then es.picked.insert id else es.picked }
 
+/-- Retry menus can fire the same card indefinitely. Store each pair
+once, preserving membership in both sets used by the evaluator. -/
+private def mark (z : CardSite) (l : Log) :=
+  let item := (z.id,z.site.action matches some (.choose _))
+  l.insert item
+
+private theorem mem_log (l : Log) (id : String) :
+    ((events l).observed.contains id = true ↔ ∃ b, (id,b) ∈ l) ∧
+    ((events l).picked.contains id = true ↔ (id,true) ∈ l) := by
+  induction l with
+  | nil => simp [events]
+  | cons x l ih =>
+    rcases x with ⟨k,b⟩
+    by_cases e : k = id
+    · subst k; cases b <;> simp [events,Std.HashSet.contains_insert,ih.2]
+    · cases b <;> simp [events,Std.HashSet.contains_insert,ih.1,ih.2,e,Ne.symm e]
+
+private theorem mark_ok (z : CardSite) {u : FormulaEvents} {l : Log}
+    (h : ∀ id, Same id u.current (events l)) (id : String) :
+    Same id (u.record z).current (events (mark z l)) := by
+  have mem (k : String) (b : Bool) :
+      (k,b) ∈ mark z l ↔ (k,b) ∈ (z.id,z.site.action matches some (.choose _))::l := by
+    simp [mark]
+  have t := h id
+  constructor
+  · apply Bool.eq_iff_iff.mpr
+    rw [(mem_log _ _).1]
+    simp only [mem,← (mem_log _ _).1]
+    simp [FormulaEvents.record,events,Std.HashSet.contains_insert,t.1]
+  · apply Bool.eq_iff_iff.mpr
+    rw [(mem_log _ _).2,mem,← (mem_log _ _).2]
+    cases act : z.site.action with
+    | none => simp [FormulaEvents.record,events,act,t.2]
+    | some a => cases a <;> simp [FormulaEvents.record,events,act,t.2,Std.HashSet.contains_insert]
+
 private structure Point where
   pc : Nat
   stack : List Nat := []
@@ -115,7 +169,7 @@ open Solver
 private def note (q : Query) (f : Point) (pos : Cursor) (a : Action) (cards : List CardSite) :=
   cards.foldl (fun log z =>
     if inScope q.keys f pos false z.site && z.site.action.all (· == a) then
-      (z.id,z.site.action matches some (.choose _))::log
+      mark z log
     else log) f.log
 
 def earlier (cards : List CardSite) (order : Nat) :=
@@ -220,7 +274,7 @@ inductive Run (p : Program) (cards : List CardSite) : State → Choices → Form
 
 private def Models (g : Graph) (q : Query) (f : Point) (es : FormulaEvents) (s : State) :=
   f.pc = g.vertex (s.cursor.getD default) ∧ f.stack = s.stack.map g.vertex ∧
-  Agree q.keys f.regs s.regs ∧ es.current = events f.log ∧ es.loaded = {}
+  Agree q.keys f.regs s.regs ∧ (∀ id, Same id es.current (events f.log)) ∧ es.loaded = {}
 
 private def Inv (g : Graph) (q : Query) (live : Array Bool) (fs : Points) (es : FormulaEvents) (s : State) :=
   Dead g live s ∨ ∃ f ∈ fs, Models g q f es s
@@ -295,12 +349,12 @@ private theorem exact_hit (model : Models g q f es s) (pos : s.cursor = some c)
 private theorem collect_ok (model : Models g q f es s) (pos : s.cursor = some c)
     (ok : safe p q f c = true) (act : a ≠ .interrupt)
     (cards : List CardSite) (sub : cards ⊆ q.cards) :
-    (collect cards s a m es).current = events (note q f c a cards) ∧
+    (∀ id, Same id (collect cards s a m es).current (events (note q f c a cards))) ∧
     (collect cards s a m es).loaded = {} := by
   unfold collect note
   generalize h : es = u
   generalize hl : f.log = l
-  have cur := h ▸ model.2.2.2.1.trans (congrArg events hl)
+  have cur : ∀ id, Same id u.current (events l) := by rw [← h,← hl]; exact model.2.2.2.1
   have load : u.loaded = {} := h ▸ model.2.2.2.2
   clear h hl
   induction cards generalizing u l with
@@ -309,13 +363,13 @@ private theorem collect_ok (model : Models g q f es s) (pos : s.cursor = some c)
     simp only [List.foldl_cons,← (exact_hit (m := m) model pos ok z (sub (by simp))).resolve_right act]
     apply ih (fun _ h => sub (List.mem_cons_of_mem _ h))
     · split
-      · simp [events,FormulaEvents.record,cur]; rfl
+      · exact mark_ok z cur
       · exact cur
     · split <;> exact load
 
 private theorem update_ok (model : Models g q f es s) (pos : s.cursor = some c)
     (ok : safe p q f c = true) (act : a ≠ .interrupt) :
-    (update p q.cards s a m es).current = events (note q f c a q.cards) ∧
+    (∀ id, Same id (update p q.cards s a m es).current (events (note q f c a q.cards))) ∧
     (update p q.cards s a m es).loaded = {} := by
   have h := collect_ok (m := m) model pos ok act q.cards (by intro _ h; exact h)
   simp only [safe,Bool.and_eq_true,Bool.not_eq_true'] at ok
@@ -436,7 +490,7 @@ private theorem invariant (ok : closed p g q live fs = true) (run : Run p q.card
   induction run with
   | start e entry names r mem h =>
     apply admitPoint (ok.1.2 _ (List.mem_map.mpr ⟨e,by simpa using entry,rfl⟩))
-    refine ⟨rfl,rfl,⟨by simp,?_⟩,rfl,rfl⟩
+    refine ⟨rfl,rfl,⟨by simp,?_⟩,fun _ => ⟨rfl,rfl⟩,rfl⟩
     intro k v hit
     simp only [EventNecessity.read,Array.getElem?_mkArray] at hit
     split at hit <;> try contradiction
@@ -476,7 +530,120 @@ theorem check_sound (ok : check p g q = true) (run : Run p q.cards s m es)
   simp only [possible model pos hit,Bool.not_true,Bool.false_or,beq_iff_eq] at val
   have agree := collect_ok (m := m) (a := .advance) model pos good (by decide)
     (earlier q.cards z.site.order) (fun _ h => (List.mem_filter.mp h).1)
-  exact (local_eval _ _ _ agree.1 agree.2 ok.1.1.1.1).trans val
+  refine Eq.trans (local_eval _ _ _ ?_ ok.1.1.1.1) val
+  intro r _
+  exact ⟨agree.1 _,by simp [Same,agree.2]⟩
+
+/-- A component may discard unrelated observations. Compare the physical
+sites for each referenced ID, including every variant and scope. -/
+def projects (cards : List CardSite) (q : Query) :=
+  localOnly q.formula && (formulaRefs q.formula).all fun r =>
+    decide (cards.filter (·.id == r.1.nodeId) = q.cards.filter (·.id == r.1.nodeId))
+
+private theorem collect_filter (id : String) (xs : List CardSite) {u v : FormulaEvents}
+    (h : Same id u.current v.current) :
+    Same id (collect xs s a m u).current (collect (xs.filter (·.id == id)) s a m v).current := by
+  induction xs generalizing u v with
+  | nil => exact h
+  | cons z xs ih =>
+    by_cases k : z.id = id
+    · simp only [collect,List.filter_cons,k,beq_self_eq_true,if_true,List.foldl_cons]
+      apply ih
+      split
+      · simp only [Same,FormulaEvents.record]
+        split <;> simp [Std.HashSet.contains_insert,h.1,h.2]
+      · exact h
+    · simp only [collect,List.filter_cons,beq_eq_false_iff_ne.mpr k,Bool.false_eq_true,
+        if_false,List.foldl_cons]
+      apply ih
+      split
+      · simp only [Same,FormulaEvents.record]
+        split <;> simp [Std.HashSet.contains_insert,k,h.1,h.2]
+      · exact h
+
+private def Related (id : String) (u v : FormulaEvents) :=
+  Same id u.current v.current ∧ Same id u.loaded v.loaded ∧ Same id u.saved v.saved
+
+private theorem relates {xs ys : List CardSite} {id : String} {u v : FormulaEvents}
+    (eq : xs.filter (·.id == id) = ys.filter (·.id == id)) (h : Related id u v) :
+    Related id (update p xs s a m u) (update p ys s a m v) := by
+  have left := collect_filter (s := s) (a := a) (m := m) id xs h.1
+  rw [eq] at left
+  have right := collect_filter (s := s) (a := a) (m := m) (u := v) (v := v) id ys ⟨rfl,rfl⟩
+  have cur : Same id (collect xs s a m u).current (collect ys s a m v).current :=
+    ⟨left.1.trans right.1.symm,left.2.trans right.2.symm⟩
+  have other (zs : List CardSite) (e : FormulaEvents) :
+      (collect zs s a m e).loaded = e.loaded ∧ (collect zs s a m e).saved = e.saved := by
+    induction zs generalizing e with
+    | nil => exact ⟨rfl,rfl⟩
+    | cons z zs ih =>
+      simp only [collect,List.foldl_cons]
+      split
+      · exact ih (e.record z)
+      · exact ih e
+  have t : Related id (collect xs s a m u) (collect ys s a m v) :=
+    ⟨cur,by rw [(other xs u).1,(other ys v).1]; exact h.2.1,
+      by rw [(other xs u).2,(other ys v).2]; exact h.2.2⟩
+  unfold update
+  split
+  · split <;> split <;> first | exact t | exact ⟨t.1,t.2.1,t.1⟩ | exact ⟨t.1,t.2.2,t.2.2⟩ | exact ⟨t.1,t.1,t.1⟩
+  · exact t
+
+def testSite (c : Cursor) (guard : Expr) (scope : Option (Expr × Bool)) (b : Bool) : CardSite :=
+  {id := "",site := {cursor := c, branch := some (guard,b),scope}}
+
+def paired (c : Cursor) (guard : Expr) (scope : Option (Expr × Bool)) :=
+  [true,false].map fun b => (testSite c guard scope b,b)
+
+def away (cards : List CardSite) (c : Cursor) :=
+  cards.all fun z => z.site.cursor != c
+
+theorem collect_away {cards : List CardSite} (h : away cards c = true)
+    (pos : s.cursor = some c) : collect cards s a m es = es := by
+  induction cards with
+  | nil => rfl
+  | cons z xs ih =>
+    simp [away] at h
+    simp only [collect,List.foldl_cons]
+    have no : z.matches s a m = false := by
+      simp [CardSite.matches,Observation.matches,pos,Ne.symm h.1]
+    rw [no,if_neg (by decide)]
+    exact ih (by simpa [away] using h.2)
+
+theorem earlier_away {cards : List CardSite} (h : away cards c = true)
+    (pos : s.cursor = some c) (order : Nat) : collect (earlier cards order) s a m es = es := by
+  apply collect_away _ pos
+  exact List.all_eq_true.mpr fun z hz => List.all_eq_true.mp h z (List.mem_filter.mp hz).1
+
+def component (p : Program) (g : Graph) (cards : List CardSite) (q : Query) :=
+  projects cards q && check p g q && q.arms.all (fun z => away q.cards z.1.site.cursor)
+
+theorem component_sound {cards : List CardSite} (ok : component p g cards q = true)
+    (run : Run p cards s m es) {e : Expr} {sc : Option (Expr × Bool)}
+    (arms : q.arms = paired c e sc) (pos : s.cursor = some c)
+    (scope : sc.all (fun t => (t.1.eval s.regs != 0) == t.2) = true) :
+    evalFormula es q.formula = (e.eval s.regs != 0) := by
+  simp only [component,projects,Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq] at ok
+  obtain ⟨ok,off⟩ := ok
+  have sub : ∃ u, Run p q.cards s m u ∧ ∀ r ∈ formulaRefs q.formula, Related r.1.nodeId es u := by
+    clear pos scope
+    induction run with
+    | start e entry names r mem h =>
+      exact ⟨_,.start e entry names r mem h,fun _ _ => ⟨⟨rfl,rfl⟩,⟨rfl,rfl⟩,⟨rfl,rfl⟩⟩⟩
+    | step _ inside step stay ih =>
+      obtain ⟨v,rr,agree⟩ := ih
+      exact ⟨_,.step rr inside step stay,fun r hr => relates (ok.1.2 r hr) (agree r hr)⟩
+  obtain ⟨u,path,rel⟩ := sub
+  let b := e.eval s.regs != 0
+  have arm : (testSite c e sc b,b) ∈ q.arms := by
+    rw [arms]
+    exact List.mem_map.mpr ⟨b,by cases b <;> simp,rfl⟩
+  have hit : (testSite c e sc b).site.matches s .advance = true := by
+    simp [testSite,Observation.matches,pos,b,scope]
+  have h := check_sound ok.2 path arm hit
+  rw [earlier_away (off _ arm) pos] at h
+  refine Eq.trans (local_eval _ _ _ ?_ ok.1.1) h
+  exact fun r hr => ⟨(rel r hr).1,(rel r hr).2.1⟩
 
 end FormulaTruth
 end Clannad.Verify
