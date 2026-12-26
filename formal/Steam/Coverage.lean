@@ -1,25 +1,10 @@
 import Steam.Catalog
-import Steam.Reduction
+import Steam.Event
 import Steam.Replay
 import Steam.Required
 
 namespace Steam
 open Lean
-
-structure Event where
-  trigger : Required.Pick
-  prior : List Required.Pick
-  excluded : Option Required.Pick
-  arm : String
-  visit : Option String
-
-def Event.occurs (event : Event) (picks : List Required.Pick) : Bool :=
-  let before := picks.takeWhile (· != event.trigger)
-  match picks.drop before.length with
-  | [] => false
-  | _ :: later =>
-    event.prior.isSublist before && !event.excluded.any picks.contains &&
-    event.visit.all (fun site => later.any (·.1 == site))
 
 /-- A marked scene can rejoin before the next menu. Compare its actual guard
 observation on the same run, including histories that skip the earlier menu. -/
@@ -39,30 +24,7 @@ def decodeEvents (content : Json) : Except String (Array (String × Event)) := d
     result := result.push (name, Event.mk (menu, pick) (prior.getD []) excluded arm visit)
   return result
 
-/-- Search the checked decision graph with ordered event progress. Continue
-past the trigger to catch exclusions and visits before the final exit. -/
-def Event.reachable (event : Event) (rows : Reduction.Rows) (root : Nat)
-    (handoff : Nat → Option Nat) : Bool := Id.run do
-  let mut steps := (event.prior ++ [event.trigger]).toArray.map fun (site,j) => (site,some j)
-  if let some site := event.visit then steps := steps.push (site,none)
-  let mut seen : Std.HashSet (Nat × Nat) := {}
-  let mut todo := [(root,0)]
-  while !todo.isEmpty do
-    let (i,k) :: rest := todo | break
-    todo := rest
-    if seen.contains (i,k) then continue
-    seen := seen.insert (i,k)
-    let some row := rows[i]? | continue
-    if row.children.isEmpty then
-      if k == steps.size then return true
-      if let some child := handoff i then todo := (child,k) :: todo
-    for h : j in [:row.children.size] do
-      if event.excluded == some (row.site,j) then continue
-      let hit := steps[k]?.any fun (site,pick) => site == row.site && pick.all (· == j)
-      todo := (row.children[j], k + hit.toNat) :: todo
-  return false
-
-abbrev EventEligibility := String → Nat → Nat → Event → Bool
+abbrev EventEligibility := String → Nat → Nat → Event → Option Bool
 
 def verifyEventInventory (entries : List (String × Nat)) (events : Array (String × Event))
     (roots plans : Json) (eligible : EventEligibility) : Except String Unit := do
@@ -70,7 +32,9 @@ def verifyEventInventory (entries : List (String × Nat)) (events : Array (Strin
     let chapter ← plans.getObjVal? s!"{scene}/{h}"
     let root ← (← roots.getObjVal? s!"{scene}/{h}").getNat?
     for (name,event) in events do
-      unless (chapter.getObjVal? name).isOk == eligible scene h root event do
+      let some actual := eligible scene h root event
+        | throw s!"Uncertified event inventory for {scene}/{h} at {name}"
+      unless (chapter.getObjVal? name).isOk == actual do
         throw s!"Event inventory mismatch for {scene}/{h} at {name}"
 
 /-- Match the published plan to a concrete replay, including its starting history.

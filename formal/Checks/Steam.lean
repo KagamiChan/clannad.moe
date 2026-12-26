@@ -82,14 +82,35 @@ private def series : Event := ⟨("last", 1), [("first", 0), ("next", 1)],
 private def merged : Reduction.Rows := #[
   ⟨"dream+10", #[1,1]⟩, ⟨"dream+20", #[]⟩, ⟨"bird+20", #[3,3]⟩, ⟨"end", #[]⟩]
 private def handoff (i : Nat) := if i == 1 then some 2 else none
-#guard conditional.reachable merged 0 handoff
-#guard !conditional.reachable merged 0 (fun _ => none)
-#guard !conditional.reachable merged 2 handoff
-#guard !({conditional with excluded := some ("dream+10",1)}).reachable merged 0 handoff
-#guard !({conditional with visit := some "dream+10"}).reachable merged 0 handoff
-#guard ({conditional with trigger := ("dream+10",1), prior := [], visit := some "bird+20"}).reachable merged 0 handoff
+#guard conditional.reachable merged 0 handoff == some true
+#guard conditional.reachable merged 0 (fun _ => none) == some false
+#guard conditional.reachable merged 2 handoff == some false
+#guard ({conditional with excluded := some ("dream+10",1)}).reachable merged 0 handoff == some false
+#guard ({conditional with visit := some "dream+10"}).reachable merged 0 handoff == some false
+#guard ({conditional with trigger := ("dream+10",1), prior := [], visit := some "bird+20"}).reachable merged 0 handoff == some true
 
 open Lean
+
+-- No replay witnesses. The first trigger fixes the prerequisite boundary,
+-- even if the same answer appears again after satisfying the prerequisite.
+private def inventory (first : String) (next : Nat) (published : Bool) : Except String Unit :=
+  let rows : Reduction.Rows := #[⟨first,#[next]⟩, ⟨"prior",#[2]⟩, ⟨"hit",#[3]⟩, ⟨"exit",#[]⟩]
+  let event : Event := ⟨("hit",0),[("prior",0)],none,"guard",none⟩
+  let plans := Json.mkObj [("s/0", Json.mkObj (if published then [("e",.null)] else []))]
+  verifyEventInventory [("s",0)] #[("e",event)] (Json.mkObj [("s/0",toJson 0)]) plans
+    (fun _ _ root e => e.reachable rows root (fun _ => none))
+
+#guard (inventory "hit" 1 false).isOk
+#guard (inventory "other" 1 true).isOk
+private def inventoryError (first : String) (next : Nat) (published : Bool) : String :=
+  match inventory first next published with
+  | .error msg => msg
+  | .ok _ => ""
+
+#guard inventoryError "hit" 1 true == "Event inventory mismatch for s/0 at e"
+#guard inventoryError "other" 1 false == "Event inventory mismatch for s/0 at e"
+#guard inventoryError "other" 0 false == "Uncertified event inventory for s/0 at e"
+#guard inventoryError "other" 4 false == "Uncertified event inventory for s/0 at e"
 
 private def endingBinding (chapter : String) (h pick : Nat) :=
   (do
