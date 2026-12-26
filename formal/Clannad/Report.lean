@@ -163,7 +163,7 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
       routeGuidanceFindings p graph c book table d.db opts.sectionId ++
       chapters.flatMap fun ch =>
         badgeFindings ch d.proved ++ commitExclusivityFindings ch d.db ++
-          endingExclusionFindings ch d.db ++ optionGroupFindings ch d.proved ++
+          endingExclusionFindings ch d.db ++ optionGroupFindings p c ch d.proved ++
           eventRoleFindings p graph c ch d.proved)
   else pure none
   let formulaTask ← if opts.includes .history then
@@ -355,7 +355,7 @@ def openGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array 
     jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
       (routeGuidanceFindings p graph c book table db opts.sectionId ++ chapters.flatMap fun ch =>
         badgeFindings ch proved ++ commitExclusivityFindings ch db ++
-          endingExclusionFindings ch db ++ optionGroupFindings ch proved ++
+          endingExclusionFindings ch db ++ optionGroupFindings p c ch proved ++
           eventRoleFindings p graph c ch proved).filterMap fun f =>
         if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none))
   if opts.includes .graph then

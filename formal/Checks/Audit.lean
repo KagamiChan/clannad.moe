@@ -976,8 +976,7 @@ private def transferPlansIOTest : IO Unit := do
   assertEq "second-donor" accept true [[second]] input
   assertEq "donor-before-plan" accept true [[second], [later]] input
 
-private def formulaRefutationTest (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
-  let c ← IO.ofExcept (catalog program sections table)
+private def formulaRefutationTest (sections : Array Guide.Section) (c : Catalog) : IO Unit := do
   for n in sections.flatMap (·.nodes) do
     if n.conditionFormula.isSome && (formulaTasks program c n).size != 2 then
       throw (IO.userError s!"refuted a real formula outcome at {n.id}")
@@ -1042,8 +1041,51 @@ private def formulaRefutationTest (sections : Array Guide.Section) (table : Guid
         checkSkippedOnlyWitness p mapped skipped "absent" cert == mutate do
       throw (IO.userError "counter write invalidation disagreed with legal VM replay")
 
+private def choiceImpactTest (sections : Array Guide.Section) (c : Catalog) : IO Unit := do
+  for ch in sections do
+    for row in optionGroupFindings program c ch {} do
+      if row.status == "ERROR" then
+        throw (IO.userError s!"refuted a real option group at {row.id}")
+  -- The second answer skips the counter write shared by three events.
+  let ch := c.chapters["public/apr-15"]!
+  let bad := {ch with nodes := ch.nodes.map fun n =>
+    if n.id != "apr15_0110" then n else
+    {n with comment := n.comment.map fun cm =>
+      {cm with optionGroups := cm.optionGroups.map fun groups =>
+        groups.modify 0 fun group =>
+          {group with choices := group.choices.modify 1 fun choice =>
+            {choice with choiceRef := {choice.choiceRef with nodeId := "apr15_0150"}}}}}}
+  let tasks := optionGroupTasks program c bad
+  let rows := optionGroupFindings program c bad {}
+  for event in ["64HIT","Spell","FakeGF"] do
+    let id := s!"apr15_0110/0:{event}"
+    unless !tasks.any (·.key == ("optionGroup", id)) &&
+        rows.any (fun f => f.id == id && f.status == "ERROR") do
+      throw (IO.userError s!"impossible event contribution reached search at {id}")
+  -- Flip the dispatch test while keeping the answer and counter fixed.
+  let key := Slot.mk .f 0
+  let menu := Op.menu key #[⟨1,none⟩,⟨2,none⟩]
+  let fixture := fun (op : Op) =>
+    let scene := Scene.mk 1 #[] (.flat #[
+      ⟨1,menu⟩, ⟨2,op⟩, ⟨3,.set ⟨.f,1⟩ (.lit 1)⟩, ⟨4,.dialog key⟩])
+    Program.mk [scene] #[⟨1,1,.lit 1⟩] ⟨.g,1007⟩ #[] #[]
+  for k in [1,0] do
+    let p := fixture (.test (.bin .eq (.read key) (.lit k)) 3)
+    let some start := replay p {} [.enter 0]
+      | throw (IO.userError "choice fixture failed to enter")
+    unless ChoiceImpact.excludesIncrement p ⟨1,0⟩ 0 1 == (k == 1) &&
+        observeEffect p (.increment 1) start 0 == some (k == 0) do
+      throw (IO.userError "choice refutation disagreed with legal VM replay")
+
+  -- A possible write on an unknown arm and a loop both need normal search.
+  for op in [Op.test (.read ⟨.g,7⟩) 3, .go 1] do
+    if ChoiceImpact.excludesIncrement (fixture op) ⟨1,0⟩ 0 1 then
+      throw (IO.userError "uncertain choice effect was refuted")
+
 def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
-  formulaRefutationTest sections table
+  let c ← IO.ofExcept (catalog program sections table)
+  formulaRefutationTest sections c
+  choiceImpactTest sections c
   localAgreementTest
   hiddenArmsTest
   menuEvidenceTest

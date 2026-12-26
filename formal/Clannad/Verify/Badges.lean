@@ -1,6 +1,7 @@
 import Clannad.Verify.Graph
 import Clannad.Verify.EventNecessity
 import Clannad.Verify.Formula
+import Clannad.Verify.ChoiceImpact
 
 namespace Clannad.Verify
 
@@ -439,23 +440,6 @@ def endingExclusionFindings (ch : Guide.Section) (db : Corpus) : Array Finding :
             s!"replayed {reachList.length} target(s) after {srcId} with no excluded outcome observed" none)
   return rows
 
-/-- Stop at the next input so a later answer cannot supply the claimed
-effect. Failure or fuel exhaustion gives no evidence for either polarity. -/
-private def observeEffect (p : Program) (effect : EventEffect) (start : State)
-    (answer : Nat) : Option Bool := do
-  let mut s ← transition p start (.choose answer)
-  for _ in [:100000] do
-    let some pos := s.cursor | return false
-    let instr ← p.fetch pos
-    match effect with
-    | .increment n =>
-      if s.regs.read ⟨.f,n⟩ == start.regs.read ⟨.f,n⟩ + 1 then return true
-    | .visit scene line =>
-      if pos.scene == scene && instr.line == line then return true
-    if instr.op matches .menu .. | .dialog _ then return false
-    s ← transition p s .advance
-  none
-
 private def changesEffect (p : Program) (s : State) (i : Nat) (effect : EventEffect)
     (want : Bool) : Bool := Id.run do
   let some pos := s.cursor | return false
@@ -550,6 +534,52 @@ inductive OptionGroupRun (p : Program) (c : Catalog) (targets : Array String)
       transition p s a = some t →
       OptionGroupRun p c targets effect pending t (recordChoice p m s a) rest u →
       OptionGroupRun p c targets effect pending s m (a :: rest) u
+
+private def cannotContribute (p : Program) (c : Catalog) (targets : Array String) (id : String) : Bool :=
+  let sites := sitesFor c id
+  !sites.isEmpty && sites.all fun g =>
+    match g.site.action with
+    | some (.choose i) =>
+      (p.fetch g.site.cursor).any fun ins =>
+        match eventEffect targets g.site.cursor.scene ins.line i with
+        | some (.increment n,true) => ChoiceImpact.excludesIncrement p g.site.cursor i n
+        | _ => false
+    | _ => false
+
+private theorem cannotContribute_sound {p : Program} {c : Catalog} {targets : Array String}
+    {id : String} {s : State} {a : Action} {m : Choices}
+    (h : cannotContribute p c targets id = true) (hit : matchesCard c id s a m = true)
+    (effect : contributes p targets s a = true) : False := by
+  obtain ⟨i,hi,matched⟩ := Array.any_eq_true.mp hit
+  have bad := Array.all_eq_true.mp (Bool.and_eq_true_iff.mp h).2 i hi
+  split at bad <;> try contradiction
+  rename_i answer act
+  simp only [CardSite.matches, Observation.matches, act, Option.all_some, Bool.and_eq_true,
+    beq_iff_eq] at matched
+  obtain ⟨⟨⟨⟨⟨⟨cur,_⟩,rfl⟩,_⟩,_⟩,_⟩,_⟩ := matched
+  cases fetch : p.fetch (sitesFor c id)[i].site.cursor <;>
+    simp only [fetch,Option.any_none,Option.any_some] at bad <;> try contradiction
+  split at bad <;> try contradiction
+  rename_i ins n event
+  have notHit := ChoiceImpact.excludesIncrement_sound bad cur
+  simp [contributes, cur, fetch, event, changesEffect, notHit] at effect
+  split at effect <;> contradiction
+
+/-- Ordered contribution requires every answer, even when other answers
+alone suffice to reach the event. -/
+def refuteContributions (p : Program) (c : Catalog) (targets : Array String)
+    (ids : List String) : Bool :=
+  ids.any (cannotContribute p c targets)
+
+theorem refuteContributions_sound {p : Program} {c : Catalog} {targets : Array String}
+    {ids : List String} {s u : State} {m : Choices} {actions : List Action}
+    (h : refuteContributions p c targets ids = true) :
+    ¬ OptionGroupRun p c targets (contributes p targets) ids s m actions u := by
+  intro run
+  induction run <;> simp only [refuteContributions,List.any_cons,List.any_nil,Bool.or_eq_true] at h <;> try contradiction
+  rename_i both _ _ ih
+  obtain ⟨hit,effect⟩ := Bool.and_eq_true_iff.mp both
+  exact h.elim (fun bad => cannotContribute_sound bad hit effect) ih
 
 /-- Every claimed answer changes an event prerequisite relative to a
 sibling in the same VM state, and the run reaches an event milestone. -/
@@ -1046,6 +1076,7 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
         continue
       let targets := eventTargets evName
       if targets.isEmpty then continue
+      if refuteContributions p c targets choiceIds then continue
       let required := (claim.group.eventRoles.getD #[]).any (·.event == evName)
       let milestones := if required then EventNecessity.targets evName else targets
       let plans := if required && evName == "64HIT" then
@@ -1071,7 +1102,7 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
           (sitesFor c id).any (·.fromSave)) }
   return work
 
-def optionGroupFindings (ch : Guide.Section) (proved : Proved) : Array Finding := Id.run do
+def optionGroupFindings (p : Program) (c : Catalog) (ch : Guide.Section) (proved : Proved) : Array Finding := Id.run do
   let mut rows := #[]
   for claim in optionGroupClaims ch do
     let groupKey := s!"{claim.nodeId}/{claim.groupIndex}"
@@ -1094,6 +1125,11 @@ def optionGroupFindings (ch : Guide.Section) (proved : Proved) : Array Finding :
           rows := rows.push (finding "optionGroup" k "ERROR" "unknown event mark" none)
         else
           let steps := (proved[("optionGroup", k)]?).map (·.stop)
+          if steps.isNone && evName != "Graduation" &&
+              refuteContributions p c (eventTargets evName) (claim.group.choices.toList.map (·.choiceRef.nodeId)) then
+            rows := rows.push (finding "optionGroup" k "ERROR"
+              "a required answer cannot increment its event counter before the next input" none)
+            continue
           rows := rows.push (result "optionGroup" k
             (steps.elim (.error "no checked event-contribution witness") .ok)
             s!"checked event contribution for {evName}")
