@@ -27,7 +27,8 @@ private def advance (p : Program) (start : State) (stops : Array Cursor)
     (backgrounds : Array Nat := #[]) : Check State := do
   let mut s := start
   let mut shown := backgrounds.isEmpty
-  for _ in [:10000] do
+  let mut progress := RunProgress.start s.cursor s.stack
+  repeat
     let some pos := s.cursor | throw (.error "returned to title before the expected continuation")
     if stops.contains pos || (menuShape p pos).isSome then
       unless shown do throw (.error s!"expected background from {backgrounds} before {repr pos}")
@@ -37,8 +38,10 @@ private def advance (p : Program) (start : State) (stops : Array Cursor)
         shown := backgrounds.contains asset
     let some next := transition p s .advance |
       throw (.gap s!"automatic continuation interrupted at {repr pos}")
+    let some more := progress.step pos s.stack .advance next.cursor false | break
+    progress := more
     s := next
-  throw (.gap "automatic continuation exceeded the replay budget")
+  throw (.gap "cyclic automatic continuation")
 
 private def points (db : Corpus) (pos : Cursor) : Check (Array Checkpoint) := do
   let some ps := db.pool[pos]? | throw (.gap s!"missing reachable checkpoint at {repr pos}")

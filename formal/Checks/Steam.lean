@@ -21,6 +21,35 @@ private def accept (picks : List Nat) (ending : Nat) :=
 #guard !accept [2] 40
 #guard !accept [1] 39
 
+-- The counter and the call stack can each grow without a repeated VM state.
+private def loops (op : Steam.Op) : Bool :=
+  let rows : Array Row := #[⟨⟨"loop", 0⟩, .add 1 1, 1⟩, ⟨⟨"loop", 1⟩, op, 2⟩,
+    ⟨⟨"loop", 2⟩, .exit, 3⟩]
+  (compile rows).any fun p => (run p "loop" [] [] ⟨"loop", 2⟩).isNone
+
+#guard loops (.jump ⟨"loop", 0⟩)
+#guard loops (.call ⟨"loop", 0⟩)
+
+-- A changing counter can reach the exit, including through repeated
+-- calls from one site after the previous invocation has returned.
+private def countsToThree (op : Steam.Op) : Bool :=
+  (compile #[⟨⟨"count", 0⟩, op, 1⟩,
+    ⟨⟨"count", 1⟩, .branch 1 .eq 3 ⟨"count", 0⟩, 2⟩,
+    ⟨⟨"count", 2⟩, .exit, 3⟩,
+    ⟨⟨"inc", 0⟩, .add 1 1, 1⟩, ⟨⟨"inc", 1⟩, .ret, 2⟩]).any fun p =>
+      (run p "count" [] [] ⟨"count", 2⟩).any fun t => t.regs.read (slot 1) == 3
+
+#guard countsToThree (.add 1 1)
+#guard countsToThree (.call ⟨"inc", 0⟩)
+#guard loops (.jump ⟨"loop", 1⟩)
+-- The branch always retries as the counter moves away from zero.
+#guard loops (.branch 1 .eq 0 ⟨"loop", 0⟩)
+
+-- A second visit after consuming an answer can legitimately exit.
+#guard (compile #[⟨⟨"retry", 0⟩, .menu 1 2, 1⟩,
+    ⟨⟨"retry", 1⟩, .branch 1 .eq 1 ⟨"retry", 0⟩, 2⟩, ⟨⟨"retry", 2⟩, .exit, 3⟩]).any
+  fun p => (run p "retry" [] [⟨⟨"retry", 0⟩, 0⟩, ⟨⟨"retry", 0⟩, 1⟩] ⟨"retry", 2⟩).isSome
+
 private def coverage := sample.bind fun p =>
   run p "seen050" [] [⟨⟨"seen050", 10⟩, 1⟩] ⟨"seen050", 40⟩
 #guard coverage.map (·.arms) == some #["seen050+20:False"]

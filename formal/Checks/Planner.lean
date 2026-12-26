@@ -469,7 +469,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     -- Verify step-limit truncation and interrupted replays (even with off-cone cards in taken)
     -- are never accepted as witnessed lockout evidence.
     let truncated := guidedTarget Generated.program c prep.idx {} #[]
-      (prepareCardSites (sitesFor c "fuuko_0850")) (some 22) 5
+      (prepareCardSites (sitesFor c "fuuko_0850")) (some 22) (some 5)
     unless truncated.stop == .stepLimit && !isWitnessedLockout truncated do
       throw (IO.userError s!"step-limit replay unexpectedly counted as witnessed lockout: {truncated.detail}")
     let interruptedWithOffCone : TargetReplay := {

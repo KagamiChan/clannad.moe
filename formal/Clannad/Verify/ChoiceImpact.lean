@@ -19,9 +19,29 @@ private def observeFrom (p : Program) (effect : EventEffect) (base : Store) :
     if instr.op matches .menu .. | .dialog _ then return false
     observeFrom p effect base fuel (← transition p s .advance)
 
+/-- Measure through the first observation, including the final inspection.
+The proved observer below still checks each step. A repeated control or
+an illegal transition leaves it short of a positive or negative result. -/
+private def effectInspections (p : Program) (effect : EventEffect) (base : Store) (start : State) :
+    Nat := Id.run do
+  let mut s := start
+  let mut progress := RunProgress.start s.cursor s.stack
+  let mut n := 0
+  repeat
+    let some pos := s.cursor | return n+1
+    let some ins := p.fetch pos | break
+    if occurs base s.regs pos ins.line effect || (ins.op matches .menu .. | .dialog _) then return n+1
+    let some t := transition p s .advance | break
+    let some more := progress.step pos s.stack .advance t.cursor false | break
+    progress := more
+    s := t
+    n := n+1
+  return n
+
 def observeEffect (p : Program) (effect : EventEffect) (start : State)
     (answer : Nat) : Option Bool := do
-  observeFrom p effect start.regs 100000 (← transition p start (.choose answer))
+  let s ← transition p start (.choose answer)
+  observeFrom p effect start.regs (effectInspections p effect start.regs s) s
 
 namespace ChoiceImpact
 

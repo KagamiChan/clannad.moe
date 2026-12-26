@@ -1518,7 +1518,7 @@ private def backwardCone (rev : Std.HashMap String (Array (String × Edge))) (go
   return seen
 
 def isWitnessedLockout (res : TargetReplay) : Bool :=
-  if res.reachedCard && res.wroteFlag then false
+  if res.stop == .controlCycle || res.stop == .stepLimit || (res.reachedCard && res.wroteFlag) then false
   else if (res.stop == .returnedToTitle || res.stop == .vmDeadEnd) && res.fallbackChoices == 0 then true
   else res.reachedCard && !res.wroteFlag && res.leftTargetSceneNoFallback
 
