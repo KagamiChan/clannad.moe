@@ -1,3 +1,4 @@
+import Clannad.MenuOutcome
 import Clannad.MenuPartition
 import Clannad.AutoDag
 import Clannad.MenuCycles
@@ -836,6 +837,7 @@ def menuOutcomeFindings (p : Program) (table : Guide.Menus) (db : Corpus)
         let row := map[key]?.getD ⟨menu.scriptMenuId,serial,outcome.textId.getD "",none,{}⟩
         map := map.insert key {row with declaration := some (menu,choice,outcome)}
     return map
+  let contextOK := Outcome.context p
   for (id,want) in expected.toList do
     let some (menu,choice,outcome) := want.declaration | do
       rows := rows.push (finding "menuOutcome" id "ERROR" s!"missing outcome declaration for {id}" none)
@@ -861,8 +863,15 @@ def menuOutcomeFindings (p : Program) (table : Guide.Menus) (db : Corpus)
     | .error message =>
       rows := rows.push (finding "menuOutcome" id "ERROR" message none)
     | .ok (cursor,index) =>
+      let certified := contextOK && Outcome.check p cursor index outcome.kind
       let rowsForOption := optionContinuations db cursor index
       let (status,message,steps) := judgeOutcome outcome.kind rowsForOption
+      if !certified then
+        let reason := if contextOK then s!"uncertified {outcome.kind} at {cursor.scene}:{cursor.pc}#{index}"
+          else "uncertified panel caller or room entry guard"
+        let detail := if status == "ERROR" then s!"{reason}; VM: {message}" else reason
+        rows := rows.push (finding "menuOutcome" id "ERROR" detail steps)
+        continue
       let semanticError := fun text =>
         let text := if status == "ERROR" then s!"{text}; VM: {message}" else text
         finding "menuOutcome" id "ERROR" text none
