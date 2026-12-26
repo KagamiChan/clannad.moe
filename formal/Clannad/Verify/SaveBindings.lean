@@ -1,3 +1,4 @@
+import Clannad.RapCounter
 import Clannad.AchievementCard
 import Clannad.AutoDag
 import Clannad.SaveProgress
@@ -882,6 +883,8 @@ private def verifyRapCycle (p : Program) (c : Catalog) (cl : SaveClear)
   let some source := cl.complaint | invalidSave "missing complaint boundary"
   let .ok sid := sceneId source.scene | invalidSave "invalid complaint scene"
   let .ok complaint := atLine p sid source.line | invalidSave "missing complaint check"
+  unless RapCounter.checkCycle p cl.flag maximum complaint increment do
+    invalidSave "uncertified rap counter or complaint transition"
   let some ch := c.sectionsByNode[guardId]?.bind (c.chapters[·]?) | invalidSave "unknown rap section"
   let #[edge] := ch.edges.filter (·.to == guardId) | invalidSave "expected one recording choice"
   let #[test] := c.goals[guardId]?.getD #[] | invalidSave "expected one rap guard"
