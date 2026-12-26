@@ -1,5 +1,6 @@
 import Clannad.Certificate
 import Clannad.Solver
+import Clannad.AutoDag
 
 namespace Clannad
 
@@ -7,6 +8,32 @@ namespace Clannad
 visit number. The initial menu choice is the only intervention. -/
 abbrev InputTape := Std.HashMap Cursor (Array Action)
 abbrev VisitCounts := Std.HashMap Cursor Nat
+
+/-- Automatic segments prepay their pending returns. On edited scripts the
+certificate need not apply, so exhaustion switches to a control-cycle check.
+Only consuming a recorded input starts a new countdown. Defaults keep
+spending the current one, so even a recursive caller that delegates every
+input to a returning helper must eventually pass the control check. -/
+structure RunProgress where
+  left : Nat
+  extra : Solver.PendingCalls := {}
+  deriving Inhabited
+
+def RunProgress.start (cursor : Option Cursor) (stack : List Cursor) : RunProgress :=
+  {left := AutoDag.rank AutoDag.certificate {cursor, stack}}
+
+def RunProgress.skip (r : RunProgress) (n : Nat) : RunProgress :=
+  {r with left := r.left - n}
+
+def RunProgress.step (r : RunProgress) (pos : Cursor) (stack : List Cursor)
+    (a : Action) (next : Option Cursor) (recorded : Bool) : Option RunProgress := do
+  if a != .advance && recorded then return RunProgress.start next stack
+  if r.left > 0 then return r.skip 1
+  return {r with extra := ← Solver.rememberControl r.extra pos stack}
+
+def RunProgress.input (r : RunProgress) (pos : Cursor) (stack : List Cursor)
+    (a : Action) (next : Option Cursor) (tape : InputTape) (counts : VisitCounts) : Option RunProgress :=
+  r.step pos stack a next (a != .advance && counts[pos]?.getD 0 < (tape[pos]?.getD #[]).size)
 
 def inputAt (p : Program) (tape : InputTape) (counts : VisitCounts) (pos : Cursor) :
     Option (Action × VisitCounts) := do

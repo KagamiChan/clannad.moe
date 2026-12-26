@@ -119,6 +119,47 @@ private def readChoiceHistory (p : Program) (names : NameMode) (moves : List Act
   let (_,fork) ← PackedReplay.scanArr p (ForkHistory.recordArr menu) ForkHistory.advance {names} {} moves
   return (h,fork)
 
+private def moveCount (moves : Moves) := moves.foldl (fun n run => n+run.2) 0
+
+/-- Stop at the first visit or a legal title. A blocked or cyclic run
+provides neither positive evidence nor an exclusion. -/
+private def runToSite (p : Program) (tape : InputTape) (site : Cursor) (start : State) :
+    Option Path := do
+  let mut path : Path := {state := start}
+  let mut counts : VisitCounts := {}
+  let mut progress := RunProgress.start start.cursor start.stack
+  repeat
+    let some pos := path.state.cursor | return path
+    if pos == site then return path
+    let room := PackedReplay.before pos site (p.narrationRoom pos)
+    if room > 0 then
+      path := path.afterNarrations pos room
+      progress := progress.skip room
+      continue
+    let (a,next) ← inputAt p tape counts pos
+    let child ← path.step p a
+    progress ← progress.input pos path.state.stack a child.state.cursor tape counts
+    counts := next
+    path := child
+  none
+
+/-- Discover both lengths before invoking the proved checker. The final
+inspection reads the guard without executing it. -/
+private def forkExtent (p : Program) (left right : Nat) (site : Cursor)
+    (start : State) (tape : InputTape) : Option (Path × Nat) := do
+  let run := fun i => (transition p start (.choose i)).bind (runToSite p tape site)
+  let l ← run left
+  guard (l.state.cursor == some site)
+  let r ← run right
+  guard (r.state.cursor == some site)
+  return (l, max (moveCount l.moves) (moveCount r.moves) + 1)
+
+private def checkedForkPath (p : Program) (menu : Cursor) (left right : Nat)
+    (o : Observation) (start : State) (tape : InputTape) : Option Path := do
+  let (l,inspections) ← forkExtent p left right o.cursor start tape
+  guard (checkFork p menu left right o start tape inspections)
+  return l
+
 private def checkChoiceHistory (p : Program) (choices : Array Observation) (chosen current : Observation)
     (names : NameMode) (moves : List Action) (a : Action) (target : State) (skipped : Bool)
     (excluded : Array (Array Observation))
@@ -141,7 +182,7 @@ private def checkChoiceHistory (p : Program) (choices : Array Observation) (chos
     | some (_,other) => [other]
     | none => (Array.range opts.size).toList
   return alternatives.any fun other =>
-    other != index && checkFork p menu index other current origin.state fork.tape 100000
+    other != index && (checkedForkPath p menu index other current origin.state fork.tape).isSome
 
 def choiceProof (p : Program) (choices : Array Observation) (chosen current : Observation)
     (cert : Certificate) (skipped : Bool) (excluded : Array (Array Observation) := #[])
@@ -181,9 +222,7 @@ def checkChoiceHistoryFrom (p : Program) (choices : Array Observation) (chosen c
     | some (_,other) => [other]
     | none => (Array.range opts.size).toList
   return alternatives.any fun other =>
-    other != index && checkFork p menu index other current originState tape 100000
-
-private def moveCount (moves : Moves) := moves.foldl (fun n run => n+run.2) 0
+    other != index && (checkedForkPath p menu index other current originState tape).isSome
 
 /-- A checked conclusion and the number of steps its witness replayed. -/
 structure Evidence where
@@ -220,21 +259,13 @@ private def forkWitness (p : Program) (choices : Array Observation) (o : Observa
     (endpoint : Option State) : Option Evidence := do
   let menu := o.cursor
   guard (o.matches origin.state (.choose i))
-  guard (checkFork p menu i other g origin.state tape 100000)
-  let mut path ← origin.step p (.choose i)
-  let mut counts : VisitCounts := {}
-  for _ in [:100000] do
-    let pos ← path.state.cursor
-    if pos == g.cursor then
-      if let some recorded := endpoint then guard (path.state == recorded)
-      let mem ← guardHistory p g path
-      guard (latestArm menu mem == some i && allowsHistory excluded mem &&
-        lastVisit choices mem.current == some (origin.state,i))
-      return ⟨moveCount path.moves+1⟩
-    let (a,next) ← inputAt p tape counts pos
-    path ← path.step p a
-    counts := next
-  none
+  let suffix ← checkedForkPath p menu i other g origin.state tape
+  let path : Path := ⟨suffix.state, graftMoves (push origin.moves (.choose i)) suffix.moves⟩
+  if let some recorded := endpoint then guard (path.state == recorded)
+  let mem ← guardHistory p g path
+  guard (latestArm menu mem == some i && allowsHistory excluded mem &&
+    lastVisit choices mem.current == some (origin.state,i))
+  return ⟨moveCount path.moves+1⟩
 
 def uniqueWrite (p : Program) (k : Slot) (site : Cursor) :=
   p.mode != k && (p.sceneTable.sourceIndex.writers[k]?.bind (·.uniqueSetOne)) == some site
@@ -291,28 +322,6 @@ def schoolChainOf (p : Program) (slot : Slot) : Option (Cursor × Cursor × Curs
   guard (archiveSites.size == 1 && archiveSites[0]? == some save)
   return (source,save,load)
 
-/-- A bounded deterministic run has either reached the writer, legally stopped
-at a title, or remains unknown (stuck/illegal step or exhausted fuel). Only the
-first two are proofs; an unknown result must not count as an exclusion. -/
-private inductive RunEnd where
-  | hit | halt | unknown
-  deriving DecidableEq
-
-private def runKnown (p : Program) (tape : InputTape) (site : Cursor) :
-    Nat → VisitCounts → State → RunEnd
-  | 0,_,_ => .unknown
-  | n+1,counts,s =>
-    match s.cursor with
-    | none => .halt
-    | some pos =>
-      if pos == site then .hit else
-        match inputAt p tape counts pos with
-        | none => .unknown
-        | some (a,next) =>
-          match transition p s a with
-          | none => .unknown
-          | some t => runKnown p tape site n next t
-
 /-- The selected menu arm is the only arm that reaches this write. The tape is
 taken from the actual run so every later input is held fixed. Other arms are
 accepted only by the existing symbolic exclusion or by a run that legally stops
@@ -341,14 +350,13 @@ private def optionExclusive (p : Program) (menu : Cursor) (index : Nat)
     let some t := transition p ts a | return false
     ts := t
   -- The selected arm must positively reach the write. Every other arm must be
-  -- excluded symbolically or end at a title; fuel exhaustion and a stuck step
-  -- are unknown and reject the claim.
-  let chosen := (transition p before (.choose index)).map (runKnown p tape writer 100000 {}) |>.getD .unknown
-  unless chosen == .hit do return false
+  -- excluded symbolically or end at a title. A stuck run cannot exclude an arm.
+  let run := fun i => (transition p before (.choose i)).bind (runToSite p tape writer)
+  unless (run index).any (·.state.cursor == some writer) do return false
   let some (.menu _ opts) := (p.fetch menu).map Instr.op | return false
   return (Array.range opts.size).all fun j =>
     j == index || ArmExclusion.excludes p menu writer before j ||
-      ((transition p before (.choose j)).map (runKnown p tape writer 100000 {})).getD .unknown == .halt
+      (run j).any (·.state.cursor.isNone)
 
 /-- A referenced ending is complete only when the run reaches one of its
 `returnmenu` sites in the same interval. A write alone cannot establish the
@@ -465,42 +473,35 @@ def scopeClosed (p : Program) (s : State) (guard : Observation) : Bool := Id.run
   return true
 
 /-- Follow the other arm under the fixed, recorded subsequent inputs. A missing
-recorded input is accepted only with the structural scope cut above; fuel
-exhaustion or a stuck transition is unknown and rejects the claim. -/
-private def otherArmRun (p : Program) (tape : InputTape) (guard : Observation) :
-    Nat → VisitCounts → State → OtherArmEnd
-  | 0,_,_ => .unknown
-  | n+1,counts,s =>
-    match s.cursor with
-    | none => .clean
-    | some pos =>
-      if guard.matches s .advance then .guardHit else
-        match (p.fetch pos).map Instr.op with
-        | some (.menu _ _) | some (.dialog _) =>
-          let occurrence := counts[pos]?.getD 0
-          match (tape[pos]?.getD #[])[occurrence]? with
-          | some a =>
-            match transition p s a with
-            | none => .unknown
-            | some t => otherArmRun p tape guard n (counts.insert pos (occurrence+1)) t
-          | none =>
-            if scopeClosed p s guard then .clean else .unknown
-        | _ =>
-          match transition p s .advance with
-          | none => .unknown
-          | some t => otherArmRun p tape guard n counts t
-termination_by n _ _ => n
+recorded input is accepted only with the structural scope cut above. -/
+private def otherArmRun (p : Program) (tape : InputTape) (guard : Observation)
+    (start : State) : OtherArmEnd := Id.run do
+  let mut s := start
+  let mut counts : VisitCounts := {}
+  let mut progress := RunProgress.start s.cursor s.stack
+  repeat
+    let some pos := s.cursor | return .clean
+    if guard.matches s .advance then return .guardHit
+    let some (a,next) := inputAt p tape counts pos | return .unknown
+    if a != .advance && counts[pos]?.getD 0 >= (tape[pos]?.getD #[]).size then
+      return if scopeClosed p s guard then .clean else .unknown
+    let some t := transition p s a | return .unknown
+    let some more := progress.input pos s.stack a t.cursor tape counts | return .unknown
+    progress := more
+    counts := next
+    s := t
+  return .unknown
 
 /-- No other menu arm may reach the declared guarded outcome under the fixed
 recorded subsequent inputs before the run positively ends at a title. Unknown
-or too-expensive runs block the claim. -/
+or cyclic runs block the claim. -/
 private def otherArmReachesPositive (p : Program) (menu : Cursor) (arm : Nat)
     (guard : Observation) (start : State) (tape : InputTape) : Bool := Id.run do
   let some (.menu _ options) := (p.fetch menu).map Instr.op | return true
   for j in [:options.size] do
     if j == arm then continue
     let some s := transition p start (.choose j) | return true
-    match otherArmRun p tape guard 100000 {} s with
+    match otherArmRun p tape guard s with
     | .clean => pure ()
     | .guardHit => return true
     | .unknown => return true
@@ -1453,6 +1454,10 @@ def siblingSkipEvidenceCached? (p : Program) (c : Catalog) (ch : Guide.Section)
       return ⟨moveCount path.moves+1⟩
   none
 
+-- The public siblingChoiceCheck_sound conclusion specifies this exact
+-- checkFork argument. Both certificate and cached-prefix checks must agree.
+private abbrev siblingInspections := 100000
+
 /-- A checked sibling fork. The proof field is exactly the existing fork
 checker, so the new conclusion cannot be weaker than `checkFork_sound`. -/
 private structure SiblingFork (p : Program) (cert : Certificate) where
@@ -1464,7 +1469,7 @@ private structure SiblingFork (p : Program) (cert : Certificate) where
   tape : InputTape
   checked : CheckedRun
   checkedRun : checkRun p cert = some checked
-  ok : checkFork p menu index other guard start tape 100000 = true
+  ok : checkFork p menu index other guard start tape siblingInspections = true
 
 /-- Rebuild the fork origin and subsequent inputs for one physical menu arm. -/
 private def siblingForkPath (p : Program) (cert : Certificate) (moves : Array Action)
@@ -1514,11 +1519,10 @@ private def siblingForkCore (p : Program) (c : Catalog) (ch : Guide.Section) (n 
     let some (before,tape) := siblingForkPath p cert moves menu index | continue
     unless lastVisit opts mem.current == some (before,index) do continue
     for site in siblingSites info do
-      let some leftEnd := (transition p before (.choose index)).bind
-        (runInputs p tape site 100000 {}) | continue
-      unless leftEnd == guardState do continue
+      let some (leftEnd,_) := forkExtent p index other site before tape | continue
+      unless leftEnd.state == guardState do continue
       let g : Observation := ⟨site,none,some (info.test,info.taken),info.scope,0⟩
-      if h : checkFork p menu index other g before tape 100000 then
+      if h : checkFork p menu index other g before tape siblingInspections then
         return some {menu := menu, index := index, other := other, guard := g, start := before, tape := tape, checked := checked, checkedRun := hrun, ok := h}
   return none
 
@@ -1558,11 +1562,10 @@ def siblingChoiceCheckFrom (p : Program) (c : Catalog) (ch : Guide.Section) (n :
       if let some pos := s.cursor then
         tape := tape.insert pos ((tape[pos]?.getD #[]).push lastAction)
     for site in siblingSites info do
-      let some leftEnd := (transition p before (.choose index)).bind
-        (runInputs p tape site 100000 {}) | continue
-      unless leftEnd == s do continue
+      let some (leftEnd,_) := forkExtent p index other site before tape | continue
+      unless leftEnd.state == s do continue
       let g : Observation := ⟨site,none,some (info.test,info.taken),info.scope,0⟩
-      if checkFork p menu index other g before tape 100000 then
+      if checkFork p menu index other g before tape siblingInspections then
         return true
   return false
 
