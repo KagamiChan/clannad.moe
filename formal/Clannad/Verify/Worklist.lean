@@ -576,18 +576,71 @@ private def solvePointsOnly (p : Program) (blocks : BigStep.Table p) (graph : Gr
 private def remainingBudget (report : SuffixSearchReport) (budget : Nat) : Nat :=
   if report.hitExpandedLimit || report.hitPoppedLimit then 0 else budget - report.expanded
 
--- A fast screen can only reject. Grafted candidates still pass the full checker.
-private def checkCompletion (p : Program) (task : Task) (title : Path) (base : Option EdgeStart)
-    (comp : SuffixCompletion) (prefixLength : Thunk Nat) (accept : Path → Nat → Bool) :
-    Option (Path × Nat × Nat) := do
-  if let some check := screenFrom task then
-    if let some base := base then
-      let (start, actions) ← replayMovesSplit p base comp.moves comp.cut
-      guard (check title.state.names start actions comp.endState)
-  let path : Path := ⟨comp.endState, graftMoves title.moves comp.moves⟩
-  let cut := prefixLength.get + comp.cut
-  guard (accept path cut)
-  return (path, cut, prefixLength.get + actionCount comp.moves)
+/-- Count matching chronological runs only up to both certificate cuts. -/
+def Trace.sharedCut : Nat → Moves → Moves → Nat
+  | k, (a,n)::xs, (b,m)::ys =>
+    if a != b then 0
+    else if n == m && n < k then n + sharedCut (k-n) xs ys
+    else min k (min n m)
+  | _, _, _ => 0
+
+theorem Trace.sharedCut_exact (k : Nat) (xs ys : Moves) :
+    let i := sharedCut k xs ys
+    i ≤ k ∧ (xs.flatMap fun (a,n) => List.replicate n a).take i =
+      (ys.flatMap fun (a,n) => List.replicate n a).take i := by
+  induction xs generalizing ys k with
+  | nil => simp [sharedCut]
+  | cons x xs ih =>
+    obtain ⟨a,n⟩ := x
+    cases ys with
+    | nil => simp [sharedCut]
+    | cons y ys =>
+      obtain ⟨b,m⟩ := y
+      by_cases eq : a = b
+      · subst b
+        simp only [sharedCut, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, List.flatMap_cons]
+        split
+        · rename_i h
+          simp at h
+          obtain ⟨rfl,lt⟩ := h
+          obtain ⟨le,e⟩ := ih (k-n) ys
+          constructor
+          · omega
+          · simp only [List.take_append_eq_append_take, List.length_replicate, Nat.add_sub_cancel_left, e]
+        · simp [List.take_append_eq_append_take, List.take_replicate,
+            Nat.sub_eq_zero_of_le (show min k (min n m) ≤ n by omega),
+            Nat.sub_eq_zero_of_le (show min k (min n m) ≤ m by omega)]
+          <;> omega
+      · simp [sharedCut, eq]
+
+-- Consecutive DFS leaves share one replay boundary. The base and the
+-- history are fixed for this entire group. Never share a checker result.
+private def checkCompletions (p : Program) (task : Task) (title : Path) (base : Option EdgeStart)
+    (comps : Array SuffixCompletion) (prefixLength : Thunk Nat) (accept : Path → Nat → Bool) :
+    Option (Path × Nat × Nat) × Nat := Id.run do
+  let mut saved := none
+  for i in [:comps.size] do
+    let comp := comps[i]!
+    if let some check := screenFrom task then
+      if let some root := base then
+        let (cut,start) := saved.getD (0,root)
+        let runs := comp.moves.reverse
+        let shared := match comps[i+1]? with
+          | some next => Trace.sharedCut (min comp.cut next.cut) runs next.moves.reverse
+          | none => 0
+        let tape : Trace := ⟨root.state.names, (Trace.dropRuns cut runs).toArray⟩
+        let stop := comp.cut-cut
+        let offsets := if cut < shared && shared < comp.cut then #[shared-cut,stop] else #[stop]
+        let starts := replayTraceStarts p tape offsets start
+        saved := if shared == 0 || shared < cut then none
+          else if shared == cut then saved
+          else starts[shared-cut]?.map (shared,·)
+        let some edge := starts[stop]? | continue
+        unless check title.state.names edge (tape.slice stop (actionCount comp.moves-cut)) comp.endState do continue
+    let path : Path := ⟨comp.endState, graftMoves title.moves comp.moves⟩
+    let cut := prefixLength.get + comp.cut
+    if accept path cut then return (some (path,cut,prefixLength.get + actionCount comp.moves),i)
+  return (none, comps.size)
 
 @[noinline] private def solveStateOnlyTitles (p : Program) (blocks : BigStep.Table p) (graph : Graph) (ret : Array Nat)
     (entry : Pending) (plans : Array PreparedPlan) (dedupTitles : Array (RootKey × Path))
@@ -631,10 +684,9 @@ private def checkCompletion (p : Program) (task : Task) (title : Path) (base : O
           pure (r, r.exhausted || rem == 192)
       diag := diag.merge (SearchDiag.ofSuffixReport report 1 (checker := checker))
       remaining := remaining.set! planIdx (remainingBudget report rem)
-      for comp in report.completions do
-        if let some hit := checkCompletion p entry.task title base comp prefixLength accept then
-          return (entry,some hit,diag)
-        diag := {diag with checkerRejections := diag.checkerRejections + 1}
+      let (hit,rejected) := checkCompletions p entry.task title base report.completions prefixLength accept
+      diag := {diag with checkerRejections := diag.checkerRejections + rejected}
+      if hit.isSome then return (entry,hit,diag)
       if !retired then allRetired := false
       else if plans.size > 1 then
         -- A single retired plan immediately retires its entire state.
@@ -718,10 +770,9 @@ private def checkCompletion (p : Program) (task : Task) (title : Path) (base : O
               let computed := replayMovesFrom p ⟨{names := title.state.names}, {}, none, []⟩ title.moves
               prefixStarts := prefixStarts.insert tkey computed
               pure computed
-      for comp in report.completions do
-        if let some hit := checkCompletion p entry.task title prefixStart? comp prefixLength accept then
-          return (entry,some hit,remaining,diag)
-        diag := {diag with checkerRejections := diag.checkerRejections + 1}
+      let (hit,rejected) := checkCompletions p entry.task title prefixStart? report.completions prefixLength accept
+      diag := {diag with checkerRejections := diag.checkerRejections + rejected}
+      if hit.isSome then return (entry,hit,remaining,diag)
   if allQualified then
     if !anyCompletions then
       let mut suffixCache := entry.suffixCache

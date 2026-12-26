@@ -977,6 +977,16 @@ def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Ar
     (historySites : Std.HashSet Cursor := {}) (forbiddenMenus : List Cursor := []) (blocks : BigStep.Table p := #[]) : SuffixSearchReport :=
   (traverseSlices p g ret goals slices #[{state := titleState}] budget none historySites forbiddenMenus blocks).2
 
+/-- Index a BFS visit by control location before forcing the register
+snapshot. Colliding visits still require full ordered-state equality. -/
+def controlBucket (root : Nat) (pos : Option Cursor) (stack : List Cursor) : UInt64 :=
+  mixHash (hash root) (mixHash (hash pos) (hash stack))
+
+theorem controlBucket_exact (root : Nat) (s : FastState) (t : State) (h : s.eqState t) :
+    controlBucket root s.cursor s.stack = controlBucket root t.cursor t.stack := by
+  simp [FastState.eqState] at h
+  rw [h.1.1.1.1,h.1.1.1.2]
+
 /-- Explore reachable titles, retaining a legal action sequence for each.
 The bound counts popped queue entries. A nonempty tail records a budget cut. -/
 def titlePrefixes (p : Program) (starts : Array Path) (budget : Nat) : Array Path × Bool := Id.run do
@@ -995,7 +1005,7 @@ def titlePrefixes (p : Program) (starts : Array Path) (budget : Nat) : Array Pat
     let (root,path) := queue[head]!
     head := head+1
     let s := path.state
-    let h := mixHash (hash root) s.stateHash
+    let h := controlBucket root s.cursor s.stack
     let bucket := seen[h]?.getD #[]
     if bucket.any (fun (r, st) => r == root && s.eqState st.get) then continue
     let st := Thunk.mk fun _ => s.toState
