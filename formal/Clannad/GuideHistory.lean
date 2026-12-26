@@ -82,16 +82,6 @@ private structure ForkHistory where
 private def ForkHistory.advance (h : ForkHistory) (n : Nat) : ForkHistory :=
   {h with moves := push h.moves .advance n}
 
-private def ForkHistory.record (menu : Cursor) (s : State) (h : ForkHistory) (a : Action) : ForkHistory := Id.run do
-  let moves := push h.moves a
-  if a matches .enter _ then return {moves}
-  if let some pos := s.cursor then
-    if let .choose i := a then
-      if pos == menu then return {moves,origin := some (⟨s,h.moves⟩,i)}
-    if h.origin.isSome && (a matches .choose _ | .answer _) then
-      return {h with moves,tape := h.tape.insert pos ((h.tape[pos]?.getD #[]).push a)}
-  return {h with moves}
-
 private def ForkHistory.recordArr (menu : Cursor) (as : ArrState) (h : ForkHistory) (a : Action) : ForkHistory := Id.run do
   let moves := push h.moves a
   if a matches .enter _ then return {moves}
@@ -322,33 +312,29 @@ def schoolChainOf (p : Program) (slot : Slot) : Option (Cursor × Cursor × Curs
   guard (archiveSites.size == 1 && archiveSites[0]? == some save)
   return (source,save,load)
 
-/-- The selected menu arm is the only arm that reaches this write. The tape is
-taken from the actual run so every later input is held fixed. Other arms are
-accepted only by the existing symbolic exclusion or by a run that legally stops
-at the title; unknown outcomes are rejected. -/
+/-- Replay once, restarting the tape at each occurrence of the requested
+arm. Include the selecting input itself, even when the menu recurs later. -/
+private def lastArmTape (p : Program) (cert : Certificate) (menu : Cursor) (index : Nat) :
+    Option (State × InputTape × State) := do
+  let mut s : State := {names := cert.names}
+  let mut origin := none
+  let mut tape : InputTape := {}
+  for a in cert.history ++ cert.actions do
+    if s.cursor == some menu && a == .choose index then
+      origin := some s
+      tape := {}
+    if let some pos := s.cursor then
+      if origin.isSome then
+        match (p.fetch pos).map Instr.op with
+        | some (.menu _ _) | some (.dialog _) =>
+          tape := tape.insert pos ((tape[pos]?.getD #[]).push a)
+        | _ => pure ()
+    s ← transition p s a
+  return (← origin, tape, s)
+
 private def optionExclusive (p : Program) (menu : Cursor) (index : Nat)
     (writer : Cursor) (cert : Certificate) : Bool := Id.run do
-  let moves := (cert.history ++ cert.actions).toArray
-  let mut s : State := {names := cert.names}
-  let mut startIdx : Option Nat := none
-  for idx in [:moves.size] do
-    let a := moves[idx]!
-    if s.cursor == some menu && a == .choose index then startIdx := some idx
-    let some t := transition p s a | return false
-    s := t
-  let some idx := startIdx | return false
-  let some before ← replay p {names := cert.names} (moves.extract 0 idx).toList | return false
-  let suffix := (moves.extract idx moves.size).toList
-  let mut tape : InputTape := {}
-  let mut ts := before
-  for a in suffix do
-    if let some pos := ts.cursor then
-      match (p.fetch pos).map Instr.op with
-      | some (.menu _ _) | some (.dialog _) =>
-        tape := tape.insert pos ((tape[pos]?.getD #[]).push a)
-      | _ => pure ()
-    let some t := transition p ts a | return false
-    ts := t
+  let some (before,tape,_) := lastArmTape p cert menu index | return false
   -- The selected arm must positively reach the write. Every other arm must be
   -- excluded symbolically or end at a title. A stuck run cannot exclude an arm.
   let run := fun i => (transition p before (.choose i)).bind (runToSite p tape writer)
@@ -382,34 +368,20 @@ private def completedEnding (p : Program) (c : Catalog) (ref : Guide.Ref)
 
 @[noinline] private def chosenWrite (p : Program) (opts : Array Observation) (chosen g : Observation)
     (writer : Cursor) (slot : Slot) (arm : Nat) (path : Path)
-    (excluded : Array (Array Observation)) : Option (State × InputTape) :=
-  if !validProfile p path.state.names then none
-  else match transition p path.state .advance with
-  | none => none
-  | some target =>
-    match readChoiceHistory p path.state.names (expand path.moves) opts excluded false
-        g .advance target chosen.cursor with
-    | none => none
-    | some (h, fork) =>
-      match checkChoiceGuardHistory h chosen false with
-      | none => none
-      | some visit =>
-        match visit.latest with
-        | none => none
-        | some (prior, actual) =>
-          if actual != arm then none
-          else match fork.origin with
-          | none => none
-          | some (origin, lastArm) =>
-            if lastArm != arm || origin.state != prior then none
-            else
-              let history := expand origin.moves
-              let write : Observation :=
-                ⟨writer, some .advance, none, some (.bin .eq (.read slot) (.lit 0), true), 0⟩
-              if checkCertificate p [chosen, write, g] ⟨path.state.names, history,
-                  (expand path.moves).drop history.length ++ [.advance], target⟩ then
-                some (prior, fork.tape)
-              else none
+    (excluded : Array (Array Observation)) : Option (State × InputTape) := do
+  guard (validProfile p path.state.names)
+  let target ← transition p path.state .advance
+  let moves := expand path.moves
+  let (h, fork) ← readChoiceHistory p path.state.names moves opts excluded false g .advance target chosen.cursor
+  let (prior, actual) ← (← checkChoiceGuardHistory h chosen false).latest
+  let (origin, lastArm) ← fork.origin
+  guard (actual == arm && lastArm == arm && origin.state == prior)
+  let history := expand origin.moves
+  let write : Observation :=
+    ⟨writer, some .advance, none, some (.bin .eq (.read slot) (.lit 0), true), 0⟩
+  guard (checkCertificate p [chosen, write, g] ⟨path.state.names, history,
+    moves.drop history.length ++ [.advance], target⟩)
+  return (prior, fork.tape)
 
 /-- On the selected run, the declared literal-one write is the only write to the
 tested register between the recorded arm and the final scope-matched guard. A
@@ -618,24 +590,22 @@ private def defUseEvidenceWith (p : Program) (opts : Array Observation) (chosen 
       return some evidence
   return none
 
-private def defUseEvidence (p : Program) (opts : Array Observation) (chosen g : Observation)
-    (pool : Array Path) (excluded : Array (Array Observation)) : Option Evidence :=
-  defUseEvidenceWith p opts chosen g pool excluded false
-
-/-- The same writer discovery, accepting the narrow on-path ownership proof when
-the register has several global writers. -/
-private def scopedDefUseEvidence (p : Program) (opts : Array Observation) (chosen g : Observation)
-    (pool : Array Path) (excluded : Array (Array Observation)) : Option Evidence :=
-  defUseEvidenceWith p opts chosen g pool excluded true
+private abbrev GuardCandidates := Cursor → Array (Path × Option (State × Choices × List (Cursor × Action)))
 
 @[noinline] private def precedingChoiceSchoolSave (p : Program) (opts guards : Array Observation)
     (excluded : Array (Array Observation)) (skipped : Bool)
-    (atGuard : Cursor → Array Path) : Option Evidence := Id.run do
+    (atGuard : GuardCandidates) : Option Evidence := Id.run do
   for chosen in opts do
     for g in guards do
-      for path in atGuard g.cursor do
+      for (path, cached) in atGuard g.cursor do
         unless (if skipped then g else {g with branch := none}).matches path.state .advance do continue
         let some next := path.step p .advance | continue
+        if let some (st, mem, _) := cached then
+          if skipped && st == path.state then
+            if allowsHistory excluded mem &&
+                savedVisitFrom p opts chosen g path.state.names st mem .advance next.state true then
+              return some ⟨moveCount path.moves + 1⟩
+            continue
         let cert := Certificate.mk path.state.names (expand path.moves) [.advance] next.state
         -- The school save supplies the referenced choice, but an excluded
         -- current-run option still disqualifies the claim.
@@ -660,15 +630,21 @@ private def scopedDefUseEvidence (p : Program) (opts : Array Observation) (chose
 
 @[noinline] private def precedingChoiceCurrentRun (p : Program) (opts guards : Array Observation)
     (excluded : Array (Array Observation)) (skipped : Bool)
-    (atGuard : Cursor → Array Path) (onlyOther : Array (Cursor × Nat)) : Option Evidence := Id.run do
+    (atGuard : GuardCandidates) (onlyOther : Array (Cursor × Nat)) : Option Evidence := Id.run do
   for chosen in opts do
     let menu := chosen.cursor
     if !onlyOther.isEmpty && !onlyOther.any (fun (namedMenu, _) => menu == namedMenu) then continue
     let some (.choose i) := chosen.action | continue
     for g in guards do
-      for path in atGuard g.cursor do
+      let candidates := atGuard g.cursor
+      for (path, cached) in candidates do
         unless g.matches path.state .advance do continue
         let some next := path.step p .advance | continue
+        if let some (st, mem, inputs) := cached then
+          if skipped && st == path.state then
+            if checkChoiceHistoryFrom p opts chosen g path.state.names st mem inputs .advance next.state
+                true excluded onlyOther then return some ⟨moveCount path.moves + 1⟩
+            continue
         if checkChoiceHistory p opts chosen g path.state.names (expand path.moves) .advance next.state
             skipped excluded onlyOther then
           return some ⟨moveCount path.moves + 1⟩
@@ -678,7 +654,7 @@ private def scopedDefUseEvidence (p : Program) (opts : Array Observation) (chose
         let some (expr, taken) := g.branch | continue
         let opposite := {g with branch := some (expr, !taken)}
         let some (.menu _ options) := (p.fetch menu).map Instr.op | continue
-        for path in atGuard g.cursor do
+        for (path, _) in candidates do
           unless opposite.matches path.state .advance do continue
           let some (_,fork) := PackedReplay.scanMovesArr p (ForkHistory.recordArr menu) ForkHistory.advance
             {names := path.state.names} {} path.moves | continue
@@ -692,16 +668,15 @@ private def scopedDefUseEvidence (p : Program) (opts : Array Observation) (chose
       -- Generic def-use is not a named sibling fork. It may only clear an
       -- unrelated contract; a declared pair must use the actual named arm.
       if !skipped && onlyOther.isEmpty then
-        if let some evidence := defUseEvidence p opts chosen g (atGuard g.cursor) excluded then
-          return some evidence
-        -- Several global writers can still be one on-path writer. The scoped
-        -- proof stays separate from the global uniqueWrite contract.
-        if let some evidence := scopedDefUseEvidence p opts chosen g (atGuard g.cursor) excluded then
-          return some evidence
+        -- Prefer global uniqueness, then try on-path ownership.
+        let pool := candidates.map Prod.fst
+        for localWrite in [false,true] do
+          if let some evidence := defUseEvidenceWith p opts chosen g pool excluded localWrite then
+            return some evidence
   return none
 
-def precedingChoice (p : Program) (c : Catalog) (n : Guide.Node) (skipped : Bool)
-    (atGuard : Cursor → Array Path) (onlyOther : Array (Cursor × Nat) := #[]) : R Evidence := do
+private def precedingChoiceWith (p : Program) (c : Catalog) (n : Guide.Node) (skipped : Bool)
+    (atGuard : GuardCandidates) (onlyOther : Array (Cursor × Nat)) : R Evidence := do
   let (opts, guards) ← historyAnchors p c n
   let excluded := excludedOptions c n
   let guardCandidates := guards.foldl (fun n g => n + (atGuard g.cursor).size) 0
@@ -717,67 +692,15 @@ def precedingChoice (p : Program) (c : Catalog) (n : Guide.Node) (skipped : Bool
   | none => throw (failure (if skipped then "no current-run witness skipping the referenced menu" else
       "no current-run choice witness with a different guard outcome under the same subsequent inputs"))
 
-/-- Cached-prefix variant of `precedingChoice p c n true` that reuses
-`(state, choices, inputs)` from `TracePrefixCache` when available, falling back
-to full prefix replay otherwise. -/
+def precedingChoice (p : Program) (c : Catalog) (n : Guide.Node) (skipped : Bool)
+    (atGuard : Cursor → Array Path) (onlyOther : Array (Cursor × Nat) := #[]) : R Evidence :=
+  precedingChoiceWith p c n skipped (fun pos => (atGuard pos).map (·, none)) onlyOther
+
+/-- Reuse a prefix only at the matching guard state. Otherwise replay it. -/
 def precedingSkipCached (p : Program) (c : Catalog) (n : Guide.Node)
     (atGuard : Cursor → Array (Path × Option (State × Choices × List (Cursor × Action))))
-    (onlyOther : Array (Cursor × Nat) := #[]) : R Evidence := do
-  let (opts,guards) ← historyAnchors p c n
-  let excluded := excludedOptions c n
-  let guardCandidates := guards.foldl (fun n g => n + (atGuard g.cursor).size) 0
-  let failure := fun (message : String) =>
-    if guardCandidates == 0 then s!"{message} (no guard checkpoints seen)"
-    else s!"{message} ({guardCandidates} guard checkpoints seen; none accepted by the choice checker)"
-  if usesSchoolSave c n then
-    for chosen in opts do
-      for g in guards do
-        for (path, cached?) in atGuard g.cursor do
-          unless g.matches path.state .advance do continue
-          let some next := path.step p .advance | continue
-          match cached? with
-          | some (st, mem, _) =>
-            if st == path.state then
-              unless allowsHistory excluded mem do continue
-              if g.branch.isSome && validProfile p path.state.names &&
-                  archiveMatches opts chosen true mem && g.matches st .advance &&
-                  transition p st .advance == some next.state then
-                return ⟨moveCount path.moves+1⟩
-            else
-              let cert := Certificate.mk path.state.names (expand path.moves) [.advance] next.state
-              let some (_,mem) := withHistory p {names := cert.names} {} cert.history | continue
-              unless allowsHistory excluded mem do continue
-              if savedVisit p opts chosen g cert true then
-                return ⟨cert.history.length+1⟩
-          | none =>
-            let cert := Certificate.mk path.state.names (expand path.moves) [.advance] next.state
-            let some (_,mem) := withHistory p {names := cert.names} {} cert.history | continue
-            unless allowsHistory excluded mem do continue
-            if savedVisit p opts chosen g cert true then
-              return ⟨cert.history.length+1⟩
-    throw (failure "no verified choice evidence from the school run restored by After Story")
-  for chosen in opts do
-    let menu := chosen.cursor
-    if !onlyOther.isEmpty && !onlyOther.any (fun (namedMenu,_) => menu == namedMenu) then continue
-    let some (.choose _) := chosen.action | continue
-    for g in guards do
-      for (path, cached?) in atGuard g.cursor do
-        unless g.matches path.state .advance do continue
-        let some next := path.step p .advance | continue
-        let ok := match cached? with
-          | some (st, mem, inputs) =>
-            if st == path.state then
-              checkChoiceHistoryFrom p opts chosen g path.state.names st mem inputs .advance next.state
-                true excluded onlyOther
-            else
-              checkChoiceHistory p opts chosen g path.state.names (expand path.moves) .advance next.state
-                true excluded onlyOther
-          | none =>
-            checkChoiceHistory p opts chosen g path.state.names (expand path.moves) .advance next.state
-              true excluded onlyOther
-        if ok then
-          return ⟨moveCount path.moves+1⟩
-  throw (failure "no current-run witness skipping the referenced menu")
+    (onlyOther : Array (Cursor × Nat) := #[]) : R Evidence :=
+  precedingChoiceWith p c n true atGuard onlyOther
 
 def testAt (p : Program) (o : Observation) : Option Expr := do
   let i ← p.fetch o.cursor
@@ -809,44 +732,31 @@ private def transferRun (p : Program) (w : EventWriter) (save load : Cursor)
   if moves.size == 0 then return false
   let guardIdx := moves.size - 1
   let mut s : State := {names := cert.names}
-  let mut writeIdx : Option Nat := none
-  let mut saveIdx : Option Nat := none
-  let mut loadIdx : Option Nat := none
+  let some ⟨_, .set archive (.read _)⟩ := p.fetch save | return false
+  let mut writeIdx := none
+  let mut saveIdx := none
+  let mut loadIdx := none
+  let mut lastLiteral := none
   for idx in [:moves.size] do
     let a := moves[idx]!
     if w.site.matches s a then writeIdx := some idx
     if s.cursor == some save then saveIdx := some idx
     if s.cursor == some load then loadIdx := some idx
+    if let some pos := s.cursor then
+      if let some (.set slot value) := (p.fetch pos).map Instr.op then
+        if (slot == w.slot && pos != w.site.cursor && pos != load) ||
+            (slot == archive && pos != save) then return false
+        if idx < guardIdx && slot == w.slot && value == .lit 1 then lastLiteral := some idx
     let some t := transition p s a | return false
     s := t
   let some wi := writeIdx | return false
   let some si := saveIdx | return false
   let some li := loadIdx | return false
-  unless wi < si && si < li && li ≤ guardIdx do return false
-  -- Reject any write that is not the source, the declared save or the restore.
-  let some saveIns := p.fetch save | return false
-  let .set archive (.read _) := saveIns.op | return false
-  let mut checkState := {names := cert.names}
-  for idx in [:moves.size] do
-    let a := moves[idx]!
-    if let some pos := checkState.cursor then
-      if let some (.set slot _) := (p.fetch pos).map Instr.op then
-        if (slot == w.slot && pos != w.site.cursor && pos != load) ||
-            (slot == archive && pos != save) then return false
-    let some t := transition p checkState a | return false
-    checkState := t
+  -- A literal write in [li, guardIdx) would replace the restored value.
   let noTitle := fun lo hi => (List.range (hi-lo)).all fun k =>
     !(moves[lo+k]! matches .enter _ | .interrupt)
-  unless noTitle wi si && noTitle li guardIdx do return false
-  let some before ← replay p {names := cert.names} (moves.extract 0 li).toList | return false
-  let mut st := before
-  for k in [li:guardIdx] do
-    let a := moves[k]!
-    if let some pos := st.cursor then
-      if (p.fetch pos).any fun ins => ins.op == .set w.slot (.lit 1) then return false
-    let some t := transition p st a | return false
-    st := t
-  return true
+  return wi < si && si < li && li ≤ guardIdx && lastLiteral.all (· < li) &&
+    noTitle wi si && noTitle li guardIdx
 
 /-- The clear flag can be written before the light and the title return. Require
 the checked award and its direct ending edge on one run before the later guard.
@@ -1471,37 +1381,6 @@ private structure SiblingFork (p : Program) (cert : Certificate) where
   checkedRun : checkRun p cert = some checked
   ok : checkFork p menu index other guard start tape siblingInspections = true
 
-/-- Rebuild the fork origin and subsequent inputs for one physical menu arm. -/
-private def siblingForkPath (p : Program) (cert : Certificate) (moves : Array Action)
-    (menu : Cursor) (index : Nat) : Option (State × InputTape) := Id.run do
-  let mut s : State := {names := cert.names}
-  let mut startIdx : Option Nat := none
-  let mut beforeAtIdx : Option State := none
-  for idx in [:moves.size] do
-    let a := moves[idx]!
-    if s.cursor == some menu && a == .choose index then
-      startIdx := some idx
-      beforeAtIdx := some s
-    let some t := transition p s a | return none
-    s := t
-  let some idx := startIdx | return none
-  let some recorded := beforeAtIdx | return none
-  let some before := replay p {names := cert.names} (moves.extract 0 idx).toList | return none
-  unless before == recorded do return none
-  let suffix := (moves.extract idx moves.size).toList
-  let mut tape : InputTape := {}
-  let mut ts := before
-  for a in suffix do
-    if let some pos := ts.cursor then
-      match (p.fetch pos).map Instr.op with
-      | some (.menu _ _) | some (.dialog _) =>
-        tape := tape.insert pos ((tape[pos]?.getD #[]).push a)
-      | _ => pure ()
-    let some t := transition p ts a | return none
-    ts := t
-  unless ts == cert.target do return none
-  return (before,tape)
-
 /-- The sibling fork found in one certificate: the menu, the two arm indices,
 the shared guard with its declared polarity, and the origin state and tape. -/
 private def siblingForkCore (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Node)
@@ -1516,7 +1395,8 @@ private def siblingForkCore (p : Program) (c : Catalog) (ch : Guide.Section) (n 
   unless allowsHistory (excludedOptions c n) mem do return none
   let opts := (referencedOptions c n).getD #[]
   for (menu,index,other) in siblingPairsOf c n info.sibling do
-    let some (before,tape) := siblingForkPath p cert moves menu index | continue
+    let some (before,tape,finish) := lastArmTape p cert menu index | continue
+    unless finish == cert.target do continue
     unless lastVisit opts mem.current == some (before,index) do continue
     for site in siblingSites info do
       let some (leftEnd,_) := forkExtent p index other site before tape | continue
