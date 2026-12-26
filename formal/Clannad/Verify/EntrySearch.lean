@@ -345,6 +345,18 @@ theorem distanceBound_exact (r t limit d : Nat) :
       (r < t || (r == t && d < limit)) := by
   by_cases h : r < t <;> by_cases e : r = t <;> simp [distanceBound, h, e]
 
+/-- A non-goal test has exactly one child. Equal outgoing PCs select
+the first edge regardless of the guard, as in the generic dispatcher. -/
+@[inline] def testEdge (s : FastState) (pos : Cursor) (e : Expr) (alt : Nat) : FastState × Nat :=
+  let pc := if s.regs.eval e != 0 then pos.pc+1 else alt
+  ({s with cursor := some {pos with pc}}, if pc == pos.pc+1 then 0 else 1)
+
+theorem testEdge_exact (p : Program) (s : FastState) (pos : Cursor) (e : Expr) (alt : Nat) :
+    let (next,edge) := testEdge s pos e alt
+    s.execute p pos (.test e alt) .advance = some next ∧
+    edge = (if next.cursor == some {pos with pc := pos.pc+1} then 0 else 1) := by
+  simp [testEdge, FastState.execute]
+
 private def searchChunk (p : Program) (blocks : BigStep.Table p) (g : Graph) (cg : CallGraph)
     (phases : Array Phase) (goals : Array Observation)
     (history : Std.HashSet Cursor) (skip : Bool) (accept : Path → Nat → Bool)
@@ -437,12 +449,25 @@ private def searchChunk (p : Program) (blocks : BigStep.Table p) (g : Graph) (cg
       seen := nextSeen
       if visited then continue
     let edges := cg.succ[i]!
+    -- Keep the projected visit above, but bypass action enumeration
+    -- and certificate construction when this test cannot hit the goal.
+    if let .test expr alt := n.ins.op then
+      if n.pos != goal.cursor then
+        let (state,edge) := testEdge path.state n.pos expr alt
+        let some j := edges[edge]? | continue
+        if sl.reprs[j]! == 0 then continue
+        let child : SearchItem := ⟨remaining, sl.distance[j]!, nextOrder, j,
+          ⟨state, push path.moves .advance⟩, stage, cut, visits, true, curProjMask, curProj⟩
+        nextOrder := nextOrder + 1
+        if pending.isEmpty || child.lt pending[0]! then current := some child
+        else pending := heapPush pending child
+        continue
     let singleAction := actions.length == 1
     let keepProj := curProjValid && !regsChangedForMask table n.ins.op path.state.stack.isEmpty curProjMask
     let childProjMask := if keepProj then curProjMask else RegMask.empty
     let childProj := if keepProj then curProj else default
     -- A deterministic transition owns its input. Release the loop's reference
-    -- before executing a write so both dense register arrays can update in place.
+    -- before executing a write so the register page can update in place.
     let mut parent := path
     for a in actions do
       let ⟨before,moves⟩ := parent
