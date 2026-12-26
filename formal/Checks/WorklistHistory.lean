@@ -7,16 +7,15 @@ namespace Clannad.Verify
 open Generated Solver Lean
 
 set_option compiler.extract_closed false in
-private def inventoryProfileTestLogs (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
+private def inventoryProfileTestLogs (sections : Array Guide.Section) (catalog : Catalog) (db : Corpus)
     (runs : Option (Array InputRun) := none) : IO (Array String) := do
   let p := program
-  let catalog ← IO.ofExcept (catalog p sections table)
   let ch := (sections.find? (·.sectionId == "tomoyo")).get!
   let idx := tags p #[ch] catalog
   let some clear := db.titles.find? (fun path => path.state.regs.read ⟨.g,15⟩ == 1)
     | throw (IO.userError "no reachable G15 title in the certified segments")
   let lunch ← IO.ofExcept (atLine p 2426 155)
-  let graph := buildGraph p ((idx.sites.toList.map fun (pc,_) => Observation.mk pc none none none 0).toArray)
+  let graph := idx.graph p
   -- Both partial runs end immediately after the same new-game entry. Their
   -- empty input tapes coincide. Their reachable title prefixes must survive.
   let mut sample : Corpus := {}
@@ -49,7 +48,8 @@ private def inventoryProfileTestLogs (sections : Array Guide.Section) (table : G
 Koumura clear test. Extract both entries again from their checked histories. -/
 def inventoryProfileTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
     (runs : Option (Array InputRun) := none) : IO Unit := do
-  for line in ← inventoryProfileTestLogs sections table db runs do
+  let c ← IO.ofExcept (catalog program sections table)
+  for line in ← inventoryProfileTestLogs sections c db runs do
     IO.println line
 
 private def traceStartTests : IO Unit := do
@@ -146,57 +146,47 @@ private def multiHitReplayCacheTest : IO Unit := do
 /-- Every `badge`, non-saved `choiceRef`, `includesSkipped`, and eligible
 `persistentOutcome` task uses `acceptsFrom` and matches `task.accepts` on
 corpus hits (both accepted and rejected candidates). -/
-private def acceptsFromParityTest (sections : Array Guide.Section) (table : Guide.Menus)
+private def acceptsFromParityTest (sections : Array Guide.Section) (c : Catalog)
     (db : Corpus) : IO String := do
   let p := program
-  let c ← IO.ofExcept (catalog p sections table)
   let claims ← IO.ofExcept (persistentClaims p sections c)
   let tasks := workItems p sections c claims #[] {}
-  let mut candidates : Array (Task × Hit) := #[]
-  let mut offsetsByTrace : Std.HashMap Nat (Std.HashSet Nat) := {}
-  for task in tasks do
-    let kind := task.key.1
-    unless ["badge","choiceRef","includesSkipped","persistentOutcome"].contains kind do continue
-    if task.acceptsFrom.isNone then continue
-    let hits := task.indexed.map (· db) |>.getD #[]
-    let limit := min hits.size 4
-    for i in [:limit] do
-      let hit := hits[i]!
-      if db.traces[hit.trace]?.isSome then
-        candidates := candidates.push (task, hit)
-        let existing := offsetsByTrace[hit.trace]?.getD {}
-        offsetsByTrace := offsetsByTrace.insert hit.trace (existing.insert hit.start)
-  let traceEntries := offsetsByTrace.toArray
-  let traceStarts ← runIndexed traceEntries.size (Array.range traceEntries.size) 4 fun i => do
-    let (traceIdx, offsetSet) := traceEntries[i]!
-    let run := db.traces[traceIdx]!
-    let offsets := offsetSet.toArray.qsort (· < ·)
-    pure (traceIdx, replayTraceStarts p run offsets)
-  let mut startsByTrace : Array (Std.HashMap Nat EdgeStart) := Array.mkArray db.traces.size {}
-  for (traceIdx, starts) in traceStarts do
-    startsByTrace := startsByTrace.set! traceIdx starts
-  let results ← runIndexed candidates.size (Array.range candidates.size) 4 fun i => do
-    let some (task, hit) := candidates[i]? | return none
-    let some checkFrom := task.acceptsFrom | return none
-    let some run := db.traces[hit.trace]? | return none
-    let some start := (startsByTrace[hit.trace]?).bind (·[hit.start]?) | return none
-    let actions := run.slice hit.start hit.stop
-    let some target := replay p start.state actions | return none
-    let history := run.slice 0 hit.start
-    let fast := checkFrom run.names start actions target
-    let slow := task.accepts ⟨run.names, history, actions, target⟩
-    if fast != slow then
-      let kind := task.key.1
-      throw (IO.userError s!"acceptsFrom mismatch on {kind}:{task.key.2} (trace={hit.trace}, start={hit.start}, stop={hit.stop}): fast={fast}, slow={slow}")
-    return some task.key.1
-  let mut checkedKinds : Std.HashSet String := {}
-  let mut checkedHits := 0
-  for item in results do
-    if let some kind := item then
-      checkedKinds := checkedKinds.insert kind
-      checkedHits := checkedHits + 1
-  for required in ["badge","choiceRef","includesSkipped","persistentOutcome"] do
-    unless checkedKinds.contains required do
+  -- Many tasks cite the same interval. Build each certificate once,
+  -- retaining every task occurrence and both independent acceptance checks.
+  let kinds := ["badge","choiceRef","includesSkipped","persistentOutcome"]
+  let (intervals, offsets) := Id.run do
+    let mut groups : Std.HashMap (Nat × Nat × Nat) (Array Task) := {}
+    let mut offsets : Std.HashMap Nat (Std.HashSet Nat) := {}
+    for task in tasks do
+      unless kinds.contains task.key.1 && task.acceptsFrom.isSome do continue
+      let hits := task.indexed.map (· db) |>.getD #[]
+      for h in hits.extract 0 4 do
+        groups := groups.alter (h.trace,h.start,h.stop) fun old => some ((old.getD #[]).push task)
+        offsets := offsets.alter h.trace fun old => some ((old.getD {}).insert h.start)
+    return (groups.toArray, offsets)
+  unless offsets.toArray.all (·.1 < db.traces.size) do throw (IO.userError "unknown parity trace")
+  let cache ← buildPrefixCache p db offsets
+  -- The slow path replays through stop for every task. Spread long
+  -- intervals across the same four workers rather than grouping by trace.
+  let cost := fun (i : Nat) =>
+    let ((_,_,stop), checks) := intervals[i]!
+    stop * checks.size
+  let schedule := (Array.range intervals.size).qsort fun i j => cost i > cost j
+  let results ← runIndexed intervals.size schedule 4 fun i => do
+    let ((trace,start,stop), checks) := intervals[i]!
+    unless cache[trace]!.contains start do throw (IO.userError "missing parity prefix")
+    let (cert, fromState) ← IO.ofExcept (traceInterval p db ⟨start,stop,trace⟩ false cache)
+    for task in checks do
+      let some checkFrom := task.acceptsFrom | throw (IO.userError "missing acceptsFrom")
+      let fast := checkFrom cert.names fromState cert.actions cert.target
+      let slow := task.accepts cert
+      if fast != slow then
+        throw (IO.userError s!"acceptsFrom mismatch on {task.key.1}:{task.key.2} (trace={trace}, start={start}, stop={stop}): fast={fast}, slow={slow}")
+    return checks.map (·.key.1)
+  let checked := results.flatten
+  let checkedHits := checked.size
+  for required in kinds do
+    unless checked.contains required do
       throw (IO.userError s!"acceptsFromParityTest did not exercise any {required} hits")
   return s!"Checked acceptsFrom parity across {checkedHits} corpus hits (badge, choiceRef, includesSkipped, persistentOutcome)."
 
@@ -351,8 +341,7 @@ private def slicedHistoryTest : IO Unit := do
 
 /-- Both calls of seen1004 return through the same instruction. Replay their
 scoped exits in the ordinary chapter graph, then exchange the successors. -/
-private def fukoMasterExitsTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus) : IO Unit := do
-  let c ← IO.ofExcept (catalog program sections table)
+private def fukoMasterExitsTest (c : Catalog) (db : Corpus) : IO Unit := do
   let ch := c.chapters["public/apr-24"]!
   let arms := [("apr24_0740","apr24_0750","apr24_0820"),
     ("apr24_0810","apr24_0820","apr24_0750")]
@@ -370,9 +359,10 @@ private def fukoMasterExitsTest (sections : Array Guide.Section) (table : Guide.
 
 def worklistHistoryTest (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
     (runs : Option (Array InputRun) := none) : IO Unit := do
-  let fukoTask ← IO.asTask (fukoMasterExitsTest sections table db)
-  let parityTask ← IO.asTask (acceptsFromParityTest sections table db)
-  let inventoryTask ← IO.asTask (inventoryProfileTestLogs sections table db runs)
+  let c ← IO.ofExcept (catalog program sections table)
+  let fukoTask ← IO.asTask (fukoMasterExitsTest c db)
+  let parityTask ← IO.asTask (acceptsFromParityTest sections c db)
+  let inventoryTask ← IO.asTask (inventoryProfileTestLogs sections c db runs)
   let unitRes ← (do
     sliceCacheTest
     multiHitReplayCacheTest

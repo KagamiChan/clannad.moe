@@ -1,5 +1,6 @@
 import Clannad.Generated.Program
 import Clannad.Verify.Diagnose
+import Checks.Parallel
 
 namespace Clannad.Verify
 open Generated Solver Lean
@@ -179,13 +180,15 @@ private def removeMenu (table : Guide.Menus) (scriptMenuId : String) :
     Guide.Menus :=
   updateMenu table scriptMenuId fun _ => #[]
 
+private def continueOutcome (f : Finding) :=
+  f.kind == "menuOutcome" && f.id == "1006:52/04013310"
+
+private def has (text part : String) : Bool := (text.splitOn part).length > 1
+
 /-- Locale evidence survives deletion or renaming of its physical declaration. -/
 private def menuDeclarationTest (sections : Array Guide.Section) (physical : Guide.Menus) : IO Unit := do
   let (table,locale) ← loadMenuOutcomes "../data/locales" sections physical
   let languages ← loadLocaleLanguages "../data/locales"
-  let keyOf := fun (f : Finding) =>
-    f.kind == "menuOutcome" && f.id == "1006:52/04013310"
-  let has := fun (text part : String) => (text.splitOn part).length > 1
   let rows := menuOutcomeFindings program table {} locale languages
   -- The original physical inventory had three five-option menus. Nagisa
   -- contributes a separate retry that was previously expressed as an aside.
@@ -219,7 +222,7 @@ private def menuDeclarationTest (sections : Array Guide.Section) (physical : Gui
     throw (IO.userError "expected only missing witnesses for the reviewed menu declarations")
   let expectDirect (name expected : String) (changed : Guide.Menus) :
       IO Unit := do
-    match (menuOutcomeFindings program changed {} locale languages).find? keyOf with
+    match (menuOutcomeFindings program changed {} locale languages).find? continueOutcome with
     | some row => unless row.status == expected do
         throw (IO.userError s!"{name}: expected {expected}, got {row.status}")
     | none => throw (IO.userError s!"{name} erased the finding")
@@ -235,18 +238,18 @@ private def menuDeclarationTest (sections : Array Guide.Section) (physical : Gui
   let blankEn := locale.map fun row =>
     if row.scriptMenuId == "1006:52" && row.lang == "en" && row.serial == "04013310" then
       {row with rendered := "   "} else row
-  match (menuOutcomeFindings program table {} blankEn languages).find? keyOf with
+  match (menuOutcomeFindings program table {} blankEn languages).find? continueOutcome with
   | some row => unless row.status == "ERROR" do
       throw (IO.userError "a blank English outcome text was accepted")
   | none => throw (IO.userError "a blank locale text erased the finding")
   let removeEn := locale.filter fun row =>
     !(row.scriptMenuId == "1006:52" && row.lang == "en" && row.serial == "04013310")
-  match (menuOutcomeFindings program table {} removeEn languages).find? keyOf with
+  match (menuOutcomeFindings program table {} removeEn languages).find? continueOutcome with
   | some row => unless row.status == "ERROR" do
       throw (IO.userError "a deleted English locale key was accepted")
   | none => throw (IO.userError "a deleted locale key erased the finding")
   let noEnglishOutcomeKeys := locale.filter (·.lang != "en")
-  match (menuOutcomeFindings program table {} noEnglishOutcomeKeys languages).find? keyOf with
+  match (menuOutcomeFindings program table {} noEnglishOutcomeKeys languages).find? continueOutcome with
   | some row => unless row.status == "ERROR" do
       throw (IO.userError "removing the whole English outcome inventory was accepted")
   | none => throw (IO.userError "removing the whole English outcome inventory erased the finding")
@@ -255,7 +258,7 @@ private def menuDeclarationTest (sections : Array Guide.Section) (physical : Gui
       if row.scriptMenuId == "1006:52" && row.lang == lang && row.serial == "04013310" then
         {row with rendered := text} else row
   let expectLocaleError := fun (name lang text : String) => do
-    match (menuOutcomeFindings program table {} (withRendered lang text) languages).find? keyOf with
+    match (menuOutcomeFindings program table {} (withRendered lang text) languages).find? continueOutcome with
     | some row => unless row.status == "ERROR" do
         throw (IO.userError s!"{name}: expected ERROR, got {row.status}")
     | none => throw (IO.userError s!"{name} erased the finding")
@@ -268,7 +271,7 @@ private def menuDeclarationTest (sections : Array Guide.Section) (physical : Gui
   expectLocaleError "English exit text replaced by unrecognized prose"
     "en" "Leaves the menu sometimes"
   let diagnostic := fun dir =>
-    (·.bind (·.find? keyOf)) <$> diagnoseMenuRows program sections physical #[] {} "menuOutcome" dir
+    (·.bind (·.find? continueOutcome)) <$> diagnoseMenuRows program sections physical #[] {} "menuOutcome" dir
   unless (← diagnostic "../data/locales").any (·.status == "EVIDENCE_GAP") do
     throw (IO.userError "diagnose lost the localized outcome without a witness")
   IO.FS.withTempDir fun dir => do
@@ -319,19 +322,16 @@ private def menuDeclarationTest (sections : Array Guide.Section) (physical : Gui
 private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) : IO Unit := do
   let opts : VerifyOptions := {only := some .menus}
-  let keyOf := fun (f : Finding) =>
-    f.kind == "menuOutcome" && f.id == "1006:52/04013310"
-  let has := fun (text part : String) => (text.splitOn part).length > 1
   let retryOutcome := mutateOutcome table "1006:52" fun o => some {o with kind := "retry"}
   let deletedOutcome := mutateOutcome table "1006:52" fun _ => none
-  let status := fun (r : Report) => (r.results.find? keyOf).map (·.status)
+  let status := fun (r : Report) => (r.results.find? continueOutcome).map (·.status)
   let menuCursor ← IO.ofExcept (atLine program 1006 52)
   let some witness := (optionContinuations db menuCursor 4)[0]?.bind (fun o => db.traces[o.trace]?)
     | throw (IO.userError "the shared corpus has no recorded continue exit trace")
   let expectReportError (name : String) (changed : Guide.Menus) : IO Unit := do
     let report ← verifyBookWithCorpus program sections changed opts db
     unless report.results.any (fun f => f.status == "ERROR" &&
-        (keyOf f || (f.id == "source-inventory" && has f.message "1006:52"))) do
+        (continueOutcome f || (f.id == "source-inventory" && has f.message "1006:52"))) do
       throw (IO.userError s!"{name} was accepted")
   let live ← verifyBookWithCorpus program sections table opts db
   for row in live.results do
@@ -346,7 +346,7 @@ private def menuOutcomeTest (sections : Array Guide.Section) (table : Guide.Menu
     unless status saved == some "PASS" do
       throw (IO.userError "the saved-corpus replay lost the continue exit")
   let retry ← verifyBookWithCorpus program sections retryOutcome opts db
-  match retry.results.find? keyOf with
+  match retry.results.find? continueOutcome with
   | some row => unless row.status == "ERROR" do
       throw (IO.userError "changing the continue outcome to retry was accepted")
   | none => throw (IO.userError "changing the continue outcome erased the finding")
@@ -727,6 +727,34 @@ private def addedClaimTest (sections : Array Guide.Section) (table : Guide.Menus
         row.status == "PASS" && row.steps.any (· > 0)) do
       throw (IO.userError s!"new edge reverse={reverse}: {row.status} {row.message}")
 
+/-- Run each mutation through the strict CLI and read back its serialized
+report. Each fixture owns its files, including the restoration sequence. -/
+private def withConditionReplay (sections : Array Guide.Section) (table : Guide.Menus)
+    (test : (String → Guide.Node → IO (Bool × Report)) → IO Unit) : IO Unit :=
+  IO.FS.withTempDir fun dir => do
+    let file := dir / "short.json"
+    let report := dir / "history.json"
+    writeTapes #[{names := .steamDefault, moves := #[(.enter 0,1),(.advance,308),(.choose 0,1)]}] file
+    test fun sectionId n => do
+      let opts : VerifyOptions := {
+        sectionId := some sectionId, only := some .history
+        strict := true, corpus := some file, output := some report.toString }
+      let book := sections.map fun ch =>
+        if ch.sectionId == sectionId then {ch with nodes := ch.nodes.map fun card =>
+          if card.id == n.id then n else card} else ch
+      let rejected ← try
+        verifyAll program opts book table
+        pure false
+      catch e =>
+        unless e.toString.endsWith "guide verification failed" do throw e
+        pure true
+      let json ← IO.ofExcept (Json.parse (← IO.FS.readFile report))
+      let rows ← IO.ofExcept (fromJson? (α := Report) json)
+      return (rejected, rows)
+
+private def conditionStatuses (nodeId : String) (rows : Report) :=
+  (rows.results.filter fun r => r.kind == "conditionRef" && r.id == nodeId).map (·.status)
+
 /-- Removing a historical dependency may not erase the verifier's finding.
 Run the strict CLI path, including its failure decision and serialized report. -/
 private def conditionRefDeletionTest (sections : Array Guide.Section) (table : Guide.Menus) :
@@ -739,36 +767,16 @@ private def conditionRefDeletionTest (sections : Array Guide.Section) (table : G
     | throw (IO.userError "missing condition deletion fixture node")
   unless original.conditionRef.isSome && original.conditionBasis.isNone do
     throw (IO.userError "expected the April 15 condition to declare a historical dependency")
-  IO.FS.withTempDir fun dir => do
-    let file := dir / "short.json"
-    let report := dir / "history.json"
-    writeTapes #[{names := .steamDefault, moves := #[(.enter 0,1),(.advance,308),(.choose 0,1)]}] file
-    let opts : VerifyOptions := {
-      sectionId := some sectionId
-      only := some .history
-      strict := true
-      corpus := some file
-      output := some report.toString }
+  withConditionReplay sections table fun replayCase => do
     let run := fun (n : Guide.Node) => do
-      let book := sections.map fun ch =>
-        if ch.sectionId == sectionId then {ch with nodes := ch.nodes.map fun card =>
-          if card.id == nodeId then n else card} else ch
-      let rejected ← try
-        verifyAll program opts book table
-        pure false
-      catch e =>
-        unless e.toString.endsWith "guide verification failed" do throw e
-        pure true
-      let json ← IO.ofExcept (Json.parse (← IO.FS.readFile report))
-      let rows ← IO.ofExcept (fromJson? (α := Report) json)
+      let (rejected, rows) ← replayCase sectionId n
       -- Retiring the parent never retires either answer or the courtyard bypass.
       -- These independent gaps must still make the short replay fail strict mode.
       for (kind,id) in [("choiceRef","apr15_0240"), ("choiceRef","apr15_0250"),
           ("includesSkipped","apr15_0250")] do
         unless rows.results.any (fun r => r.kind == kind && r.id == id && r.status == "EVIDENCE_GAP") do
           throw (IO.userError s!"missing independent {kind} obligation for {id}")
-      let target := rows.results.filter (fun r => r.kind == "conditionRef" && r.id == nodeId)
-      return (rejected, target.map (·.status))
+      return (rejected, conditionStatuses nodeId rows)
     let baseline ← run original
     unless baseline == (true, #["EVIDENCE_GAP"]) do
       throw (IO.userError "short corpus unexpectedly proved the original condition")
@@ -786,10 +794,7 @@ private def conditionRefDeletionTest (sections : Array Guide.Section) (table : G
 removing all condition classifiers must produce a strict `ERROR`. -/
 private def conditionBasisFormulaConflictTest (sections : Array Guide.Section) (table : Guide.Menus) :
     IO Unit := do
-  IO.FS.withTempDir fun dir => do
-    let file := dir / "short.json"
-    let report := dir / "history.json"
-    writeTapes #[{names := .steamDefault, moves := #[(.enter 0,1),(.advance,308),(.choose 0,1)]}] file
+  withConditionReplay sections table fun replayCase => do
     for (sectionId, nodeId) in [("kotomi", "kotomi_0650"), ("after-story", "after_story_0460")] do
       let some chapter := sections.find? (·.sectionId == sectionId)
         | throw (IO.userError s!"missing condition basis fixture section {sectionId}")
@@ -797,26 +802,9 @@ private def conditionBasisFormulaConflictTest (sections : Array Guide.Section) (
         | throw (IO.userError s!"missing condition basis fixture node {nodeId}")
       unless original.conditionFormula.isSome && original.conditionBasis.isNone do
         throw (IO.userError s!"expected {nodeId} to carry conditionFormula without conditionBasis")
-      let opts : VerifyOptions := {
-        sectionId := some sectionId
-        only := some .history
-        strict := true
-        corpus := some file
-        output := some report.toString }
       let run := fun (n : Guide.Node) => do
-        let book := sections.map fun ch =>
-          if ch.sectionId == sectionId then {ch with nodes := ch.nodes.map fun card =>
-            if card.id == nodeId then n else card} else ch
-        let rejected ← try
-          verifyAll program opts book table
-          pure false
-        catch e =>
-          unless e.toString.endsWith "guide verification failed" do throw e
-          pure true
-        let json ← IO.ofExcept (Json.parse (← IO.FS.readFile report))
-        let rows ← IO.ofExcept (fromJson? (α := Report) json)
-        let target := rows.results.filter (fun r => r.kind == "conditionRef" && r.id == nodeId)
-        return (rejected, target.map (·.status))
+        let (rejected, rows) ← replayCase sectionId n
+        return (rejected, conditionStatuses nodeId rows)
       unless (← run {original with conditionBasis := some .sourceGuard}) == (true, #["ERROR"]) do
         throw (IO.userError s!"{nodeId}: conditionBasis alongside conditionFormula was not rejected")
       let missing := {original with conditionFormula := none, conditionRef := none, conditionBasis := none}
@@ -827,11 +815,10 @@ private def conditionBasisFormulaConflictTest (sections : Array Guide.Section) (
 key set as a full from-scratch `checkDomains` pass on both a partial corpus and
 an expanded corpus. -/
 private def incrementalGapsEquivalenceTest (sections : Array Guide.Section) (table : Guide.Menus)
-    (db : Corpus) : IO Unit := do
+    (c : Catalog) (db : Corpus) : IO Unit := do
   let p := program
   let opts : VerifyOptions := {sectionId := some "nagisa"}
   let chapters := sections.filter fun ch => opts.sectionMatches ch.sectionId
-  let c ← IO.ofExcept (catalog p sections table)
   let nodeIds := Std.HashSet.ofList ((chapters.flatMap (·.nodes)).toList.map (·.id))
   let refs := table.refs.fold (fun acc node ids =>
     if nodeIds.contains node then ids.foldl (·.insert ·) acc else acc) ({} : Std.HashSet String)
@@ -854,29 +841,32 @@ private def incrementalGapsEquivalenceTest (sections : Array Guide.Section) (tab
   let partialBase ← Corpus.indexTapes p idx (db.traces.extract 0 (min 20 db.traces.size))
   let (partialDb, cache, partialDownstream) ←
     downstream p graph c sections scopedTable idx partialBase true true lights {}
-  let (partialProved, _) ← replayProofsDetailed p tasks partialDb
-  let initialGaps ← openGaps p graph c sections chapters scopedTable menus claims locale languages
-    partialDb partialProved partialDownstream opts
-  let partialFull ← verifyBookWithCorpus program sections table opts partialDb
-  let expectedInitial := Std.HashSet.ofList (partialFull.results.toList.filterMap fun f =>
-    if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
-  let actualInitial := Std.HashSet.ofList initialGaps.toList
-  if expectedInitial.isEmpty then
+  -- Keep the oracle independent: rebuild its tasks, proofs, and domain rows.
+  let compareGaps (label : String) (sample : Corpus)
+      (incremental : Proved → IO (Array (String × String))) := do
+    let oracle ← IO.asTask (prio := .dedicated) (verifyBookWithCorpus p sections table opts sample)
+    let computed ← (do
+      let (proved, _) ← replayProofsDetailed p tasks sample
+      incremental proved).toBaseIO
+    let report ← IO.wait oracle >>= IO.ofExcept
+    let expected := report.results.foldl (fun acc f =>
+      if f.status == "EVIDENCE_GAP" then acc.insert (f.kind, f.id) else acc) ({} : Std.HashSet _)
+    let gaps ← IO.ofExcept computed
+    let actual := Std.HashSet.ofList gaps.toList
+    unless actual.size == expected.size && actual.toList.all expected.contains do
+      throw (IO.userError s!"{label} disagreed with checkDomains ({actual.size} vs {expected.size})")
+    return (gaps, actual.size)
+  let (initialGaps, initialSize) ← compareGaps "openGaps" partialDb fun proved =>
+    openGaps p graph c sections chapters scopedTable menus claims locale languages
+      partialDb proved partialDownstream opts
+  if initialSize == 0 then
     throw (IO.userError "partial nagisa corpus unexpectedly had zero EVIDENCE_GAP rows")
-  unless actualInitial.size == expectedInitial.size && actualInitial.toList.all expectedInitial.contains do
-    throw (IO.userError s!"openGaps disagreed with checkDomains on partial corpus ({actualInitial.size} vs {expectedInitial.size})")
   let (expandedDb, _, fullDownstream) ←
     downstream p graph c sections scopedTable idx db true true lights cache
-  let (fullProved, _) ← replayProofsDetailed p tasks expandedDb
-  let refreshedGaps ← refreshOpenGaps p graph c sections chapters scopedTable menus claims locale languages
-    expandedDb fullProved fullDownstream opts initialGaps
-  let fullReport ← verifyBookWithCorpus program sections table opts expandedDb
-  let expectedRefreshed := Std.HashSet.ofList (fullReport.results.toList.filterMap fun f =>
-    if f.status == "EVIDENCE_GAP" then some (f.kind, f.id) else none)
-  let actualRefreshed := Std.HashSet.ofList refreshedGaps.toList
-  unless actualRefreshed.size == expectedRefreshed.size && actualRefreshed.toList.all expectedRefreshed.contains do
-    throw (IO.userError s!"refreshOpenGaps disagreed with checkDomains on expanded corpus ({actualRefreshed.size} vs {expectedRefreshed.size})")
-  unless actualRefreshed.size < actualInitial.size do
+  let (_, refreshedSize) ← compareGaps "refreshOpenGaps" expandedDb fun proved =>
+    refreshOpenGaps p graph c sections chapters scopedTable menus claims locale languages
+      expandedDb proved fullDownstream opts initialGaps
+  unless refreshedSize < initialSize do
     throw (IO.userError "refreshOpenGaps did not close any open gaps on the expanded corpus")
   -- A missing positive witness leaves the contribution and its stronger
   -- requirement open separately. Replaying the witness must close both.
@@ -1207,6 +1197,13 @@ private def badgeProgressTest : IO Unit := do
   for op in [Op.go 3, .go 4, .call scene 4] do
     if check op then throw (IO.userError "a cyclic alternate arm proved a badge exclusion")
 
+/-- Nested verifier runs can launch their own workers. Isolate their streams
+and join the dedicated callers before emitting output in declaration order. -/
+private def runAudits (jobs : Array (IO Unit)) : IO Unit := do
+  let logs ← runIndexed jobs.size (Array.range jobs.size) jobs.size fun i =>
+    IO.FS.withIsolatedStreams (isolateStderr := false) jobs[i]!
+  for (log, _) in logs do IO.print log
+
 def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   let c ← IO.ofExcept (catalog program sections table)
   formulaRefutationTest sections c
@@ -1229,15 +1226,12 @@ def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) 
   completedAwardTest
   scanInputsOptimizationTest
   transferPlansIOTest
-  scopedHistoryTest sections table
-  conditionRefDeletionTest sections table
-  conditionBasisFormulaConflictTest sections table
-  reportRoundTripTest sections table
+  runAudits #[scopedHistoryTest sections table, conditionRefDeletionTest sections table,
+    conditionBasisFormulaConflictTest sections table, reportRoundTripTest sections table]
   IO.println "Checked the corpus-free audit negatives for local agreement, hidden arms, menu evidence, scoped history, condition deletion, and report replay."
 
 def auditCorpusTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
     (_corpus : Option System.FilePath := none) : IO Unit := do
-  menuOutcomeTest sections table db
   -- Remove every retry from one guide occurrence, leaving its physical
   -- alias in another chapter intact. The generic loop scan still sees it.
   let missing := sections.map fun ch =>
@@ -1254,8 +1248,8 @@ def auditCorpusTests (sections : Array Guide.Section) (table : Guide.Menus) (db 
   let rows := menuLoopFindings program context missing table db
   unless rows.any (fun f => f.id == "master/kappei_0150" && f.status == "ERROR") do
     throw (IO.userError "a shared panel covered a missing Master retry in a different chapter")
-  addedClaimTest sections table db
-  incrementalGapsEquivalenceTest sections table db
+  runAudits #[menuOutcomeTest sections table db, addedClaimTest sections table db,
+    incrementalGapsEquivalenceTest sections table context db]
   IO.println "Checked the corpus-backed audit negatives for menu outcomes, added claims, and incremental gaps."
 
 end Clannad.Verify

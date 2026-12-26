@@ -4,6 +4,7 @@ import Clannad.Verify.Worklist
 namespace Clannad.Verify
 open Generated Solver Lean
 
+private def bare (id kind : String) : Guide.Node := {id,kind,jumps := #[],routeBadges := #[]}
 private def advAt (scene pc : Nat) : Observation := ⟨⟨scene,pc⟩,some .advance,none,none,0⟩
 private def f (n : Nat) : Slot := ⟨.f,n⟩
 private def g (n : Nat) : Slot := ⟨.g,n⟩
@@ -296,8 +297,6 @@ private def siblingSwapTest : IO Unit := do
     ⟨1,.menu (f 0) #[⟨1,some 1⟩,⟨2,some 2⟩]⟩, ⟨2,.test e 4⟩,
     ⟨3,.ret⟩, ⟨4,.test e 5⟩, ⟨5,.ret⟩, ⟨6,.ret⟩])
   let p : Program := Program.mk [scene] #[⟨1,40,.lit 1⟩] ⟨.g,0⟩ #[] #[]
-  let bare : String → String → Guide.Node := fun id kind =>
-    ({id,kind,jumps := #[],routeBadges := #[]} : Guide.Node)
   let guardPoint : Guide.ScriptGuard := {scene := "seen40.ss", line := 2, taken := true}
   let parentPoint : Guide.ScriptPoint :=
     {scene := "seen40.ss", line := 2, predicate := some guardPoint}
@@ -341,34 +340,36 @@ private def siblingSwapTest : IO Unit := do
     let moves := [.enter 0,.choose idx,.advance]
     let some target := replay p {} moves | throw (IO.userError "sibling replay failed")
     return ⟨.steamDefault,[],moves,target⟩
+  let arm0 ← cert 0
+  let arm1 ← cert 1
   let c0 := build child0 child1 goals
-  unless siblingChoiceCheck p c0 (mkSection child0 child1) child0 (← cert 0) do
+  unless siblingChoiceCheck p c0 (mkSection child0 child1) child0 arm0 do
     throw (IO.userError "sibling test: true arm rejected")
-  unless siblingChoiceCheck p c0 (mkSection child0 child1) child1 (← cert 1) do
+  unless siblingChoiceCheck p c0 (mkSection child0 child1) child1 arm1 do
     throw (IO.userError "sibling test: skipped false arm rejected")
   let cs := build swapped0 swapped1 goals
-  if siblingChoiceCheck p cs (mkSection swapped0 swapped1) swapped0 (← cert 1) then
+  if siblingChoiceCheck p cs (mkSection swapped0 swapped1) swapped0 arm1 then
     throw (IO.userError "sibling test: swapped true arm accepted")
-  if siblingChoiceCheck p cs (mkSection swapped0 swapped1) swapped1 (← cert 0) then
+  if siblingChoiceCheck p cs (mkSection swapped0 swapped1) swapped1 arm0 then
     throw (IO.userError "sibling test: swapped skipped arm accepted")
   let e9 : Expr := .bin .eq (.read (f 9)) (.lit 0)
   let badGoals := goals.insert "child0" #[⟨testSite,none,some (e9,true),none,0⟩]
   let cu := build child0 child1 badGoals
-  if siblingChoiceCheck p cu (mkSection child0 child1) child0 (← cert 0) then
+  if siblingChoiceCheck p cu (mkSection child0 child1) child0 arm0 then
     throw (IO.userError "sibling test: unrelated child predicate accepted")
   let samePolarity := goals.insert "child1" #[⟨testSite,none,some (e,true),none,0⟩]
   let cp := build child0 child1 samePolarity
-  if siblingChoiceCheck p cp (mkSection child0 child1) child0 (← cert 0) then
+  if siblingChoiceCheck p cp (mkSection child0 child1) child0 arm0 then
     throw (IO.userError "sibling test: same-polarity sibling accepted")
   let otherScope := goals.insert "child1"
     #[⟨testSite,none,some (e,false),some (.lit 1,true),0⟩]
   let csc := build child0 child1 otherScope
-  if siblingChoiceCheck p csc (mkSection child0 child1) child0 (← cert 0) then
+  if siblingChoiceCheck p csc (mkSection child0 child1) child0 arm0 then
     throw (IO.userError "sibling test: different sibling scope accepted")
   let childScope := goals.insert "child0"
     #[⟨testSite,none,some (e,true),some (.lit 1,true),0⟩]
   let ccs := build child0 child1 childScope
-  if siblingChoiceCheck p ccs (mkSection child0 child1) child0 (← cert 0) then
+  if siblingChoiceCheck p ccs (mkSection child0 child1) child0 arm0 then
     throw (IO.userError "sibling test: different child scope accepted")
   -- Same expression, different physical source line.
   let offLine : Guide.ScriptGuard := {scene := "seen40.ss", line := 4, taken := true}
@@ -376,11 +377,11 @@ private def siblingSwapTest : IO Unit := do
     {scene := "seen40.ss", line := 2, predicate := some offLine}
   let offChild0 : Guide.Node := {child0 with scriptPoints := some #[offPoint]}
   let co0 := build offChild0 child1 goals
-  if siblingChoiceCheck p co0 (mkSection offChild0 child1) offChild0 (← cert 0) then
+  if siblingChoiceCheck p co0 (mkSection offChild0 child1) offChild0 arm0 then
     throw (IO.userError "sibling test: child predicate on another line accepted")
   let offChild1 : Guide.Node := {child1 with scriptPoints := some #[offPoint]}
   let co1 := build child0 offChild1 goals
-  if siblingChoiceCheck p co1 (mkSection child0 offChild1) child0 (← cert 0) then
+  if siblingChoiceCheck p co1 (mkSection child0 offChild1) child0 arm0 then
     throw (IO.userError "sibling test: sibling predicate on another line accepted")
 
 /-- A skipped certificate must end in a legal advance and replay to its declared
@@ -399,8 +400,6 @@ private def siblingSkipTest : IO Unit := do
     ⟨1,.menu (f 1) #[⟨1,some 1⟩,⟨2,some 2⟩]⟩, ⟨2,.jump 40 0⟩, ⟨3,.ret⟩])
   let p : Program := Program.mk [first,bypass,other,choiceEntry]
     #[⟨1,40,.lit 1⟩,⟨1,41,.lit 1⟩,⟨1,42,.lit 1⟩,⟨1,43,.lit 1⟩] ⟨.g,0⟩ #[] #[]
-  let bare : String → String → Guide.Node := fun id kind =>
-    ({id,kind,jumps := #[],routeBadges := #[]} : Guide.Node)
   let guardPoint : Guide.ScriptGuard := {scene := "seen40.ss", line := 2, taken := true}
   let parentPoint : Guide.ScriptPoint := {scene := "seen40.ss", line := 2, predicate := some guardPoint}
   let childPoint : Guide.ScriptPoint := {scene := "seen40.ss", line := 2}
@@ -520,6 +519,13 @@ private def writeOnlyCompletionTest : IO Unit := do
   unless (← check true) do throw (IO.userError "write-only test: completed ending rejected")
   if (← check false) then throw (IO.userError "write-only test: missing quit site accepted")
 
+private def siblingRows (fixture : IO (Program × Catalog × Guide.Section × Corpus)) := do
+  let (p,c,ch,db) ← fixture
+  historyFindings p c #[ch] db {}
+
+private def siblingRow (rows : Array Finding) (id kind : String) :=
+  rows.find? fun f => f.kind == kind && f.id == id
+
 /-- Build a report fixture through the production `historyFindings` entry point.
 Mode 0 is a valid two-option sibling pair, mode 1 moves only one child predicate
 to another physical line, and mode 2 keeps a valid declaration but makes the two
@@ -535,8 +541,6 @@ private def siblingReportFixture (mode : Nat) :
     ⟨2,.test e 4⟩, ⟨3,.ret⟩,
     ⟨4,.test e 5⟩, ⟨5,.ret⟩, ⟨6,.ret⟩])
   let p := Program.mk [scene] #[⟨1,40,.lit 1⟩] ⟨.g,0⟩ #[] #[]
-  let bare : String → String → Guide.Node := fun id kind =>
-    ({id,kind,jumps := #[],routeBadges := #[]} : Guide.Node)
   let point := fun line => ({scene := "seen40.ss",line} : Guide.ScriptPoint)
   let offGuard : Guide.ScriptGuard := {scene := "seen40.ss",line := 4,taken := true}
   let wrongPoint : Guide.ScriptPoint := {point 2 with predicate := some offGuard}
@@ -588,27 +592,23 @@ private def siblingReportFixture (mode : Nat) :
   return (p,c,ch,db)
 
 private def siblingReportTest : IO Unit := do
-  let run := fun (mode : Nat) => do
-    let (p,c,ch,db) ← siblingReportFixture mode
-    return (← historyFindings p c #[ch] db {}).toList
-  let row := fun (rows : List Finding) (id kind : String) =>
-    rows.find? fun f => f.kind == kind && f.id == id
+  let run := fun mode => siblingRows (siblingReportFixture mode)
   let valid ← run 0
   for (kind,id) in [("choiceRef","child0"),("choiceRef","child1"),("conditionRef","parent")] do
-    unless (row valid id kind).any (·.status == "PASS") do
+    unless (siblingRow valid id kind).any (·.status == "PASS") do
       throw (IO.userError s!"valid sibling report row {kind} {id} was not PASS")
   let wrongLine ← run 1
   for (kind,id) in [("choiceRef","child0"),("choiceRef","child1"),("conditionRef","parent")] do
-    unless (row wrongLine id kind).any (fun f => f.status == "ERROR") do
+    unless (siblingRow wrongLine id kind).any (fun f => f.status == "ERROR") do
       throw (IO.userError s!"wrong-line sibling declaration left {kind} {id} without an ERROR")
   let threeOption ← run 2
   for (kind,id) in [("choiceRef","child0"),("choiceRef","child1"),("conditionRef","parent")] do
-    unless (row threeOption id kind).any (fun f => f.status != "PASS") do
+    unless (siblingRow threeOption id kind).any (fun f => f.status != "PASS") do
       throw (IO.userError s!"third-option substitution passed {kind} {id}")
   -- A malformed child that also declares a skipped bypass must keep that row.
   let skippedWrongLine ← run 3
-  unless (row skippedWrongLine "child0" "choiceRef").any (fun f => f.status == "ERROR") &&
-      (row skippedWrongLine "child0" "includesSkipped").any (fun f => f.status == "ERROR") do
+  unless (siblingRow skippedWrongLine "child0" "choiceRef").any (fun f => f.status == "ERROR") &&
+      (siblingRow skippedWrongLine "child0" "includesSkipped").any (fun f => f.status == "ERROR") do
     throw (IO.userError "a malformed sibling declaration hid its skipped-bypass claim")
 
 /-- A unique post-menu writer and a skipped bypass can satisfy the generic
@@ -629,8 +629,6 @@ private def siblingDefUseFixture : IO (Program × Catalog × Guide.Section × Co
     ⟨5,.returnmenu⟩, ⟨6,.returnmenu⟩, ⟨7,.returnmenu⟩])
   let bypass := Scene.mk 41 #[] (.flat #[⟨1,.jump 40 3⟩])
   let p := Program.mk [scene,bypass] #[⟨1,40,.lit 1⟩,⟨2,41,.lit 1⟩] ⟨.g,0⟩ #[] #[]
-  let bare : String → String → Guide.Node := fun id kind =>
-    ({id,kind,jumps := #[],routeBadges := #[]} : Guide.Node)
   let guardPoint : Guide.ScriptPoint := {scene := "seen40.ss",line := 4}
   let parent : Guide.Node := {bare "parent" "condition" with conditionRef := some ⟨"test","menu"⟩, scriptPoints := some #[guardPoint]}
   let child0 : Guide.Node := {bare "child0" "selection" with choiceRef := some ⟨"test","opt0"⟩, scriptPoints := some #[guardPoint]}
@@ -674,12 +672,10 @@ private def siblingDefUseFixture : IO (Program × Catalog × Guide.Section × Co
   return (p,c,ch,db)
 
 private def siblingDefUseReportTest : IO Unit := do
-  let (p,c,ch,db) ← siblingDefUseFixture
-  let rows := (← historyFindings p c #[ch] db {}).toList
-  let row := fun (id kind : String) => rows.find? fun f => f.kind == kind && f.id == id
-  unless (row "child0" "choiceRef").any (fun f => f.status != "PASS") do
+  let rows ← siblingRows siblingDefUseFixture
+  unless (siblingRow rows "child0" "choiceRef").any (fun f => f.status != "PASS") do
     throw (IO.userError "generic def-use cleared a declared sibling whose named arm exits")
-  unless (row "parent" "conditionRef").any (fun f => f.status != "PASS") do
+  unless (siblingRow rows "parent" "conditionRef").any (fun f => f.status != "PASS") do
     throw (IO.userError "parent accepted generic def-use instead of the named sibling")
 
 /-- A guide card can reference alternate physical menus for the same logical
@@ -707,8 +703,6 @@ private def siblingVariantFixture (validB : Bool) :
       ⟨3,.test e 5⟩,
       ⟨4,.returnmenu⟩, ⟨5,.returnmenu⟩])
   let p := Program.mk [sceneA,sceneB] #[⟨1,50,.lit 1⟩,⟨2,51,.lit 1⟩] ⟨.g,0⟩ #[] #[]
-  let bare : String → String → Guide.Node := fun id kind =>
-    ({id,kind,jumps := #[],routeBadges := #[]} : Guide.Node)
   let guardPoint : Guide.ScriptPoint := {scene := "seen51.ss",line := 3}
   let parent : Guide.Node := {bare "parent" "condition" with conditionRef := some ⟨"test","menuB"⟩, scriptPoints := some #[guardPoint]}
   let child0 : Guide.Node := {bare "child0" "selection" with choiceRef := some ⟨"test","opt0"⟩, scriptPoints := some #[guardPoint]}
@@ -753,22 +747,18 @@ private def siblingVariantFixture (validB : Bool) :
   return (p,c,ch,db)
 
 private def siblingVariantReportTest : IO Unit := do
-  let rowsOf := fun (validB : Bool) => do
-    let (p,c,ch,db) ← siblingVariantFixture validB
-    return (← historyFindings p c #[ch] db {}).toList
-  let row := fun (rows : List Finding) (id kind : String) =>
-    rows.find? fun f => f.kind == kind && f.id == id
+  let rowsOf := fun validB => siblingRows (siblingVariantFixture validB)
   -- The unpaired A menu comes first in the guide's option list, but the real
   -- shared sibling is on B. Validation must select B, not stop at A.
   let valid ← rowsOf true
   for (kind,id) in [("choiceRef","child0"),("conditionRef","parent")] do
-    unless (row valid id kind).any (·.status == "PASS") do
+    unless (siblingRow valid id kind).any (·.status == "PASS") do
       throw (IO.userError s!"shared physical B was rejected behind unpaired A for {kind} {id}")
   -- Evidence available only from A must still not clear the B claim.
   let adverse ← rowsOf false
-  unless (row adverse "child0" "choiceRef").any (fun f => f.status != "PASS") do
+  unless (siblingRow adverse "child0" "choiceRef").any (fun f => f.status != "PASS") do
     throw (IO.userError "a fork on another physical menu cleared the declared sibling")
-  unless (row adverse "parent" "conditionRef").any (fun f => f.status != "PASS") do
+  unless (siblingRow adverse "parent" "conditionRef").any (fun f => f.status != "PASS") do
     throw (IO.userError "parent accepted a fork from another physical menu")
 
 private def realSiblingPolarityTest (sections : Array Guide.Section)
