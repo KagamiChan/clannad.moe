@@ -560,6 +560,28 @@ private def savedExclusionTest : IO Unit := do
   unless task.accepts allowedCert do
     throw (IO.userError "the saved skip task rejected the valid current run")
 
+  -- Change only the archive copy. The same school option and guard are
+  -- replayable in both programs, but only a real save can supply the visit.
+  let school := Scene.mk 7000 #[] (.flat #[
+    ⟨1,.menu ⟨.f,0⟩ #[⟨1,some 1⟩,⟨2,some 2⟩]⟩,
+    ⟨2,.set f833 (.lit 1)⟩, ⟨3,.jump 6514 0⟩])
+  for save in [false,true] do
+    let source := if save then Expr.read f833 else .lit 1
+    let writer := Scene.mk 6514 #[] (.flat #[⟨738,.set g63 source⟩,⟨739,.returnmenu⟩])
+    let vm := Program.mk [school,writer,storyScene]
+      #[⟨1,7000,.lit 1⟩,⟨2,6800,.lit 1⟩] ⟨.g,1007⟩ #[] #[]
+    let steps := [.enter 0,.choose 0,.advance,.advance,.advance,.advance,
+      .enter 1,.choose 0,.advance,.advance]
+    let some (s,m) := withHistory vm {} {} steps | throw (IO.userError "archive fixture failed")
+    let some target := transition vm s .advance | throw (IO.userError "missing archive guard")
+    let some selected := (historyTasks vm c ch n {only := some .history}).find? (·.key.1 == "choiceRef")
+      | throw (IO.userError "missing saved choice task")
+    let some reject := selected.rejectsAtGuard | throw (IO.userError "missing archive precheck")
+    unless reject m == !save &&
+        savedVisit vm #[opt0] opt0 guard ⟨.steamDefault,steps,[.advance],target⟩ == save &&
+        !selected.accepts ⟨.steamDefault,steps,[.advance],target⟩ do
+      throw (IO.userError "archive precheck replaced or disagreed with the counterfactual checker")
+
 /-- The award completion must replay the legal suffix and end on its declared
 target; passing the later guard halfway through is not enough. -/
 private def completedAwardTest : IO Unit := do
@@ -1023,6 +1045,25 @@ private def formulaRefutationTest (sections : Array Guide.Section) (c : Catalog)
     unless refuteFormula mapped n true == (k == 0) &&
         checkFormulaWitness p mapped n true cert == (k == 1) do
       throw (IO.userError "changing the VM test did not invalidate the refutation")
+  -- A cached disagreement must be replayed against the current writer.
+  let independent := {n with conditionFormula := some (.flag 8)}
+  let other := {arm with id := "other", scriptPoints := some #[
+    {(default : Guide.ScriptPoint) with scene := "seen0001.ss", line := 2, branch := false}]}
+  let pair := {ch with
+    nodes := #[independent,arm,other],
+    edges := ch.edges.push ⟨"else",n.id,other.id,none⟩}
+  let db : Corpus := {
+    traces := #[⟨.steamDefault, #[(.enter 0,1),(.advance,2)]⟩]
+    formulaHits := .ofList [(arm.id, #[⟨⟨2,3,0⟩,⟨1,1⟩,some true,{},0⟩])] }
+  for k in [0,1] do
+    let scene := Scene.mk 1 #[] (.flat #[⟨1,.set ⟨.g,8⟩ (.lit k)⟩,
+      ⟨2,.test (.bin .eq (.read slot) (.lit 0)) 3⟩, ⟨3,.ret⟩, ⟨4,.ret⟩])
+    let vm := Program.mk [scene] #[⟨1,1,.lit 1⟩] ⟨.g,1007⟩ #[] #[]
+    let mapped ← IO.ofExcept (catalog vm #[pair] {})
+    let some opposite := (formulaTasks vm mapped independent).find? (·.key.2 == "test/false")
+      | throw (IO.userError "missing formula counterexample task")
+    unless opposite.covered db == (k == 0) do
+      throw (IO.userError "a stale formula counterexample retired the opposite witness")
   -- A new counter writer invalidates the invariant and supplies a real witness.
   let bound := {n with conditionFormula := some tooMany}
   let skipped := {arm with skippedOnly := some true}

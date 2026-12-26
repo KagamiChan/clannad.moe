@@ -73,6 +73,11 @@ private def formulaCards (p : Program) (c : Catalog) (f : Guide.ConditionFormula
     (names : NameMode) (actions : List Action) (atState : State) (atChoices : Choices)
     (guardOrder : Nat) : Option FormulaEvents := do
   let cards := (formulaRefs f).flatMap fun (r,_) => (sitesFor c r.nodeId).toList
+  -- With no card references the event sets stay empty across every
+  -- transfer. Keep the legality check without scanning for card matches.
+  if cards.isEmpty then
+    let _ ← replay p {names} actions
+    return {}
   let mut events : FormulaEvents := {}
   let mut mem : Choices := {}
   let mut s : State := {names}
@@ -98,7 +103,9 @@ def formulaHistory (p : Program) (c : Catalog) (f : Guide.ConditionFormula)
   (formulaCards p c f names actions atState atChoices guardOrder).map fun events =>
     { events with regs := atState.regs.filter (·.1.bank == .g) }
 
-def checkFormulaWitness (p : Program) (c : Catalog) (n : Guide.Node) (expected : Bool)
+/-- Compare a legal guard outcome and the declared value independently.
+Agreement supplies a witness, disagreement refutes the whole declaration. -/
+def checkFormulaObservation (p : Program) (c : Catalog) (n : Guide.Node) (expected value : Bool)
     (cert : Certificate) : Bool :=
   validProfile p cert.names && n.conditionFormula.any fun f =>
     (withHistory p {names := cert.names} {} cert.history).any fun (s,m) =>
@@ -106,14 +113,17 @@ def checkFormulaWitness (p : Program) (c : Catalog) (n : Guide.Node) (expected :
       (formulaGuards c n expected).any fun g =>
         g.matches s .advance m &&
         (formulaHistory p c f cert.names cert.history s m g.site.order).any fun events =>
-          evalFormula events f == expected
+          evalFormula events f == value
+
+def checkFormulaWitness (p : Program) (c : Catalog) (n : Guide.Node) (expected : Bool) :=
+  checkFormulaObservation p c n expected expected
 
 private theorem anySome {α : Type} {o : Option α} {q : α → Bool} :
     o.any q = true ↔ ∃ x, o = some x ∧ q x = true := by
   cases o <;> simp
 
-theorem checkFormulaWitness_sound {p : Program} {c : Catalog} {n : Guide.Node}
-    {expected : Bool} {cert : Certificate} (h : checkFormulaWitness p c n expected cert = true) :
+theorem checkFormulaObservation_sound {p : Program} {c : Catalog} {n : Guide.Node}
+    {expected value : Bool} {cert : Certificate} (h : checkFormulaObservation p c n expected value cert = true) :
     validProfile p cert.names = true ∧ ∃ f s m g events,
       n.conditionFormula = some f ∧
       withHistory p {names := cert.names} {} cert.history = some (s,m) ∧
@@ -121,8 +131,8 @@ theorem checkFormulaWitness_sound {p : Program} {c : Catalog} {n : Guide.Node}
       cert.actions = [.advance] ∧ transition p s .advance = some cert.target ∧
       g ∈ formulaGuards c n expected ∧ g.matches s .advance m = true ∧
       formulaHistory p c f cert.names cert.history s m g.site.order = some events ∧
-      evalFormula events f = expected := by
-  simp only [checkFormulaWitness, Bool.and_eq_true, anySome, Array.any_eq_true, beq_iff_eq] at h
+      evalFormula events f = value := by
+  simp only [checkFormulaObservation, Bool.and_eq_true, anySome, Array.any_eq_true, beq_iff_eq] at h
   obtain ⟨profile,f,hf,⟨s,m⟩,hist,⟨acts,step⟩,i,hi,guard,events,recorded,value⟩ := h
   exact ⟨profile,f,s,m,(formulaGuards c n expected)[i],events,hf,hist,
     recorded_reachable (withHistory_sound hist),acts,step,Array.getElem_mem hi,guard,recorded,value⟩
@@ -157,7 +167,7 @@ theorem refuteFormula_sound {p : Program} {c : Catalog} {n : Guide.Node} {b : Bo
     ¬ checkFormulaWitness p c n b cert = true := by
   intro accepted
   obtain ⟨_,f,s,m,g,events,hf,_,_,_,_,hg,matched,recorded,value⟩ :=
-    checkFormulaWitness_sound accepted
+    checkFormulaObservation_sound accepted
   obtain ⟨_,_,rfl⟩ := Option.map_eq_some.mp recorded
   exact refuteFormula_no_state h hf hg matched _ rfl value
 
@@ -234,7 +244,7 @@ theorem refuteReachableFormula_sound {p : Program} {c : Catalog} {n : Guide.Node
     ¬ checkFormulaWitness p c n b cert = true := by
   intro accepted
   obtain ⟨_,f,s,m,g,events,hf,_,reach,_,_,hg,matched,recorded,value⟩ :=
-    checkFormulaWitness_sound accepted
+    checkFormulaObservation_sound accepted
   simp only [refuteReachableFormula, hf, Option.any_some, Bool.or_eq_true] at h
   refine h.elim (fun localHit => refuteFormula_sound localHit cert accepted)
     (fun hit => Progress.refutes_sound hit reach hg matched ?_)
@@ -270,7 +280,11 @@ def formulaTasks (p : Program) (c : Catalog) (n : Guide.Node) : Array Task := Id
     key := ("formulaWitness",s!"{n.id}/{b}")
     reportKey := ("conditionFormula",n.id)
     plans := (formulaGuards c n b).toList.map fun g => [g.site]
-    covered := fun db => (witnessed p c n b db (hitsFor c n db)).isSome
+    covered := fun db =>
+      let hits := hitsFor c n db
+      (witnessed p c n b db hits).isSome || hits.any fun (row,outcome) =>
+        evalFormula row.events f != outcome &&
+          (extract db p row.hit).toOption.any (checkFormulaObservation p c n outcome (!outcome))
     accepts := checkFormulaWitness p c n b
     historySites := Std.HashSet.ofList sites
     indexed := some fun db => ((hitsFor c n db).filter (·.2 == b)).map (·.1.hit)

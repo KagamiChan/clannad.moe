@@ -441,6 +441,13 @@ def retireSatisfied (p : Program) (c : Catalog) (book : Array Guide.Section)
     else kept := kept.push entry
   return (kept,withdrawn)
 
+/-- Necessary checks only. The search still checks each surviving path
+from the fresh title, including any counterfactual fork before the cut. -/
+private def screenFrom (task : Task) :
+    Option (NameMode → EdgeStart → List Action → State → Bool) :=
+  task.acceptsFrom.orElse fun _ => task.rejectsAtGuard.map fun reject =>
+    fun _ start actions _ => actions != [.advance] || !reject start.choices
+
 @[noinline] private def solveCheckpointSeeds (p : Program) (graph : Graph) (ret : Array Nat)
     (plans : Array PreparedPlan) (points : Std.HashMap Cursor (Array Checkpoint))
     (accept : Path → Nat → Bool) (task : Task) (prefixes : PrefixStarts)
@@ -453,7 +460,7 @@ def retireSatisfied (p : Program) (c : Catalog) (book : Array Guide.Section)
   -- the independent full certificate checker.
   let check := fun (root path : Path) (cut : Nat) =>
     let quick : Option Bool := do
-      let checkFrom ← task.acceptsFrom
+      let checkFrom ← screenFrom task
       let base ← prefixes[(root.state.names, root.moves)]?.join
       let len := root.moves.foldl (fun n x => n+x.2) 0
       guard (len ≤ cut)
@@ -534,7 +541,7 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
       let some (report, retired) := report? | continue
       for comp in report.completions do
         let endState := comp.endState
-        let fastOk := match entry.task.acceptsFrom with
+        let fastOk := match screenFrom entry.task with
           | some checkFrom =>
             if title.state.cursor.isNone then
               match replayMovesSplit p ⟨title.state, {}, none, []⟩ comp.moves comp.cut with
@@ -623,7 +630,7 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
         diag := {diag with rootsTried := diag.rootsTried + 1}
       if report.completions.isEmpty then continue
       let prefixMoveCount := title.moves.foldl (fun n x => n+x.2) 0
-      let prefixStart? : Option EdgeStart ← match entry.task.acceptsFrom with
+      let prefixStart? : Option EdgeStart ← match screenFrom entry.task with
         | none => pure none
         | some _ =>
           let tkey := (title.state.names, title.moves)
@@ -638,7 +645,7 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
               pure computed
       for comp in report.completions do
         let endState := comp.endState
-        let fastOk := match entry.task.acceptsFrom, prefixStart? with
+        let fastOk := match screenFrom entry.task, prefixStart? with
           | some checkFrom, some baseStart =>
             match replayMovesSplit p baseStart comp.moves comp.cut with
             | some (start, tailActions) => checkFrom title.state.names start tailActions endState
@@ -1138,7 +1145,7 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
     runPointJobs p graph ret idx partitioned points sliceCache edgeStarts uncovered retry frontier.limited keyedStateRoots.isEmpty
   let (readyUncovered, sharedSuffixCache, classes) ←
     prepareSharedSuffixes p graph ret sliceCache keyedStateRoots postPoints st.sharedSuffixCache st.classes
-  if readyUncovered.any (fun (e, _) => !e.task.titleStateOnly && e.task.acceptsFrom.isSome) then
+  if readyUncovered.any (fun (e, _) => !e.task.titleStateOnly && (screenFrom e.task).isSome) then
     edgeStarts ← ensureEdgeStarts p frontier.parents edgeStarts roots
   let mut workers := #[]
   for (entry, preRem) in readyUncovered do
