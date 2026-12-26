@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'vitest'
 import { STEAM_CHECK_MODULES, VERIFICATION_INPUT_PATTERNS } from '../ci/classify-lean-scope.ts'
-import { assertCompleteShardMatrix, collectUses, jobNeeds, readVerifyLeanInputs } from './helpers/workflow-yaml.ts'
+import { collectUses, jobNeeds, readVerifyLeanInputs } from './helpers/workflow-yaml.ts'
 
 function leanModuleName(file: string): string {
   return file
@@ -33,7 +33,17 @@ test('verify-lean.yml trigger patterns and scope step stay in sync with classify
 
   assert.deepEqual(jobNeeds(jobs['clannad-tests-corpus-free']), new Set(['scope', 'build-proofs']))
   assert.deepEqual(jobNeeds(jobs['clannad-tests']), new Set(['scope', 'build-proofs', 'clannad-strict-gaps']))
-  assertCompleteShardMatrix(jobs['clannad-tests']?.strategy?.matrix?.shard, 'clannad-tests')
+  assert.equal(
+    jobs['clannad-tests']?.strategy?.matrix?.shard,
+    undefined,
+    'clannad-tests must run as a single unsharded job',
+  )
+  assert.ok(
+    (jobs['clannad-tests']?.steps ?? []).some(
+      (step) => step.run?.includes('--corpus-only') && !step.run?.includes('--shard'),
+    ),
+    'clannad-tests must run --corpus-only without --shard',
+  )
 
   const buildProofsRun = (jobs['build-proofs']?.steps ?? [])
     .map((step) => step.run ?? '')
