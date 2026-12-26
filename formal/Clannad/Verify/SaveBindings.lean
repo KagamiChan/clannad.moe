@@ -2,7 +2,7 @@ import Clannad.ComboCounter
 import Clannad.RapCounter
 import Clannad.AchievementRoute
 import Clannad.AutoDag
-import Clannad.SaveProgress
+import Clannad.SaveMeta
 import Clannad.SchoolArchive
 import Clannad.Verify.Task
 
@@ -157,16 +157,6 @@ private def exprReadsSlot (slot : Slot) : Expr → Bool
   | .lit _ => false
   | .read s => s == slot
   | .bin _ a b => exprReadsSlot slot a || exprReadsSlot slot b
-
-/-- Extract all `G[f] == 1` conjuncts from an expression. -/
-private def extractEqOneGFlags (e : Expr) : Array Nat := Id.run do
-  let mut out : Array Nat := #[]
-  for term in conjuncts e do
-    match term with
-    | .bin .eq (.read ⟨.g, f⟩) (.lit 1) =>
-      unless out.contains f do out := out.push f
-    | _ => pure ()
-  return out.qsort (· < ·)
 
 private structure SaveCorpusScan where
   cardRuns : Std.HashMap String Nat := {}
@@ -528,7 +518,7 @@ private def verifySteamAchievements (writes : FlagWrites) (p : Program) (c : Cat
             s!"verified all {aggSites.size} G[{a.flag}] write-sites across {distinctScenes} scenes (2 in seen9079) with guard G[{aggCounter}]=={totalOthers}" none)
   return rows
 
-private def verifySaveTargets (writes : FlagWrites) (c : Catalog) (saveData : Guide.SaveData)
+private def verifySaveTargets (p : Program) (writes : FlagWrites) (c : Catalog) (saveData : Guide.SaveData)
     (scan : SaveCorpusScan) : Array Finding := Id.run do
   let mut rows : Array Finding := #[]
   for t in saveData.bindings.targets do
@@ -538,8 +528,8 @@ private def verifySaveTargets (writes : FlagWrites) (c : Catalog) (saveData : Gu
     for f in t.both.getD #[] do
       let rowId := s!"{t.id}/G{f}"
       let sites := flagOneWriteSites writes f
-      if sites.isEmpty then
-        rows := rows.push (finding "saveTarget" rowId "ERROR" s!"no VM write-site setting G[{f}] := 1" none)
+      if !SaveMeta.target p f sites (sitesFor c t.id) then
+        rows := rows.push (finding "saveTarget" rowId "ERROR" s!"cannot certify target write G[{f}] := 1" none)
       else
         rows := rows.push (coOccurrenceFinding "saveTarget" rowId
           (fun n => s!"verified G[{f}] := 1 ({sites.size} site(s)) and {n} exact joint run(s) with {t.id}")
@@ -552,27 +542,28 @@ private def verifySaveTargets (writes : FlagWrites) (c : Catalog) (saveData : Gu
           s!"target {t.id} has steam=true without a matching target achievement in steam-achievements.json" none)
       | some a =>
         let sites := flagOneWriteSites writes a.flag
-        if sites.isEmpty then
+        if sites.isEmpty || !SaveMeta.writers p a.flag sites ||
+            !AchievementCard.check p (sitesFor c t.id) a.flag then
           rows := rows.push (finding "saveTarget" rowId "ERROR"
-            s!"no VM write-site setting Steam flag G[{a.flag}] := 1" none)
+            s!"cannot certify Steam target flag G[{a.flag}] := 1" none)
         else
           rows := rows.push (coOccurrenceFinding "saveTarget" rowId
             (fun n => s!"verified Steam target flag G[{a.flag}] ({a.id}) with {n} joint run(s)")
             (checkCoOccurrence scan a.flag t.id false))
     for f in t.realLive.getD #[] do
       let rowId := s!"{t.id}/realLive/G{f}"
-      let sites := (writes[f]?.getD #[]).map Prod.fst
       if isRealLiveOnlyTargetFlag t.id f then
-        if !sites.isEmpty then
+        if !SaveMeta.writers p f #[] then
           rows := rows.push (finding "saveTarget" rowId "ERROR"
-            s!"RealLive-only flag G[{f}] unexpectedly appeared in Steam VM ({sites.size} write-site(s))" none)
+            s!"RealLive-only flag G[{f}] unexpectedly appeared in Steam VM" none)
         else
           rows := rows.push (finding "saveTarget" rowId "PASS"
             s!"excluded RealLive-only flag G[{f}] (confirmed 0 write-sites in Steam bytecode)" none)
       else
-        if sites.isEmpty then
+        let sites := flagOneWriteSites writes f
+        if !SaveMeta.target p f sites (sitesFor c t.id) then
           rows := rows.push (finding "saveTarget" rowId "ERROR"
-            s!"undeclared RealLive-only flag G[{f}] has 0 write-sites in Steam bytecode" none)
+            s!"cannot certify RealLive target write G[{f}] := 1" none)
         else
           rows := rows.push (coOccurrenceFinding "saveTarget" rowId
             (fun n => s!"verified RealLive flag G[{f}] with {n} joint run(s)")
@@ -906,18 +897,17 @@ private def verifySaveClears (writes : FlagWrites) (p : Program) (c : Catalog) (
   rows := rows.push (saveEvidence "school/overwrite" (verifySchoolEnding p c db saveData.bindings))
   let clears := saveData.bindings.clears
   -- 1. Verify `unlock: true` flags against the After Story title promotion (mode == 2, seen0001).
-  let declaredUnlock := ((clears.filter (·.unlock == some true)).map (·.flag)).qsort (· < ·)
+  let declaredUnlock := (clears.filter (·.unlock == some true)).map (·.flag)
   match p.promotions.find? (·.mode == 2) with
   | none =>
     rows := rows.push (finding "saveClear" "unlock" "ERROR" "missing After Story title promotion (mode 2) in VM" none)
   | some promo =>
-    let vmUnlock := extractEqOneGFlags promo.guard
-    if vmUnlock != declaredUnlock then
+    if !SaveMeta.unlock p declaredUnlock.toList then
       rows := rows.push (finding "saveClear" "unlock" "ERROR"
-        s!"unlock flags {declaredUnlock} do not match seen0001:{promo.line} promotion flags {vmUnlock}" none)
+        s!"unlock flags {declaredUnlock} do not certify seen0001:{promo.line} promotion and AFTER STORY entry" none)
     else
       rows := rows.push (finding "saveClear" "unlock" "PASS"
-        s!"verified all {vmUnlock.size} unlock flags match seen0001:{promo.line} After Story promotion" none)
+        s!"verified all {declaredUnlock.size} unlock flags match seen0001:{promo.line} After Story promotion" none)
 
   -- 2. Verify counter, spend, and replay metadata entries.
   unless clears.any (·.kind == .counter) do
@@ -987,86 +977,26 @@ private def verifySaveClears (writes : FlagWrites) (p : Program) (c : Catalog) (
       let rowId := s!"spend/G{cl.flag}"
       match cl.requires, cl.enables with
       | some req, some enabled =>
-        if enabled.isEmpty then
-          rows := rows.push (finding "saveClear" rowId "ERROR" "spend clear entry has empty enables list" none)
+        if !SaveMeta.wish p clears then
+          rows := rows.push (finding "saveClear" rowId "ERROR"
+            "cannot certify the spend guards, debit and enabled orb grants" none)
         else
-          let spendSites := flagOneWriteSites writes cl.flag
-          if spendSites.isEmpty then
-            rows := rows.push (finding "saveClear" rowId "ERROR" s!"no VM write-site setting spend flag G[{cl.flag}] := 1" none)
-          else
-            let mut siteErr : Option String := none
-            for pos in spendSites do
-              let some scene := p.scenes.find? (·.id == pos.scene) | continue
-              let code := scene.code
-              let mut decOk := false
-              let mut fwdSeen := 0
-              for j in [pos.pc + 1:code.size] do
-                match code[j]!.op with
-                | .nar _ | .event _ | .syscom _ => pure ()
-                | .set ⟨.g, 0⟩ (.bin .sub (.read ⟨.g, 0⟩) (.lit 1)) =>
-                  decOk := true
-                  break
-                | _ =>
-                  fwdSeen := fwdSeen + 1
-                  if fwdSeen >= 2 then break
-              let mut reqGuardOk := false
-              let mut orbGuardOk := false
-              let mut backSeen := 0
-              let mut j := pos.pc
-              while j > 0 && backSeen < 5 do
-                j := j - 1
-                match code[j]!.op with
-                | .nar _ | .event _ | .syscom _ => pure ()
-                | .test (.bin .and (.bin .eq (.read ⟨.g, r⟩) (.lit 1)) (.bin .eq (.read ⟨.g, sf⟩) (.lit 0))) _ =>
-                  if r == req && sf == cl.flag then reqGuardOk := true
-                  backSeen := backSeen + 1
-                | .test (.bin .gt (.read ⟨.g, 0⟩) (.lit 0)) _ =>
-                  orbGuardOk := true
-                  backSeen := backSeen + 1
-                | _ =>
-                  backSeen := backSeen + 1
-              unless decOk && reqGuardOk && orbGuardOk do
-                siteErr := some s!"scene {pos.scene}:{pos.pc}: spend write G[{cl.flag}] does not match requires G[{req}]==1, G[0]>0, and G[0]-1"
-            match siteErr with
-            | some msg =>
-              rows := rows.push (finding "saveClear" rowId "ERROR" msg none)
-            | none =>
-              let mut enableErr : Option String := none
-              let mut enableGap : Option String := none
-              for ef in enabled do
-                unless clears.any (fun x => x.flag == ef && x.kind == .orb) do
-                  enableErr := some s!"enabled flag G[{ef}] is not declared as kind='orb' in clears"
-                  break
-                let efSites := flagOneWriteSites writes ef
-                if efSites.isEmpty then
-                  enableErr := some s!"enabled orb flag G[{ef}] has no VM write-site"
-                  break
-                let validOrbSite := efSites.any fun pos =>
-                  match p.scenes.find? (·.id == pos.scene) with
-                  | none => false
-                  | some scene =>
-                    let code := scene.code
-                    let incOrb := pos.pc + 1 < code.size &&
-                      code[pos.pc + 1]!.op == .set ⟨.g, 0⟩ (.bin .add (.read ⟨.g, 0⟩) (.lit 1))
-                    let testsSpend := code.any fun ins => match ins.op with
-                      | .test (.bin .eq (.read ⟨.g, sf⟩) (.lit 0)) _ => sf == cl.flag
-                      | _ => false
-                    incOrb && testsSpend
-                unless validOrbSite do
-                  enableErr := some s!"enabled orb flag G[{ef}] write-site does not increment G[0] in a scene testing G[{cl.flag}]==0"
-                  break
-                let spVals := scan.spendEnabledValues[(cl.flag, ef)]?.getD #[]
-                if spVals.isEmpty then
-                  enableGap := some s!"no checked run witnessed enabled orb G[{ef}] := 1"
-                else if spVals.any (· != 1) then
-                  enableErr := some s!"enabled orb G[{ef}] := 1 was written without spend flag G[{cl.flag}] == 1"
-                  break
-              match enableErr, enableGap with
-              | some msg, _ => rows := rows.push (finding "saveClear" rowId "ERROR" msg none)
-              | none, some msg => rows := rows.push (finding "saveClear" rowId "EVIDENCE_GAP" msg none)
-              | none, none =>
-                rows := rows.push (finding "saveClear" rowId "PASS"
-                  s!"verified spend G[{cl.flag}] ({spendSites.size} site(s), requires G[{req}]==1, enables {enabled})" none)
+          let mut enableErr : Option String := none
+          let mut enableGap : Option String := none
+          for ef in enabled do
+            let spVals := scan.spendEnabledValues[(cl.flag, ef)]?.getD #[]
+            if spVals.isEmpty then
+              enableGap := some s!"no checked run witnessed enabled orb G[{ef}] := 1"
+            else if spVals.any (· != 1) then
+              enableErr := some s!"enabled orb G[{ef}] := 1 was written without spend flag G[{cl.flag}] == 1"
+              break
+          match enableErr, enableGap with
+          | some msg, _ => rows := rows.push (finding "saveClear" rowId "ERROR" msg none)
+          | none, some msg => rows := rows.push (finding "saveClear" rowId "EVIDENCE_GAP" msg none)
+          | none, none =>
+            let spendSites := SaveMeta.sitesForFlag cl.flag
+            rows := rows.push (finding "saveClear" rowId "PASS"
+              s!"verified spend G[{cl.flag}] ({spendSites.size} site(s), requires G[{req}]==1, enables {enabled})" none)
       | _, _ =>
         rows := rows.push (finding "saveClear" rowId "ERROR" "spend clear entry must declare requires and enables" none)
 
@@ -1078,23 +1008,10 @@ private def verifySaveClears (writes : FlagWrites) (p : Program) (c : Catalog) (
       else if ends.any (!c.nodes.contains ·) then
         rows := rows.push (finding "saveClear" rowId "ERROR" s!"replay clear entry references unknown ending in {ends}" none)
       else
-        let sites := flagOneWriteSites writes cl.flag
-        let hasReplayMenu := sites.any fun pos =>
-          match p.scenes.find? (·.id == pos.scene) with
-          | none => false
-          | some scene =>
-            let code := scene.code
-            (Array.range code.size).any fun pc =>
-              pc + 1 < code.size &&
-              (match code[pc]!.op with
-               | .test (.bin .eq (.read ⟨.g, f⟩) (.lit 1)) _ => f == cl.flag
-               | _ => false) &&
-              (match code[pc + 1]!.op with
-               | .menu _ _ => true
-               | _ => false)
-        if sites.isEmpty || !hasReplayMenu then
+        if !ends.all (fun id => SaveMeta.repeatPlay p cl.flag
+            (sitesFor c id) (writeOnlySites p c id)) then
           rows := rows.push (finding "saveClear" rowId "ERROR"
-            s!"G[{cl.flag}] missing repeat-play branch test (G[{cl.flag}]==1 -> menu) in its write scene" none)
+            s!"cannot certify repeat-play menu and ending writes for G[{cl.flag}]" none)
         else
           let mut replayErr : Option String := none
           let mut replayGap : Option String := none
@@ -1165,7 +1082,7 @@ def saveBindingsFindings (p : Program) (c : Catalog) (saveData : Guide.SaveData)
   let scan := scanSaveCorpus watchedCards watchedOneFlags watchedCounters orbAchFlags spendPairs db
   let writes := indexWrites p
   let achRows := verifySteamAchievements writes p c saveData scan
-  let targetRows := verifySaveTargets writes c saveData scan
+  let targetRows := verifySaveTargets p writes c saveData scan
   let eventRows := verifySaveEvents writes p c saveData db scan
   let clearRows := verifySaveClears writes p c saveData db scan
   return errors ++ achRows ++ targetRows ++ eventRows ++ clearRows
