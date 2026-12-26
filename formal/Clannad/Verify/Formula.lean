@@ -1,4 +1,5 @@
-import Clannad.FormulaTruth
+import Clannad.FormulaParts
+import Clannad.FormulaArchive
 import Clannad.SkipCut
 import Clannad.FreshFlag
 import Clannad.PlannerEntry
@@ -64,8 +65,7 @@ private def formulaCards (p : Program) (c : Catalog) (f : Guide.ConditionFormula
   let mut mem : Choices := {}
   let mut s : State := {names}
   for a in actions do
-    if a matches .enter _ then events := events.onEnter
-    events := FormulaTruth.update p cards s a mem events
+    events := FormulaTruth.record p cards s a mem events
     mem := recordChoice p mem s a
     s ← transition p s a
   return FormulaTruth.collect (FormulaTruth.earlier cards guardOrder) atState .advance atChoices events
@@ -828,29 +828,52 @@ private def extra : Cursor → List Nat
   | ⟨1517,74⟩ => [11,9]
   | _ => []
 
-/-- Dispatch and replay remain mandatory for the school restore, the
-repeating skill menus and the large April 23 conjunction. Select by
-physical site so changing the formula cannot opt out of certification. -/
+/-- Physical parents select the proof strategy independently of the formula. -/
+inductive Method where
+  | direct | april | skills | archive
+  deriving DecidableEq
+
+def method (c : Catalog) (n : Guide.Node) : Method :=
+  match ((sitesFor c n.id)[0]?.map (·.site.cursor) : Option Cursor) with
+  | some ⟨6800,_⟩ => .archive
+  | some ⟨1430,539⟩ => .skills
+  | some ⟨423,226⟩ => .april
+  | _ => .direct
+
 def required (c : Catalog) (n : Guide.Node) :=
-  !FormulaFork.progress c n && (sitesFor c n.id).any fun z =>
-    match z.site.cursor with
-    | ⟨6800,7485⟩ | ⟨6800,7486⟩ | ⟨6800,7502⟩ | ⟨1430,539⟩ | ⟨423,226⟩ => false
-    | _ => true
+  !FormulaFork.progress c n && !(sitesFor c n.id).isEmpty
+
+def armsFor (c : Catalog) (n : Guide.Node) :=
+  [true,false].flatMap fun b => (formulaGuards c n b).toList.map (·,b)
 
 def certify (p : Program) (c : Catalog) (n : Guide.Node) (f : Guide.ConditionFormula) :=
-  let arms := [true,false].flatMap fun b => (formulaGuards c n b).toList.map (·,b)
-  check p graph (query c f arms ((sitesFor c n.id).toList.flatMap fun z => extra z.site.cursor))
+  let arms := armsFor c n
+  match method c n with
+  | .archive => FormulaArchive.check p graph c f arms
+  | .april => parts p graph c f arms false
+  | .skills => parts p graph c f arms true
+  | .direct => check p graph (query c f arms ((sitesFor c n.id).toList.flatMap fun z => extra z.site.cursor))
+
+/-- The school archive is a claim about a session, starting with an empty
+history and no saved meeting. Other formulas admit arbitrary title stores. -/
+def Prefix (p : Program) (cards : List CardSite) (s : State) (m : Choices) (es : FormulaEvents) :
+    Method → Prop
+  | .archive => FormulaArchive.Session p cards s m es
+  | _ => Run p cards s m es
 
 theorem certify_sound {p : Program} {c : Catalog} {n : Guide.Node} {f : Guide.ConditionFormula}
     (ok : certify p c n f = true) {s : State} {m : Choices} {es : FormulaEvents}
-    (run : Run p (references c f) s m es) {b : Bool} {z : CardSite}
+    (run : Prefix p (references c f) s m es (method c n)) {b : Bool} {z : CardSite}
     (arm : z ∈ formulaGuards c n b) (hit : z.site.matches s .advance = true) :
     evalFormula {collect (earlier (references c f) z.site.order) s .advance m es with
       regs := s.regs.filter (·.1.bank == .g)} f = b := by
-  unfold certify at ok
-  apply check_sound ok run _ hit
-  exact List.mem_flatMap.mpr ⟨b,by cases b <;> simp,
+  have mem : (z,b) ∈ armsFor c n := List.mem_flatMap.mpr ⟨b,by cases b <;> simp,
     List.mem_map.mpr ⟨z,by simpa using arm,rfl⟩⟩
+  cases h : method c n <;> simp only [Prefix,certify,h] at ok run
+  · exact check_sound ok run mem hit
+  · exact parts_sound ok run mem hit
+  · exact parts_sound ok run mem hit
+  · exact FormulaArchive.check_sound ok run mem hit
 
 end FormulaTruth
 
