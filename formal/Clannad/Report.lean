@@ -168,7 +168,7 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
   let launch := fun (enabled : Bool) (rows : Unit → Array Finding) =>
     if enabled then some <$> IO.asTask (IO.lazyPure rows) else pure none
   let badgesTask ← launch (opts.includes .badges) fun _ =>
-    badgeRows p graph c book chapters table d.db d.proved opts
+    exitExclusionFindings p graph c chapters ++ badgeRows p graph c book chapters table d.db d.proved opts
   let formulaTask ← launch (opts.includes .history) fun _ =>
     chapters.flatMap fun ch => ch.nodes.flatMap fun n => formulaFindings p c n d.db
   let skipCausesTask ← match skipCauses with

@@ -303,6 +303,62 @@ def badgeTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Task := 
         (sitesFor c id).any (·.fromSave)) }
   return work
 
+/-- Precision hints for independent register chains. These only choose a
+projection and group related answers. All sources, writes, control flow and
+targets are checked against the supplied program, including unlisted sites. -/
+private def exitSlice (route : String) (c : Cursor) : List Nat :=
+  match route, c.scene with
+  | "yoshino", _ => [616]
+  | _, 6800 | _, 6802 => [37,38,45]
+  | "kappei", 416 | "kappei", 4418 => [3,9,320,405,410,610]
+  | "kappei", 5418 => [11,212,213,214,215,320,410,500,501,504,505,610]
+  | "kappei", 422 => [11,320,814]
+  | "kappei", _ => [320,610,838]
+  | "kotomi", 3415 => [300,404,405,410]
+  | "kotomi", 415 => [1,404,405,410]
+  | "kotomi", 416 => [400,404,405,410]
+  | "kotomi", _ => if c.scene < 4430 then [404,405,410] else [412,413,415]
+  | "tomoyo", 415 => [1,11,215,216,218]
+  | "tomoyo", 2415 | "tomoyo", 416 | "tomoyo", 417 => [201,203,204,208,212,213,214,215]
+  | "tomoyo", 2418 | "tomoyo", 2419 | "tomoyo", 421 | "tomoyo", 2421 => [209,210,211,212,213,214,215]
+  | "tomoyo", 4418 => [3,9,213,214,215,405]
+  | "tomoyo", 4420 => [9,213,214,215,410]
+  | "tomoyo", _ => [214,215,216,217,218,221,222]
+  | "misae", 415 | "misae", 416 | "misae", 417 | "misae", 418 => [3,630,631,632,635]
+  | "misae", _ => [410,610,635,636]
+  | "fuko", 417 | "fuko", 418 | "fuko", 1417 | "fuko", 1418 => [126,128,130,145,819]
+  | "fuko", 1511 | "fuko", 1516 => [144,145,147]
+  | "fuko", 415 | "fuko", 416 | "nagisa", 415 | "nagisa", 416 => [1,2,3,6,9,11]
+  | "fuko", _ => [11,19,20]
+  | "nagisa", 4418 => [9,11,405]
+  | "nagisa", 6421 | "nagisa", 6423 | "nagisa", 6424 => [11,16,136]
+  | "nagisa", _ | "koumura", _ => [32,836,837]
+  | _, 2422 => [215,218]
+  | _, 6421 => [11]
+  | _, 4420 => [410]
+  | "mei", _ => [17,307]
+  | "yukine", 5418 | "yukine", 5422 => [500,501,504,505]
+  | "yukine", _ => [307,511,514]
+  | "kyou", _ | "ryou", _ =>
+    if c.scene < 3428 then [300,301,305,306,307] else [308,309,310,311,312,313]
+  | _, _ => []
+
+/-- Run once on the final report, independently of the paired replay.
+Only refine a failed batch to individual answers for diagnostics. -/
+def exitExclusionFindings (p : Program) (g : Solver.Graph) (c : Catalog)
+    (chapters : Array Guide.Section) : Array Finding := Id.run do
+  let exits := (chapters.flatMap badgeClaims).filter (·.badge.effect == "exit")
+  let mut rows := #[]
+  for route in (exits.toList.map (·.badge.key)).eraseDups do
+    let claims := exits.filter (·.badge.key == route)
+    let check := fun sources => RouteExclusion.certifyExits p g c sources (routeTargets route) (exitSlice route)
+    if check (claims.toList.map (·.optionId)) then continue
+    let failures := claims.filter fun q => !check [q.optionId]
+    for q in failures do
+      rows := rows.push (finding "exitExclusion" q.key "ERROR"
+        "cannot certify same-run exclusion after this route exit" none)
+  return rows
+
 def badgeFindings (ch : Guide.Section) (proved : Proved) : Array Finding := Id.run do
   let mut rows := #[]
   let claims := badgeClaims ch

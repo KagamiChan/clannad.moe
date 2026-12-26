@@ -29,6 +29,7 @@ run_cmd do
     ``Clannad.PromptAnchor.plan_sound,
     ``Clannad.PromptAnchor.check_sound,
     ``Clannad.PromptAnchor.reverse_sound,
+    ``Clannad.Verify.RouteExclusion.certifyExits_sound,
     ``Clannad.Verify.RouteExclusion.check_sound,
     ``Clannad.Verify.RouteExclusion.certify_sound,
     ``Clannad.Verify.RouteExclusion.certify_disjoint,

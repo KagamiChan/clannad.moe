@@ -365,6 +365,22 @@ The caller may supply any card memory. -/
 def Chosen (c : Catalog) (src : String) (xs : History) :=
   ∃ s i, (s,i) ∈ xs ∧ ∃ z ∈ sitesFor c src, ∃ m, z.matches s (.choose i) m = true
 
+private theorem fired_of_chosen {catalog : Catalog} {src : String} {ids : Array String}
+    (validOk : valid p catalog src ids = true) (taken : Chosen catalog src xs) :
+    Fired (query catalog src ids) xs := by
+  obtain ⟨s,i,h,card,cs,m,matched⟩ := taken
+  simp only [valid,Bool.and_eq_true,Array.all_eq_true_iff_forall_mem] at validOk
+  have menu := validOk.1.1.2 card cs
+  simp only [CardSite.matches,Observation.matches,Bool.and_eq_true,beq_iff_eq] at matched
+  refine ⟨s,i,h,card.site.cursor,matched.1.1.1.1.1.1,?_⟩
+  apply List.mem_filterMap.mpr
+  refine ⟨card,by simpa using cs,?_⟩
+  split at menu <;> try contradiction
+  rename_i _ _ act _
+  have eq := matched.1.1.1.1.2
+  simp [act] at eq
+  simp [act,eq]
+
 theorem certify_sound {catalog : Catalog} {src id : String} {ids : Array String}
     {e : Entry} {r : Store} {names : NameMode} {z : CardSite} (mem : Choices)
     (ok : certify p g catalog src ids = true) (entry : e ∈ p.entries)
@@ -373,19 +389,7 @@ theorem certify_sound {catalog : Catalog} {src id : String} {ids : Array String}
     z.matches t a mem = false := by
   simp only [certify,Bool.and_eq_true] at ok
   obtain ⟨validOk,pass⟩ := ok
-  obtain ⟨s,i,h,card,cs,m,matched⟩ := taken
-  simp only [valid,Bool.and_eq_true,Array.all_eq_true_iff_forall_mem] at validOk
-  have menu := validOk.1.1.2 card cs
-  have fired : Fired (query catalog src ids) xs := by
-    simp only [CardSite.matches,Observation.matches,Bool.and_eq_true,beq_iff_eq] at matched
-    refine ⟨s,i,h,card.site.cursor,matched.1.1.1.1.1.1,?_⟩
-    apply List.mem_filterMap.mpr
-    refine ⟨card,by simpa using cs,?_⟩
-    split at menu <;> try contradiction
-    rename_i _ _ act _
-    have eq := matched.1.1.1.1.2
-    simp [act] at eq
-    simp [act,eq]
+  have fired := fired_of_chosen validOk taken
   have target : z.site ∈ (query catalog src ids).targets :=
     List.mem_flatMap.mpr ⟨id,by simpa using dst,List.mem_map.mpr ⟨z,by simpa using site,rfl⟩⟩
   have extract : ∀ {x : Option Table} {b : Table → Bool}, x.any b = true → ∃ y, b y = true := by
@@ -405,5 +409,66 @@ theorem certify_disjoint {catalog : Catalog} {src id : String} {ids : Array Stri
   have h := (Bool.and_eq_true_iff.mp ok).1
   simp only [valid,Bool.and_eq_true,Array.all_eq_true_iff_forall_mem,bne_iff_ne] at h
   exact ((h.2 id dst).2 target site).2 source origin
+
+/-- One impossible step expresses exclusion. A visit is triggered by any
+physical exit answer in this batch. Ignoring card scopes strengthens it. -/
+private def exitQuery (cat : Catalog) (srcs : List String) (keys : List Nat) : EventNecessity.Query :=
+  {steps := #[#[]], ifVisited := true, keys := 1089 :: keys, triggers := srcs.flatMap (picks cat)}
+
+private def vertices (g : Graph) (cat : Catalog) (ids : Array String) :=
+  (targetsFor cat ids).toArray.map fun o => g.vertex o.cursor
+
+/-- One checked backwards cone per route. Partition its exits by projection
+to avoid tracking the Cartesian product of unrelated flags. -/
+def certifyExits (p : Program) (g : Graph) (cat : Catalog) (srcs : List String)
+    (ids : Array String) (hint : Cursor → List Nat) :=
+  let goals := vertices g cat ids
+  let live := predecessors g goals
+  let sliceFor := fun src => hint ((picks cat src).headD default).1
+  srcs.all (fun src => valid p cat src ids) && checkLive p g goals live &&
+    ((srcs.map sliceFor).foldr List.insert []).all fun keys =>
+      let q := exitQuery cat (srcs.filter fun src => sliceFor src == keys) keys
+      (EventNecessity.candidate p g goals q live).any (checkFrames p g goals q live)
+
+private theorem impossible {n : Nat} (h : Ordered #[#[]] xs n) : n = 0 := by
+  induction h with
+  | nil => rfl
+  | skip _ ih => exact ih
+  | hit _ hit ih => simp [Picked,ih,atStep] at hit
+
+/-- No target cursor can occur after a matched exit in a single run,
+even before testing the target's own branch, action or history. -/
+theorem certifyExits_sound {catalog : Catalog} {src id : String} {srcs : List String}
+    {ids : Array String} {hint : Cursor → List Nat} {e : Entry} {r : Store}
+    {names : NameMode} {z : CardSite}
+    (ok : certifyExits p g catalog srcs ids hint = true) (entry : e ∈ p.entries)
+    (run : Run p {names,cursor := some ⟨e.scene,0⟩,regs := r.filter (·.1.bank == .g)} xs t)
+    (member : src ∈ srcs) (taken : Chosen catalog src xs) (dst : id ∈ ids)
+    (site : z ∈ sitesFor catalog id) : t.cursor ≠ some z.site.cursor := by
+  simp only [certifyExits,Bool.and_eq_true,List.all_eq_true] at ok
+  let sliceFor := fun s => hint ((picks catalog s).headD default).1
+  have covers (l : List (List Nat)) (x : List Nat) : x ∈ l → x ∈ l.foldr List.insert [] := by
+    induction l with
+    | nil => simp
+    | cons a _ ih => simpa using Or.imp_right (a := x = a) ih
+  have pass := ok.2 (sliceFor src) (covers _ _ (List.mem_map_of_mem sliceFor member))
+  let group := srcs.filter fun s => sliceFor s == sliceFor src
+  let spec := exitQuery catalog group (sliceFor src)
+  let goals := vertices g catalog ids
+  let live := predecessors g goals
+  change (EventNecessity.candidate p g goals spec live).any (checkFrames p g goals spec live) = true at pass
+  cases found : EventNecessity.candidate p g goals spec live <;> simp [found] at pass
+  have nec := checkExclusion_sound (Bool.and_eq_true_iff.mpr ⟨ok.1.2,pass⟩ :
+    checkExclusion p g goals spec live _ = true)
+  obtain ⟨s,i,h,c,pos,hit⟩ := fired_of_chosen (ok.1.1 src member) taken
+  have visit : Visited spec xs :=
+    ⟨s,i,h,.inr (by rw [pos]; exact List.mem_flatMap.mpr ⟨src,by simp [group,member],hit⟩)⟩
+  have target : z.site ∈ targetsFor catalog ids :=
+    List.mem_flatMap.mpr ⟨id,by simpa using dst,List.mem_map.mpr ⟨z,by simpa using site,rfl⟩⟩
+  have atGoal : g.vertex z.site.cursor ∈ goals :=
+    Array.mem_map.mpr ⟨z.site,by simpa using target,rfl⟩
+  intro reached
+  exact Nat.one_ne_zero (impossible (nec e entry r names run reached atGoal
+    (by simp [Avoids,Picked,spec,exitQuery]) (fun _ => visit)))
 
 end Clannad.Verify.RouteExclusion
