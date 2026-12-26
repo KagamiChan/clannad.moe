@@ -327,6 +327,10 @@ private def transfers (g : Graph) : Array Transfer :=
   g.nodes.map fun n =>
     ⟨min n.next g.nodes.size, min n.dest g.nodes.size, Effect.compile g.slots n.ins.op⟩
 
+/-- Evaluate one node's backward demand transfer. At `i == target`, this matches
+the original `slice` base case (`rep := i; mask := after`): multi-stage callers
+(`prepareCheckedCached`/`populateSliceCache`) already fold the next stage's
+`sl.live[prev]!`—including any `.test` guard at `target`—into `after`. -/
 @[noinline] private def pullAt (ts : Array Transfer) (reps : Array Nat) (live : Array RegMask)
     (i target : Nat) (after caller : RegMask) : Demand :=
   if i == target then ⟨i,after,caller⟩ else
