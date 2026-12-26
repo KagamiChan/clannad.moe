@@ -1,3 +1,4 @@
+import Clannad.FormulaTruth
 import Clannad.SkipCut
 import Clannad.FreshFlag
 import Clannad.PlannerEntry
@@ -5,28 +6,6 @@ import Clannad.Verify.Task
 import Clannad.Verify.Progress
 
 namespace Clannad.Verify
-
-def evalFormula (events : FormulaEvents) : Guide.ConditionFormula → Bool
-  | .picked r => events.current.picked.contains r.nodeId || events.loaded.picked.contains r.nodeId
-  | .observed r => events.current.observed.contains r.nodeId || events.loaded.observed.contains r.nodeId
-  | .flag flag => events.regs.read ⟨.g, flag⟩ != 0
-  | .orbs min max exact =>
-    let n := events.regs.read ⟨.g, 0⟩
-    min.all (fun m => (m : Int) ≤ n) &&
-    max.all (fun m => n ≤ (m : Int)) &&
-    exact.all (fun m => n == (m : Int))
-  | .not e => !evalFormula events e
-  | .all xs => xs.attach.all fun x =>
-    have := Array.sizeOf_lt_of_mem x.property
-    evalFormula events x.val
-  | .any xs => xs.attach.any fun x =>
-    have := Array.sizeOf_lt_of_mem x.property
-    evalFormula events x.val
-  | .atLeast min xs =>
-    let count := xs.attach.foldl (fun acc x =>
-      have := Array.sizeOf_lt_of_mem x.property
-      if evalFormula events x.val then acc + 1 else acc) 0
-    min ≤ count
 
 /-- A necessary VM test for a formula outcome. Unknown history is never guessed. -/
 private def requiredTest : Guide.ConditionFormula → Bool → Option (Expr × Bool)
@@ -75,7 +54,7 @@ referenced card use their own scope and preceding choices. -/
 private def formulaCards (p : Program) (c : Catalog) (f : Guide.ConditionFormula)
     (names : NameMode) (actions : List Action) (atState : State) (atChoices : Choices)
     (guardOrder : Nat) : Option FormulaEvents := do
-  let cards := (formulaRefs f).flatMap fun (r,_) => (sitesFor c r.nodeId).toList
+  let cards := FormulaTruth.references c f
   -- With no card references the event sets stay empty across every
   -- transfer. Keep the legality check without scanning for card matches.
   if cards.isEmpty then
@@ -86,18 +65,10 @@ private def formulaCards (p : Program) (c : Catalog) (f : Guide.ConditionFormula
   let mut s : State := {names}
   for a in actions do
     if a matches .enter _ then events := events.onEnter
-    for card in cards do
-      if card.matches s a mem then events := events.record card
-    if a == .advance then
-      if let some pos := s.cursor then
-        if schoolTransfer p pos true then events := events.transfer true
-        if schoolTransfer p pos false then events := events.transfer false
+    events := FormulaTruth.update p cards s a mem events
     mem := recordChoice p mem s a
     s ← transition p s a
-  for card in cards do
-    if card.site.order < guardOrder && card.matches atState .advance atChoices then
-      events := events.record card
-  return events
+  return FormulaTruth.collect (FormulaTruth.earlier cards guardOrder) atState .advance atChoices events
 
 /-- Read the globals at the guard from the independently checked interval start. -/
 def formulaHistory (p : Program) (c : Catalog) (f : Guide.ConditionFormula)
@@ -323,7 +294,7 @@ def check (p : Program) (c : Catalog) (n : Guide.Node) (z : CardSite) (e term : 
 
 /-- Evaluate the cited VM test with the card's store. At a direct test
 this is the actual next step. A projected arm tracks only its selected
-subexpression. History-formula truth still requires independent replay. -/
+subexpression. FormulaTruth checks the independent history at the arm. -/
 theorem check_sound {p : Program} {c : Catalog} {n : Guide.Node} {z : CardSite} {e term : Expr}
     (ok : check p c n z e term = true) {s : State} {m : Choices}
     (hit : z.matches s .advance m = true) :
@@ -803,13 +774,15 @@ private def progressTest (pos : Cursor) : Bool :=
     !slots.isEmpty && slots.all fun r => r.bank == .g && Planner.bounded r.index
   | _ => false
 
+def progress (c : Catalog) (n : Guide.Node) :=
+  (sitesFor c n.id).any (fun g => progressTest g.site.cursor) ||
+    (formulaGuards c n true).any (fun g => progressTest g.site.cursor) ||
+    (formulaGuards c n false).any (fun g => progressTest g.site.cursor)
+
 def invalid (p : Program) (c : Catalog) (n : Guide.Node) (f : Guide.ConditionFormula) : Bool := Id.run do
+  unless progress c n do return FormulaArms.invalid p c n
   let parents := sitesFor c n.id
   let yes := formulaGuards c n true
-  unless parents.any (fun g => progressTest g.site.cursor) ||
-      yes.any (fun g => progressTest g.site.cursor) ||
-      (formulaGuards c n false).any (fun g => progressTest g.site.cursor) do
-    return FormulaArms.invalid p c n
   let #[parent] := parents | return true
   let #[arm] := yes | return true
   let first := parent.site.cursor
@@ -828,6 +801,58 @@ def invalid (p : Program) (c : Catalog) (n : Guide.Node) (f : Guide.ConditionFor
   return !check p c n f first last source a b positive
 
 end FormulaFork
+
+namespace FormulaTruth
+
+/-- Retain two projected test sites that would otherwise be compressed
+as narration. The checker validates this graph against the input VM. -/
+private def graph := Solver.buildGraph Generated.program
+  #[{cursor := ⟨423,302⟩}, {cursor := ⟨6423,461⟩}]
+
+/-- Precision hints only. The branch and observation operands are included
+automatically. These extra F slots preserve correlations through detours. -/
+private def extra : Cursor → List Nat
+  | ⟨4505,340⟩ => [400]
+  | ⟨418,168⟩ => [1]
+  | ⟨420,116⟩ => [3,9,302,405]
+  | ⟨6418,230⟩ | ⟨419,199⟩ | ⟨419,107⟩ | ⟨420,23⟩ => [3]
+  | ⟨419,105⟩ | ⟨420,8⟩ | ⟨421,7⟩ | ⟨421,80⟩ => [3,405]
+  | ⟨5424,172⟩ => [3,5,7]
+  | ⟨423,256⟩ | ⟨424,376⟩ => [500,501,11,610,213,214,9]
+  | ⟨422,221⟩ => [214]
+  | ⟨423,7⟩ => [814]
+  | ⟨424,518⟩ => [814,9,213,214]
+  | ⟨1004,574⟩ | ⟨425,3⟩ | ⟨426,4⟩ => [9]
+  | ⟨6430,431⟩ => [829]
+  | ⟨6444,319⟩ => [17,18,24,26,11,9]
+  | ⟨1517,74⟩ => [11,9]
+  | _ => []
+
+/-- Dispatch and replay remain mandatory for the school restore, the
+repeating skill menus and the large April 23 conjunction. Select by
+physical site so changing the formula cannot opt out of certification. -/
+def required (c : Catalog) (n : Guide.Node) :=
+  !FormulaFork.progress c n && (sitesFor c n.id).any fun z =>
+    match z.site.cursor with
+    | ⟨6800,7485⟩ | ⟨6800,7486⟩ | ⟨6800,7502⟩ | ⟨1430,539⟩ | ⟨423,226⟩ => false
+    | _ => true
+
+def certify (p : Program) (c : Catalog) (n : Guide.Node) (f : Guide.ConditionFormula) :=
+  let arms := [true,false].flatMap fun b => (formulaGuards c n b).toList.map (·,b)
+  check p graph (query c f arms ((sitesFor c n.id).toList.flatMap fun z => extra z.site.cursor))
+
+theorem certify_sound {p : Program} {c : Catalog} {n : Guide.Node} {f : Guide.ConditionFormula}
+    (ok : certify p c n f = true) {s : State} {m : Choices} {es : FormulaEvents}
+    (run : Run p (references c f) s m es) {b : Bool} {z : CardSite}
+    (arm : z ∈ formulaGuards c n b) (hit : z.site.matches s .advance = true) :
+    evalFormula {collect (earlier (references c f) z.site.order) s .advance m es with
+      regs := s.regs.filter (·.1.bank == .g)} f = b := by
+  unfold certify at ok
+  apply check_sound ok run _ hit
+  exact List.mem_flatMap.mpr ⟨b,by cases b <;> simp,
+    List.mem_map.mpr ⟨z,by simpa using arm,rfl⟩⟩
+
+end FormulaTruth
 
 def refuteReachableFormula (p : Program) (c : Catalog) (n : Guide.Node) (b : Bool) : Bool :=
   refuteFormula c n b || n.conditionFormula.any fun f =>
@@ -908,6 +933,8 @@ def formulaFindings (p : Program) (c : Catalog) (n : Guide.Node) (db : Corpus) :
     return #[row "ERROR" s!"trace {bad.hit.trace} step {bad.hit.start} seen{bad.cursor.scene}:{line} took {outcome}, formula returned {!outcome}" (some bad.hit.stop)]
   if FormulaFork.invalid p c n f then
     return #[row "ERROR" "formula or mapped arms disagree with the VM tests" none]
+  if FormulaTruth.required c n && !FormulaTruth.certify p c n f then
+    return #[row "ERROR" "history formula is not certified at the VM arms" none]
   for b in [true,false] do
     if refuteReachableFormula p c n b then
       return #[row "ERROR" s!"no reachable state can satisfy the {b} formula witness at a mapped guard" none]
