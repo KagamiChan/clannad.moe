@@ -13,36 +13,54 @@ arbitrary title re-entries. Decoupled from guidebook presentation layout.
 
 /-! ## Generic PC-indexed static bytecode checker -/
 
+/-- A structural fold over the flat leaf avoids reducing a well-founded
+recursion proof at each instruction when the kernel checks the program. -/
+private def scan (p : Nat → Instr → Bool) : Nat → List Instr → Bool
+  | _, [] => true
+  | i, a :: l => p i a && scan p (i+1) l
+
+private theorem scan_sound {p : Nat → Instr → Bool} {i j : Nat} {xs : List Instr} {a : Instr}
+    (h : scan p i xs = true) (get : xs[j]? = some a) : p (i+j) a = true := by
+  induction xs generalizing i j <;> cases j <;> simp [scan] at h get ⊢
+  · exact get ▸ h.1
+  · rename_i ih n
+    simpa only [Nat.add_assoc, Nat.add_comm 1 n] using ih h.2 get
+
 def checkFlatAt (rows : Array Instr) (base : Nat) (opOk : Nat → Instr → Bool) (i : Nat := 0) : Bool :=
-  if h : i < rows.size then
-    opOk (base + i) rows[i] && checkFlatAt rows base opOk (i + 1)
-  else true
-termination_by rows.size - i
+  scan opOk (base+i) (rows.toList.drop i)
 
 theorem checkFlatAt_sound {rows : Array Instr} {base : Nat} {opOk : Nat → Instr → Bool}
     {i j : Nat} {ins : Instr}
     (ok : checkFlatAt rows base opOk i = true) (hle : i ≤ j) (hget : rows[j]? = some ins) :
     opOk (base + j) ins = true := by
-  unfold checkFlatAt at ok
-  split at ok
-  · rename_i hlt
-    simp only [Bool.and_eq_true] at ok
-    by_cases heq : i = j
-    · subst heq
-      rw [Array.getElem?_eq_getElem hlt] at hget
-      cases hget
-      exact ok.1
-    · exact checkFlatAt_sound ok.2 (by omega) hget
-  · rename_i hge
-    have : rows[j]? = none := Array.getElem?_eq_none (by omega)
-    rw [this] at hget
-    contradiction
-termination_by rows.size - i
+  have get : (rows.toList.drop i)[j-i]? = some ins := by
+    simpa [Nat.add_sub_of_le hle] using hget
+  simpa [Nat.add_assoc, Nat.add_sub_of_le hle] using scan_sound ok get
 
 def checkCodeAt (base : Nat) (opOk : Nat → Instr → Bool) (narOk : Nat → Nat → Bool) : Code → Bool
   | .flat rows => checkFlatAt rows base opOk
   | .narration n _ _ => narOk base n
   | .branch k l r => checkCodeAt base opOk narOk l && checkCodeAt (base + k) opOk narOk r
+
+private theorem scan_and (p q : Nat → Instr → Bool) (i : Nat) (xs : List Instr) :
+    scan (fun j a => p j a && q j a) i xs = (scan p i xs && scan q i xs) := by
+  induction xs generalizing i <;> simp [scan, *, Bool.and_assoc, Bool.and_left_comm, Bool.and_comm]
+
+private theorem checkCodeAt_and (base : Nat) (p q : Nat → Instr → Bool)
+    (u v : Nat → Nat → Bool) (code : Code) :
+    checkCodeAt base (fun j a => p j a && q j a) (fun b n => u b n && v b n) code =
+      (checkCodeAt base p u code && checkCodeAt base q v code) := by
+  induction code generalizing base <;>
+    simp [checkCodeAt, checkFlatAt, scan_and, *, Bool.and_assoc, Bool.and_left_comm, Bool.and_comm]
+
+private theorem scan_const (p : Instr → Bool) (i : Nat) (xs : List Instr) :
+    scan (fun _ => p) i xs = xs.all p := by
+  induction xs generalizing i <;> simp [scan, *]
+
+private theorem checkCodeAt_const (base : Nat) (p : Instr → Bool) (code : Code) :
+    checkCodeAt base (fun _ => p) (fun _ _ => true) code = code.checkExplicit p := by
+  induction code generalizing base <;>
+    simp [checkCodeAt, checkFlatAt, Code.checkExplicit, scan_const, *]
 
 theorem checkCodeAt_sound {code : Code} {base pc : Nat} {opOk : Nat → Instr → Bool}
     {narOk : Nat → Nat → Bool} {ins : Instr}
@@ -306,46 +324,6 @@ theorem checkMonotone_sound {p : Program} (hok : checkMonotone p = true) :
       rcases monotone_step_preserve hok hr step with heq | heq1
       · rwa [heq]
       · exact Or.inr heq1) (Or.inl rfl)
-
-private theorem monotoneChunk0 :
-    (Generated.program.sceneList.take 53).all (fun sc => sc.stream.checkExplicit (fun i => opMonotone i.op)) = true := by
-  decide +kernel
-
-private theorem monotoneChunk1 :
-    ((Generated.program.sceneList.drop 53).take 53).all (fun sc => sc.stream.checkExplicit (fun i => opMonotone i.op)) = true := by
-  decide +kernel
-
-private theorem monotoneChunk2 :
-    ((Generated.program.sceneList.drop 106).take 53).all (fun sc => sc.stream.checkExplicit (fun i => opMonotone i.op)) = true := by
-  decide +kernel
-
-private theorem monotoneChunk3 :
-    (Generated.program.sceneList.drop 159).all (fun sc => sc.stream.checkExplicit (fun i => opMonotone i.op)) = true := by
-  decide +kernel
-
-theorem generated_checkMonotone : checkMonotone Generated.program = true := by
-  unfold checkMonotone Program.checkExplicit
-  have hmode : (!isMonotoneSlot Generated.program.mode) = true := by decide
-  rw [hmode, Bool.true_and]
-  refine list_all_split 53 monotoneChunk0 (list_all_split 53 monotoneChunk1 ?_)
-  rw [List.drop_drop]
-  refine list_all_split 53 monotoneChunk2 ?_
-  rw [List.drop_drop]
-  exact monotoneChunk3
-
-/-- Every clear, Light Orb, spend, and Steam achievement flag is strictly monotone
-across all executions of CLANNAD Steam build 6751983. -/
-theorem progress_monotone {s t : State} (reach : Reachable Generated.program s t)
-    {r : Slot} (hr : isMonotoneSlot r = true) (h1 : s.regs.read r = 1) :
-    t.regs.read r = 1 :=
-  (checkMonotone_sound generated_checkMonotone).1 reach r hr h1
-
-/-- Every clear, Light Orb, spend, and Steam achievement flag stays binary (`0` or `1`)
-across all reachable states from any name mode. -/
-theorem progress_binary {names : NameMode} {s : State} (reach : Reachable Generated.program {names} s)
-    {r : Slot} (hr : isMonotoneSlot r = true) :
-    s.regs.read r = 0 ∨ s.regs.read r = 1 :=
-  (checkMonotone_sound generated_checkMonotone).2 names reach r hr
 
 /-! ## Generic `flagSum` helpers (shared by Achievements and Light Orbs) -/
 
@@ -1088,76 +1066,6 @@ theorem checkAchievements_sound {p : Program} (hok : checkAchievements p = true)
   · intro _ _ h21; simp [Store.read] at h21
   · intro _ hc; cases hc
 
-private theorem achChunk0 :
-    (Generated.program.sceneList.take 53).all checkSceneAch = true := by
-  decide +kernel
-
-private theorem achChunk1 :
-    ((Generated.program.sceneList.drop 53).take 53).all checkSceneAch = true := by
-  decide +kernel
-
-private theorem achChunk2 :
-    ((Generated.program.sceneList.drop 106).take 53).all checkSceneAch = true := by
-  decide +kernel
-
-private theorem achChunk3 :
-    (Generated.program.sceneList.drop 159).all checkSceneAch = true := by
-  decide +kernel
-
-theorem generated_checkAchievements : checkAchievements Generated.program = true := by
-  unfold checkAchievements
-  have h1 : checkMonotone Generated.program = true := generated_checkMonotone
-  have h2 : (!isAchSlot Generated.program.mode) = true := by decide
-  have h3 : Generated.program.entries.all (fun e => !isAchInteriorFast e.scene 0) = true := by decide
-  rw [h1, h2, h3]
-  simp only [Bool.true_and]
-  refine list_all_split 53 achChunk0 (list_all_split 53 achChunk1 ?_)
-  rw [List.drop_drop]
-  refine list_all_split 53 achChunk2 ?_
-  rw [List.drop_drop]
-  exact achChunk3
-
-/-- Universal Steam achievement bounds across ALL reachable states of CLANNAD
-(any name mode, any interrupts, any re-entries): `0 ≤ G[123] ≤ 21` and
-`ACH_SCENARIO_CLEAR` (`G[102]`) can only be `1` when `G[123] = 21`. -/
-theorem achievements_bounds {names : NameMode} {s : State}
-    (reach : Reachable Generated.program {names} s) :
-    0 ≤ s.regs.read ⟨.g, 123⟩ ∧ s.regs.read ⟨.g, 123⟩ ≤ 21 ∧
-    (s.regs.read ⟨.g, 102⟩ = 1 → s.regs.read ⟨.g, 123⟩ = 21) := by
-  have hinv := checkAchievements_sound generated_checkAchievements names reach
-  have hbin : ∀ f ∈ ach21Flags, s.regs.read ⟨.g, f⟩ = 0 ∨ s.regs.read ⟨.g, f⟩ = 1 :=
-    fun f hf => progress_binary reach (ach21Flags_subset_monotone f hf)
-  have hsum := flagSum_bounds hbin
-  have hlen : Int.ofNat ach21Flags.length = 21 := rfl
-  rw [hlen] at hsum
-  have heq := hinv.eq
-  have hnn := hinv.nonneg
-  by_cases hp : isAchPending s.cursor = true
-  · simp only [hp, ↓reduceIte] at heq
-    exact ⟨hnn, by omega, hinv.platImp⟩
-  · simp only [hp, ↓reduceIte, Int.add_zero] at heq
-    exact ⟨hnn, by omega, hinv.platImp⟩
-
-/-- Universal Steam achievement conservation and Platinum biconditional at every
-reachable title state (`s.cursor = none`): `G[123]` equals the exact sum of the
-21 other Steam achievements, and `ACH_SCENARIO_CLEAR` (`G[102] = 1`) holds if and
-only if all 21 other achievements are unlocked (`G[123] = 21`). -/
-theorem achievements_conservation {names : NameMode} {s : State}
-    (reach : Reachable Generated.program {names} s) (atTitle : s.cursor = none) :
-    s.regs.read ⟨.g, 123⟩ = flagSum ach21Flags s.regs ∧
-    0 ≤ s.regs.read ⟨.g, 123⟩ ∧ s.regs.read ⟨.g, 123⟩ ≤ 21 ∧
-    (s.regs.read ⟨.g, 102⟩ = 1 ↔ s.regs.read ⟨.g, 123⟩ = 21) := by
-  have hinv := checkAchievements_sound generated_checkAchievements names reach
-  have hbin : ∀ f ∈ ach21Flags, s.regs.read ⟨.g, f⟩ = 0 ∨ s.regs.read ⟨.g, f⟩ = 1 :=
-    fun f hf => progress_binary reach (ach21Flags_subset_monotone f hf)
-  have hsum := flagSum_bounds hbin
-  have hlen : Int.ofNat ach21Flags.length = 21 := rfl
-  rw [hlen] at hsum
-  have heq := hinv.eq
-  simp only [atTitle, isAchPending, Bool.false_eq_true, ↓reduceIte, Int.add_zero] at heq
-  refine ⟨heq, by omega, by omega, hinv.platImp, ?_⟩
-  exact hinv.platComplete (by simp [atTitle, isAchPending]) (by simp [atTitle, isPlatPending])
-
 /-! ## Layer 3: Universal Light Orb Conservation, Bounds, Wish Laws, and 13-Orb Permanence -/
 
 structure OrbGainBlock where
@@ -1366,57 +1274,30 @@ private theorem cursor_eq {c : Cursor} {sc pc : Nat} (h1 : c.scene = sc) (h2 : c
     c = ⟨sc, pc⟩ := by
   cases c; cases h1; cases h2; rfl
 
-private theorem flagSum_le_sub_one {fs : List Nat} {r : Store} {k : Nat}
-    (hmem : k ∈ fs)
+/-- A binary row is bounded by the size of any support containing its nonzero flags. -/
+private theorem flagSum_support {fs : List Nat} {r : Store} (p : Nat → Bool)
     (hbin : ∀ f ∈ fs, r.read ⟨.g, f⟩ = 0 ∨ r.read ⟨.g, f⟩ = 1)
-    (hz : r.read ⟨.g, k⟩ = 0) :
-    flagSum fs r ≤ Int.ofNat fs.length - 1 := by
+    (support : ∀ f ∈ fs, r.read ⟨.g, f⟩ = 1 → p f = true) :
+    flagSum fs r ≤ ((fs.filter p).length : Int) := by
   induction fs with
-  | nil => cases hmem
-  | cons x xs ih =>
-    simp only [flagSum, List.length_cons]
-    have hsucc : Int.ofNat (xs.length + 1) = Int.ofNat xs.length + 1 := Int.ofNat_add xs.length 1
-    have hbx := hbin x (List.mem_cons_self _ _)
-    have hbin' : ∀ f ∈ xs, r.read ⟨.g, f⟩ = 0 ∨ r.read ⟨.g, f⟩ = 1 :=
-      fun f hf => hbin f (List.mem_cons_of_mem _ hf)
-    rcases List.mem_cons.mp hmem with rfl | hmem'
-    · have hbd := (flagSum_bounds hbin').2
-      rw [hz]; omega
-    · have := ih hmem' hbin'
-      rcases hbx with hx0 | hx1 <;> omega
-
-private theorem flagSum_le_sub_two {fs : List Nat} {r : Store} {k1 k2 : Nat}
-    (h1 : k1 ∈ fs) (h2 : k2 ∈ fs) (hne : k1 ≠ k2)
-    (hbin : ∀ f ∈ fs, r.read ⟨.g, f⟩ = 0 ∨ r.read ⟨.g, f⟩ = 1)
-    (hz1 : r.read ⟨.g, k1⟩ = 0) (hz2 : r.read ⟨.g, k2⟩ = 0) :
-    flagSum fs r ≤ Int.ofNat fs.length - 2 := by
-  induction fs with
-  | nil => cases h1
-  | cons x xs ih =>
-    simp only [flagSum, List.length_cons]
-    have hsucc : Int.ofNat (xs.length + 1) = Int.ofNat xs.length + 1 := Int.ofNat_add xs.length 1
-    have hbx := hbin x (List.mem_cons_self _ _)
-    have hbin' : ∀ f ∈ xs, r.read ⟨.g, f⟩ = 0 ∨ r.read ⟨.g, f⟩ = 1 :=
-      fun f hf => hbin f (List.mem_cons_of_mem _ hf)
-    rcases List.mem_cons.mp h1 with rfl | h1'
-    · rcases List.mem_cons.mp h2 with heq | h2'
-      · exact False.elim (hne heq.symm)
-      · have := flagSum_le_sub_one h2' hbin' hz2
-        rw [hz1]; omega
-    · rcases List.mem_cons.mp h2 with rfl | h2'
-      · have := flagSum_le_sub_one h1' hbin' hz1
-        rw [hz2]; omega
-      · have := ih h1' h2' hbin'
-        rcases hbx with hx0 | hx1 <;> omega
+  | nil => simp [flagSum]
+  | cons f xs ih =>
+    have bound := ih (fun i hi => hbin i (List.mem_cons_of_mem _ hi))
+      (fun i hi => support i (List.mem_cons_of_mem _ hi))
+    have head := support f (by simp)
+    rcases hbin f (by simp) with hz | ho <;> cases hp : p f <;> simp [flagSum, hp] at head ⊢ <;> omega
 
 private theorem flagSum_eq_length_imp_all_one {fs : List Nat} {r : Store}
     (hbin : ∀ f ∈ fs, r.read ⟨.g, f⟩ = 0 ∨ r.read ⟨.g, f⟩ = 1)
     (heq : flagSum fs r = Int.ofNat fs.length) :
     ∀ f ∈ fs, r.read ⟨.g, f⟩ = 1 := by
+  have bound := flagSum_support (fun i => r.read ⟨.g,i⟩ == 1) hbin (fun _ _ h => beq_iff_eq.mpr h)
   intro f hf
-  rcases hbin f hf with hz | ho
-  · have := flagSum_le_sub_one hf hbin hz; omega
-  · exact ho
+  refine beq_iff_eq.mp (Decidable.byContradiction fun h => ?_)
+  have lt :=
+    (List.length_filter_lt_length_iff_exists (l := fs) (p := fun i => r.read ⟨.g,i⟩ == 1)).mpr ⟨f,hf,h⟩
+  rw [heq] at bound
+  exact Nat.not_le_of_lt lt (Int.ofNat_le.mp bound)
 
 theorem flagSum_of_all_one {fs : List Nat} {r : Store}
     (hall : ∀ f ∈ fs, r.read ⟨.g, f⟩ = 1) :
@@ -1433,10 +1314,20 @@ private theorem flagSum_orbFlags_le_12 {r : Store}
     (hbin : ∀ f ∈ orbFlags, r.read ⟨.g, f⟩ = 0 ∨ r.read ⟨.g, f⟩ = 1)
     (h33 : r.read ⟨.g, 33⟩ = 0) (h10 : r.read ⟨.g, 10⟩ = 0) :
     flagSum orbFlags r ≤ 12 := by
-  have h := flagSum_le_sub_two (by decide : 33 ∈ orbFlags) (by decide : 10 ∈ orbFlags)
-    (by decide) hbin h33 h10
-  have hlen : Int.ofNat orbFlags.length = 14 := rfl
-  omega
+  refine flagSum_support (fun i => i != 33 && i != 10) hbin ?_
+  intro i _ one
+  simp only [Bool.and_eq_true, bne_iff_ne]
+  exact ⟨fun e => by subst i; omega, fun e => by subst i; omega⟩
+
+section
+-- Decide closed interval obligations directly on the finite block table.
+-- The truncated length also covers empty intervals.
+local instance (lo hi : Nat) (p : Nat → Prop) [DecidablePred p] :
+    Decidable (∀ i, lo ≤ i → i ≤ hi → p i) :=
+  @decidable_of_iff _ (∀ i ∈ List.range' lo (hi+1-lo), p i) (by
+    simp only [List.mem_range'_1, and_imp]
+    exact ⟨fun h i l u => h i l (by omega), fun h i l u => h i l (by omega)⟩)
+    (List.decidableBAll p _)
 
 private theorem orbGainAt_spec {sc pc : Nat} {b : OrbGainBlock} (h : orbGainAt sc pc = some b) :
     b ∈ orbGainBlocks ∧ b.scene = sc ∧ b.testPc ≤ pc ∧ pc ≤ b.addPc ∧ b.flag ∈ orbFlags ∧
@@ -1471,65 +1362,16 @@ private theorem orbGainAt_spec {sc pc : Nat} {b : OrbGainBlock} (h : orbGainAt s
       inWish33 b.scene x = inWish33 b.scene b.testPc ∧
       inWishGuard b.scene x = inWishGuard b.scene b.testPc ∧
       inWish10 b.scene x = inWish10 b.scene b.testPc) := by
-  have hmem := List.mem_of_find?_eq_some h
+  have hm := List.mem_of_find?_eq_some h
   have hr := List.find?_some h
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hr
-  obtain ⟨⟨hsc,hlo⟩,hhi⟩ := hr
-  have hall : ∀ g ∈ orbGainBlocks,
-      g.flag ∈ orbFlags ∧ g.testPc + 2 ≤ g.addPc ∧
-      ((List.range (g.addPc + 1 - (g.testPc + 2))).all fun k =>
-        orbPending (some ⟨g.scene, g.testPc + 2 + k⟩) == 1) = true ∧
-      orbPending (some ⟨g.scene, g.testPc⟩) = 0 ∧
-      orbPending (some ⟨g.scene, g.testPc + 1⟩) = 0 ∧
-      orbPending (some ⟨g.scene, g.addPc + 1⟩) = 0 ∧
-      orbPending (some ⟨g.scene, g.skipTo⟩) = 0 ∧
-      inSpendPos g.scene g.addPc = false ∧
-      (g.flag = 33 → inWish33 g.scene (g.testPc + 1) = true) ∧
-      (g.flag = 10 → inWish10 g.scene (g.testPc + 1) = true ∧ inWishGuard g.scene (g.testPc + 1) = true) ∧
-      (inSpendFuko g.scene (g.addPc + 1) = false ∧ inSpendPos g.scene (g.addPc + 1) = false ∧
-       (inWish33 g.scene (g.addPc + 1) = true → inWish33 g.scene g.addPc = true) ∧
-       (inWishGuard g.scene (g.addPc + 1) = true → inWishGuard g.scene g.addPc = true) ∧
-       (inWish10 g.scene (g.addPc + 1) = true → inWish10 g.scene g.addPc = true)) ∧
-      (inSpendFuko g.scene g.skipTo = false ∧ inSpendPos g.scene g.skipTo = false ∧
-       inWish33 g.scene g.skipTo = false ∧
-       (inWishGuard g.scene g.skipTo = true → inWishGuard g.scene g.testPc = true) ∧
-       inWish10 g.scene g.skipTo = false) ∧
-      (∀ b' ∈ orbGainBlocks, (⟨g.scene, g.addPc + 1⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-      (∀ b' ∈ orbGainBlocks, (⟨g.scene, g.skipTo⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-      (∀ b' ∈ orbSpendBlocks, (⟨g.scene, g.addPc + 1⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-      (∀ b' ∈ orbSpendBlocks, (⟨g.scene, g.skipTo⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-      (∀ b' ∈ orbGainBlocks, g.scene ≠ b'.scene ∨ b'.testPc + 1 < g.testPc + 2 ∨ g.addPc < b'.testPc + 1) ∧
-      (∀ b' ∈ orbSpendBlocks, g.scene ≠ b'.scene) ∧
-      (∀ b' ∈ orbGainBlocks, (⟨g.scene, g.testPc + 1⟩ : Cursor) = ⟨b'.scene, b'.testPc + 1⟩ → g = b') ∧
-      (g.scene ≠ 6429 ∧ g.scene ≠ 6729) ∧
-      ((List.range (g.addPc + 1 - g.testPc)).all fun k =>
-        inWish33 g.scene (g.testPc + k) == inWish33 g.scene g.testPc &&
-        inWishGuard g.scene (g.testPc + k) == inWishGuard g.scene g.testPc &&
-        inWish10 g.scene (g.testPc + k) == inWish10 g.scene g.testPc) = true := by decide
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21⟩ :=
-    hall b hmem
-  refine ⟨hmem, hsc, hlo, hhi, h1, h2, ?_, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16,
-    ?_, ?_, h19, h20, ?_⟩
-  · intro x hx1 hx2
-    have hk : x - (b.testPc + 2) ∈ List.range (b.addPc + 1 - (b.testPc + 2)) :=
-      List.mem_range.mpr (by omega)
-    have heq := eq_of_beq (List.all_eq_true.mp h3 _ hk)
-    have hsub : b.testPc + 2 + (x - (b.testPc + 2)) = x := by omega
-    rwa [hsub] at heq
-  · intro b' hb' x hx1 hx2 heq
-    simp only [Cursor.mk.injEq] at heq
-    rcases h17 b' hb' with hne | hlt | hgt <;> omega
-  · intro b' hb' x _ _ heq
-    simp only [Cursor.mk.injEq] at heq
-    exact h18 b' hb' heq.1
-  · intro x hx1 hx2
-    have hk : x - b.testPc ∈ List.range (b.addPc + 1 - b.testPc) :=
-      List.mem_range.mpr (by omega)
-    have hallx := List.all_eq_true.mp h21 _ hk
-    simp only [Bool.and_eq_true, beq_iff_eq] at hallx
-    have hsub : b.testPc + (x - b.testPc) = x := by omega
-    rw [hsub] at hallx
-    exact ⟨hallx.1.1, hallx.1.2, hallx.2⟩
+  refine ⟨hm,hr.1.1,hr.1.2,hr.2,?_⟩
+  clear h hr
+  revert b
+  decide +kernel
+
+end
+
 private theorem orbSpendAt_spec {sc pc : Nat} {b : OrbSpendBlock} (h : orbSpendAt sc pc = some b) :
     b ∈ orbSpendBlocks ∧ b.scene = sc ∧ b.testPc ≤ pc ∧ pc ≤ b.subPc ∧
     b.subPc = b.testPc + 2 ∧
@@ -1551,24 +1393,10 @@ private theorem orbSpendAt_spec {sc pc : Nat} {b : OrbSpendBlock} (h : orbSpendA
   have hm := List.mem_of_find?_eq_some h
   have hr := List.find?_some h
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hr
-  have facts : ∀ b ∈ orbSpendBlocks,
-    b.subPc = b.testPc + 2 ∧
-    orbPending (some ⟨b.scene, b.testPc⟩) = 0 ∧
-    orbPending (some ⟨b.scene, b.testPc + 1⟩) = 0 ∧
-    orbPending (some ⟨b.scene, b.subPc⟩) = -1 ∧
-    orbPending (some ⟨b.scene, b.subPc + 1⟩) = 0 ∧
-    orbPending (some ⟨b.scene, b.skipTo⟩) = 0 ∧
-    inSpendFuko b.scene (b.testPc + 1) = true ∧
-    inSpendPos b.scene (b.testPc + 1) = true ∧
-    inSpendFuko b.scene b.subPc = true ∧
-    inSpendPos b.scene b.subPc = true ∧
-    inSpendFuko b.scene (b.subPc + 1) = false ∧
-    inSpendPos b.scene (b.subPc + 1) = false ∧
-    inSpendFuko b.scene b.skipTo = false ∧
-    inSpendPos b.scene b.skipTo = false ∧
-    inWish33 b.scene b.testPc = false ∧ inWishGuard b.scene b.testPc = false ∧ inWish10 b.scene b.testPc = false ∧
-    (b.scene = 6429 ∧ b.subPc = 151 ∧ b.skipTo = 153 ∨ b.scene = 6729 ∧ b.subPc = 114 ∧ b.skipTo = 116) := by decide
-  exact ⟨hm,hr.1.1,hr.1.2,hr.2,facts b hm⟩
+  refine ⟨hm,hr.1.1,hr.1.2,hr.2,?_⟩
+  clear h hr
+  revert b
+  decide +kernel
 
 private theorem not_orbInterior_implies {sc pc : Nat} (h : isOrbInterior sc pc = false) :
     orbPending (some ⟨sc, pc⟩) = 0 ∧
@@ -1629,54 +1457,20 @@ private theorem orbOpNonOrb_implies_orbOpOk {sc pc : Nat} {op : Op}
     orbOpOk sc pc op = true := by
   have h0 := not_isOrbScene_bounds hns pc
   have h1 := not_isOrbScene_bounds hns (pc + 1)
-  have hne : sc ≠ 6429 ∧ sc ≠ 6729 ∧ sc ≠ 6802 := by
-    refine ⟨?_, ?_, ?_⟩ <;> (intro heq; subst heq; exact absurd hns (by decide))
-  have hguard : ∀ q, isOrbInterior sc q = false ∧ inSpendFuko sc q = false ∧ inSpendPos sc q = false ∧
-      inWish33 sc q = false ∧ inWishGuard sc q = false ∧ inWish10 sc q = false := by
-    intro q
-    have hq := (not_isOrbScene_bounds hns q).2.2
-    simp only [isOrbAnyGuarded, isOrbStrictRegion, Bool.or_eq_false_iff] at hq
-    exact ⟨hq.1.1.1.1.1, hq.1.1.1.1.2, hq.1.1.1.2, hq.1.1.2, hq.2, hq.1.2⟩
-  have hedgeLocal : ∀ dst, orbEdgeAllowed sc pc sc dst = true := fun dst => by
-    have hd := hguard dst
-    simp [orbEdgeAllowed, hd.1, hd.2.1, hd.2.2.1, hd.2.2.2.1, hd.2.2.2.2.1, hd.2.2.2.2.2]
-  have hedgeExt : ∀ tid tpc, isOrbAnyGuarded tid tpc = false → orbEdgeAllowed sc pc tid tpc = true := by
-    intro tid tpc hnt
-    simp only [isOrbAnyGuarded, isOrbStrictRegion, Bool.or_eq_false_iff] at hnt
-    simp [orbEdgeAllowed, hnt.1.1.1.1.1, hnt.1.1.1.1.2, hnt.1.1.1.2, hnt.1.1.2, hnt.2, hnt.1.2]
-  have hstrict1 : isOrbStrictRegion sc (pc + 1) = false := by
-    have := h1.2.2; simp only [isOrbAnyGuarded, Bool.or_eq_false_iff] at this; exact this.1
-  have hb1 : (sc == 6429) = false := beq_false_of_ne hne.1
-  have hb2 : (sc == 6729) = false := beq_false_of_ne hne.2.1
-  have hb3 : (sc == 6802) = false := beq_false_of_ne hne.2.2
-  simp only [orbOpOk, h0.1, h0.2.1, orbOpOutsideBlock, hb1, hb2, hb3,
-    Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-  cases op <;> simp only [orbOpNonOrb] at hok <;> simp only [writes, edges]
-  · -- set
-    simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', bne_iff_ne, beq_iff_eq] at hok
-    simp only [orbWriteAllowed, hok.1, Bool.not_false, Bool.true_and, hedgeLocal, Bool.and_true]
-    split
-    · rename_i heqf
-      have heqf' : _ = (⟨.f, 45⟩ : Slot) := eq_of_beq heqf
-      rcases hok.2 with hneq | hlit
-      · exact False.elim (hneq heqf')
-      · simp [hlit, (hguard pc).2.2.2.2.2]
-    · rfl
-  · simp [hedgeLocal]
-  · simp [hedgeLocal]
-  · simp only [Bool.not_eq_true'] at hok; simp [hedgeExt _ _ hok]
-  · simp only [Bool.not_eq_true'] at hok; simp [hedgeExt _ _ hok, hedgeLocal, hstrict1]
-  · rfl
-  · rfl
-  · simp [hedgeLocal]
-  · simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne] at hok
-    simp [orbWriteAllowed, hok.1, hok.2, hedgeLocal]
-  · simp [hedgeLocal]
-  · simp [hedgeLocal]
-  · simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne] at hok
-    simp [orbWriteAllowed, hok.1, hok.2, hedgeLocal]
-  · simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne] at hok
-    simp [orbWriteAllowed, hok.1, hok.2, hedgeLocal]
+  have free (i j : Nat) (h : isOrbAnyGuarded i j = false) : orbEdgeAllowed sc pc i j = true := by
+    simp only [isOrbAnyGuarded, isOrbStrictRegion, Bool.or_eq_false_iff] at h
+    obtain ⟨⟨⟨⟨⟨a,b⟩,d⟩,e⟩,f⟩,g⟩ := h
+    simp [orbEdgeAllowed, a,b,d,e,f,g]
+  have localEdge (j : Nat) := free sc j (not_isOrbScene_bounds hns j).2.2
+  have strict := (Bool.or_eq_false_iff.mp h1.2.2).1
+  have wish := (Bool.or_eq_false_iff.mp (Bool.or_eq_false_iff.mp h0.2.2).1).2
+  have off : sc ≠ 6429 ∧ sc ≠ 6729 ∧ sc ≠ 6802 := by
+    refine ⟨?_,?_,?_⟩ <;> (intro e; subst e; exact absurd hns (by decide))
+  simp only [orbOpOk, h0.1, h0.2.1]
+  cases op <;>
+    simp [orbOpNonOrb, orbOpOutsideBlock, off.1, off.2.1, off.2.2, writes, edges,
+      orbWriteAllowed, wish, localEdge, strict] at hok ⊢
+  all_goals first | exact hok | exact free _ _ hok
 
 private theorem orbNarOk_implies_opOk (sc b n q : Nat) (hnar : orbNarOk sc b n = true)
     (hlo : b ≤ q) (hhi : q < b + n) (line serial : Nat) :
@@ -2424,35 +2218,6 @@ private theorem orbPending_cases (c : Option Cursor) :
         exact .inr (.inr ⟨rfl, by rw [← hr.1.1, ← he]; simpa using sites b mem⟩)
     · exact .inl rfl
 
-private theorem orbChunk0 :
-    (Generated.program.sceneList.take 53).all checkSceneOrb = true := by
-  decide +kernel
-
-private theorem orbChunk1 :
-    ((Generated.program.sceneList.drop 53).take 53).all checkSceneOrb = true := by
-  decide +kernel
-
-private theorem orbChunk2 :
-    ((Generated.program.sceneList.drop 106).take 53).all checkSceneOrb = true := by
-  decide +kernel
-
-private theorem orbChunk3 :
-    (Generated.program.sceneList.drop 159).all checkSceneOrb = true := by
-  decide +kernel
-
-theorem generated_checkLightOrbs : checkLightOrbs Generated.program = true := by
-  unfold checkLightOrbs
-  have h1 : checkMonotone Generated.program = true := generated_checkMonotone
-  have h2 : (!isOrbSlot Generated.program.mode) = true := by decide
-  have h3 : Generated.program.entries.all (fun e => !isOrbAnyGuarded e.scene 0) = true := by decide
-  rw [h1, h2, h3]
-  simp only [Bool.true_and]
-  refine list_all_split 53 orbChunk0 (list_all_split 53 orbChunk1 ?_)
-  rw [List.drop_drop]
-  refine list_all_split 53 orbChunk2 ?_
-  rw [List.drop_drop]
-  exact orbChunk3
-
 /-- Universal Light Orb bounds and Fuko wish laws across ALL reachable states of CLANNAD
 (any name mode, arbitrary interrupts, arbitrary title re-entries):
 `0 ≤ G[0] ≤ 13`, spending an orb (`G[32] = 1`) requires Fuko clear (`G[2] = 1`),
@@ -2513,29 +2278,6 @@ theorem lightOrbs_bounds_gen {p : Program} (ok : checkLightOrbs p = true)
       rw [hpm1] at heq
       exact ⟨by omega, fun h13 => by omega⟩
   exact ⟨hinv.nonneg, hle13.1, hinv.spendReqFuko, hinv.wish33ReqSpend, hinv.wish10ReqSpend, hle13.2⟩
-
-theorem lightOrbs_bounds {names : NameMode} {s : State}
-    (reach : Reachable Generated.program {names} s) :
-    0 ≤ s.regs.read ⟨.g, 0⟩ ∧ s.regs.read ⟨.g, 0⟩ ≤ 13 ∧
-    (s.regs.read ⟨.g, 32⟩ = 1 → s.regs.read ⟨.g, 2⟩ = 1) ∧
-    (s.regs.read ⟨.g, 33⟩ = 1 → s.regs.read ⟨.g, 32⟩ = 1) ∧
-    (s.regs.read ⟨.g, 10⟩ = 1 → s.regs.read ⟨.g, 32⟩ = 1) ∧
-    (s.regs.read ⟨.g, 0⟩ = 13 → s.regs.read ⟨.g, 32⟩ = 1 ∧ orbPending s.cursor = 0) :=
-  lightOrbs_bounds_gen generated_checkLightOrbs reach
-
-/-- Universal Light Orb algebraic conservation law at every reachable title state
-(`s.cursor = none`): `G[0]` equals the exact sum of the 14 orb source flags minus
-the Fuko wish spend flag `G[32]`. -/
-theorem lightOrbs_conservation {names : NameMode} {s : State}
-    (reach : Reachable Generated.program {names} s) (atTitle : s.cursor = none) :
-    s.regs.read ⟨.g, 0⟩ = flagSum orbFlags s.regs - s.regs.read ⟨.g, 32⟩ ∧
-    0 ≤ s.regs.read ⟨.g, 0⟩ ∧ s.regs.read ⟨.g, 0⟩ ≤ 13 := by
-  have hinv := checkLightOrbs_sound generated_checkLightOrbs names reach
-  have hbd := lightOrbs_bounds reach
-  have heq := hinv.eq
-  have hp0 : orbPending s.cursor = 0 := by rw [atTitle]; rfl
-  rw [hp0, Int.add_zero] at heq
-  exact ⟨heq, hbd.1, hbd.2.1⟩
 
 /-- An orb counter write can only discharge an outstanding signed offset. -/
 private theorem orbCounterFrame {c : Cursor} {op : Op}
@@ -2644,17 +2386,6 @@ theorem thirteen_orbs_permanent_gen {p : Program} {names : NameMode} {s t : Stat
     rcases change with rfl | ⟨k,v,_,hw,_,rfl⟩
     · exact full
     simp [Store.read_write,Ne.symm (bne_iff_ne.mp hw),full]
-
-
-/-- Permanence of 13 Light Orbs: once a player holds all 13 Light Orbs (`G[0] = 13`),
-every future reachable state (across all routes, interrupts, and re-entries) still
-holds all 13 Light Orbs. -/
-theorem thirteen_orbs_permanent {names : NameMode} {s t : State}
-    (reachS : Reachable Generated.program {names} s)
-    (reachST : Reachable Generated.program s t)
-    (h13 : s.regs.read ⟨.g, 0⟩ = 13) :
-    t.regs.read ⟨.g, 0⟩ = 13 :=
-  thirteen_orbs_permanent_gen generated_checkLightOrbs reachS reachST h13
 
 /-! ## Layer 4: Endings, All-Lights, True End, and Title Mode Prerequisites
 
@@ -2824,102 +2555,23 @@ private theorem promo3Guard_sound {r : Store} (h : (promo3Guard.eval r != 0) = t
 private theorem endOpNonEnd_implies_endOpOk {sc pc : Nat} {op : Op}
     (hns : isEndScene sc = false) (hok : endOpNonEnd op = true) :
     endOpOk sc pc op = true := by
-  simp only [isEndScene, Bool.or_eq_false_iff, beq_eq_false_iff_ne] at hns
-  obtain ⟨⟨hne6801, hne6803⟩, hne9079⟩ := hns
-  have hb1 : (sc == 9079) = false := beq_false_of_ne hne9079
-  have hb2 : (sc == 6801) = false := beq_false_of_ne hne6801
-  have hb3 : (sc == 6803) = false := beq_false_of_ne hne6803
-  have hedgeLocal : ∀ dst, endEdgeAllowed sc pc sc dst = true := fun dst => by
-    simp [endEdgeAllowed, inAllLights, inTrueEndGate, inTrueEndScene, inTrueEndPostClear, hb1, hb2, hb3]
-  have hnl1 : inAllLights sc (pc + 1) = false := by simp [inAllLights, hb1]
-  have hng1 : inTrueEndGate sc (pc + 1) = false := by simp [inTrueEndGate, hb2]
-  simp only [endOpOk, hb1, hb2, hb3, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-  cases op <;> simp only [endOpNonEnd] at hok <;> simp only [writes, edges]
-  · simp only [Bool.and_eq_true, bne_iff_ne] at hok
-    simp [endWriteAllowed, hok.1.1.1, beq_false_of_ne hok.1.1.2, beq_false_of_ne hok.1.2,
-      beq_false_of_ne hok.2, hedgeLocal]
-  · simp [hedgeLocal]
-  · simp [hedgeLocal]
-  · rename_i tid tpc
-    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hok
-    have hne : tid ≠ 6803 := by simpa [inTrueEndScene] using hok.2
-    simp [endEdgeAllowed, hok.1.1, hok.1.2, inTrueEndScene, inTrueEndPostClear, beq_false_of_ne hne]
-  · rename_i tid tpc
-    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hok
-    have hne : tid ≠ 6803 := by simpa [inTrueEndScene] using hok.2
-    simp [endEdgeAllowed, hok.1.1, hok.1.2, inTrueEndScene, inTrueEndPostClear, beq_false_of_ne hne,
-      hedgeLocal, hnl1, hng1, hne6803]
-  · rfl
-  · rfl
-  · simp [hedgeLocal]
-  · simp only [Bool.and_eq_true, bne_iff_ne] at hok
-    simp [endWriteAllowed, hok.1.1.1, beq_false_of_ne hok.1.1.2, beq_false_of_ne hok.1.2,
-      beq_false_of_ne hok.2, hedgeLocal]
-  · simp [hedgeLocal]
-  · simp [hedgeLocal]
-  · simp only [Bool.and_eq_true, bne_iff_ne] at hok
-    simp [endWriteAllowed, hok.1.1.1, beq_false_of_ne hok.1.1.2, beq_false_of_ne hok.1.2,
-      beq_false_of_ne hok.2, hedgeLocal]
-  · simp only [Bool.and_eq_true, bne_iff_ne] at hok
-    simp [endWriteAllowed, hok.1.1.1, beq_false_of_ne hok.1.1.2, beq_false_of_ne hok.1.2,
-      beq_false_of_ne hok.2, hedgeLocal]
+  simp [isEndScene] at hns
+  obtain ⟨⟨a,b⟩,c⟩ := hns
+  cases op <;>
+    simp [endOpNonEnd, endOpOk, writes, edges, endWriteAllowed, endEdgeAllowed,
+      inAllLights, inTrueEndGate, inTrueEndScene, inTrueEndPostClear, a, b, c,
+      or_assoc, Bool.and_eq_false_iff] at hok ⊢
+  all_goals first | exact hok | exact ⟨hok, .inl hok.2⟩
 
 private theorem endNarOk_implies_opOk (sc b n q : Nat) (hnar : endNarOk sc b n = true)
     (hlo : b ≤ q) (hhi : q < b + n) (line serial : Nat) :
     endOpOk sc q (Instr.mk line (.nar (some serial))).op = true := by
-  by_cases hsc : isEndScene sc = true
-  · have hn0b : (n == 0) = false := beq_false_of_ne (by omega)
-    simp only [endNarOk, hsc, Bool.not_true, hn0b, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
-      Bool.and_eq_true, Bool.not_eq_true', rangeOverlaps, Bool.and_eq_false_iff,
-      beq_eq_false_iff_ne, decide_eq_false_iff_not] at hnar
-    obtain ⟨⟨h9079, h6801⟩, h6803⟩ := hnar
-    have hn1 : (sc == 9079 && q == 6) = false := by
-      simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne]
-      rcases h9079 with h | h | h
-      · exact Or.inl h
-      · exact Or.inr (by omega)
-      · exact Or.inr (by omega)
-    have hn2 : (sc == 6801 && q == 2104) = false := by
-      simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne]
-      rcases h6801 with h | h | h
-      · exact Or.inl h
-      · exact Or.inr (by omega)
-      · exact Or.inr (by omega)
-    have hn3 : (sc == 6801 && q == 2105) = false := by
-      simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne]
-      rcases h6801 with h | h | h
-      · exact Or.inl h
-      · exact Or.inr (by omega)
-      · exact Or.inr (by omega)
-    have hn4 : (sc == 6803 && q == 87) = false := by
-      simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne]
-      rcases h6803 with h | h | h
-      · exact Or.inl h
-      · exact Or.inr (by omega)
-      · exact Or.inr (by omega)
-    simp only [writes, edges, endOpOk, hn1, hn2, hn3, hn4, Bool.false_eq_true, ↓reduceIte, Bool.true_and,
-      endEdgeAllowed, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
-    refine ⟨⟨⟨?_, ?_⟩, id⟩, ?_⟩
-    · intro h
-      simp only [inAllLights, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h ⊢
-      rcases h9079 with hne | hlt | hgt
-      · exact False.elim (hne h.1.1)
-      · exact ⟨⟨h.1.1, by omega⟩, by omega⟩
-      · exact ⟨⟨h.1.1, by omega⟩, by omega⟩
-    · simp only [inTrueEndGate, Bool.and_eq_false_iff, beq_eq_false_iff_ne]
-      rcases h6801 with hne | hlt | hgt
-      · exact Or.inl hne
-      · exact Or.inr (by omega)
-      · exact Or.inr (by omega)
-    · intro h
-      simp only [inTrueEndPostClear, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h ⊢
-      rcases h6803 with hne | hlt | hgt
-      · exact False.elim (hne h.1)
-      · exact ⟨h.1, by omega⟩
-      · exact ⟨h.1, by omega⟩
-  · simp only [Bool.not_eq_true] at hsc
-    exact endOpNonEnd_implies_endOpOk (op := .nar (some serial)) hsc rfl
-
+  by_cases hn : n = 0
+  · omega
+  simp [endNarOk, isEndScene, hn, rangeOverlaps, Bool.and_eq_false_iff, Bool.or_eq_true] at hnar
+  simp [endOpOk, writes, edges, endEdgeAllowed, inAllLights, inTrueEndGate, inTrueEndPostClear,
+    Bool.and_eq_false_iff]
+  omega
 
 /-- Inductive invariant for All-Lights (`G[115]`), True End (`scene 6803`, `G[116]`, `G[45]`),
 and Title Mode (`G[1007]`) prerequisites. -/
@@ -3206,21 +2858,87 @@ theorem checkEndings_sound {p : Program} (hok : checkEndings p = true) :
   · intro _ hc; cases hc
   · intro _ hc; cases hc
 
-private theorem endChunk0 :
-    (Generated.program.sceneList.take 53).all checkSceneEnd = true := by
+/-! ## Joint certification of the generated program -/
+
+private theorem checkRegion_eq (active : Nat → Bool) (ok : Nat → Nat → Op → Bool)
+    (nar : Nat → Nat → Nat → Bool) (other : Op → Bool) (sc : Scene) :
+    checkCodeAt 0 (fun pc i => if active sc.id then ok sc.id pc i.op else other i.op)
+      (fun b n => if active sc.id then nar sc.id b n else true) sc.stream =
+      checkRegion active ok nar other sc := by
+  cases h : active sc.id <;> simp [checkRegion, h, checkCodeAt_const]
+
+/-- Check all four policies in one traversal. Each region keeps its own
+activation predicate, including for packed narration. -/
+private def joint (s : Scene) : Bool :=
+  checkCodeAt 0 (fun pc i => opMonotone i.op &&
+    (if isAchScene s.id then achOpOk s.id pc i.op else achOpNonAch i.op) &&
+    (if isOrbScene s.id then orbOpOk s.id pc i.op else orbOpNonOrb i.op) &&
+    (if isEndScene s.id then endOpOk s.id pc i.op else endOpNonEnd i.op))
+    (fun b n => true &&
+      (if isAchScene s.id then achNarOk s.id b n else true) &&
+      (if isOrbScene s.id then orbNarOk s.id b n else true) &&
+      (if isEndScene s.id then endNarOk s.id b n else true)) s.stream
+
+private theorem joint_eq (s : Scene) :
+    joint s = (s.stream.checkExplicit (fun i => opMonotone i.op) &&
+      checkSceneAch s && checkSceneOrb s && checkSceneEnd s) := by
+  simp only [joint, checkCodeAt_and, checkCodeAt_const, checkRegion_eq, checkSceneAch,
+    checkSceneOrb, checkSceneEnd]
+
+private theorem joint_at {sc : Scene} (h : joint sc = true) :
+    sc.stream.checkExplicit (fun i => opMonotone i.op) = true ∧
+    checkSceneAch sc = true ∧ checkSceneOrb sc = true ∧ checkSceneEnd sc = true := by
+  simpa only [joint_eq, Bool.and_eq_true, and_assoc] using h
+
+private theorem jointChunk0 :
+    (Generated.program.sceneList.take 53).all joint = true := by
   decide +kernel
 
-private theorem endChunk1 :
-    ((Generated.program.sceneList.drop 53).take 53).all checkSceneEnd = true := by
+private theorem jointChunk1 :
+    ((Generated.program.sceneList.drop 53).take 53).all joint = true := by
   decide +kernel
 
-private theorem endChunk2 :
-    ((Generated.program.sceneList.drop 106).take 53).all checkSceneEnd = true := by
+private theorem jointChunk2 :
+    ((Generated.program.sceneList.drop 106).take 53).all joint = true := by
   decide +kernel
 
-private theorem endChunk3 :
-    (Generated.program.sceneList.drop 159).all checkSceneEnd = true := by
+private theorem jointChunk3 :
+    (Generated.program.sceneList.drop 159).all joint = true := by
   decide +kernel
+
+private theorem generated_joint : Generated.program.sceneList.all joint = true := by
+  refine list_all_split 53 jointChunk0 (list_all_split 53 jointChunk1 ?_)
+  rw [List.drop_drop]
+  refine list_all_split 53 jointChunk2 ?_
+  rw [List.drop_drop]
+  exact jointChunk3
+
+theorem generated_checkMonotone : checkMonotone Generated.program = true := by
+  unfold checkMonotone Program.checkExplicit
+  have hmode : (!isMonotoneSlot Generated.program.mode) = true := by decide
+  rw [hmode, Bool.true_and]
+  exact List.all_eq_true.mpr fun sc hs =>
+    (joint_at (List.all_eq_true.mp generated_joint sc hs)).1
+
+theorem generated_checkAchievements : checkAchievements Generated.program = true := by
+  unfold checkAchievements
+  have h1 : checkMonotone Generated.program = true := generated_checkMonotone
+  have h2 : (!isAchSlot Generated.program.mode) = true := by decide
+  have h3 : Generated.program.entries.all (fun e => !isAchInteriorFast e.scene 0) = true := by decide
+  rw [h1, h2, h3]
+  simp only [Bool.true_and]
+  exact List.all_eq_true.mpr fun sc hs =>
+    (joint_at (List.all_eq_true.mp generated_joint sc hs)).2.1
+
+theorem generated_checkLightOrbs : checkLightOrbs Generated.program = true := by
+  unfold checkLightOrbs
+  have h1 : checkMonotone Generated.program = true := generated_checkMonotone
+  have h2 : (!isOrbSlot Generated.program.mode) = true := by decide
+  have h3 : Generated.program.entries.all (fun e => !isOrbAnyGuarded e.scene 0) = true := by decide
+  rw [h1, h2, h3]
+  simp only [Bool.true_and]
+  exact List.all_eq_true.mpr fun sc hs =>
+    (joint_at (List.all_eq_true.mp generated_joint sc hs)).2.2.1
 
 theorem generated_checkEndings : checkEndings Generated.program = true := by
   unfold checkEndings
@@ -3232,11 +2950,96 @@ theorem generated_checkEndings : checkEndings Generated.program = true := by
     decide
   rw [h1, h2, h3, h4]
   simp only [Bool.true_and]
-  refine list_all_split 53 endChunk0 (list_all_split 53 endChunk1 ?_)
-  rw [List.drop_drop]
-  refine list_all_split 53 endChunk2 ?_
-  rw [List.drop_drop]
-  exact endChunk3
+  exact List.all_eq_true.mpr fun sc hs =>
+    (joint_at (List.all_eq_true.mp generated_joint sc hs)).2.2.2
+
+/-- Every clear, Light Orb, spend, and Steam achievement flag is strictly monotone
+across all executions of CLANNAD Steam build 6751983. -/
+theorem progress_monotone {s t : State} (reach : Reachable Generated.program s t)
+    {r : Slot} (hr : isMonotoneSlot r = true) (h1 : s.regs.read r = 1) :
+    t.regs.read r = 1 :=
+  (checkMonotone_sound generated_checkMonotone).1 reach r hr h1
+
+/-- Every clear, Light Orb, spend, and Steam achievement flag stays binary (`0` or `1`)
+across all reachable states from any name mode. -/
+theorem progress_binary {names : NameMode} {s : State} (reach : Reachable Generated.program {names} s)
+    {r : Slot} (hr : isMonotoneSlot r = true) :
+    s.regs.read r = 0 ∨ s.regs.read r = 1 :=
+  (checkMonotone_sound generated_checkMonotone).2 names reach r hr
+
+/-- Universal Steam achievement bounds across ALL reachable states of CLANNAD
+(any name mode, any interrupts, any re-entries): `0 ≤ G[123] ≤ 21` and
+`ACH_SCENARIO_CLEAR` (`G[102]`) can only be `1` when `G[123] = 21`. -/
+theorem achievements_bounds {names : NameMode} {s : State}
+    (reach : Reachable Generated.program {names} s) :
+    0 ≤ s.regs.read ⟨.g, 123⟩ ∧ s.regs.read ⟨.g, 123⟩ ≤ 21 ∧
+    (s.regs.read ⟨.g, 102⟩ = 1 → s.regs.read ⟨.g, 123⟩ = 21) := by
+  have hinv := checkAchievements_sound generated_checkAchievements names reach
+  have hbin : ∀ f ∈ ach21Flags, s.regs.read ⟨.g, f⟩ = 0 ∨ s.regs.read ⟨.g, f⟩ = 1 :=
+    fun f hf => progress_binary reach (ach21Flags_subset_monotone f hf)
+  have hsum := flagSum_bounds hbin
+  have hlen : Int.ofNat ach21Flags.length = 21 := rfl
+  rw [hlen] at hsum
+  have heq := hinv.eq
+  have hnn := hinv.nonneg
+  by_cases hp : isAchPending s.cursor = true
+  · simp only [hp, ↓reduceIte] at heq
+    exact ⟨hnn, by omega, hinv.platImp⟩
+  · simp only [hp, ↓reduceIte, Int.add_zero] at heq
+    exact ⟨hnn, by omega, hinv.platImp⟩
+
+/-- Universal Steam achievement conservation and Platinum biconditional at every
+reachable title state (`s.cursor = none`): `G[123]` equals the exact sum of the
+21 other Steam achievements, and `ACH_SCENARIO_CLEAR` (`G[102] = 1`) holds if and
+only if all 21 other achievements are unlocked (`G[123] = 21`). -/
+theorem achievements_conservation {names : NameMode} {s : State}
+    (reach : Reachable Generated.program {names} s) (atTitle : s.cursor = none) :
+    s.regs.read ⟨.g, 123⟩ = flagSum ach21Flags s.regs ∧
+    0 ≤ s.regs.read ⟨.g, 123⟩ ∧ s.regs.read ⟨.g, 123⟩ ≤ 21 ∧
+    (s.regs.read ⟨.g, 102⟩ = 1 ↔ s.regs.read ⟨.g, 123⟩ = 21) := by
+  have hinv := checkAchievements_sound generated_checkAchievements names reach
+  have hbin : ∀ f ∈ ach21Flags, s.regs.read ⟨.g, f⟩ = 0 ∨ s.regs.read ⟨.g, f⟩ = 1 :=
+    fun f hf => progress_binary reach (ach21Flags_subset_monotone f hf)
+  have hsum := flagSum_bounds hbin
+  have hlen : Int.ofNat ach21Flags.length = 21 := rfl
+  rw [hlen] at hsum
+  have heq := hinv.eq
+  simp only [atTitle, isAchPending, Bool.false_eq_true, ↓reduceIte, Int.add_zero] at heq
+  refine ⟨heq, by omega, by omega, hinv.platImp, ?_⟩
+  exact hinv.platComplete (by simp [atTitle, isAchPending]) (by simp [atTitle, isPlatPending])
+
+theorem lightOrbs_bounds {names : NameMode} {s : State}
+    (reach : Reachable Generated.program {names} s) :
+    0 ≤ s.regs.read ⟨.g, 0⟩ ∧ s.regs.read ⟨.g, 0⟩ ≤ 13 ∧
+    (s.regs.read ⟨.g, 32⟩ = 1 → s.regs.read ⟨.g, 2⟩ = 1) ∧
+    (s.regs.read ⟨.g, 33⟩ = 1 → s.regs.read ⟨.g, 32⟩ = 1) ∧
+    (s.regs.read ⟨.g, 10⟩ = 1 → s.regs.read ⟨.g, 32⟩ = 1) ∧
+    (s.regs.read ⟨.g, 0⟩ = 13 → s.regs.read ⟨.g, 32⟩ = 1 ∧ orbPending s.cursor = 0) :=
+  lightOrbs_bounds_gen generated_checkLightOrbs reach
+
+/-- Universal Light Orb algebraic conservation law at every reachable title state
+(`s.cursor = none`): `G[0]` equals the exact sum of the 14 orb source flags minus
+the Fuko wish spend flag `G[32]`. -/
+theorem lightOrbs_conservation {names : NameMode} {s : State}
+    (reach : Reachable Generated.program {names} s) (atTitle : s.cursor = none) :
+    s.regs.read ⟨.g, 0⟩ = flagSum orbFlags s.regs - s.regs.read ⟨.g, 32⟩ ∧
+    0 ≤ s.regs.read ⟨.g, 0⟩ ∧ s.regs.read ⟨.g, 0⟩ ≤ 13 := by
+  have hinv := checkLightOrbs_sound generated_checkLightOrbs names reach
+  have hbd := lightOrbs_bounds reach
+  have heq := hinv.eq
+  have hp0 : orbPending s.cursor = 0 := by rw [atTitle]; rfl
+  rw [hp0, Int.add_zero] at heq
+  exact ⟨heq, hbd.1, hbd.2.1⟩
+
+/-- Permanence of 13 Light Orbs: once a player holds all 13 Light Orbs (`G[0] = 13`),
+every future reachable state (across all routes, interrupts, and re-entries) still
+holds all 13 Light Orbs. -/
+theorem thirteen_orbs_permanent {names : NameMode} {s t : State}
+    (reachS : Reachable Generated.program {names} s)
+    (reachST : Reachable Generated.program s t)
+    (h13 : s.regs.read ⟨.g, 0⟩ = 13) :
+    t.regs.read ⟨.g, 0⟩ = 13 :=
+  thirteen_orbs_permanent_gen generated_checkLightOrbs reachS reachST h13
 
 /-- Universal All-Lights prerequisite: earning the `ACH_ALL_LIGHTS` achievement (`G[115] = 1`)
 requires holding all 13 Light Orbs (`G[0] = 13`) in EVERY reachable state. -/
