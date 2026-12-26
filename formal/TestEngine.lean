@@ -535,6 +535,32 @@ private def formulaForkTests (c : Verify.Catalog) : Test Unit := do
   let redirect := flat (sc.code.set! 4326 {ins with op := .test e (dst+1)})
   expect (rejected redirect gate) "empty corpus hid a changed VM branch destination"
 
+private def quizTests (c : Verify.Catalog) (table : Guide.Menus) : Test Unit := do
+  let rows := fun p catalog menus =>
+    (Verify.menuAvailabilityFindings p catalog menus {}).filter fun row =>
+      row.kind == "hiddenMenu" && row.id == "shrinkingQuiz"
+  let rejected := fun p catalog menus => (rows p catalog menus).map (·.status) == #["ERROR"]
+  expect (rows program c table).isEmpty "quiz certificate needs no corpus"
+  let some owner := c.nodes["misae_0020"]? | throw "missing quiz"
+  let some q := owner.shrinkingQuiz | throw "missing quiz specification"
+  for bad in [{q with goodEnding := q.badEnding, badEnding := q.goodEnding},
+      {q with winningChoices := q.winningChoices.set! 0 q.wrongChoices[0]!},
+      {q with wrongChoices := q.wrongChoices.set! 0 q.wrongChoices[1]!}] do
+    let nodes := c.nodes.insert owner.id {owner with shrinkingQuiz := some bad}
+    expect (rejected program {c with nodes} table) "empty corpus accepted a forged quiz binding"
+  let hidden := table.hidden.filter (·.scriptMenuId != "7500:1552")
+  expect (rejected program c {table with hidden}) "empty corpus accepted missing hidden prompt"
+  -- A stale win bit, a diverted third question, an early award, a broken
+  -- helper return and a wrong ending can all leave the menu inventory intact.
+  for (sc,pc,op) in [(7500,415,Op.set ⟨.f,636⟩ (.lit 1)), (7500,560,.go 578),
+      (7500,1486,.set ⟨.g,13⟩ (.lit 1)), (9600,8,.returnmenu),
+      (7500,1455,.test (.bin .eq (.read ⟨.f,636⟩) (.lit 1)) 1490)] do
+    let some scene := program.findScene? sc | throw "missing quiz scene"
+    let code := scene.code.set! pc {scene.code[pc]! with op}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sc then {scene with stream := .flat code} else s}
+    expect (rejected mutant c table) s!"empty corpus accepted quiz mutant {sc}:{pc}"
+
 private def menuPartitionTests (book : Array Guide.Section) (c : Verify.Catalog)
     (table : Guide.Menus) : Test Unit := do
   let rejected := fun p catalog menus =>
@@ -750,6 +776,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   castDispatchTests c table
   eventGrantTests c
   graduationTests c sections
+  quizTests c table
   menuPartitionTests sections c table
   endingBindingTests c sections table
   endingReturnTests c sections table
