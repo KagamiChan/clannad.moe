@@ -1,5 +1,6 @@
 import Clannad.AutoDag
 import Clannad.SaveProgress
+import Clannad.SchoolArchive
 import Clannad.Verify.Task
 
 namespace Clannad.Verify
@@ -814,8 +815,9 @@ private def verifySchoolEnding (p : Program) (c : Catalog) (db : Corpus)
     invalidSave s!"{ending} does not set G[{school.requires}]"
   let #[entry] := p.entries.filter fun e => exprReadsSlot p.mode e.guard
     | invalidSave "expected one mode-gated title entry"
-  let flags := school.records.flatMap fun r => r.answers.flatMap fun a =>
-    a.flags ++ a.require.getD #[] ++ a.absent.getD #[]
+  unless SchoolArchive.check p school site.cursor entry.guard do
+    invalidSave "School Life overwrite policy or AFTER STORY archive transfer disagrees with the VM"
+  let flags := SchoolArchive.fields school
   let mut auto := 0
   let mut prompt := 0
   for path in db.atSite site.cursor do

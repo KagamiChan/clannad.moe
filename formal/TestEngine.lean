@@ -252,6 +252,30 @@ private def guideReloadTest : IO Unit := IO.FS.withTempDir fun dir => do
   if (← (loadGuide dir).toBaseIO).isOk then
     throw (IO.userError "guide loader accepted reordered event marks")
 
+private def schoolArchiveTests (c : Verify.Catalog) (data : Guide.SaveData) : Test Unit := do
+  let school := data.bindings.school
+  let status := fun p spec =>
+    let d := {data with bindings := {data.bindings with school := spec}}
+    ((Verify.saveBindingsFindings p c d {}).filter (·.id == "school/overwrite")).map (·.status)
+  -- The universal check does not replace either reachability witness.
+  expect (status program school == #["EVIDENCE_GAP"]) "school archive baseline"
+  expect (status program {school with overwriteAnswer := !school.overwriteAnswer} == #["ERROR"])
+    "empty corpus accepted an inverted overwrite answer"
+  let records := school.records.map fun r => {r with answers := r.answers.map fun a =>
+    {a with flags := a.flags.map fun i => if i == 56 then 55 else i}}
+  expect (status program {school with records} == #["ERROR"])
+    "empty corpus accepted a missing school field"
+
+  -- Keep every destination and the final history marker intact. A shape
+  -- check alone cannot tell a copy from the wrong source on either leg.
+  for (sid,pc,op) in [(6514,351,Op.set ⟨.g,51⟩ (.read ⟨.f,31⟩)),
+      (6800,0,.set ⟨.f,29⟩ (.read ⟨.g,52⟩)), (6514,350,.go 351)] do
+    let some sc := program.findScene? sid | throw "missing archive scene"
+    let code := sc.code.set! pc {sc.code[pc]! with op}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sid then {sc with stream := .flat code} else s}
+    expect (status mutant school == #["ERROR"]) s!"empty corpus accepted archive mutant {sid}:{pc}"
+
 private def saveProgressTests (c : Verify.Catalog) (data : Guide.SaveData) : Test Unit := do
   let clears := data.bindings.clears
   let achs := data.achievements
@@ -607,6 +631,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   endingBindingTests c sections table
   endingReturnTests c sections table
   saveProgressTests c data
+  schoolArchiveTests c data
   skipCutTests sections c skipCauses
   skipArmTests sections c skipCauses
   persistentAwardTests c sections

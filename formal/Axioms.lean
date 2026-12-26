@@ -8,6 +8,7 @@ import Clannad
 import Clannad.Report
 import Clannad.Certificate
 import Clannad.SaveProgress
+import Clannad.SchoolArchive
 import Clannad.SkipCut
 import Clannad.AfterStory
 import Kanon.Catalog
@@ -56,6 +57,8 @@ run_cmd do
     ``Clannad.Verify.Progress.refutes_sound,
     ``Clannad.Verify.SaveProgress.checkOrbs_sound,
     ``Clannad.Verify.SaveProgress.checkAggregate_sound,
+    ``Clannad.Verify.SchoolArchive.save_sound,
+    ``Clannad.Verify.SchoolArchive.restore_sound,
     ``Clannad.Verify.Planner.checkAfterGates_iff,
     ``Clannad.Verify.Planner.checkDirectFork_sound,
     ``Clannad.Verify.Planner.guardChain_sound,
