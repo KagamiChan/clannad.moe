@@ -262,31 +262,34 @@ def FastState.enter (s : FastState) (p : Program) (i : Nat) : Option FastState :
   guard (s.regs.eval entry.guard != 0)
   return {cursor := some ⟨entry.scene,0⟩,regs := s.regs.persistent,names := s.names}
 
+/-- An assignment is total. Pass ownership of the dense arrays to the write
+after observing the old value, without keeping a rollback snapshot. -/
+@[inline] private def FastState.writeNext (s : FastState) (pos : Cursor) (slot : Slot) (value : Int) : FastState :=
+  {s with cursor := some {pos with pc := pos.pc+1}, regs := s.regs.write slot value}
+
 /-- Execute a fetched instruction on search registers. Evidence returned to callers
 is still checked by the ordinary list-store semantics. -/
 def FastState.execute (s : FastState) (p : Program) (pos : Cursor) (op : Op) (a : Action) : Option FastState := do
-  let next := {pos with pc := pos.pc+1}
-  let advance := {s with cursor := some next}
-  let write := fun slot value => {advance with regs := s.regs.write slot value}
   match op,a with
-  | .set slot expr,.advance => return write slot (s.regs.eval expr)
-  | .test expr pc,.advance => return if s.regs.eval expr != 0 then advance else {s with cursor := some {pos with pc}}
+  | .set slot expr,.advance => return s.writeNext pos slot (s.regs.eval expr)
+  | .test expr pc,.advance =>
+    return {s with cursor := some {pos with pc := if s.regs.eval expr != 0 then pos.pc+1 else pc}}
   | .go pc,.advance => return {s with cursor := some {pos with pc}}
   | .jump id pc,.advance => return {s with cursor := some ⟨id,pc⟩}
-  | .call id pc,.advance => return {s with cursor := some ⟨id,pc⟩,stack := next::s.stack}
+  | .call id pc,.advance => return {s with cursor := some ⟨id,pc⟩,stack := {pos with pc := pos.pc+1}::s.stack}
   | .ret,.advance => match s.stack with
     | [] => return s.title p
     | dest::rest => return {s with cursor := some dest,stack := rest}
   | .returnmenu,.advance => return s.title p
   | .nar _,.interrupt | .menu ..,.interrupt => guard s.syscomEnabled; return s.title p
-  | .menu slot options,.choose i => guard (i < options.size); return write slot i
-  | .syscom on,.advance => return {advance with syscomEnabled := on}
-  | .nar _,.advance | .event _,.advance => return advance
-  | .dialog slot,.answer b => return write slot (truth b)
+  | .menu slot options,.choose i => guard (i < options.size); return s.writeNext pos slot i
+  | .syscom on,.advance => return {s with cursor := some {pos with pc := pos.pc+1}, syscomEnabled := on}
+  | .nar _,.advance | .event _,.advance => return {s with cursor := some {pos with pc := pos.pc+1}}
+  | .dialog slot,.answer b => return s.writeNext pos slot (truth b)
   | .nameCheck slot i defaultValue,.advance =>
     match s.names with
-    | .steamDefault => return write slot (truth defaultValue)
-    | .custom profile => return write slot (truth ((← p.nameProfiles[profile]?).testBit i))
+    | .steamDefault => return s.writeNext pos slot (truth defaultValue)
+    | .custom profile => return s.writeNext pos slot (truth ((← p.nameProfiles[profile]?).testBit i))
   | _,_ => none
 
 end Clannad.Solver

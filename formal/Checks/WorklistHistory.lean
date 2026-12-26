@@ -274,6 +274,15 @@ private def slicedHistoryTest : IO Unit := do
     #[] {} prefixes
   unless hit.map (·.1.moves) == some (push b.moves (.choose 0)) && diag.checkerRejections > 0 do
     throw (IO.userError "cached rejection hid the later witness with identical registers")
+  let skip := {task with
+    forbiddenMenus := [⟨1,0⟩]
+    acceptsFrom := none
+    accepts := fun cert => cert.actions == [.choose 0]}
+  let blocked := {roots[0]! with memory := {current := [(start.state,0)]}}
+  let points := ({} : Std.HashMap _ _).insert goal.cursor #[blocked, roots[1]!]
+  let (_, surviving, _) := solvePending p graph ret {task := skip} points #[]
+  unless surviving.map (·.1.moves) == some (push b.moves (.choose 0)) do
+    throw (IO.userError "partial checkpoint memory was confused with a recorded forbidden visit")
   let relevant := Std.HashSet.ofList [Cursor.mk 1 0]
   unless findPrepared p graph ret #[goal] slices #[start] 100 accept relevant matches .found .. do
     throw (IO.userError "slice merged a relevant choice before its guard")
@@ -761,7 +770,8 @@ def checkTitleStatePerPlanRetirement : IO Unit := do
   let title : Path := { state := {}, moves := [] }
   let key := titleKeyState p title.state
   -- Round 1: plan 0 exhausts key and retires (0, key); plan 1 hits limit with rem < 192 and does not retire.
-  let (entry1, found1, diag1) := solvePending p graph ret { task } points #[title]
+  let owner : Pending := {task, owned := some #[{}, {}]}
+  let (entry1, found1, diag1) := solvePending p graph ret owner points #[title]
   unless found1.isNone do
     throw (IO.userError "perPlanRetirement unexpectedly found a witness")
   unless entry1.searchedPlanStates.contains (0, key) && !entry1.searchedPlanStates.contains (1, key) do
@@ -821,10 +831,21 @@ private def checkSuffixClasses : IO Unit := do
   unless miss.completions.isEmpty && hit.completions.size == 1 do
     throw (IO.userError "a cached miss masked a guard-changing input")
   let changed := {enabled with regs := (untouched,7) :: enabled.regs}
-  let (shared, next) := collect changed 10 cache
+  let (shared, next) := collect changed 9 cache
   let count := fun (cs : SuffixClasses) => cs.fold (fun n _ cases => n + cases.size) 0
   unless count next == count cache && shared.completions.size == 1 do
     throw (IO.userError "an untouched register split the suffix class")
+  -- A deterministic stretch can run out of pops with no branch expansions.
+  let long := Scene.mk 3 #[] (.flat ((Array.mkArray 70 ⟨1,.syscom true⟩).push ⟨2,.returnmenu⟩))
+  let program := Program.mk [long] #[⟨1,3,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  let last := {goal with cursor := ⟨3,69⟩}
+  let graph := buildGraph program #[last]
+  let back := graph.returnDistances
+  let query := collectByClass program graph back #[last] (prepare graph back #[last]) {} {}
+  let (full, seen) := query 2 {}
+  let (short, _) := query 0 seen
+  unless full.exhausted && full.completions.size == 1 && short.hitPoppedLimit && short.completions.isEmpty do
+    throw (IO.userError "a cached suffix crossed the smaller pop limit")
   let comp := shared.completions[0]!
   unless replay p changed (expand comp.moves) == some comp.endState &&
       comp.endState.regs == [(⟨.f,0⟩,4),(untouched,7),(guardSlot,1)] do
@@ -853,7 +874,7 @@ def checkSharedSuffixCacheAcrossTasks : IO Unit := do
   let goals := #[goal]
   let slices := prepare graph ret goals
   let report := collectTitleSuffixes p graph ret goals slices key 192 {}
-  let cacheKey : SharedSuffixKey := ⟨goals, [], key⟩
+  let cacheKey : SharedSuffixKey := ⟨goals, ⟨[],[]⟩, key⟩
   let sharedCache : SharedSuffixCache := ({} : SharedSuffixCache).insert cacheKey report
   let taskReject : Task := {
     key := ("test", "sharedReject")
@@ -868,6 +889,11 @@ def checkSharedSuffixCacheAcrossTasks : IO Unit := do
     accepts := fun cert => cert.actions == [.choose 1]
     acceptsFrom := some fun _ _ actions _ => actions == [.choose 1]
     titleStateOnly := true }
+  let blocked := {taskAccept with forbiddenMenus := [goal.cursor]}
+  let (_, leaked, _) :=
+    solvePending p graph ret {task := blocked} {} #[title] {} {} sharedCache guardMask
+  unless leaked.isNone do
+    throw (IO.userError "an unrestricted suffix leaked into a menu absence search")
   let (eReject, fReject, dReject) :=
     solvePending p graph ret { task := taskReject } {} #[title] {} {} sharedCache guardMask
   unless fReject.isNone && dReject.checkerRejections == 1 && eReject.cached title (titleKeyStateWithMask guardMask) do

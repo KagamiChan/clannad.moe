@@ -143,12 +143,20 @@ def slice (g : Graph) (ret : Array Nat) (target : Nat) (after : RegMask := RegMa
   let size := g.nodes.size
   let inf := size+1
   let dist := distances g #[target]
-  let mut reps := (Array.range (size+2))
+  let mut reps := Array.mkArray (size+2) size
   let mut live := Array.mkArray (size+2) RegMask.empty
   let mut relevant := Array.mkArray size false
   let mut callerMask := RegMask.empty
-  let mut queue := (Array.range size).reverse
-  let mut queued := Array.mkArray size true
+  -- Outside both reverse cones every successor is dead too. Give those
+  -- vertices the sink representative without scheduling their transfers.
+  let mut queue := #[]
+  let mut queued := Array.mkArray size false
+  for k in [:size] do
+    let i := size - 1 - k
+    if dist[i]! != inf || ret[i]! != inf then
+      reps := reps.set! i i
+      queue := queue.push i
+      queued := queued.set! i true
   let mut head := 0
   while head < queue.size do
     let i := queue[head]!
@@ -162,9 +170,6 @@ def slice (g : Graph) (ret : Array Nat) (target : Nat) (after : RegMask := RegMa
     if i == target then
       rep := i
       mask := after
-    else if dist[i]! == inf && ret[i]! == inf then
-      rep := size
-      mask := RegMask.empty
     else
       match n.ins.op with
       | .ret => rep := inf; mask := callerMask
@@ -354,6 +359,7 @@ and grafted onto every prefix sharing that title state. -/
 structure SuffixSearchReport where
   /-- Title slots touched on any explored branch, including rejected paths. -/
   footprint : RegMask := {}
+  popped : Nat := 0
   completions : Array SuffixCompletion := #[]
   exhausted : Bool := false
   hitExpandedLimit : Bool := false
@@ -568,7 +574,7 @@ All initial roots share one budget; roots are consumed in order. -/
 def searchSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Observation)
     (slices : Array Slice) (starts : Array Path) (budget : Nat)
     (accept : Path → Path → Nat → Bool := fun _ _ _ => true)
-    (historySites : Std.HashSet Cursor := {}) : SearchReport := Id.run do
+    (historySites : Std.HashSet Cursor := {}) (forbiddenMenus : List Cursor := []) : SearchReport := Id.run do
   -- A rejection can depend on the full witness prefix, even at identical states.
   let mut rejected := Array.mkArray starts.size false
   if slices.size != goals.size then
@@ -608,6 +614,10 @@ def searchSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Obse
     let n := g.nodes[id]!
     let goal := goals[stage]!
     let atGoal := n.pos == goal.cursor
+    -- A search only enters at its root. After choosing here the visit
+    -- persists until the end of this run, regardless of the answer.
+    if n.ins.op matches .menu .. then
+      if forbiddenMenus.contains n.pos then continue
     let actions := match n.ins.op with
       | .menu _ choices =>
         if sl.considers[id]! || atGoal || historySites.contains n.pos then (List.range choices.size).map Action.choose else [.choose 0]
@@ -675,7 +685,7 @@ checker, so callers can cache and graft completions across all prefixes sharing
 `titleState`. -/
 def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Observation)
     (slices : Array Slice) (titleState : State) (budget : Nat)
-    (historySites : Std.HashSet Cursor := {}) : SuffixSearchReport := Id.run do
+    (historySites : Std.HashSet Cursor := {}) (forbiddenMenus : List Cursor := []) : SuffixSearchReport := Id.run do
   if slices.size != goals.size then
     return { missingGoal := true, goalCount := goals.size }
   let mut pending : List SuffixNode := [(FastPath.ofPath {state := titleState} g.slots, 0, 0, true, ([] : List (Cursor × Nat)), RegMask.empty)]
@@ -693,7 +703,7 @@ def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Ar
     popped := popped + 1
     if popped > (budget + 1) * 64 then
       return {
-        footprint, completions
+        footprint, completions, popped
         exhausted := false
         hitPoppedLimit := true
         goalCount := goals.size
@@ -717,6 +727,10 @@ def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Ar
     let n := g.nodes[id]!
     let goal := goals[stage]!
     let atGoal := n.pos == goal.cursor
+    -- A search only enters at its root. After choosing here the visit
+    -- persists until the end of this run, regardless of the answer.
+    if n.ins.op matches .menu .. then
+      if forbiddenMenus.contains n.pos then continue
     let actions := match n.ins.op with
       | .menu _ choices =>
         if sl.considers[id]! || atGoal || historySites.contains n.pos then
@@ -731,7 +745,7 @@ def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Ar
       expanded := expanded + 1
       if expanded > budget then
         return {
-          footprint, completions
+          footprint, completions, popped
           exhausted := false
           hitExpandedLimit := true
           goalCount := goals.size
@@ -757,7 +771,7 @@ def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Ar
     | _ =>
       pending := expandSuffixBranch p g ret sl n goal historySites stage cut visits written path actions pending
   return {
-    footprint, completions
+    footprint, completions, popped
     exhausted := true
     goalCount := goals.size
     furthest
@@ -836,11 +850,13 @@ def findPath (p : Program) (g : Graph) (start : Path) (goals : Array Observation
 Prefer nearby input sites that control the target slice. Distinct concrete
 prefixes survive ranking even when their registers have converged. -/
 def predecessorSeeds {α : Type} (g : Graph) (ret : Array Nat) (sl : Slice) (goal : Observation)
-    (pool : Std.HashMap Cursor (Array α)) (titles : Array Path) (pathOf : α → Path) : Array Path := Id.run do
+    (pool : Std.HashMap Cursor (Array α)) (titles : Array Path) (pathOf : α → Path)
+    (eligible : α → Bool := fun _ => true) : Array Path := Id.run do
   let mut ranked := #[]
   let mut later := #[]
   let mut exact := #[]
   for point in pool[goal.cursor]?.getD #[] do
+    unless eligible point do continue
     let path := pathOf point
     if goal.matches path.state (goal.action.getD .advance) then exact := exact.push path
     else later := later.push path
@@ -852,6 +868,7 @@ def predecessorSeeds {α : Type} (g : Graph) (ret : Array Nat) (sl : Slice) (goa
     -- Revisit converged prefixes afterwards, since the checker can inspect history.
     let mut variants : Std.HashSet (List Cursor × List (Nat × Int)) := {}
     for point in points do
+      unless eligible point do continue
       let path := pathOf point
       let distance := closer g sl ret i path.state.stack
       if distance > g.nodes.size then continue

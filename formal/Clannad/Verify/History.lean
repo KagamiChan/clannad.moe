@@ -313,6 +313,25 @@ private def conditionWriterTasks (p : Program) (c : Catalog) (n : Guide.Node)
             titleStateOnly := slot.bank != .g && writer.transfer.isNone }
   return work
 
+/-- Every answer at an unscoped site is a visit under `lastVisit`.
+A scoped menu can be the wrong occurrence, so keep it in the search. -/
+private def unconditionalMenus (opts : Array Observation) :
+    {sites : List Cursor // ∀ pos ∈ sites, ∀ (mem : MenuVisits) (s : State) (i : Nat),
+      (s,i) ∈ mem → s.cursor = some pos → lastVisit opts mem ≠ none} :=
+  ⟨opts.toList.filterMap fun o =>
+    if o.scope.isNone && o.branch.isNone then some o.cursor else none, by
+    intro pos hp mem s i visit cur absent
+    obtain ⟨o, ho, eq⟩ := List.mem_filterMap.mp hp
+    split at eq
+    · rename_i h
+      simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h
+      obtain ⟨scope, branch⟩ := h
+      obtain ⟨k,hk,rfl⟩ := Array.getElem_of_mem (Array.mem_toList.mp ho)
+      apply List.find?_eq_none.mp absent (s,i) visit
+      refine Array.any_eq_true.mpr ⟨k,hk,?_⟩
+      simp [Observation.matches, cur, (Option.some.inj eq), scope, branch]
+    · contradiction⟩
+
 /-- A sibling choice is accepted only when its option and the sibling option
 fork the shared physical test under one tape. The skip task is separate. -/
 private def siblingTasks (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Node) :
@@ -341,6 +360,7 @@ private def siblingTasks (p : Program) (c : Catalog) (ch : Guide.Section) (n : G
     work := work.push {
       key := ("includesSkipped",n.id)
       plans := skipPlans
+      forbiddenMenus := (unconditionalMenus opts).val
       covered := fun db => siblingSkipCovered p c ch n db.atSite
       accepts := siblingSkipCheck p c ch n
       acceptsFrom := some fun names start actions target =>
@@ -470,6 +490,7 @@ def historyTasks (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Nod
         accepts := check
         acceptsFrom := acceptsFrom
         rejectsAtGuard := if saved && !skip then some (refuteSavedChoice opts) else none
+        forbiddenMenus := if skip && !saved then (unconditionalMenus opts).val else []
         historySites := Std.HashSet.ofList ((opts ++ (excludedOptions c n).flatten).toList.map (·.cursor))
         indexed := some fun db => Id.run do
           let mut hits := #[]

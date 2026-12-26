@@ -74,11 +74,19 @@ menu can loop forever (e.g. basketball recruitment). This is a candidate
 generator only: both arms are checked again against the same completed tape. -/
 def completeTape (p : Program) (start : State) (recorded : InputTape)
     (pivot : Option Cursor := none) : InputTape := Id.run do
+  -- Narration consumes fuel but never reads the input tape.
   let mut tape := recorded
   let mut counts : VisitCounts := {}
   let mut s := start
-  for _ in [:100000] do
+  let mut remaining := 100000
+  while remaining > 0 do
     let some pos := s.cursor | break
+    let room := min remaining (p.narrationRoom pos)
+    if room > 0 then
+      s := s.afterNarrations pos room
+      remaining := remaining - room
+      continue
+    remaining := remaining - 1
     if let some (.menu _ opts) := (p.fetch pos).map Instr.op then
       let entries := tape[pos]?.getD #[]
       let n := counts[pos]?.getD 0
@@ -744,9 +752,17 @@ private def runToGraduationStart (p : Program) (c : Catalog) (tape : InputTape) 
     Option State := Id.run do
   let mut counts : VisitCounts := {}
   let mut s := sInit
-  for _ in [:100000] do
+  let starts := (sitesFor c graduationStart).map (·.site)
+  let mut remaining := 100000
+  while remaining > 0 do
     if matchesCard c graduationStart s .advance {} then return some s
     let some pos := s.cursor | return none
+    let room := starts.foldl (fun n site => PackedReplay.before pos site.cursor n) (min remaining (p.narrationRoom pos))
+    if room > 0 then
+      s := s.afterNarrations pos room
+      remaining := remaining - room
+      continue
+    remaining := remaining - 1
     let some (act, next) := inputAt p tape counts pos | return none
     let some t := transition p s act | return none
     counts := next
@@ -758,10 +774,17 @@ private def runSchoolToTransferTitle (p : Program) (tape : InputTape) (sInit : S
   let mut counts : VisitCounts := {}
   let mut s := sInit
   let mut transferred := false
-  for _ in [:100000] do
+  let mut remaining := 100000
+  while remaining > 0 do
     match s.cursor with
     | none => return if transferred then some s else none
     | some pos =>
+      let room := min remaining (p.narrationRoom pos)
+      if room > 0 then
+        s := s.afterNarrations pos room
+        remaining := remaining - room
+        continue
+      remaining := remaining - 1
       if schoolTransfer p pos true then transferred := true
       let some (act, next) := inputAt p tape counts pos | return none
       let some t := transition p s act | return none
@@ -1000,8 +1023,15 @@ private def comboBypass (p : Program) (c : Catalog) (claim : OptionGroupClaim)
       let mut counts : VisitCounts := {}
       let mut state := fromVia
       let mut choices := recordChoice p mem before a
-      for _ in [:100000] do
+      let mut remaining := 100000
+      while remaining > 0 do
         let some here := state.cursor | break
+        let room := sites.foldl (fun n site => PackedReplay.before here site.cursor n) (min remaining (p.narrationRoom here))
+        if room > 0 then
+          state := state.afterNarrations here room
+          remaining := remaining - room
+          continue
+        remaining := remaining - 1
         let some (answer, next) := inputAt p tape counts here | break
         let mut act := answer
         if let .choose orig := answer then
