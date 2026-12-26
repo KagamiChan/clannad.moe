@@ -81,13 +81,14 @@ def collect (p : Program) (g : Graph) (q : Spec) (c : Cursor) : Option (List Poi
   let goals := #[g.vertex c]
   let live := predecessors g goals
   guard (q.watch.all (shape p) && mask g goals live)
-  let fuel := if q.watch.length ≥ 4 then 400000 else if q.watch.length ≥ 2 then 95000 else 42000
+  let fuel := if q.watch.length ≥ 4 then 400000
+    else if q.keys.length ≥ 3 || q.watch.length ≥ 2 then 110000 else 42000
   walk g q live (g.vertex c) fuel (roots g p q) {} []
 
 theorem collect_sound {p g q c rows s m} (vm : layout p g)
     (ok : collect p g q c = some rows) (pre : Prefix p s m) (pos : s.cursor = some c) :
     ∃ x ∈ rows, RouteExclusion.Agree x.vs s.regs ∧ HistoryOK q x.history m.current ∧
-      x.stack.head? = s.stack.head?.map g.vertex := by
+      x.stack = s.stack.map g.vertex := by
   obtain ⟨e,he,r,n,h⟩ := pre
   simp only [collect,Option.bind_eq_bind,Option.bind_eq_some,replay_guard,Bool.and_eq_true] at ok
   obtain ⟨_,⟨sh,maskOK⟩,w⟩ := ok
@@ -113,7 +114,7 @@ theorem collect_sound {p g q c rows s m} (vm : layout p g)
   · rcases cl x px with no|off|good
     · simp at no
     · exact (hot (inactive mx off)).elim
-    exact ⟨x,good.2.1 (by simpa [pos] using mx.1),mx.2.2.1,mx.2.2.2.1,by simp [mx.2.1]⟩
+    exact ⟨x,good.2.1 (by simpa [pos] using mx.1),mx.2.2.1,mx.2.2.2.1,mx.2.1⟩
   exact (hot d).elim
 
 /-- Last-answer queries include both the positive prior and every
@@ -121,8 +122,11 @@ exclusion. Only the current history bank can be projected. -/
 private def asks (z : CardSite) :=
   (z.prior.toList.map (·,z.skipped)) ++ z.excludedChoices.toList.map (·,false)
 
+/-- The inert history watcher must be attached to a menu even when
+the card displaying its answer sits on a return or an assignment. -/
 private def watchAt (c : Cursor) (a : Array Observation × Bool) : CardSite :=
-  {id := "",site := {cursor := c,action := some .interrupt},prior := some a.1,skipped := a.2}
+  {id := "",site := {cursor := (a.1[0]?.map (·.cursor)).getD c,action := some .interrupt},
+   prior := some a.1,skipped := a.2}
 
 private def unique {α} [DecidableEq α] (xs : List α) : List α :=
   xs.foldr (fun a ys => if ys.contains a then ys else a::ys) []
@@ -148,6 +152,83 @@ route, and F145 latches the result of the final test. The preceding
 menus distinguish the F136 paths before writing F146 or F147. -/
 def extra : Cursor → List Nat
   | ⟨4421,557⟩ => [410,11,9]
+  -- Live-in slices for intervening tests and prior menu guards. F213–215
+  -- distinguish consecutive days, F320 selects the transfer through 7600,
+  -- and F610 distinguishes the 7100 detour before the Kotomi questions.
+  | ⟨415,214⟩ | ⟨415,373⟩ => [1109,1110]
+  | ⟨416,177⟩ => [201,204,401,400,3,1,803,200]
+  | ⟨416,190⟩ => [201,204,1109,1110]
+  | ⟨417,99⟩ => [203,205,301,206,207,225,3,201,204]
+  | ⟨418,168⟩ => [130,404]
+  | ⟨419,107⟩ | ⟨419,199⟩ => [405,403,3,300,9]
+  | ⟨419,129⟩ => [1110,1090,211]
+  | ⟨420,8⟩ => [9]
+  | ⟨421,80⟩ => [11,410,213,610]
+  | ⟨421,107⟩ | ⟨2421,137⟩ | ⟨2421,309⟩ => [11,213,10,610,9]
+  | ⟨421,151⟩ => [213,501,500,1110,503,11,9,610]
+  | ⟨421,187⟩ => [501,500]
+  | ⟨422,51⟩ => [214,213,11]
+  | ⟨422,103⟩ => [11,410,214,9,610,500,501,10,212,213,503]
+  | ⟨423,302⟩ | ⟨6423,461⟩ => [815,812,818,11,410,320,9]
+  | ⟨424,8⟩ | ⟨6424,15⟩ | ⟨7400,223⟩ => [9,11,410,128,17]
+  | ⟨424,66⟩ => [213,214,11,410,813]
+  | ⟨425,2⟩ => [838,839,8,843]
+  | ⟨425,73⟩ => [9,11,410,320,213,214,215,838,819]
+  | ⟨425,80⟩ => [838,320]
+  | ⟨425,724⟩ => [8,839,844]
+  | ⟨426,217⟩ => [9,11,410,128,17,314,512,513]
+  | ⟨426,228⟩ => [314,512,513]
+  | ⟨429,259⟩ => [845,846,847,848,849,850,851]
+  | ⟨1003,24⟩ => [410,11,132,106,110,214,213,9,320,128]
+  | ⟨1004,574⟩ => [218,214,208,16]
+  | ⟨1422,83⟩ => [11,410,214,814,128,213,215,320]
+  | ⟨1430,539⟩ => [105,124,125,136,139]
+  | ⟨2417,23⟩ => [203,205,301,206,207]
+  | ⟨2418,55⟩ | ⟨2418,175⟩ | ⟨1418,30⟩ | ⟨1418,136⟩ => [3,300,210]
+  | ⟨2418,271⟩ | ⟨2418,333⟩ | ⟨418,235⟩ | ⟨418,245⟩ | ⟨6418,265⟩ => [3,300,210,9]
+  | ⟨2419,41⟩ => [811]
+  | ⟨2422,113⟩ => [213,804,214,11]
+  | ⟨2422,528⟩ => [11,410,214,814,128,213,215,320]
+  | ⟨2424,234⟩ => [9,11,410,320,213,214,215,216,217,218]
+  | ⟨2424,236⟩ => [216,217,218,410]
+  | ⟨2506,483⟩ => [222,221]
+  | ⟨3421,9⟩ | ⟨2421,10⟩ | ⟨2421,12⟩ | ⟨421,39⟩ => [410,9,213,11,610]
+  | ⟨3424,541⟩ => [17,307,11,410,9]
+  | ⟨4423,210⟩ => [9,11,410,320,215]
+  | ⟨4504,9⟩ => [412]
+  | ⟨4505,86⟩ => [414]
+  | ⟨4508,136⟩ => [9,11,410,320,215,128,305,213,214,610]
+  | ⟨4511,207⟩ => [415]
+  | ⟨5422,15⟩ => [214,11,202]
+  | ⟨5424,494⟩ => [509]
+  | ⟨5430,883⟩ => [511,514,314,513,512,307,321]
+  | ⟨5430,1237⟩ => [514,511,314]
+  | ⟨6417,252⟩ => [203,808,3,807,301,809,205]
+  | ⟨6418,230⟩ => [9,3,300,210]
+  | ⟨6419,160⟩ => [1090,1096,1095,1094,1093]
+  | ⟨6422,37⟩ => [11,410,202,203,208,3]
+  | ⟨6422,445⟩ | ⟨422,102⟩ | ⟨5422,131⟩ | ⟨5422,276⟩ => [11,410,214]
+  | ⟨6422,969⟩ | ⟨422,215⟩ | ⟨422,252⟩ | ⟨422,322⟩ => [814,320,11,410,214]
+  | ⟨6425,428⟩ | ⟨425,83⟩ => [11,320,838]
+  | ⟨6426,210⟩ => [128]
+  | ⟨6426,493⟩ | ⟨6424,246⟩
+  | ⟨1423,310⟩ | ⟨6423,193⟩ | ⟨423,36⟩ | ⟨423,120⟩ | ⟨424,12⟩ => [9,11,410,320,213,214,215]
+  | ⟨6428,249⟩ => [825,824,823,822]
+  | ⟨6428,1093⟩ => [500]
+  | ⟨6428,1179⟩ => [21]
+  | ⟨6428,1356⟩ => [22]
+  | ⟨6429,3⟩ | ⟨6729,3⟩ | ⟨6429,4⟩ | ⟨6729,4⟩ | ⟨6427,3⟩ | ⟨6727,3⟩ => [410,11,17,18,27,9]
+  | ⟨6430,326⟩ => [610,830,829,833,831,826,827]
+  | ⟨6430,328⟩ => [610,830,829,833,831,826,827,832,17,18]
+  | ⟨6430,1757⟩ => [836,837,18,17,826,828,831,833,834]
+  | ⟨6444,152⟩ => [11,136,128,19,29]
+  | ⟨6511,70⟩ => [32]
+  | ⟨6728,24⟩ => [24,17,18,11]
+  | ⟨6729,7⟩ => [17,18,27]
+  | ⟨6800,5463⟩ => [35,36]
+  | ⟨6802,2590⟩ => [14,45]
+  | ⟨7500,416⟩ | ⟨7500,419⟩ | ⟨7500,422⟩ => [636,637]
+  | ⟨7600,88⟩ => [410,9,213,11,610,612]
   | ⟨7600,_⟩ => [612]
   | ⟨7100,_⟩ => [610]
   | ⟨6444,182⟩ => [11]
@@ -202,23 +283,23 @@ private theorem matches_eq {c xs z s x a m} (hz : z ∈ xs) (pos : s.cursor = so
     have eq := same os z.skipped (by simp [asks,h])
     exact congrArg (fun b => z.site.matches s a && allowsHistory z.excludedChoices m && b) eq
 
-abbrev Rows := List (Store × MenuVisits × Option Nat)
+abbrev Rows := List (Store × MenuVisits × List Nat)
 
 def samples (p : Program) (g : Graph) (idx : CardIndex) (c : Cursor) : Option Rows := do
   let xs := (← idx[c]?).toList
   let rows ← collect p g (query c xs) c
   guard (rows.all fun x => xs.all fun z => known c x z.site && !z.fromSave)
-  return rows.map fun x => (x.vs,x.history,x.stack.head?)
+  return rows.map fun x => (x.vs,x.history,x.stack)
 
 theorem samples_sound {p g idx c rows s m} (vm : layout p g)
     (ok : samples p g idx c = some rows) (pre : Prefix p s m) (pos : s.cursor = some c) (a : Action) :
     ∃ r ∈ rows, RouteExclusion.Agree r.1 s.regs ∧
       layers idx {cursor := some c,regs := r.1} a {current := r.2.1} = layers idx s a m ∧
-      r.2.2 = s.stack.head?.map g.vertex := by
+      r.2.2 = s.stack.map g.vertex := by
   simp only [samples,Option.bind_eq_bind,Option.bind_eq_some,replay_guard,Option.pure_def,Option.some.injEq] at ok
   obtain ⟨xs,h,ys,all,_,ready,rfl⟩ := ok
   obtain ⟨x,hx,agr,hist,top⟩ := collect_sound vm all pre pos
-  refine ⟨(x.vs,x.history,x.stack.head?),List.mem_map.mpr ⟨x,hx,rfl⟩,agr,?_,top⟩
+  refine ⟨(x.vs,x.history,x.stack),List.mem_map.mpr ⟨x,hx,rfl⟩,agr,?_,top⟩
   have eq : xs.toList.filter (·.matches (view c x) a {current := x.history}) =
       xs.toList.filter (·.matches s a m) :=
     List.filter_congr fun z hz => matches_eq hz pos agr hist (List.all_eq_true.mp (List.all_eq_true.mp ready x hx) z hz)
@@ -232,10 +313,10 @@ private def cache (idx : CardIndex) (c : Cursor) (rs : Rows) :=
   let forward := showRows idx c rs .advance
   fun a => if a == .advance then forward else showRows idx c rs a
 
-/-- At a source, distinguish an empty stack from a known return address.
+/-- At a source, match both the immediate and enclosing return sites.
 In transit the caller is unrestricted. Vertex collisions only add rows. -/
-abbrev Display (p : Program) (idx : CardIndex) (c : Cursor) := {rows : Action → Option (Option Cursor) → List (Store × List (List String)) //
-  ∀ {s m}, Prefix p s m → s.cursor = some c → ∀ a caller, caller.all (· == s.stack.head?) →
+abbrev Display (p : Program) (idx : CardIndex) (c : Cursor) := {rows : Action → Option (List Cursor) → List (Store × List (List String)) //
+  ∀ {s m}, Prefix p s m → s.cursor = some c → ∀ a caller, caller.all (· == s.stack.take 2) →
     ∃ vs, (vs,layers idx s a m) ∈ rows a caller ∧ RouteExclusion.Agree vs s.regs}
 
 abbrev Index (p : Program) (idx : CardIndex) := Std.DHashMap Cursor (Display p idx)
@@ -250,7 +331,7 @@ private def checkedIndex (p : Program) (g : Graph) (idx : CardIndex) (vm : layou
       let cached := cache idx c rs
       out := out.insert c ⟨fun a caller =>
         ((cached a).filter fun row =>
-          caller.all (fun top => top.map g.vertex == row.1)).map Prod.snd,by
+          caller.all (fun top => top.map g.vertex == row.1.take 2)).map Prod.snd,by
         intro s m pre pos a caller valid
         obtain ⟨⟨vs,h,t⟩,mem,agr,eq,top⟩ := samples_sound vm ok pre pos a
         refine ⟨vs,?_,agr⟩
@@ -260,7 +341,7 @@ private def checkedIndex (p : Program) (g : Graph) (idx : CardIndex) (vm : layou
         refine List.mem_map.mpr ⟨(t,vs,layers idx s a m),List.mem_filter.mpr ⟨?_,?_⟩,rfl⟩
         · exact List.mem_map.mpr ⟨(vs,h,t),mem,by simp [eq]⟩
         · change t = _ at top
-          cases caller <;> simp_all only [Option.all,beq_iff_eq,top]⟩
+          cases caller <;> simp_all only [Option.all,beq_iff_eq,top,List.map_take]⟩
   return out
 
 /-- Reuse a packed graph only after validating it against the supplied VM.

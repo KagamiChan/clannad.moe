@@ -1544,6 +1544,14 @@ private def edgeFlowTests (c : Verify.Catalog) : Test Unit := do
       ("public/apr-17","apr17_0430","apr17_0570"),
       ("after-story","after_story_0690","after_story_0790"),
       ("kotomi","kotomi_0030","kotomi_0050"),
+      -- Nested callers, a prior answer at three bindings, and a long
+      -- automatic continuation across widening.
+      ("public/apr-22","apr22_0800","apr22_0820"),
+      ("public/apr-23","apr23_0160","apr23_0180"),
+      ("misae","misae_0110","misae_0140"),
+      ("kotomi","kotomi_0110","kotomi_0250"),
+      ("nagisa","nagisa_1170","nagisa_1180"),
+      ("yukine","yukine_0581","yukine_0582"),
       ("sunohara","sunohara_0070","sunohara_0100"),
       ("public/apr-16","apr16_0330","apr16_0350"),
       ("public/apr-21","apr21_0373","apr21_0420"),
@@ -1553,6 +1561,14 @@ private def edgeFlowTests (c : Verify.Catalog) : Test Unit := do
     expect (edges.size < sectionData.edges.size &&
       check program {sectionData with edges} "missingSuccessor" (x ++ " → " ++ y) "ERROR")
       s!"lost return, shared cursor or scoped successor from {x}"
+  -- Force a return to the preceding question instead of testing the answer.
+  let some quiz := c.chapters["misae"]? | throw "missing Misae"
+  let some scene := program.findScene? 7500 | throw "missing Misae scene"
+  let retry := scene.code.set! 423 {scene.code[423]! with op := .go 419}
+  let changed := {program with sceneTable := program.sceneList.map fun s =>
+    if s.id == 7500 then {scene with stream := .flat retry} else s}
+  expect (check changed quiz "missingSuccessor" "misae_0110 → misae_0060" "ERROR")
+    "lost the new retry on a projected menu option"
   let some april := c.chapters["public/apr-15"]? | throw "missing April 15"
   let some question := program.findScene? 3415 | throw "missing shared question"
   let redirected := question.code.set! 44 {question.code[44]! with op := .jump 415 509}

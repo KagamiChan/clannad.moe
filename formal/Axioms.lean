@@ -38,6 +38,7 @@ run_cmd do
     ``Clannad.EdgeDisplay.collect_sound,
     ``Clannad.EdgeDisplay.samples_sound,
     ``Clannad.EdgeFlow.checkCone_sound,
+    ``Clannad.EdgeFlow.stackPrefix_sound,
     ``Clannad.EdgeFlow.frontier_sound,
     ``Clannad.EdgeFlow.covered_sound,
     ``Clannad.Verify.EventNecessity.monitor_sound,
