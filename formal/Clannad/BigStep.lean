@@ -5,8 +5,8 @@ open Solver
 
 @[inline] def run {α : Type} {p : Program}
     (observe : α → FastStore → Option Cursor → Expr → α)
-    {c : Cursor} (block : Block p c) (r : FastStore) (log : α) (n left : Nat) :=
-  runWith (fun x _ => some x) observe block r log n left
+    {c : Cursor} (block : Block p c) (r : FastStore) (log : α) (n left : Nat) (enabled := true) :=
+  runWith (fun x _ => some x) observe block r log n left enabled
 
 private theorem extend {p : Program} {a b t : State} {n k : Nat}
     (pre : replay p a (List.replicate n .advance) = some b)
@@ -18,11 +18,32 @@ theorem run_append {p : Program} {c : Cursor} (block : Block p c)
     {α : Type} (gate : α → Nat → Option α) (observe : α → FastStore → Option Cursor → Expr → α) (log : α) (left : Nat) (s : State)
     (cur : s.cursor = some c) (r : FastStore) (rel : r.Models s.regs) {a : State} {n : Nat}
     (pre : replay p a (List.replicate n .advance) = some s) :
-    let out := runWith gate observe block r log n left
+    let out := runWith gate observe block r log n left s.syscomEnabled
     ∃ regs, out.regs.Models regs ∧ replay p a (List.replicate out.steps .advance) =
-      some {s with cursor := some out.pos, regs} := by
+      some {s with cursor := some out.pos, regs, stack := out.frames ++ s.stack, syscomEnabled := out.enabled} := by
   induction block generalizing log left s r n <;> cases left <;>
     try exact ⟨s.regs, rel, by simpa [runWith, ← cur] using pre⟩
+  case sys.succ c on ok tail ih k =>
+    apply ih log k {s with cursor := some {c with pc := c.pc+1}, syscomEnabled := on} rfl r rel
+    obtain ⟨i, fetch, op⟩ := Option.map_eq_some.mp ok
+    simp [List.replicate_succ', replay_append, pre, replay, transition, cur, fetch, op, execute]
+  case call.succ c target ok body tail enter resume k =>
+    let frame := {c with pc := c.pc+1}
+    let init := {s with cursor := some target, stack := frame :: s.stack}
+    have step : replay p a (List.replicate (n+1) .advance) = some init := by
+      obtain ⟨i, fetch, op⟩ := Option.map_eq_some.mp ok
+      simp [List.replicate_succ', replay_append, pre, replay, transition, cur, fetch, op, execute, init, frame]
+    obtain ⟨regs, model, ran⟩ := enter log k init rfl r rel step
+    let out := runWith gate observe body r log (n+1) k s.syscomEnabled
+    simp only [runWith] <;> split
+    · rename_i next _
+      apply resume next.val (out.left-1)
+        {s with cursor := some frame, regs, syscomEnabled := out.enabled} rfl out.regs model
+      obtain ⟨i, fetch, op⟩ := Option.map_eq_some.mp next.property.2
+      simp only [init] at ran
+      simp [List.replicate_succ', replay_append, ran, replay, transition, fetch, op, execute,
+        next.property.1, out]
+    · exact ⟨regs, model, by simpa [init, frame] using ran⟩
   case check.succ c id tail ih k =>
     simp only [runWith]
     split <;> first | exact ih _ (k+1) s cur r rel pre | exact ⟨s.regs, rel, by simpa [← cur] using pre⟩
@@ -48,9 +69,9 @@ This also holds for an arbitrary observer and a partial block traversal. -/
 theorem run_sound {p : Program} {c : Cursor} (block : Block p c)
     {α : Type} (observe : α → FastStore → Option Cursor → Expr → α) (log : α) (left : Nat)
     {s : State} (cur : s.cursor = some c) {r : FastStore} (rel : r.Models s.regs) :
-    let out := run observe block r log 0 left
+    let out := run observe block r log 0 left s.syscomEnabled
     ∃ regs, out.regs.Models regs ∧ replay p s (List.replicate out.steps .advance) =
-      some {s with cursor := some out.pos, regs} :=
+      some {s with cursor := some out.pos, regs, stack := out.frames ++ s.stack, syscomEnabled := out.enabled} :=
   run_append block (fun x _ => some x) observe log left s cur r rel (a := s) (n := 0) rfl
 
 private def link (p : Program) (g : Graph) (table : Table p) (c : Cursor) : Block p c :=
@@ -74,6 +95,9 @@ def checked (p : Program) (g : Graph) (table : Table p) (c : Cursor) (op : Op) :
     let next := {c with pc := c.pc+1}
     let atPC := link p g table
     match op with
+    | .call scene pc => some (.call ⟨scene,pc⟩ ok (atPC ⟨scene,pc⟩) (atPC next))
+    | .syscom on => some (.sys on ok (atPC next))
+    | .ret => some (.ret c (g.vertex c) ok)
     | .set r e => some (.write r e ok (atPC next))
     | .test e alt => some (.branch c e alt ok (atPC next) (atPC {c with pc := alt}))
     | .go pc => some (.hop 1 1 (by
@@ -87,14 +111,39 @@ def checked (p : Program) (g : Graph) (table : Table p) (c : Cursor) (op : Op) :
     | _ => none
   else none
 
+/-- Postorder shares both arms, nested helpers and caller continuations.
+Unresolved back edges end the current block, even on recursive input. -/
+private def postorder (g : Graph) : Array Nat := Id.run do
+  let mut order := #[]
+  let mut seen := Array.mkArray g.nodes.size false
+  for start in [:g.nodes.size] do
+    if seen[start]! then continue
+    let mut todo := [(start,false)]
+    while !todo.isEmpty do
+      let (i,done_) := todo.head!
+      todo := todo.tail!
+      if done_ then order := order.push i
+      else if i < g.nodes.size && !seen[i]! then
+        seen := seen.set! i true
+        let n := g.nodes[i]!
+        todo := (i,true)::todo
+        match n.ins.op with
+        | .test .. | .call .. => todo := (n.dest,false)::(n.next,false)::todo
+        | .go .. | .jump .. => todo := (n.dest,false)::todo
+        | .set .. | .syscom .. => todo := (n.next,false)::todo
+        | _ => pure ()
+  return order
+
 def compile (p : Program) (g : Graph) (barrier : Node → Bool) (gated := false) : Table p := Id.run do
   let mut table : Table p := Array.mkArray g.nodes.size none
-  for j in [:g.nodes.size] do
-    let i := g.nodes.size-1-j
+  for i in postorder g do
     let n := g.nodes[i]!
     if barrier n then continue
     if let some block := checked p g table n.pos n.ins.op then
-      table := table.set! i (some ⟨n.pos, if gated then .check i block else block⟩)
+      table := table.set! i (some ⟨n.pos, if gated && n.ins.op != .ret then .check i block else block⟩)
+  -- Outer returns may enter the title. Only a matched call consumes a
+  -- return port, so never dispatch one as a standalone block.
+  for i in g.returns do table := table.set! i none
   return table
 
 end Clannad.BigStep

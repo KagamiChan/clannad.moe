@@ -146,8 +146,9 @@ private partial def scanLoop (p : Program) (graph : Graph) (blocks : BigStep.Tab
     match if left == 0 then none else blocks[id]?.join with
     | some ⟨_,block⟩ =>
       let out := BigStep.run (observeBlock trackCoverage)
-        block path.state.regs (seen,reads) 0 left
-      let next := {path.state with cursor := some out.pos, regs := out.regs}
+        block path.state.regs (seen,reads) 0 left path.state.syscomEnabled
+      let next := {path.state with
+        cursor := some out.pos, regs := out.regs, stack := out.frames ++ path.state.stack, syscomEnabled := out.enabled}
       scanLoop p graph blocks idx run forks firstUnrecorded stopBefore trackCoverage collectTitles hasOrdered hasHistory
         ⟨next,push path.moves .advance out.steps⟩ played memory previous out.log.1 choices loops out.log.2 titles
         dirty out.left extra
@@ -238,7 +239,7 @@ private def scanInputsCore (p : Program) (graph : Graph) (idx : Tags) (run : Inp
     (blocks : BigStep.Table p := #[]) :
     (InputPrefix × InputCoverage × Array InputRun) × Option TransferReads × Array Path :=
   scanLoop p graph blocks idx run forks firstUnrecorded stopBefore trackCoverage collectTitles
-    (!idx.ordered.isEmpty) (!idx.historySites.isEmpty) (FastPath.ofPath run.start.path) run.start.played
+    (!idx.ordered.isEmpty) (!idx.historySites.isEmpty) (FastPath.ofPath run.start.path graph.slots) run.start.played
     run.start.memory run.start.previous coverage #[] {} reads #[] false
     (AutoDag.rank AutoDag.certificate run.start.path.state) {}
 

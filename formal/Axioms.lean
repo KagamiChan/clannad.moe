@@ -22,6 +22,7 @@ run_cmd do
   let roots := [
     ``Clannad.BigStep.run_sound,
     ``Clannad.BigStep.run_append,
+    ``Clannad.Solver.entryImages_sound,
     ``Clannad.BigStep.leaf_return,
     ``Clannad.BigStep.leaf_write,
     ``Clannad.Solver.FastStore.read_write,

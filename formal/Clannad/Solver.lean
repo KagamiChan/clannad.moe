@@ -8,6 +8,12 @@ open Solver
 continuations. Inputs and observable effects are ports, never advances. -/
 inductive Block (p : Program) : Cursor → Type where
   | port (c : Cursor) : Block p c
+  | ret (c : Cursor) (id : Nat) (ok : (p.fetch c).map Instr.op = some .ret) : Block p c
+  | sys {c : Cursor} (on : Bool) (ok : (p.fetch c).map Instr.op = some (.syscom on))
+      (tail : Block p {c with pc := c.pc+1}) : Block p c
+  | call {c : Cursor} (target : Cursor)
+      (ok : (p.fetch c).map Instr.op = some (.call target.scene target.pc))
+      (body : Block p target) (tail : Block p {c with pc := c.pc+1}) : Block p c
   | check {c : Cursor} (id : Nat) (tail : Block p c) : Block p c
   | hop {c d : Cursor} (count cost : Nat)
       (ok : ∀ s : State, s.cursor = some c →
@@ -20,35 +26,55 @@ inductive Block (p : Program) : Cursor → Type where
       (ok : (p.fetch c).map Instr.op = some (.test e alt))
       (yes : Block p {c with pc := c.pc+1}) (no : Block p {c with pc := alt}) : Block p c
 
-structure Exit (α : Type) where
+structure Exit (p : Program) (α : Type) where
   pos : Cursor
   regs : FastStore
   log : α
   steps : Nat
   left : Nat
+  enabled : Bool
+  frames : List Cursor
+  ready : Option {_id : Nat // frames = [] ∧ (p.fetch pos).map Instr.op = some .ret}
+
+/-- Return ports are consumed by their immediate caller only. A cut
+inside a helper materializes its pending frame, innermost first. -/
+def Exit.resume {p : Program} {α : Type} (out : Exit p α) (gate : α → Nat → Option α) :
+    Option {_log : α // out.frames = [] ∧ (p.fetch out.pos).map Instr.op = some .ret} := do
+  let port ← out.ready
+  return ⟨← gate out.log port.val, port.property⟩
 
 /-- A gate can stop before a graph instruction. Only the VM guard
 selects an arm. Narration spans cost physical moves but no graph ticks. -/
 @[specialize] def runWith {α : Type} {p : Program}
     (gate : α → Nat → Option α) (observe : α → FastStore → Option Cursor → Expr → α) :
-    {c : Cursor} → Block p c → FastStore → α → Nat → Nat → Exit α
-  | c, _, regs, log, n, 0 => ⟨c, regs, log, n, 0⟩
-  | _, .port c, regs, log, n, k+1 => ⟨c, regs, log, n, k+1⟩
-  | c, .check id tail, regs, log, n, k+1 =>
+    {c : Cursor} → Block p c → FastStore → α → Nat → Nat → Bool → Exit p α
+  | c, _, regs, log, n, 0, on => ⟨c, regs, log, n, 0, on, [], none⟩
+  | _, .port c, regs, log, n, k+1, on => ⟨c, regs, log, n, k+1, on, [], none⟩
+  | c, .ret _ id ok, regs, log, n, k+1, on =>
+    ⟨c, regs, log, n, k+1, on, [], some ⟨id,rfl,ok⟩⟩
+  | _, .sys value _ tail, regs, log, n, k+1, _ =>
+    runWith gate observe tail regs log (n+1) k value
+  | c, .call _ _ body tail, regs, log, n, k+1, on =>
+    let out := runWith gate observe body regs log (n+1) k on
+    match out.resume gate with
+    | some next => runWith gate observe tail out.regs next.val (out.steps+1) (out.left-1) out.enabled
+    | none => ⟨out.pos, out.regs, out.log, out.steps, out.left, out.enabled,
+        out.frames ++ [{c with pc := c.pc+1}], none⟩
+  | c, .check id tail, regs, log, n, k+1, on =>
     match gate log id with
-    | none => ⟨c, regs, log, n, k+1⟩
-    | some next => runWith gate observe tail regs next n (k+1)
-  | _, .hop m cost _ tail, regs, log, n, k+1 =>
-    runWith gate observe tail regs log (n+m) (k+1-cost)
-  | _, .write r e _ tail, regs, log, n, k+1 =>
+    | none => ⟨c, regs, log, n, k+1, on, [], none⟩
+    | some next => runWith gate observe tail regs next n (k+1) on
+  | _, .hop m cost _ tail, regs, log, n, k+1, on =>
+    runWith gate observe tail regs log (n+m) (k+1-cost) on
+  | _, .write r e _ tail, regs, log, n, k+1, on =>
     let log := observe log regs none e
-    runWith gate observe tail (regs.write r (regs.eval e)) log (n+1) k
-  | _, .branch c e _ _ yes no, regs, log, n, k+1 =>
+    runWith gate observe tail (regs.write r (regs.eval e)) log (n+1) k on
+  | _, .branch c e _ _ yes no, regs, log, n, k+1, on =>
     let log := observe log regs (some c) e
-    if regs.eval e != 0 then runWith gate observe yes regs log (n+1) k
-    else runWith gate observe no regs log (n+1) k
+    if regs.eval e != 0 then runWith gate observe yes regs log (n+1) k on
+    else runWith gate observe no regs log (n+1) k on
 
-/-- Nodes are compiled in reverse order. An unresolved or backwards edge
+/-- Nodes are compiled in postorder. An unresolved back edge
 ends this block, so even an untrusted cyclic program builds a finite DAG. -/
 abbrev Table (p : Program) := Array (Option ((c : Cursor) × Block p c))
 
@@ -743,21 +769,28 @@ private def traverseSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : 
     let mut path := path
     let atGoal := n.pos == goal.cursor
     if let some ⟨_, block⟩ := (if atGoal then none else blocks[id]?.join) then
-      let stack := path.state.stack
       let collect := accept.isNone
-      let gate := fun acc i => do
+      let gate := fun (acc : (RegMask × RegMask) × List Cursor) i => do
         let node := g.nodes[i]!
         guard (node.pos != goal.cursor && (sl.distance[i]! ≤ g.nodes.size ||
-          closer g sl ret i stack ≤ g.nodes.size))
-        return if collect then recordAccess g.slots node.ins.op acc else acc
+          closer g sl ret i acc.2 ≤ g.nodes.size))
+        if !collect && !(node.ins.op matches .call .. | .ret) then return acc
+        let stack := match node.ins.op with
+          | .call .. => {node.pos with pc := node.pos.pc+1} :: acc.2
+          | .ret => acc.2.tail
+          | _ => acc.2
+        return (if collect then recordAccess g.slots node.ins.op acc.1 else acc.1, stack)
       let left := (budget + 1) * 64 + 1 - popped
-      let out := BigStep.runWith gate (fun acc _ _ _ => acc) block path.state.regs (footprint,written) 0 left
-      let state := {path.state with cursor := some out.pos, regs := out.regs}
+      let out := BigStep.runWith gate (fun acc _ _ _ => acc) block path.state.regs
+        ((footprint,written),path.state.stack) 0 left path.state.syscomEnabled
+      let state := {path.state with
+        cursor := some out.pos, regs := out.regs,
+        stack := out.frames ++ path.state.stack, syscomEnabled := out.enabled}
       path := ⟨state, push path.moves .advance out.steps⟩
       if out.steps != 0 then
         popped := popped + (left - out.left) - 1
-        footprint := out.log.1
-        pending := (path,stage,cut,false,visits,out.log.2) :: pending
+        footprint := out.log.1.1
+        pending := (path,stage,cut,false,visits,out.log.1.2) :: pending
         continue
     -- A search only enters at its root. After choosing here the visit
     -- persists until the end of this run, regardless of the answer.

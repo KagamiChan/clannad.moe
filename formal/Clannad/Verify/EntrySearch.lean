@@ -378,8 +378,10 @@ private def searchChunk (p : Program) (blocks : BigStep.Table p) (g : Graph) (cg
           (remaining == top.remaining && sl.distance[j]! < top.dist))
         return (j, acc.2 && !regsChangedForMask g.slots node.ins.op false mask)
       let left := min fuel (chunkLimit + 1 - popped)
-      let out := BigStep.runWith gate (fun acc _ _ _ => acc) block path.state.regs (i,validProj) 0 left
-      path := ⟨{path.state with cursor := some out.pos, regs := out.regs}, push path.moves .advance out.steps⟩
+      let out := BigStep.runWith gate (fun acc _ _ _ => acc) block path.state.regs (i,validProj) 0 left path.state.syscomEnabled
+      let state := {path.state with
+        cursor := some out.pos, regs := out.regs, stack := out.frames ++ path.state.stack, syscomEnabled := out.enabled}
+      path := ⟨state, push path.moves .advance out.steps⟩
       if out.steps != 0 then
         let used := left - out.left
         let (j,valid) := out.log
@@ -491,8 +493,41 @@ def CallGraph.checkpointPort (cg : CallGraph) (g : Graph) (start : Path) : Optio
   let i ← cg.ids[(g.vertex pos, (ports g start.state.stack).val)]?
   return (i, start)
 
-private def seedEntry (p : Program) (g : Graph) (cg : CallGraph) (goalsArr : Array Observation)
-    (phases : Array Phase) (titles : Array Path) (checkpoints : Array (Nat × Path)) : EntryFrontier := Id.run do
+/-- Evaluate all entry guards once per snapshot with one persistent store.
+The search can share a start only after matching its full entry image. -/
+def entryImages (p : Program) (s : State) : Array (Option State) :=
+  let regs := s.regs.filter (·.1.bank == .g)
+  p.entries.map fun e =>
+    if e.guard.eval s.regs != 0 then some {names := s.names, cursor := some ⟨e.scene,0⟩, regs}
+    else none
+
+theorem entryImages_sound (p : Program) (s : State) (h : s.cursor = none) (i : Nat) :
+    (entryImages p s)[i]?.join = transition p s (.enter i) := by
+  simp [entryImages, transition, h, enterTitle]
+  cases p.entries[i]? <;> simp [guard]
+  split <;> rfl
+
+/-- Equal post-entry states have equal projections in every phase.
+Keep the first legal prefix in title/entry order, before plan fan-out. -/
+def entryOrigins (p : Program) (g : Graph) (cg : CallGraph) (titles : Array Path) :
+    Array (Nat × FastPath) := Id.run do
+  let mut seen : Std.HashSet (Nat × State) := {}
+  let mut starts := #[]
+  for title in titles do
+    if title.state.cursor.isSome then continue
+    let images := entryImages p title.state
+    for j in [:cg.entries.size] do
+      let some state := images[j]?.join | continue
+      let i := cg.entries[j]!
+      let (prior, next) := seen.containsThenInsert (i,state)
+      seen := next
+      if prior then continue
+      let path := FastPath.ofPath ⟨state,push title.moves (.enter j)⟩ g.slots
+      starts := starts.push (i,path)
+  return starts
+
+private def seedEntry (g : Graph) (goalsArr : Array Observation)
+    (phases : Array Phase) (origins : Array (Nat × FastPath)) (checkpoints : Array (Nat × Path)) : EntryFrontier := Id.run do
   let mut pending : Array SearchItem := #[]
   let mut nextOrder := 0
   let mut distinct : Std.HashSet (Nat × List Cursor × List (Nat × Int)) := {}
@@ -507,19 +542,15 @@ private def seedEntry (p : Program) (g : Graph) (cg : CallGraph) (goalsArr : Arr
     pending := heapPush pending ⟨goalsArr.size, phases[0]!.distance[i]!, nextOrder, i, path, 0, 0, [], true, mask, projectKey proj⟩
     nextOrder := nextOrder + 1
   let mut initial : Std.HashSet (Nat × List (Nat × Int)) := {}
-  for title in titles do
-    for j in [:cg.entries.size] do
-      let i := cg.entries[j]!
-      if phases[0]!.reprs[i]! == 0 then continue
-      let some start := title.step p (.enter j) | continue
-      let path := FastPath.ofPath start g.slots
-      let mask := phases[0]!.live[i]!
-      let proj := if mask.isZero then [] else path.state.regs.projectMask mask
-      let key := (i,proj)
-      if initial.contains key then continue
-      initial := initial.insert key
-      pending := heapPush pending ⟨goalsArr.size, phases[0]!.distance[i]!, nextOrder, i, path, 0, 0, [], true, mask, projectKey proj⟩
-      nextOrder := nextOrder + 1
+  for (i,path) in origins do
+    if phases[0]!.reprs[i]! == 0 then continue
+    let mask := phases[0]!.live[i]!
+    let proj := if mask.isZero then [] else path.state.regs.projectMask mask
+    let key := (i,proj)
+    if initial.contains key then continue
+    initial := initial.insert key
+    pending := heapPush pending ⟨goalsArr.size, phases[0]!.distance[i]!, nextOrder, i, path, 0, 0, [], true, mask, projectKey proj⟩
+    nextOrder := nextOrder + 1
   return { pending, nextOrder }
 
 private inductive EntryProgress
@@ -532,7 +563,8 @@ Only one worker owns the plan at a time, with a join between tiers. -/
 def newEntrySearch (p : Program) (g : Graph) (cg : CallGraph) (goals : List Observation)
     (titles : Array Path) (checkpoints : Array (Nat × Path)) (history : Std.HashSet Cursor) (skip : Bool)
     (accept : Path → Nat → Bool) (phaseCache : PhaseCache := {})
-    (cancel : Option PlanPriority := none) (blocks : BigStep.Table p := #[]) : IO (Nat → IO (Option Path)) := do
+    (cancel : Option PlanPriority := none) (blocks : BigStep.Table p := #[])
+    (origins : Array (Nat × FastPath) := entryOrigins p g cg titles) : IO (Nat → IO (Option Path)) := do
   let progress ← IO.mkRef EntryProgress.fresh
   let goalsArr := goals.toArray
   return fun budget => do
@@ -544,7 +576,7 @@ def newEntrySearch (p : Program) (g : Graph) (cg : CallGraph) (goals : List Obse
     let (phases, initial, spent) ← match ← progress.swap .done with
       | .fresh =>
         let phases := resolvePhases g cg goals history phaseCache
-        pure (phases, seedEntry p g cg goalsArr phases titles checkpoints, 0)
+        pure (phases, seedEntry g goalsArr phases origins checkpoints, 0)
       | .paused phases frontier spent => pure (phases, frontier, spent)
       | .done => return none
     let chunkLimit := if cancel.isSome then 1024 else budget
