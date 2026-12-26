@@ -1,3 +1,4 @@
+import Clannad.PlannerDispatch
 import Clannad.PlannerResume
 import Clannad.PlannerTarget
 import Clannad.RouteExclusion
@@ -2259,6 +2260,57 @@ def auditEffects (p : Program) (c : Catalog) (book : Array Guide.Section)
       out := record out ("award/" ++ id) false "unbound persistent effect"
   return out
 
+/-- Audit only mapped questions. Replay is still responsible for existence
+and for the actual occurrence of the frame represented by each table. -/
+def auditDispatch (prep : PreparedCorpus) (nodes : Nodes) : Results := Id.run do
+  let p := prep.program
+  let c := prep.catalog
+  let ps := prep.picks
+  let vs := nodes.fold (fun m id a => if a.seen == some true && m.contains id then
+    m.insert id (id :: m[id]?.getD []) else m) (Dispatch.values ps)
+  let skills := Dispatch.skillTests c
+  let mut out : Results := {}
+  for ch in prep.book do
+    for a in ch.clearAwards.getD #[] do
+      let some n := nodes[a.cardId]? | continue
+      unless Dispatch.light (n.gates.getD #[]).toList a.flag do
+        out := record out ("gate/" ++ a.cardId) false "compiled light gate differs from the first-clear test"
+  for (id,node) in nodes do
+    let some n := c.nodes[id]? | continue
+    let some os := c.goals[id]? | continue
+    if os.isEmpty then continue
+    let aligned := match ps[id]? with
+      | some binding => Dispatch.pick p nodes id binding os
+      | none => node.pick.isNone
+    unless aligned do
+      out := record out ("pick/" ++ id) false "compiled answer differs from the live VM binding"
+    if let some rs := Dispatch.rules ps vs c n then
+      unless Dispatch.checkNode node.gates rs do
+        out := record out ("gate/" ++ id) false "compiled history gate differs from the scoped choice"
+    if n.kind == "selection" then
+      let ms := prep.table.bindings.filter fun m => m.role == "live-choice" && m.parentId == id
+      if Dispatch.variants ps vs nodes c n ms == some false then
+        out := record out ("dispatch/" ++ id) false "compiled options differ from the available menu"
+    if Dispatch.retry ps vs nodes c skills n == some false then
+      out := record out ("dispatch/" ++ id) false "compiled retry differs from the room or skill threshold"
+    let some arms := prep.forks[id]? | continue
+    unless arms.all (fun a => nodes.contains a && !(sitesFor c a).isEmpty) do continue
+    let check := Id.run do
+      if n.kind != "condition" then
+        return Dispatch.table nodes id [] fun _ enabled =>
+          arms.all enabled.contains && enabled.all arms.contains
+      if let some ok := Dispatch.progress p nodes c n arms then return ok
+      if let some ok := Dispatch.branches ps vs nodes c n arms then
+        return ok && Dispatch.guards p c n
+      return (Dispatch.formula p ps vs nodes c n).getD true
+    unless check do
+      out := record out ("dispatch/" ++ id) false "compiled dispatch disagrees with the VM history partition"
+  return out
+
+private def auditObservations (prep : PreparedCorpus) (nodes : Nodes) (g : Export) :=
+  mergeResults (auditDispatch prep nodes)
+    (auditPrefixes prep.program prep.catalog prep.table g.resumes #[])
+
 private def observationContext (prep : PreparedCorpus) (g : Export) :
     Nodes × List Nat × Std.HashMap String Nat × Std.HashMap String (Array Resume) × Results := Id.run do
   let nodes := buildNodes g
@@ -2561,7 +2613,7 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all
     let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
     let out := mergeResults baseOut
       (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
-    return sortFindings (mergeResults out (auditPrefixes prep.program prep.catalog prep.table g.resumes #[]))
+    return sortFindings (mergeResults out (auditObservations prep nodes g))
   | .fork id =>
     let claims := (associations g).filter (·.id == id)
     return sortFindings (evalForksPure prep g claims)
@@ -2573,7 +2625,7 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all
     out := mergeResults out
       (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
     out := evalEndingSummaries prep.book g nodes endings out
-    return sortFindings (mergeResults out (auditPrefixes prep.program prep.catalog prep.table g.resumes #[]))
+    return sortFindings (mergeResults out (auditObservations prep nodes g))
   | .all =>
     let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
     let mut out := mergeResults baseOut (evalAwardsFiltered prep nodes (eventFlagMap g) none)
@@ -2583,7 +2635,7 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all
     out := mergeResults out (evalTargets prep g none)
     out := mergeResults out (deadlineFindings prep.program prep.catalog prep.book nodes prep.db g.roots.school)
     out := evalEndingSummaries prep.book g nodes endings out
-    return sortFindings (mergeResults out (auditPrefixes prep.program prep.catalog prep.table g.resumes #[]))
+    return sortFindings (mergeResults out (auditObservations prep nodes g))
 
 private def collectTargetIds (book : Array Guide.Section) (g : Export) : Array String := Id.run do
   let mut ids : Array String := #[]
@@ -2630,7 +2682,7 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
     let mut out := baseOut
     for task in obsTasks do
       out := mergeResults out (← IO.wait task >>= IO.ofExcept)
-    return sortFindings (mergeResults out (auditPrefixes prep.program prep.catalog prep.table g.resumes #[]))
+    return sortFindings (mergeResults out (auditObservations prep nodes g))
   | .fork id =>
     let claims := (associations g).filter (·.id == id)
     return sortFindings (← evalForksIO prep g claims)
@@ -2662,7 +2714,7 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
       out := mergeResults out (← IO.wait task >>= IO.ofExcept)
     out := mergeResults out (← IO.wait deadlineTask >>= IO.ofExcept)
     out := evalEndingSummaries prep.book g nodes endings out
-    return sortFindings (mergeResults out (auditPrefixes prep.program prep.catalog prep.table g.resumes #[]))
+    return sortFindings (mergeResults out (auditObservations prep nodes g))
 
 structure ComparePhase1 where
   program : Program
@@ -2722,6 +2774,7 @@ def launchComparePhase1 (p : Program) (c : Catalog) (g : Export) (book : Array G
     obsTasks := obsTasks.push (← IO.asTask (IO.lazyPure fun _ =>
       evalObservationRange stubPrep g nodes flags endings resumesByStart start stop))
     pos := stop
+  obsTasks := obsTasks.push (← IO.asTask (IO.lazyPure fun _ => auditDispatch stubPrep nodes))
   return ⟨p,c,g,book,table,db,picks,idx,clearAwards,nodes,baseOut,claims,
     suggestionTasks,awardPrepTasks,hintTasks,obsTasks,targetTasks⟩
 
