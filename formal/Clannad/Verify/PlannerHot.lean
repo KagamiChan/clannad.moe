@@ -123,9 +123,7 @@ def runArm (p : Program) (pt : Checkpoint) (a : Action) (targetSites : PreparedC
     let some pos := s.cursor | return if fixed then .excluded "returned to title without target" else .unknown
     let room := p.narrationRoom pos
     if room > 0 then
-      let n := targetSites.sites.foldl (fun n site =>
-        let q := site.site.cursor
-        if q.scene == pos.scene && q.pc ≥ pos.pc then min n (q.pc-pos.pc) else n) room
+      let n := targetSites.sites.foldl (fun n site => PackedReplay.before pos site.site.cursor n) room
       if n > 0 then
         progress := progress.skip n
         s := {s with cursor := some ⟨pos.scene, pos.pc + n⟩}
@@ -149,13 +147,31 @@ def runArm (p : Program) (pt : Checkpoint) (a : Action) (targetSites : PreparedC
     s := t
   return .unknown
 
-/-- Generate legal School Life prefixes from suggested choices. A hint
-cannot inject state. Only the VM determines which menus actually appear. -/
-def guided (p : Program) (c : Catalog) (choices : Array String) : Solver.Path := Id.run do
+private def guidedOptions (c : Catalog) (choices : Array String) :
+    Std.HashMap Cursor (Array Observation) := Id.run do
   let mut options : Std.HashMap Cursor (Array Observation) := {}
   for id in choices do
     for o in c.goals[id]?.getD #[] do
-      if o.action.isSome then options := options.insert o.cursor ((options[o.cursor]?.getD #[]).push o)
+      if o.action.isSome then
+        options := options.alter o.cursor fun old => some ((old.getD #[]).push o)
+  return options
+
+/-- Select the nth matching suggestion without allocating a filtered array.
+Most instructions have no suggestions and need no visit-count lookup. -/
+private def suggestion (options : Std.HashMap Cursor (Array Observation)) (pos : Cursor)
+    (s : Solver.FastState) (counts : VisitCounts) : Option Action := do
+  let candidates ← options[pos]?
+  let mut i := counts[pos]?.getD 0
+  for o in candidates do
+    if s.matches o o.action.get! then
+      if i == 0 then return o.action.get!
+      i := i - 1
+  none
+
+/-- Generate legal School Life prefixes from suggested choices. A hint
+cannot inject state. Only the VM determines which menus actually appear. -/
+def guided (p : Program) (c : Catalog) (choices : Array String) : Solver.Path := Id.run do
+  let options := guidedOptions c choices
   let some startState := (Solver.FastState.empty p.sceneTable.slotTable).enter p 0 | return {}
   let mut path : Solver.FastPath := ⟨startState, Solver.push [] (.enter 0)⟩
   let mut counts : VisitCounts := {}
@@ -168,11 +184,11 @@ def guided (p : Program) (c : Catalog) (choices : Array String) : Solver.Path :=
       path := ⟨{path.state with cursor := some ⟨pos.scene, pos.pc + n⟩}, Solver.push path.moves .advance n⟩
       continue
     let some (fallback,next) := inputAt p {} counts pos | break
-    let opts := (options[pos]?.getD #[]).filter fun o => path.state.matches o o.action.get!
-    let i := counts[pos]?.getD 0
-    let a := (opts[i]?.bind (·.action)).getD fallback
+    let choice := suggestion options pos path.state counts
+    let a := choice.getD fallback
+    let stack := path.state.stack
     let some nextState := fastTransition p path.state a | break
-    let some more := progress.step pos path.state.stack a nextState.cursor (i < opts.size) | return {}
+    let some more := progress.step pos stack a nextState.cursor choice.isSome | return {}
     progress := more
     path := ⟨nextState, Solver.push path.moves a⟩
     counts := next
@@ -207,11 +223,7 @@ and check whether the target card is reached and its persistent unlock register
 (when present) is written to nonzero. -/
 def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choices : Array String)
     (targetSites : PreparedCardSites) (flag : Option Nat) (maxSteps : Option Nat := none) : TargetReplay := Id.run do
-  let mut options : Std.HashMap Cursor (Array Observation) := {}
-  for id in choices do
-    for o in c.goals[id]?.getD #[] do
-      if o.action.isSome then
-        options := options.insert o.cursor ((options[o.cursor]?.getD #[]).push o)
+  let options := guidedOptions c choices
   let base := Solver.FastState.ofState start p.sceneTable.slotTable
   let some init := (match base.cursor with | some _ => some base | none => base.enter p 0)
     | return ⟨false, false, .enterFailed, 0, none, none, false, #[], "failed to enter title"⟩
@@ -251,9 +263,7 @@ def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choic
     let room := p.narrationRoom pos
     if room > 0 then
       let n0 := if !reachedCard then idx.freeRoom pos room else room
-      let n := targetSites.sites.foldl (fun n site =>
-        let q := site.site.cursor
-        if q.scene == pos.scene && q.pc ≥ pos.pc then min n (q.pc - pos.pc) else n) n0
+      let n := targetSites.sites.foldl (fun n site => PackedReplay.before pos site.site.cursor n) n0
       if n > 0 then
         progress := progress.skip n
         s := {s with cursor := some ⟨pos.scene, pos.pc + n⟩}
@@ -261,9 +271,7 @@ def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choic
     let some (fallback, next) := inputAt p {} counts pos |
       stop := .inputFailed
       break
-    let opts := (options[pos]?.getD #[]).filter fun o => s.matches o o.action.get!
-    let i := counts[pos]?.getD 0
-    let chosenOpt := opts[i]?.bind (·.action)
+    let chosenOpt := suggestion options pos s counts
     let a := chosenOpt.getD fallback
     if chosenOpt.isNone && fallback != .advance then
       if !reachedCard && fallbackChoices == 0 then
@@ -396,11 +404,6 @@ def routeHistoryMap (route : Array Gate) : Std.HashMap String (Array (Option Str
         | none => m := m.insert k acc
   return m
 
-private def checkNonHistoryGates (initFrame : Frame) (events : EventFlags) (gates : Option (Array Gate)) : Bool :=
-  (gates.getD #[]).all fun gate =>
-    if gate.kind == "history" && gate.school != some true then true
-    else permits initFrame gate events
-
 /-- Reverse search data shared by all target checks for one export. -/
 structure TargetIndex where
   root : String
@@ -410,58 +413,73 @@ structure TargetIndex where
   fromRoot : Std.HashSet String
   events : EventFlags
 
-/-- Sorted by history key. Each intersection preserves the previous value
-order so this is also the exact visited-state key. -/
-private abbrev Requirements := List (String × Array (Option String))
+private structure Demand where
+  key : String
+  values : Array (Option String)
+  descendants : Std.HashSet String
+  digest : UInt64
 
-private def restrictKey (key : String) (accepted : Array (Option String)) :
+-- The descendant set and hash are determined by the same index and row.
+-- Hash collisions still require equality of both the key and ordered values.
+private def demand (idx : TargetIndex) (k : String) (vs : Array (Option String)) : Demand :=
+  ⟨k, vs, idx.keyDesc[k]?.getD {}, hash (k, vs)⟩
+
+private instance : BEq Demand := ⟨fun a b => a.key == b.key && a.values == b.values⟩
+private instance : Hashable Demand := ⟨Demand.digest⟩
+
+/-- Sorted by key, retaining accepted value order for exact visited-state equality. -/
+private abbrev Requirements := List Demand
+
+private def restrictKey (idx : TargetIndex) (key : String) (accepted : Array (Option String)) :
     Requirements → Option Requirements
-  | [] => some [(key, accepted)]
+  | [] => some [demand idx key accepted]
   | row :: rest => do
-    if key == row.1 then
-      let values := row.2.filter accepted.contains
+    if key == row.key then
+      let values := row.values.filter accepted.contains
       guard (!values.isEmpty)
-      return (key, values) :: rest
-    if key < row.1 then return (key, accepted) :: row :: rest
-    return row :: (← restrictKey key accepted rest)
+      return demand idx key values :: rest
+    if key < row.key then return demand idx key accepted :: row :: rest
+    return row :: (← restrictKey idx key accepted rest)
 
-private def intersectHistoryGates (req : Requirements) (gates : Option (Array Gate)) :
+private def crossGates (frame : Frame) (idx : TargetIndex) (req : Requirements)
+    (gates : Option (Array Gate)) :
     Option Requirements := do
+  let some gates := gates | return req
   let mut next := req
-  for gate in gates.getD #[] do
+  for gate in gates do
     if gate.kind == "history" && gate.school != some true then
       if let (some k, some acc) := (gate.key, gate.accepts) then
         guard (!acc.isEmpty)
-        next ← restrictKey k acc next
+        next ← restrictKey idx k acc next
+    else guard (permits frame gate idx.events)
   return next
 
-private def pruneDeadReqs (idx : TargetIndex) (u : String) (req : Requirements) :
+private def pruneDeadReqs (u : String) (req : Requirements) :
     Option Requirements :=
-  req.filterM fun (k, acc) =>
-    if idx.keyDesc[k]?.any (·.contains u) then some true
-    else if acc.contains none then some false
+  req.filterM fun row =>
+    if row.descendants.contains u then some true
+    else if row.values.contains none then some false
     else none
 
 private def consumeValue (k v : String) : Requirements → Option Requirements
   | [] => some []
   | row :: rest => do
-    if k == row.1 then
-      guard (row.2.contains (some v))
+    if k == row.key then
+      guard (row.values.contains (some v))
       return rest
-    if k < row.1 then return row :: rest
+    if k < row.key then return row :: rest
     return row :: (← consumeValue k v rest)
 
 private def crossNode (idx : TargetIndex) (frame : Frame) (u : String)
-    (req : Requirements) (picks : Array String) : Option (Requirements × Array String) := do
+    (req : Requirements) (picks : List String) : Option (Requirements × List String) := do
   let node ← idx.nodes[u]?
-  guard (checkNonHistoryGates frame idx.events node.gates)
   let mut req := req
   let mut picks := picks
   if let some (k, v) := node.pick then
     req ← consumeValue k v req
-    picks := picks.push u
+    picks := u :: picks
   if node.seen == some true then req ← consumeValue u u req
-  return (← intersectHistoryGates req node.gates, picks)
+  return (← crossGates frame idx req node.gates, picks)
 
 /-- Search backwards to the school root. The stack order and step budget
 determine which witness is tried first on the VM. -/
@@ -472,27 +490,28 @@ def findPlannedChoices (idx : TargetIndex) (initRegs : Store) (goal : String) (r
   if let some (k, v) := forcePick then
     if let some acc := init[k]? then guard (acc.contains (some v))
     init := init.insert k #[some v]
-  let (req, picks) ← crossNode idx frame goal (init.toList.mergeSort (·.1 ≤ ·.1)) #[]
-  let req ← pruneDeadReqs idx goal req
-  let mut stack := #[(goal, req, picks)]
+  let rows := (init.toList.mergeSort (·.1 ≤ ·.1)).map fun (k, vs) => demand idx k vs
+  let (req, picks) ← crossNode idx frame goal rows []
+  let req ← pruneDeadReqs goal req
+  -- Reverse DFS prepends choices, sharing continuations across siblings.
+  let mut stack := [(goal, req, picks)]
   let mut visited : Std.HashSet (String × Requirements) := ({} : Std.HashSet _).insert (goal, req)
   let mut budget := maxSteps
-  while !stack.isEmpty && budget > 0 do
+  while budget > 0 do
+    let (u, req, picks) :: rest := stack | break
+    stack := rest
     budget := budget - 1
-    let (u, req, picks) := stack.back!
-    stack := stack.pop
     if u == idx.root then
-      if req.all (fun (_, acc) => acc.contains none) then return picks.reverse
+      if req.all (·.values.contains none) then return picks.toArray
       continue
     for (p, edge) in idx.rev[u]?.getD #[] do
       if !idx.fromRoot.contains p then continue
-      unless checkNonHistoryGates frame idx.events edge.gates do continue
-      let some req := intersectHistoryGates req edge.gates | continue
-      let some req := pruneDeadReqs idx p req | continue
+      let some req := crossGates frame idx req edge.gates | continue
+      let some req := pruneDeadReqs p req | continue
       let some (req, nextPicks) := crossNode idx frame p req picks | continue
-      unless visited.contains (p, req) do
-        visited := visited.insert (p, req)
-        stack := stack.push (p, req, nextPicks)
+      let (seen, updated) := visited.containsThenInsert (p, req)
+      visited := updated
+      unless seen do stack := (p, req, nextPicks) :: stack
   none
 
 end Clannad.Verify.Planner

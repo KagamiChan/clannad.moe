@@ -132,6 +132,19 @@ def FastStore.eqStore (regs : FastStore) (rows : Store) : Bool := Id.run do
 def slotCode (r : Slot) : Nat :=
   Clannad.slotCode r
 
+/-- Overflow and shadowed seed rows use the same stable ordering in
+both mask representations. -/
+private def FastStore.finishProjection (regs : FastStore) (includeSlot : Slot → Bool)
+    (dense : List (Nat × RankedValue)) : List (Nat × Int) := Id.run do
+  let mut key := dense
+  for (slot, row) in regs.overflow do
+    if includeSlot slot then key := (slotCode slot, row) :: key
+  for (slot, extra) in regs.extraRows do
+    if includeSlot slot then
+      for row in extra do key := (slotCode slot, row) :: key
+  let ordered := key.mergeSort fun (a,x) (b,y) => a < b || (a == b && x.rank ≥ y.rank)
+  return ordered.map fun (code,row) => (code,row.value)
+
 /-- Project live registers under a dense `RegMask` (indexed by `regs.table`).
 When `overflow` and `extraRows` are empty (all ordinary search states), scans
 set bits of `mask &&& occupied` in ascending slot order with zero sorting. -/
@@ -143,20 +156,10 @@ def FastStore.projectMask (regs : FastStore) (mask : RegMask) : List (Nat × Int
     let rev := live.foldBits ([] : List (Nat × Int)) (fun acc i =>
       (regs.table.codes[i]!, regs.values[i]!) :: acc)
     return rev.reverse
-  let mut key : List (Nat × RankedValue) :=
+  let key : List (Nat × RankedValue) :=
     (mask.and regs.occupied).foldBits [] (fun acc i =>
       (regs.table.codes[i]!, RankedValue.mk regs.ranks[i]! regs.values[i]!) :: acc)
-  if !regs.overflow.isEmpty then
-    for (slot, row) in regs.overflow do
-      let bit := regs.table.bitIndex slot
-      if mask.testBit bit then key := (slotCode slot, row) :: key
-  if !regs.extraRows.isEmpty then
-    for (slot, extra) in regs.extraRows do
-      let bit := regs.table.bitIndex slot
-      if mask.testBit bit then
-        for row in extra do key := (slotCode slot, row) :: key
-  let ordered := key.mergeSort fun (a,x) (b,y) => a < b || (a == b && x.rank ≥ y.rank)
-  return ordered.map fun (code,row) => (code,row.value)
+  return regs.finishProjection (fun slot => mask.testBit (regs.table.bitIndex slot)) key
 
 /-- Check whether two `FastStore`s agree on all registers present in `mask` (indexed by `table`). -/
 def FastStore.changedOnMask (a b : FastStore) (mask : RegMask) : Bool := Id.run do
@@ -181,21 +184,11 @@ def FastStore.changedOnMask (a b : FastStore) (mask : RegMask) : Bool := Id.run 
 only stored rows, retaining original row order within each live register. -/
 def FastStore.project (regs : FastStore) (mask : Nat) : List (Nat × Int) := Id.run do
   if mask == 0 then return []
-  let mut key : List (Nat × RankedValue) :=
+  let key : List (Nat × RankedValue) :=
     regs.occupied.foldBits [] (fun acc i =>
       let code := regs.table.codes[i]!
       if mask.testBit code then (code, RankedValue.mk regs.ranks[i]! regs.values[i]!) :: acc else acc)
-  if !regs.overflow.isEmpty then
-    for (slot,row) in regs.overflow do
-      let code := slotCode slot
-      if mask.testBit code then key := (code,row)::key
-  if !regs.extraRows.isEmpty then
-    for (slot,extra) in regs.extraRows do
-      let code := slotCode slot
-      if mask.testBit code then
-        for row in extra do key := (code,row)::key
-  let ordered := key.mergeSort fun (a,x) (b,y) => a < b || (a == b && x.rank ≥ y.rank)
-  return ordered.map fun (code,row) => (code,row.value)
+  return regs.finishProjection (fun slot => mask.testBit (slotCode slot)) key
 
 def FastStore.eval (regs : FastStore) : Expr → Int
   | .lit n => n
