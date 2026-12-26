@@ -1,3 +1,4 @@
+import Clannad.PlannerEntry
 import Clannad.Verify.Task
 import Clannad.Verify.Progress
 
@@ -235,6 +236,144 @@ private theorem estimate_sound (events : FormulaEvents) (read : Nat → Option I
         ih xs.attach[i] false (by simpa only [Bool.not_eq_true] using h i hi)
   · exact fun ⟨i,hi,v⟩ => ⟨i,hi,ih _ true v⟩
 
+namespace FormulaFork
+
+/-- The guard's read set determines the quotient, independently of the
+declaration. Unknown history and unrelated flags remain unconstrained. -/
+private def readAt (keys : List Nat) (r : Store) (i : Nat) : Option Int :=
+  if i ∈ keys then some (r.read ⟨.g,i⟩) else none
+
+private def agrees (f : Guide.ConditionFormula) (e : Expr) (positive : Bool) :=
+  let keys := 0 :: ((Solver.readSlots e).map (·.index)).eraseDups.filter (· != 0)
+  keys.all Planner.bounded && Ending.readsOnly (Planner.allows keys) e &&
+    (Planner.representatives keys).all fun r =>
+      let expected := (e.eval r != 0) == positive
+      estimate (readAt keys r) (r.read ⟨.g,0⟩) (!expected) f == expected
+
+private theorem agrees_sound {f : Guide.ConditionFormula} {e : Expr} {positive : Bool}
+    (ok : agrees f e positive = true) {s : State} {names : NameMode}
+    (reach : Reachable Generated.program {names} s) (events : FormulaEvents)
+    (regs : events.regs = s.regs.filter (·.1.bank == .g)) :
+    evalFormula events f = ((e.eval s.regs != 0) == positive) := by
+  simp only [agrees,Bool.and_eq_true] at ok
+  obtain ⟨⟨bounds,reads⟩,table⟩ := ok
+  obtain ⟨r,m,eq⟩ := Planner.cover reach bounds
+  have eval : e.eval s.regs = e.eval r := by
+    apply Ending.eval_eq_on_reads _ reads
+    rintro ⟨bank,i⟩ h
+    simp only [Planner.allows,Bool.and_eq_true,beq_iff_eq,List.contains_iff] at h
+    rw [h.1]
+    exact eq i h.2
+  rw [eval]
+  have predicted := eq_of_beq (List.all_eq_true.mp table r m)
+  apply Classical.byContradiction
+  intro wrong
+  have opposite := Bool.eq_not_of_ne wrong
+  apply wrong
+  refine (opposite.trans (estimate_sound events _ ?_ _ ?_ f _ opposite).symm).trans predicted
+  · intro i v h
+    unfold readAt at h
+    split at h <;> simp_all only [Option.some.injEq,reduceCtorEq,Store.read_persistent]
+  · rw [regs,Store.read_persistent,eq 0 (by simp)]
+
+private def branch (pos : Cursor) (e : Expr) (taken : Bool) : Observation :=
+  {cursor := pos, branch := some (e,taken)}
+
+private def plain (g : CardSite) : Bool := g.prior.isNone && g.excludedChoices.isEmpty
+
+/-- Fallthrough selects the positive arm, except on inverted cards. A
+short-circuit failure can occur at either physical test. -/
+def arms (first last : Cursor) (a b : Expr) (passed : Bool) : Array Observation :=
+  if passed then #[branch last b true]
+  else if first = last then #[branch last b false]
+  else #[branch first a false,branch last b false]
+
+def check (p : Program) (c : Catalog) (n : Guide.Node) (f : Guide.ConditionFormula)
+    (first last source : Cursor) (a b : Expr) (positive : Bool) :=
+  let yes := formulaGuards c n positive
+  let no := formulaGuards c n (!positive)
+  yes.all plain && no.all plain &&
+    decide (yes.map (·.site) = arms first last a b true) &&
+    decide (no.map (·.site) = arms first last a b false) &&
+    (if first = last then Planner.guardAt p source b source.pc && agrees f b positive
+     else source == last && Planner.guardChain p first last a b && agrees f (.bin .and a b) positive)
+
+/-- All histories, including histories absent from the corpus, select the
+formula arm according to the VM. A projected predicate is evaluated
+with the store at the card and the cursor at the cited test. This does
+not assert that the execution at the card reaches the cited test. -/
+theorem check_sound {p : Program} {c : Catalog} {n : Guide.Node} {f : Guide.ConditionFormula}
+    {first last source : Cursor} {a b : Expr} {positive : Bool}
+    (ok : check p c n f first last source a b positive = true)
+    {s : State} {names : NameMode} (reach : Reachable Generated.program {names} s)
+    (cur : s.cursor = some first) (events : FormulaEvents)
+    (regs : events.regs = s.regs.filter (·.1.bank == .g)) :
+    ∃ k t, replay p (if first = last then {s with cursor := some source} else s)
+        (List.replicate k .advance) = some t ∧
+      evalFormula events f = ((t.cursor == some ⟨source.scene,source.pc+1⟩) == positive) ∧
+      (formulaGuards c n (evalFormula events f)).map (·.site) =
+        arms first last a b (t.cursor == some ⟨source.scene,source.pc+1⟩) := by
+  simp only [check,Bool.and_eq_true,decide_eq_true_eq] at ok
+  obtain ⟨⟨⟨_,yes⟩,no⟩,path⟩ := ok
+  suffices ∃ k t, replay p (if first = last then {s with cursor := some source} else s)
+        (List.replicate k .advance) = some t ∧
+      evalFormula events f = ((t.cursor == some ⟨source.scene,source.pc+1⟩) == positive) by
+    obtain ⟨k,t,run,out⟩ := this
+    refine ⟨k,t,run,out,?_⟩
+    rw [out]
+    cases (t.cursor == some ⟨source.scene,source.pc+1⟩) <;> simp [yes,no]
+  split at path
+  · subst first
+    obtain ⟨test,table⟩ := Bool.and_eq_true_iff.mp path
+    obtain ⟨d,lt,run⟩ := Planner.guard_step test (s := {s with cursor := some source}) rfl
+    rw [agrees_sound table reach events regs]
+    refine ⟨1,_,by simpa [replay] using run,?_⟩
+    have ne : ((⟨source.scene,d⟩ : Cursor) == ⟨source.scene,source.pc+1⟩) = false := by simp [show d ≠ source.pc+1 by omega]
+    dsimp only
+    split <;> rename_i h <;> simp [h,ne]
+    rw [show (b.eval s.regs != 0) = true by simpa using h]; simp
+  · rename_i different
+    simp only [Bool.and_eq_true,beq_iff_eq] at path
+    obtain ⟨⟨rfl,chain⟩,table⟩ := path
+    rw [if_neg different]
+    obtain ⟨t,run,out⟩ := Planner.guardChain_sound chain cur
+    exact ⟨_,t,run,by rw [agrees_sound table reach events regs,out]⟩
+
+/-- Select the obligation from the shipped bytecode, not the formula or
+the candidate program. Neither an added history term nor a changed guard
+can turn a progress fork back into a corpus-only check. -/
+private def progressTest (pos : Cursor) : Bool :=
+  match (Generated.program.fetch pos).map Instr.op with
+  | some (.test e _) =>
+    let slots := Solver.readSlots e
+    !slots.isEmpty && slots.all fun r => r.bank == .g && Planner.bounded r.index
+  | _ => false
+
+def invalid (p : Program) (c : Catalog) (n : Guide.Node) (f : Guide.ConditionFormula) : Bool := Id.run do
+  let parents := sitesFor c n.id
+  let yes := formulaGuards c n true
+  unless parents.any (fun g => progressTest g.site.cursor) ||
+      yes.any (fun g => progressTest g.site.cursor) ||
+      (formulaGuards c n false).any (fun g => progressTest g.site.cursor) do return false
+  let #[parent] := parents | return true
+  let #[arm] := yes | return true
+  let first := parent.site.cursor
+  let last := arm.site.cursor
+  let some (b,positive) := arm.site.branch | return true
+  let some (.test a _) := (Generated.program.fetch first).map Instr.op | return true
+  let mut source := last
+  if let some g := (n.scriptPoints.bind (·[0]?)).bind (·.predicate) then
+    let .ok sc := sceneId g.scene | return true
+    let .ok loc := atLine Generated.program sc g.line | return true
+    unless first == last && g.taken && g.conjunct.isNone && g.disjunct.isNone &&
+        Planner.guardChain p first loc a b do return true
+    source := loc
+  for pos in [first,last,source] do
+    unless (p.fetch pos).map Instr.op == (Generated.program.fetch pos).map Instr.op do return true
+  return !check p c n f first last source a b positive
+
+end FormulaFork
+
 def refuteReachableFormula (p : Program) (c : Catalog) (n : Guide.Node) (b : Bool) : Bool :=
   refuteFormula c n b || n.conditionFormula.any fun f =>
     Progress.refutes p (formulaGuards c n b) fun w => estimate w.read w.count b f == b
@@ -274,6 +413,7 @@ private def witnessed (p : Program) (c : Catalog) (n : Guide.Node) (expected : B
 
 def formulaTasks (p : Program) (c : Catalog) (n : Guide.Node) : Array Task := Id.run do
   let some f := n.conditionFormula | return #[]
+  if FormulaFork.invalid p c n f then return #[]
   let sites := (formulaRefs f).flatMap fun (r,_) => (sitesFor c r.nodeId).toList.map (·.site.cursor)
   -- Refuted outcomes never enter Worklist or any subsequent entry pass.
   return (#[true,false].filter (!refuteReachableFormula p c n ·)).map fun b => {
@@ -308,6 +448,8 @@ def formulaFindings (p : Program) (c : Catalog) (n : Guide.Node) (db : Corpus) :
   if let some (bad, outcome) := hits.find? (fun (h, outcome) => evalFormula h.events f != outcome) then
     let line := (p.fetch bad.cursor).map (·.line) |>.getD 0
     return #[row "ERROR" s!"trace {bad.hit.trace} step {bad.hit.start} seen{bad.cursor.scene}:{line} took {outcome}, formula returned {!outcome}" (some bad.hit.stop)]
+  if FormulaFork.invalid p c n f then
+    return #[row "ERROR" "formula or mapped arms disagree with the VM progress tests" none]
   for b in [true,false] do
     if refuteReachableFormula p c n b then
       return #[row "ERROR" s!"no reachable state can satisfy the {b} formula witness at a mapped guard" none]
