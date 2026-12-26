@@ -144,11 +144,7 @@ private def transfer (g : Export) (events : EventFlags) (gates : List Gate)
   let mut out := out
   let mut decoded : History := {}
   for r in g.school.records do
-    let a := r.answers.find? fun a =>
-      (a.flags.any fun i => s.g i != 0) &&
-      ((a.require.getD #[]).all fun i => s.g i != 0) &&
-      ((a.absent.getD #[]).all fun i => s.g i == 0)
-    let value := (a.map (·.value)).orElse fun _ => r.fallback
+    let value := Dispatch.answer s r
     if let some v := value then decoded := decoded.insert r.question v
     -- A zero bit can represent both absence and the fallback option.
     -- They must agree on every consuming school gate.
@@ -2262,7 +2258,7 @@ def auditEffects (p : Program) (c : Catalog) (book : Array Guide.Section)
 
 /-- Audit only mapped questions. Replay is still responsible for existence
 and for the actual occurrence of the frame represented by each table. -/
-def auditDispatch (prep : PreparedCorpus) (nodes : Nodes) : Results := Id.run do
+def auditDispatch (prep : PreparedCorpus) (nodes : Nodes) (school : Guide.SchoolSave) : Results := Id.run do
   let p := prep.program
   let c := prep.catalog
   let ps := prep.picks
@@ -2302,13 +2298,13 @@ def auditDispatch (prep : PreparedCorpus) (nodes : Nodes) : Results := Id.run do
       if let some ok := Dispatch.progress p nodes c n arms then return ok
       if let some ok := Dispatch.branches ps vs nodes c n arms then
         return ok && Dispatch.guards p c n
-      return (Dispatch.formula p ps vs nodes c n).getD true
+      return (Dispatch.formula p school ps vs nodes c n).getD true
     unless check do
       out := record out ("dispatch/" ++ id) false "compiled dispatch disagrees with the VM history partition"
   return out
 
 private def auditObservations (prep : PreparedCorpus) (nodes : Nodes) (g : Export) :=
-  mergeResults (auditDispatch prep nodes)
+  mergeResults (auditDispatch prep nodes g.school)
     (auditPrefixes prep.program prep.catalog prep.table g.resumes #[])
 
 private def observationContext (prep : PreparedCorpus) (g : Export) :
@@ -2774,7 +2770,7 @@ def launchComparePhase1 (p : Program) (c : Catalog) (g : Export) (book : Array G
     obsTasks := obsTasks.push (← IO.asTask (IO.lazyPure fun _ =>
       evalObservationRange stubPrep g nodes flags endings resumesByStart start stop))
     pos := stop
-  obsTasks := obsTasks.push (← IO.asTask (IO.lazyPure fun _ => auditDispatch stubPrep nodes))
+  obsTasks := obsTasks.push (← IO.asTask (IO.lazyPure fun _ => auditDispatch stubPrep nodes g.school))
   return ⟨p,c,g,book,table,db,picks,idx,clearAwards,nodes,baseOut,claims,
     suggestionTasks,awardPrepTasks,hintTasks,obsTasks,targetTasks⟩
 
