@@ -1,3 +1,4 @@
+import Air.Verify
 import Steam.Coverage
 import Steam.Replay
 
@@ -171,3 +172,14 @@ private def allowsBranch (cmp : Cmp) (absent : Array String) :=
 -- An observation can describe a true predicate without naming the VM test.
 #guard sample.any fun p =>
   (Guard.label p {cursor := ⟨0,1⟩, branch := some (.lit 1,true)}).isNone
+
+-- Direct bird roots bypass the DREAM handoff. Both arms rejoin at a
+-- valid exit, so only the missing-arm obligation distinguishes them.
+private def directBird (history : Nat) (forbidden : Bool) :=
+  (compile #[⟨⟨"seen163",10⟩,.branch 12019 .eq 0 ⟨"seen163",20⟩,20⟩,
+             ⟨⟨"seen163",20⟩,.exit,30⟩]).any fun p =>
+    Air.validate p (Guard.index [Reduction.arm "seen163+10" forbidden]) (fun _ => Reduction.unrestricted)
+      #[⟨"seen163+20",#[]⟩] "seen163" 0 0 history
+
+#guard directBird 0 false && !directBird 0 true
+#guard directBird 1 true && !directBird 1 false

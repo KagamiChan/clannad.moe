@@ -89,7 +89,7 @@ private def verifyGame (cases : Json) (game : String) : IO String := do
     IO.ofExcept (bundle.getObjVal? "scores" >>= fromJson?) else pure #[]
   let validate := if game == "Kanon" then
       fun rs scene entry root h => Kanon.validate compiled allowed scores rs scene entry root h missing
-    else Air.validate compiled post
+    else Air.validate compiled missing post
   IO.ofExcept (covered.verifyGates catalog)
   let catalogTask ← IO.asTask (IO.lazyPure fun _ =>
     if game == "Kanon" then Kanon.verifyCatalog catalog bundle scores

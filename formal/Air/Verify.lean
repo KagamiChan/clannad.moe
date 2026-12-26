@@ -20,8 +20,8 @@ def chapterPost (p : Compiled) (bundle : Lean.Json) (allowed : Reduction.Post) (
     let safe := Guard.protect missing (Reduction.atExit rows allowed completion)
     Guard.protect missing (chain p rows safe entry off on heard)
 
-def validate (p : Compiled) (post : Reduction.Rows → Reduction.Post) (rows : Reduction.Rows) (scene : String) (entry root h : Nat) :=
-  if scene == "seen163" then bird p rows entry root h
+def validate (p : Compiled) (missing : Std.HashSet String) (post : Reduction.Rows → Reduction.Post) (rows : Reduction.Rows) (scene : String) (entry root h : Nat) :=
+  if scene == "seen163" then bird p missing rows entry root h
   else Reduction.check p rows entry root [] (post rows)
 
 /-- The bird chapter is conditional on admission. Only DREAM save slots cross the boundary. -/

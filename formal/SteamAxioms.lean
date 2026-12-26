@@ -29,6 +29,8 @@ run_cmd do
     ``Steam.Catalog.batch_sound,
     ``Air.guideHandoff_sound,
     ``Air.bird_sound,
+    ``Air.handoff_spec,
+    ``Air.bird_guard,
     ``Air.bird_completion,
     ``Air.chain_sound,
     ``Steam.checkTerminals_sound,
