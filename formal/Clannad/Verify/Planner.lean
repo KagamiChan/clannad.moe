@@ -1,3 +1,4 @@
+import Clannad.RouteDeadline
 import Clannad.Verify.Corpus
 import Clannad.PlannerEntry
 import Clannad.PlannerEffect
@@ -2288,11 +2289,12 @@ private def excludesTargets (nodes : Nodes) (root : String) (bits : AnswerBits) 
   return targets.all fun dst => nodes.contains dst && !after.contains dst
 
 /-- Verify declared route deadlines (`lastChance` / `hasLaterChance`) against
-both the VM corpus and the compiled planner graph. -/
-def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : Corpus) (root : String) : Results := Id.run do
+concrete VM cuts, corpus witnesses and the compiled planner graph. -/
+def deadlineFindings (p : Program) (cat : Catalog) (book : Array Guide.Section) (nodes : Nodes) (db : Corpus) (root : String) : Results := Id.run do
   let mut out : Results := {}
   let bits := answerBits nodes
   let prefixes := possibleHistories nodes bits root bits.emptyRun
+  let graph := Solver.buildGraph p #[]
   for ch in book do
     for claim in commitClaims ch do
       let others := schoolRouteKeys.filter (! (sectionRouteKeys claim.targetSection).contains ·)
@@ -2348,6 +2350,7 @@ def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : Corpus) 
               for id in ids do
                 seen := seen.insert id
             | _ => pure ()
+        let certified := (RouteDeadline.policy p cat ch n.id dl).any (RouteDeadline.check p graph)
         if dl.kind == "lastChance" then
           let mut misses := siblings
           if let some follow := dl.followUpId then
@@ -2364,7 +2367,9 @@ def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : Corpus) 
           | none, some sib =>
             out := record out key false s!"missing graph cut for {dl.route} from sibling {sib}"
           | none, none =>
-            if sawKeepReach then
+            if !certified then
+              out := record out key false "uncertified VM last-chance cut"
+            else if sawKeepReach then
               out := record out key true s!"last chance for {dl.route}: VM witness and no bypass in the planner graph"
             else
               out := expect out key
@@ -2387,7 +2392,9 @@ def deadlineFindings (book : Array Guide.Section) (nodes : Nodes) (db : Corpus) 
             out := record out (key ++ "/later") last
               (if last then "last remaining entry menu after skipping the first opportunity"
                else "later menu is optional or also occurs on the first path")
-          if sawKeepReach && sawLaterVia then
+          if !certified then
+            out := record out key false "uncertified VM later-menu cut"
+          else if sawKeepReach && sawLaterVia then
             out := record out key true s!"verified skipping {dl.choiceId} still reaches {dl.route} via {dl.laterMenu.map (·.nodeId) |>.getD "?"}"
           else
             out := record out key false s!"expected later entry path to {dl.route} after skipping {dl.choiceId}"
@@ -2440,7 +2447,7 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all
       (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
     out := mergeResults out (evalForksPure prep g (associations g))
     out := mergeResults out (evalTargets prep g none)
-    out := mergeResults out (deadlineFindings prep.book nodes prep.db g.roots.school)
+    out := mergeResults out (deadlineFindings prep.program prep.catalog prep.book nodes prep.db g.roots.school)
     out := evalEndingSummaries prep.book g nodes endings out
     return sortFindings out
 
@@ -2501,7 +2508,7 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
     let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
     let awardTask ← IO.asTask (IO.lazyPure fun _ => evalAwardsFiltered prep nodes (eventFlagMap g) none)
     let targetTasks ← launchTargetTasks prep g nodes
-    let deadlineTask ← IO.asTask (IO.lazyPure fun _ => deadlineFindings prep.book nodes prep.db g.roots.school)
+    let deadlineTask ← IO.asTask (IO.lazyPure fun _ => deadlineFindings prep.program prep.catalog prep.book nodes prep.db g.roots.school)
     let n := prep.db.observations.size
     let chunkSize := max 1 ((n + 7) / 8)
     let mut obsTasks := #[]
@@ -2607,7 +2614,7 @@ def advanceComparePhase2 (ph1 : ComparePhase1) : IO ComparePhase2 := do
     (groupForkMenus ph1.table ph1.claims).mapM fun group =>
       IO.asTask (IO.lazyPure fun _ =>
         evalForkGroup ph1.program ph1.catalog ph1.exportData ph1.clearAwards extra ph1.db tapes group)
-  let deadlineTask ← IO.asTask (IO.lazyPure fun _ => deadlineFindings ph1.book ph1.nodes ph1.db ph1.exportData.roots.school)
+  let deadlineTask ← IO.asTask (IO.lazyPure fun _ => deadlineFindings ph1.program ph1.catalog ph1.book ph1.nodes ph1.db ph1.exportData.roots.school)
   return ⟨ph1.book, ph1.exportData, ph1.nodes, ph1.baseOut, ph1.claims, ph1.obsTasks, awardEvalTask, deadlineTask, forkTasks, ph1.targetTasks⟩
 
 /-- Join all remaining planner leaf tasks on the main thread and assemble sorted findings. -/
@@ -2638,9 +2645,9 @@ def compareTargetIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide
     throw (IO.userError s!"unknown planner target {targetId}")
   return findings
 
-def compareDeadlinesIO (g : Export) (book : Array Guide.Section) (db : Corpus) : IO (Array Finding) := do
+def compareDeadlinesIO (p : Program) (cat : Catalog) (g : Export) (book : Array Guide.Section) (db : Corpus) : IO (Array Finding) := do
   let nodes := buildNodes g
-  return sortFindings (deadlineFindings book nodes db g.roots.school)
+  return sortFindings (deadlineFindings p cat book nodes db g.roots.school)
 
 def compareIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) (baseIdx : Option Tags := none) : IO (Array Finding) := do
