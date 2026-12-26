@@ -27,6 +27,8 @@ run_cmd do
     ``Clannad.Verify.refuteFormula_no_state,
     ``Clannad.Verify.refuteFormula_sound,
     ``Clannad.Verify.Progress.refutes_sound,
+    ``Clannad.Verify.Planner.checkAfterGates_iff,
+    ``Clannad.Verify.Planner.schoolGates_all,
     ``Clannad.Verify.ChoiceImpact.excludesEffect_sound,
     ``Clannad.Verify.refuteContributions_sound,
     ``Clannad.Verify.refuteEndingExclusion_sound,

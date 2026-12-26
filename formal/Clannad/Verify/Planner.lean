@@ -1,5 +1,5 @@
 import Clannad.Verify.Corpus
-import Clannad.Verify.PlannerHot
+import Clannad.PlannerEntry
 
 namespace Clannad.Verify.Planner
 open Lean
@@ -141,8 +141,8 @@ private def recordGap (out : Results) (id : String) (msg : String) : Results :=
   if out[id]?.any (fun f => f.status == "ERROR") then out else
   out.insert id (finding "planner" id "EVIDENCE_GAP" msg none)
 
-def transfer (g : Export) (s : Frame) (out : Results) : Results := Id.run do
-  let events := eventFlagMap g
+private def transfer (g : Export) (events : EventFlags) (gates : List Gate)
+    (s : Frame) (out : Results) : Results := Id.run do
   let mut out := out
   let mut decoded : History := {}
   for r in g.school.records do
@@ -154,13 +154,12 @@ def transfer (g : Export) (s : Frame) (out : Results) : Results := Id.run do
     if let some v := value then decoded := decoded.insert r.question v
     -- A zero bit can represent both absence and the fallback option.
     -- They must agree on every consuming school gate.
-    let agrees := fun (gate : Gate) => gate.school != some true || gate.key != some r.question ||
+    let agrees := fun (gate : Gate) => gate.key != some r.question ||
       permits s gate events == permits {s with school := decoded} gate events
     out := record out ("school/" ++ r.question) (g.school.requires == 1 && s.g 1 == 1 &&
       g.transfers.keys.contains r.question &&
       (value == s.school[r.question]? || (s.school[r.question]?.isNone && value == r.fallback &&
-        g.nodes.all fun n => (n.gates.getD #[]).all agrees &&
-          n.edges.all fun e => (e.gates.getD #[]).all agrees)))
+        gates.all agrees)))
       s!"archive {value} vs School Life {s.school[r.question]?}"
   return record out "school/runs" ([s.school,decoded].all fun h => g.transfers.runs.any fun run =>
     run.all (permits {s with current := h} · events)) "joint School Life answers at VM load"
@@ -826,7 +825,8 @@ def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Gu
     s := observe nodes picks s id
   return (s, reached, forced, last, out)
 
-@[noinline] private def evalObservationTrace (prep : PreparedCorpus) (g : Export) (nodes : Nodes)
+@[noinline] private def evalObservationTrace (prep : PreparedCorpus)
+    (loadSchool : Frame → Results → Results) (nodes : Nodes)
     (events : EventFlags) (flags : List Nat) (endings : Std.HashMap String Nat)
     (resumesByStart : Std.HashMap String (Array Resume))
     (trace : Nat) (out0 : Results) : Results := Id.run do
@@ -851,7 +851,7 @@ def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Gu
       if v == 1 then written := written.insert i
     | .transfer save =>
       if save then s := {s with school := s.current}
-      else out := transfer g s out
+      else out := loadSchool s out
     | .cards ch ids step =>
       let (s', reached', forced', last', out') :=
         evalCardsRow prep nodes events flags endings resumesByStart trace ch ids step s reached forced last out
@@ -874,8 +874,9 @@ private def evalObservationRange (prep : PreparedCorpus) (g : Export) (nodes : N
     (resumesByStart : Std.HashMap String (Array Resume)) (start stop : Nat) : Results := Id.run do
   let events := eventFlagMap g
   let mut out : Results := {}
+  let loadSchool := transfer g events (schoolGates g.nodes)
   for trace in [start:stop] do
-    out := evalObservationTrace prep g nodes events flags endings resumesByStart trace out
+    out := evalObservationTrace prep loadSchool nodes events flags endings resumesByStart trace out
   return out
 
 /-- Walk forward from an award independently of the producer's reverse
@@ -2017,6 +2018,13 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
           s!"event {key} bound to G[{flag}] and unlocked on VM"
   return out
 
+/-- The root has no incoming fork to check its gates during observation replay.
+Require the VM's complete School Life conjunction even with an empty corpus. -/
+def auditAfterRoot (nodes : Nodes) (root : String) (out : Results) : Results :=
+  if (nodes[root]?.bind (·.gates)).any checkAfterGates then out
+  else record out ("entry/" ++ root) false
+    "AFTER STORY entry requires exactly the VM School Life clear gates"
+
 private def observationContext (prep : PreparedCorpus) (g : Export) :
     Nodes × List Nat × Std.HashMap String Nat × Std.HashMap String (Array Resume) × Results := Id.run do
   let nodes := buildNodes g
@@ -2025,7 +2033,7 @@ private def observationContext (prep : PreparedCorpus) (g : Export) :
   let mut resumesByStart : Std.HashMap String (Array Resume) := {}
   for r in g.resumes do
     resumesByStart := resumesByStart.insert r.start ((resumesByStart[r.start]?.getD #[]).push r)
-  let mut out := prep.baseExpected
+  let mut out := auditAfterRoot nodes g.roots.after prep.baseExpected
   for (id,_) in g.endings do out := expect out ("clear/" ++ id)
   for r in g.resumes do out := expect out (resumeId r)
   for key in g.transfers.keys do out := expect out ("school/" ++ key)

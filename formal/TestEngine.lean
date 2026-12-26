@@ -1,3 +1,4 @@
+import Clannad.Verify.Planner
 import Clannad.AutoDag
 import Clannad.CounterLoop
 import Clannad
@@ -541,7 +542,24 @@ private def counterLoop : Test Unit := do
   expect (accepts 3) "rejected the original counter guard"
   expect (!(accepts 5)) "accepted a guard distinguishing overflow values"
 
+open Clannad.Verify.Planner in
+private def plannerEntryTests : Test Unit := do
+  let gate := fun i => (⟨"clear", none, none, none, some i, some true, none⟩ : Gate)
+  let gates := (GlobalInvariants.schoolClearFlags.map gate).toArray
+  let audit := fun gs =>
+    let root : Node := ⟨"root", some gs, #[], none, none, none⟩
+    auditAfterRoot (({} : Nodes).insert root.id root) root.id {}
+  expect (audit (gates.reverse.push (gate 1))).isEmpty "entry gate depends on order or multiplicity"
+  for bad in #[gates.pop, gates.push (gate 45), gates.set! 0 {gate 1 with «matches» := some false},
+               gates.set! 0 (gate 2)] do
+    expect ((audit bad)["entry/root"]?.any (·.status == "ERROR")) "accepted invalid title gates"
+  -- A forged inventory has the flags but has not passed through title promotion.
+  let forged : State := {regs := GlobalInvariants.schoolClearFlags.map fun i => (⟨.g,i⟩,1)}
+  expect ((transition program forged (.enter 1)).isNone &&
+    (transition program (title program forged) (.enter 1)).isSome) "title promotion boundary"
+
 def main (_args : List String) : IO Unit := do
+  IO.ofExcept plannerEntryTests
   IO.ofExcept forkMutants
   IO.ofExcept automaticMutants
   IO.ofExcept retrySummaries
