@@ -981,6 +981,25 @@ private def formulaRefutationTest (sections : Array Guide.Section) (table : Guid
   for n in sections.flatMap (·.nodes) do
     if n.conditionFormula.isSome && (formulaTasks program c n).size != 2 then
       throw (IO.userError s!"refuted a real formula outcome at {n.id}")
+  let gate := c.nodes["after_story_0460"]!
+  let full := Guide.ConditionFormula.orbs (some 13) none none
+  let tooMany := Guide.ConditionFormula.orbs (some 14) none none
+  let impossible : Array Guide.ConditionFormula := #[
+    tooMany, .orbs (some 11) (some 12) (some 13), .orbs none (some 10) none,
+    .all #[full, .not (.flag 7)], .all #[.flag 45, .not (.flag 43)],
+    .any #[tooMany, .all #[.flag 33, .not (.flag 32)]],
+    .atLeast 2 #[.flag 32, .not (.flag 2), tooMany]]
+  for f in impossible do
+    let bad := {gate with conditionFormula := some f}
+    unless !(formulaTasks program c bad).any (·.key.2 == s!"{bad.id}/true") &&
+        (formulaFindings program c bad {}).any (·.status == "ERROR") do
+      throw (IO.userError s!"impossible formula reached search: {repr f}")
+  let must := {gate with conditionFormula := some (.any #[.not tooMany, .flag 7])}
+  unless refuteReachableFormula program c must false do
+    throw (IO.userError "missed impossible false formula outcome")
+  for node in sections.flatMap (·.nodes) do
+    if node.skippedOnly == some true && refuteSkippedOnly program c node then
+      throw (IO.userError s!"refuted a real skipped-only witness at {node.id}")
   let flipped := {c.nodes["after_story_0541"]! with conditionFormula := some (.flag 7)}
   let wrongCount := {c.nodes["after_story_1620"]! with conditionFormula := some (.orbs none none (some 12))}
   unless (formulaTasks program c flipped).isEmpty &&
@@ -1005,6 +1024,23 @@ private def formulaRefutationTest (sections : Array Guide.Section) (table : Guid
     unless refuteFormula mapped n true == (k == 0) &&
         checkFormulaWitness p mapped n true cert == (k == 1) do
       throw (IO.userError "changing the VM test did not invalidate the refutation")
+  -- A new counter writer invalidates the invariant and supplies a real witness.
+  let bound := {n with conditionFormula := some tooMany}
+  let skipped := {arm with skippedOnly := some true}
+  for mutate in [false,true] do
+    let writer : Slot := if mutate then ⟨.g,0⟩ else ⟨.f,0⟩
+    let scene := Scene.mk 1 #[] (.flat #[⟨1,.set writer (.lit 14)⟩,
+      ⟨2,.test (.bin .ge (.read ⟨.g,0⟩) (.lit 14)) 3⟩, ⟨3,.ret⟩, ⟨4,.ret⟩])
+    let p := Program.mk [scene] #[⟨1,1,.lit 1⟩] ⟨.g,1007⟩ #[] #[]
+    let mapped ← IO.ofExcept (catalog p #[{ch with nodes := #[bound,skipped]}] {})
+    let some target := replay p {} [.enter 0,.advance,.advance]
+      | throw (IO.userError "counter fixture failed to replay")
+    let cert : Certificate := {history := [.enter 0,.advance], actions := [.advance], target}
+    unless refuteReachableFormula p mapped bound true == !mutate &&
+        refuteSkippedOnly p mapped skipped == !mutate &&
+        checkFormulaWitness p mapped bound true cert == mutate &&
+        checkSkippedOnlyWitness p mapped skipped "absent" cert == mutate do
+      throw (IO.userError "counter write invalidation disagreed with legal VM replay")
 
 def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   formulaRefutationTest sections table

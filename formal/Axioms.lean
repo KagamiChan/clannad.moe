@@ -11,6 +11,7 @@ import Air.Catalog
 import Steam.Goals
 import Steam.Coverage
 import Clannad.Verify.Diagnose
+import Clannad.Verify.Progress
 import Checks.AxiomAudit
 
 run_cmd do
@@ -24,6 +25,9 @@ run_cmd do
     ``Clannad.Verify.checkFormulaWitness_sound,
     ``Clannad.Verify.refuteFormula_no_state,
     ``Clannad.Verify.refuteFormula_sound,
+    ``Clannad.Verify.Progress.refutes_sound,
+    ``Clannad.Verify.refuteReachableFormula_sound,
+    ``Clannad.Verify.refuteSkippedOnly_sound,
     ``Clannad.Verify.checkSkippedOnlyWitness_sound,
     ``Clannad.Verify.checkSkipBypassWitness_sound,
     ``Clannad.Verify.checkSkipEntranceWitness_sound,
