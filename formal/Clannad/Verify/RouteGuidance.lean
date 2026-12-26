@@ -46,7 +46,7 @@ private def sequence (ev : Evidence) (owner : Guide.Node) (dest : Guide.Ref) : C
     required ev steps target
     -- Show that taking either answer really keeps these targets open.
     for answer in [extra, alternative] do
-      witness ev.db (steps.push answer.id) #[target.id]
+      witness ev (steps.push answer.id) #[target.id]
   for route in extended do
     required ev (steps.push extra.id) (← entry c route)
   return s!"verified the shared prefix {steps} and the additional choice {extra.id} for {extended}"
@@ -82,8 +82,8 @@ private def encounter (ev : Evidence) (owner : Guide.Node) (helpRef meetRef altR
     let route := (steps.map (·.id)).push visit.id
     required ev route menu (some help.id)
     let complete := route.push finish.id
-    witness ev.db (#[decline.id] ++ complete) later #[help.id]
-    witness ev.db complete later #[skipped.id, help.id, decline.id]
+    witness ev (#[decline.id] ++ complete) later #[help.id]
+    witness ev complete later #[skipped.id, help.id, decline.id]
     return s!"verified {complete} through a later event after both declining and skipping {skipped.id}"
   let others := (adjacent c owner).filter (·.id != visit.id)
   let other ← one (others.filter fun n => !(enters n).isEmpty) "other route choice"
@@ -183,8 +183,8 @@ private def conditionalEntry (ev : Evidence) (owner : Guide.Node) (viaRef : Guid
     unless jump.kind == .transition && dest.id == target.id && enters n == #[key] do
       invalid s!"{n.id} does not commit to {key}"
   required ev #[trigger.id] target
-  witness ev.db #[trigger.id, no.id, auto.id] #[target.id] #[via.id, decline.id]
-  witness ev.db #[trigger.id, yes.id, via.id, manual.id] #[target.id]
+  witness ev #[trigger.id, no.id, auto.id] #[target.id] #[via.id, decline.id]
+  witness ev #[trigger.id, yes.id, via.id, manual.id] #[target.id]
   let count ← checkArms ev yes no via decline manual auto target
   return s!"verified automatic transfer and both answers for {alternatives} at {count} guard states"
 
@@ -194,7 +194,7 @@ open RouteGuidance in
 def routeGuidanceFindings (p : Program) (g : Solver.Graph) (c : Catalog)
     (book : Array Guide.Section) (table : Guide.Menus) (db : Corpus) (sectionId : Option String)
     (wanted : String → Bool := fun _ => true) : Array Finding := Id.run do
-  let ev : RouteGuidance.Evidence := ⟨p, g, c, db⟩
+  let ev : RouteGuidance.Evidence := {p, graph := g, c, db}
   let mut rows := EventCast.findings ev table sectionId wanted ++ EndingGuidance.findings ev table sectionId wanted
   for ch in book do
     for n in ch.nodes do

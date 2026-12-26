@@ -210,32 +210,37 @@ def graphOpenGaps (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Cor
     | .error _ => gaps := gaps.push ("edge", key)
   return (gaps, passedEdges)
 
-def presentationFindings (c : Catalog) (book : Array Guide.Section) (edges : Array Finding)
-    (localOnly : Bool) : Array Finding := Id.run do
+/-- Absence means undeclared. Any passing incoming edge suffices, even
+when other edges for the same presentation have no witness. -/
+private def presentationRows (c : Catalog) (book : Array Guide.Section)
+    (passed : Std.HashSet String) (localOnly : Bool) : Array Finding := Id.run do
+  let mut status : Std.HashMap String Bool := {}
+  for ch in book do
+    for e in ch.edges do
+      let some key := c.nodes[e.to]?.bind (·.presentation) | continue
+      if status[key]? != some true then
+        status := status.insert key (passed.contains (ch.sectionId ++ "/" ++ e.id))
   let mut rows := #[]
-  let passedEdges := Std.HashSet.ofList <| edges.toList.filterMap fun f =>
-    if f.kind == "edge" && f.status == "PASS" then some f.id else none
   for key in Ending.presentationKeys do
-    let declared := book.toList.flatMap fun ch => ch.edges.toList.filterMap fun e =>
-      if c.nodes[e.to]?.bind (·.presentation) == some key then some (ch.sectionId ++ "/" ++ e.id) else none
-    if localOnly && declared.isEmpty then continue
-    let proved := declared.any passedEdges.contains
+    let declared := status[key]?
+    if localOnly && declared.isNone then continue
+    let proved := declared.getD false
     rows := rows.push (finding "endingPresentation" key (if proved then "PASS" else "EVIDENCE_GAP")
       (if proved then "replayed the full source presentation on its declared incoming edge"
-      else if declared.isEmpty then "missing guide mapping for this distinct source presentation"
+      else if declared.isNone then "missing guide mapping for this distinct source presentation"
       else "no checked incoming edge for the full presentation") none)
   return rows
 
+def presentationFindings (c : Catalog) (book : Array Guide.Section) (edges : Array Finding)
+    (localOnly : Bool) : Array Finding :=
+  let passed := edges.foldl (fun acc f =>
+    if f.kind == "edge" && f.status == "PASS" then acc.insert f.id else acc) ({} : Std.HashSet String)
+  presentationRows c book passed localOnly
+
 def presentationOpenGaps (c : Catalog) (book : Array Guide.Section) (passedEdges : Std.HashSet String)
-    (localOnly : Bool) : Array (String × String) := Id.run do
-  let mut gaps := #[]
-  for key in Ending.presentationKeys do
-    let declared := book.toList.flatMap fun ch => ch.edges.toList.filterMap fun e =>
-      if c.nodes[e.to]?.bind (·.presentation) == some key then some (ch.sectionId ++ "/" ++ e.id) else none
-    if localOnly && declared.isEmpty then continue
-    unless declared.any passedEdges.contains do
-      gaps := gaps.push ("endingPresentation", key)
-  return gaps
+    (localOnly : Bool) : Array (String × String) :=
+  (presentationRows c book passedEdges localOnly).filterMap fun f =>
+    if f.status == "EVIDENCE_GAP" then some (f.kind,f.id) else none
 
 /-- Graph tasks for one chapter: each declared edge whose endpoints are mapped. -/
 def graphTasks (p : Program) (c : Catalog) (ch : Guide.Section) (histories : Std.HashSet Cursor)

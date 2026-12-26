@@ -32,25 +32,14 @@ private def locateRows (p : Program) (graph : Graph) (c : Catalog) (book : Array
   | "choiceRef" | "includesSkipped" | "conditionRef" =>
     return ← historyFindings p c book db proved
   | "skippedOnly" | "skipCause" =>
-    match skipCauses with
-    | some causes => return skipCausesFindings p c book book causes db false
-    | none => return #[]
+    return skipCauses.elim #[] fun causes => skipCausesFindings p c book book causes db false
   | "steamAchievement" | "saveTarget" | "saveEvent" | "saveClear" =>
-    match saveData with
-    | some sd => return saveBindingsFindings p c sd db
-    | none => return #[]
-  | "edge" | "cardMapping" | "menu" | "missingSuccessor" =>
-    let mut rows := #[]
-    for ch in book do rows := rows ++ graphFindings p c ch db proved
-    return rows
-  | "endingPresentation" =>
-    let mut edges := #[]
-    for ch in book do edges := edges ++ graphFindings p c ch db proved
-    return presentationFindings c book edges false
+    return saveData.elim #[] fun sd => saveBindingsFindings p c sd db
+  | "edge" | "cardMapping" | "menu" | "missingSuccessor" | "endingPresentation" =>
+    let rows := book.flatMap fun ch => graphFindings p c ch db proved
+    return if kind == "endingPresentation" then presentationFindings c book rows false else rows
   | "jump" | "comment.choiceRef" =>
-    let mut rows := #[]
-    for ch in book do rows := rows ++ jumpFindings p c ch db proved ++ commentFindings p c ch db
-    return rows
+    return book.flatMap fun ch => jumpFindings p c ch db proved ++ commentFindings p c ch db
   | "hiddenOutcome" | "hiddenMenu" | "partner" =>
     let needMenus := kind == "hiddenMenu" || kind == "partner"
     let (_,_,rows) ← downstream p graph c book table idx db false needMenus (kind == "hiddenOutcome")
@@ -81,15 +70,12 @@ private def printPlan (task : Task) : IO Unit := do
 
 private def printIndexSample (p : Program) (db : Corpus) (task : Task) : IO Unit := do
   let hits := task.indexed.map (· db) |>.getD #[]
-  if hits.isEmpty then
-    IO.println "  indexed candidates: 0"
-  else
-    IO.println s!"  indexed candidates: {hits.size}"
-    for hit in hits.take 5 do
-      let verdict := match extract db p hit with
-        | .error err => s!"replay error: {err}"
-        | .ok cert => if task.accepts cert then "accepted" else s!"rejected by {task.key.1} checker"
-      IO.println s!"    trace {hit.trace} [{hit.start},{hit.stop}) -> {verdict}"
+  IO.println s!"  indexed candidates: {hits.size}"
+  for hit in hits.take 5 do
+    let verdict := match extract db p hit with
+      | .error err => s!"replay error: {err}"
+      | .ok cert => if task.accepts cert then "accepted" else s!"rejected by {task.key.1} checker"
+    IO.println s!"    trace {hit.trace} [{hit.start},{hit.stop}) -> {verdict}"
 
 private def stopReason (diag : SearchDiag) (found : Bool) : String :=
   if found then "found"
@@ -142,8 +128,7 @@ private def printDirect (p : Program) (c : Catalog) (book : Array Guide.Section)
       IO.println s!"  declared {ch.sectionId}/{e.id}: {e.fromId} -> {e.to}, {hits.size} chapter-edge hit(s)"
       printHits p db hits
   | "missingSuccessor" =>
-    let parts := id.splitOn " → "
-    match parts with
+    match id.splitOn " → " with
     | [src,dst] =>
       match c.sectionsByNode[src]? with
       | none => IO.println s!"  no section maps source {src}"
@@ -151,7 +136,7 @@ private def printDirect (p : Program) (c : Catalog) (book : Array Guide.Section)
         match book.find? (·.sectionId == sectionId) with
         | none => IO.println s!"  no chapter {sectionId} owns {id}"
         | some ch =>
-          let hits := (db.edges[ch.sectionId]?.getD {})[(src,dst)]?.getD #[]
+          let hits := db.edgeHits ch.sectionId src dst
           let declared := ch.edges.any (fun e => e.fromId == src && e.to == dst)
           IO.println s!"  observed edge {src} -> {dst} in {ch.sectionId}, declared {declared}, {hits.size} hit(s)"
           printHits p db hits
@@ -184,9 +169,7 @@ def diagnose (p : Program) (kind id : String) (opts : VerifyOptions)
   let db ← match opts.corpus with
     | some file => Corpus.read p idx file
     | none => initialCorpus p idx
-  let source := match opts.corpus with
-    | some file => file.toString
-    | none => "certified segment corpus"
+  let source := (opts.corpus.map (·.toString)).getD "certified segment corpus"
   IO.println s!"Diagnose {kind} {id} on {db.traces.size} traces ({source})."
   let (proved,indexed) ← replayProofsDetailed p tasks db
   let rows ← locateRows p graph c book table menus claims idx db proved kind skipCauses saveData

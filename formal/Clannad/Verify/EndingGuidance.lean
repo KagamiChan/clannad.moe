@@ -2,13 +2,6 @@ import Clannad.Verify.GuidanceEvidence
 
 namespace Clannad.Verify.RouteGuidance.EndingGuidance
 
-private def choiceAt (ev : Evidence) (scene line index : Nat) : Check Guide.Node := do
-  let cursor ← pos ev scene line
-  one (ev.c.nodes.toArray.filterMap fun (id,n) =>
-    if n.kind == "option" && (ev.c.goals[id]?.getD #[]).any
-      (fun o => o.cursor == cursor && o.action == some (.choose index)) then some n else none)
-    s!"choice {index} at {scene}:{line}"
-
 private def optionAt (ev : Evidence) (menu : Guide.Node) (index : Nat) : Check Guide.Node := do
   one ((adjacent ev.c menu).filter fun n =>
     (ev.c.goals[n.id]?.getD #[]).any (·.action == some (.choose index))) s!"choice {index} at {menu.id}"
@@ -58,7 +51,7 @@ private def forbidden (ev : Evidence) (table : Guide.Menus) : Check String := do
   let later ← onDay day19
   atSite ev (← onDay day18) 5418 320 (some 0)
   atSite ev later 5418 320 (some 0)
-  let library ← choiceAt ev 418 371 0
+  let library ← role ev "option" 418 371 (some 0)
   let visit ← role ev "condition" 420 60
   let lunch ← earlier c visit
   atSite ev lunch 4418 1027 (some 0)
@@ -76,7 +69,7 @@ private def forbidden (ev : Evidence) (table : Guide.Menus) : Check String := do
   let finish ← optionAt ev menu 0
   let ending ← child c finish
   atSite ev ending 666 568
-  witness ev.db #[finish.id] #[ending.id]
+  witness ev #[finish.id] #[ending.id]
   return "checked the library and lunch on April 18, the April 19 visit and the final answer"
 
 /-- The four recaps and May 7 answer share one VM test. Replay both sides
@@ -103,8 +96,8 @@ private def confession (ev : Evidence) : Check String := do
   atSite ev good 3514 4270
   steps := steps.push run
   required ev (steps.map (·.id)) good none #[[308,309,310,312,313]]
-  witness ev.db #[walk.id] #[bad.id]
-  witness ev.db #[run.id] #[bad.id]
+  witness ev #[walk.id] #[bad.id]
+  witness ev #[run.id] #[bad.id]
   let checkpoints ← states ev 3507 607
   let prior := steps.pop
   let mut seen := #[]
@@ -132,7 +125,7 @@ private def kappei (ev : Evidence) : Check String := do
     "April 21 answer in Kappei's entry requirements"
   let steps := #[follow.id,stay.id,help.id,resume.id]
   required ev steps good none #[[610,320]]
-  witness ev.db steps #[orb.id] #[] true
+  witness ev steps #[orb.id] #[] true
   let recap ← role ev "condition" 7600 7563
   let find ← parent c recap
   let leave ← sibling c find
@@ -148,8 +141,8 @@ private def kappei (ev : Evidence) : Check String := do
     unless ex.excludedTargets.map (·.nodeId) == #[good.id] &&
         ex.reachableTargets.size == 2 && [loss,alternative].all (fun n =>
           ex.reachableTargets.any (·.nodeId == n.id)) do invalid s!"wrong lodging endings at {skip.id}"
-    witness ev.db #[skip.id,find.id] #[loss.id]
-    witness ev.db #[skip.id,leave.id] #[alternative.id]
+    witness ev #[skip.id,find.id] #[loss.id]
+    witness ev #[skip.id,leave.id] #[alternative.id]
   return "checked the April 20 sequence, the April 21 prerequisite, the orb and both lodging decisions after each exit"
 
 /-- The player can come from the library or leave the Yoshino conversation
@@ -181,7 +174,7 @@ private def cat (ev : Evidence) : Check String := do
   required ev #[first.id,second.id,talk.id,help.id] orb none #[[630,631,632,634]]
   let arrivals := adjacent c recap true
   for (scene,line,index) in [(4420,427,0),(420,115,1),(7100,56,0),(7100,270,1)] do
-    let opt ← choiceAt ev scene line index
+    let opt ← role ev "option" scene line (some index)
     unless arrivals.any (·.id == opt.id) do invalid s!"missing approach from {opt.id}"
     let prefixes ← states ev scene line
     let some cp := prefixes.find? (fun cp => flag cp.path.state 632) | gap s!"no eligible approach from {opt.id}"
@@ -211,14 +204,14 @@ private def hallway (ev : Evidence) : Check String := do
     invalid "incorrect ending types for the hallway decisions"
   let arms := adjacent c good true
   let calls ← arms.mapM (earlier c)
-  let first ← choiceAt ev 6423 1113 0
-  let second ← choiceAt ev 6424 77 0
+  let first ← role ev "option" 6423 1113 (some 0)
+  let second ← role ev "option" 6424 77 (some 0)
   unless calls.size == 2 && [first,second].all (fun n => calls.any (·.id == n.id)) do
     invalid "expected the two earlier hallway calls"
   let loss ← one ((← arms.mapM fun arm => do child c (← sibling c arm)).filter
     (·.endingKind == some .bad)) "bad ending after missing both calls"
   atSite ev loss 1517 261
-  let late ← choiceAt ev 6425 1102 0
+  let late ← role ev "option" 6425 1102 (some 0)
   let prank ← child c late
   atSite ev prank 6425 1110
   let guardCard ← role ev "condition" 6425 668

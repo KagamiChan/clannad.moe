@@ -51,7 +51,7 @@ private def spell (ev : Evidence) (links : Guide.OptionLinks) : Check String := 
   unless high.includesSkipped == some true do invalid "skipping the later question must preserve priority"
   required ev #[meeting.id] offered none #[[2]]
   let girlfriend ← role ev "option" 7400 1058
-  witness ev.db #[leave.id,attempt.id,nagisa.id,offered.id] #[girlfriend.id]
+  witness ev #[leave.id,attempt.id,nagisa.id,offered.id] #[girlfriend.id]
   let gate ← pos ev 7400 673
   let inputs := tapes ev.db recover.id
   let mut seen := #[]
@@ -93,7 +93,7 @@ private def storage (ev : Evidence) (links : Guide.OptionLinks) : Check String :
   let akio ← child c (← branch c split false)
   atSite ev nagisa 5424 882
   atSite ev akio 5424 1269
-  for target in [nagisa,akio] do witness ev.db #[met.id,name.id] #[target.id]
+  for target in [nagisa,akio] do witness ev #[met.id,name.id] #[target.id]
   for cp in ← states ev 5424 581 do
     let s ← choose ev cp name
     let _ ← reach ev s (if flag s 507 || flag s 8 then nagisa else akio)
@@ -113,8 +113,8 @@ private def storage (ev : Evidence) (links : Guide.OptionLinks) : Check String :
   atSite ev kyou 5424 1718 (some 0)
   for target in [standard,special] do
     required ev #[kyou.id] target none #[[]]
-    witness ev.db #[twins.id,kyou.id] #[target.id] #[] true
-  witness ev.db #[kyou.id] #[backup.id] #[twins.id]
+    witness ev #[twins.id,kyou.id] #[target.id] #[] true
+  witness ev #[kyou.id] #[backup.id] #[twins.id]
   for cp in ← states ev 5424 1718 do
     let s ← choose ev cp kyou
     let _ ← reach ev s (if !flag s 508 then backup else if flag s 306 then special else standard)
@@ -125,7 +125,7 @@ private def storage (ev : Evidence) (links : Guide.OptionLinks) : Check String :
   atSite ev watched 1418 288 (some 1)
   atSite ev fuko 5424 1283 (some 0)
   required ev #[watched.id] menu none #[[128]]
-  witness ev.db #[watched.id,fuko.id] #[backup.id]
+  witness ev #[watched.id,fuko.id] #[backup.id]
   for cp in ← states ev 5424 1283 do
     let _ ← reach ev (← choose ev cp fuko) backup
   return "checked both Furukawa outcomes, Fuko's substitute and the joint prerequisites for both twins' scenes"
@@ -286,7 +286,7 @@ private def guests (ev : Evidence) (links : Guide.OptionLinks) : Check String :=
   let misae ← role ev "option" 6428 4288
   let accept ← parent c misae
   atSite ev accept 6428 3798 (some 0)
-  witness ev.db #[talk.id,decline.id,accept.id] #[misae.id]
+  witness ev #[talk.id,decline.id,accept.id] #[misae.id]
   let guest ← role ev "option" 6800 18290
   let mut joined := false
   for cp in ← states ev 6800 18288 do
@@ -329,8 +329,8 @@ private def combo (ev : Evidence) (links : Guide.OptionLinks) : Check String := 
   unless groups.contains #[lunch.id] do invalid "lunch choice is missing from the combo"
   let bonus ← child ev.c (← branch ev.c guardCard true)
   atSite ev bonus 2511 1059
-  witness ev.db #[lunch.id,guardCard.id] #[bonus.id]
-  witness ev.db #[lunch.id,guardCard.id] #[(← branch ev.c guardCard false).id] #[bonus.id]
+  witness ev #[lunch.id,guardCard.id] #[bonus.id]
+  witness ev #[lunch.id,guardCard.id] #[(← branch ev.c guardCard false).id] #[bonus.id]
   return "checked Koumura's combo contribution with and without the prior clear"
 
 def findings (ev : Evidence) (table : Guide.Menus) (sectionId : Option String)

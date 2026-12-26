@@ -107,20 +107,19 @@ declared ordered choices. Unknown tests follow both edges. Calls retain
 their actual return stack. Interrupts and returns to the title terminate
 the current run. A possible bypass or exhausted search never certifies a role. -/
 private def excludes (p : Program) (g : Solver.Graph) (goals : Array Nat)
-    (steps : Array Step) (ifVisited : Bool) (slice : List Nat) (bypass : Step) : Bool := Id.run do
-  let keys := (1089 :: slice ++ (steps.flatMap id ++ bypass).toList.flatMap scopeKeys).eraseDups
-  let live := predecessors g goals
+    (steps : Array Step) (ifVisited : Bool) (keys : List Nat) (bypass : Step) (live : Array Bool) : Bool := Id.run do
   let mut todo : List Frame := p.entries.toList.map fun entry =>
     {pc := g.vertex ⟨entry.scene, 0⟩, regs := Array.mkArray keys.length (some 0)}
   let mut seen : Std.HashSet Frame := {}
   while !todo.isEmpty do
     let s :: rest := todo | break
     todo := rest
-    if s.pc >= g.nodes.size || seen.contains s then continue
+    if s.pc >= g.nodes.size then continue
     if !live[s.pc]! && !s.stack.any (live[·]!) then continue
-    if goals.contains s.pc && (!ifVisited || s.visited) then return false
-    if seen.size >= 1000000 then return false
-    seen := seen.insert s
+    let (visited, updated) := seen.containsThenInsert s
+    seen := updated
+    if visited then continue
+    if seen.size > 1000000 || (goals.contains s.pc && (!ifVisited || s.visited)) then return false
     let n := g.nodes[s.pc]!
     let next := {s with pc := n.next}
     match n.ins.op with
@@ -170,7 +169,11 @@ def requiresSequence (p : Program) (g : Solver.Graph) (c : Catalog)
   let some steps := choices.mapM (menuStep c) | return false
   let some bypass := unlessPicked.toArray.mapM (menuStep c) | return false
   if steps.isEmpty || goals.isEmpty || goals.any (· >= g.nodes.size) then return false
-  return registers.any fun slice => excludes p g goals steps ifVisited slice (bypass.flatMap id)
+  let bypass := bypass.flatMap id
+  let scopeSlots := (steps.flatMap id ++ bypass).toList.flatMap scopeKeys
+  let live := predecessors g goals
+  return registers.any fun slice =>
+    excludes p g goals steps ifVisited (1089 :: slice ++ scopeSlots).eraseDups bypass live
 
 def check (p : Program) (g : Solver.Graph) (c : Catalog)
     (choices : Array Guide.GroupChoice) (event : String) (ifVisited : Bool) : Bool :=

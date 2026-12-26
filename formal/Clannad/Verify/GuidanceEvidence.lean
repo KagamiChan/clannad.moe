@@ -3,11 +3,32 @@ import Clannad.Verify.Badges
 namespace Clannad.Verify
 namespace RouteGuidance
 
+private abbrev Positions := Std.HashMap String (Array Nat)
+
+/-- Only an enter resets the sequence. Keep simultaneous cards at one
+position, including observations before the first enter. -/
+private def runs (db : Corpus) : Array (Nat × Positions) := Id.run do
+  let mut out := #[]
+  for h : i in [:db.observations.size] do
+    let mut cards : Positions := {}
+    let rows := db.observations[i]
+    for k : j in [:rows.size] do
+      match rows[j] with
+      | .enter _ =>
+        if !cards.isEmpty then out := out.push (i,cards)
+        cards := {}
+      | .cards _ ids _ =>
+        for id in ids do cards := cards.alter id fun xs => some ((xs.getD #[]).push j)
+      | _ => pure ()
+    if !cards.isEmpty then out := out.push (i,cards)
+  return out
+
 structure Evidence where
   p : Program
   graph : Solver.Graph
   c : Catalog
   db : Corpus
+  private positions : Thunk (Array (Nat × Positions)) := Thunk.mk fun _ => runs db
 
 abbrev Check := Except (String × String)
 
@@ -44,28 +65,23 @@ def sibling (c : Catalog) (n : Guide.Node) : Check Guide.Node := do
 /-- Each positive witness must reach a destination in the same run as
 the ordered choices. For a necessary path, report any concrete bypass
 separately from a failure to exclude one in the abstract VM. -/
-def witness (db : Corpus) (steps targets : Array String) (absent : Array String := #[])
-    (necessary := false) : Check Unit := do
+def witness (ev : Evidence) (steps targets : Array String) (absent : Array String := #[])
+    (necessary := false) : Check Unit := Id.run do
   let mut found := false
-  for h : i in [:db.observations.size] do
-    let mut pos := 0
-    let mut blocked := false
-    for row in db.observations[i] do
-      match row with
-      | .enter _ =>
-        pos := 0
-        blocked := false
-      | .cards _ ids _ =>
-        if ids.any absent.contains then blocked := true
-        if blocked then continue
-        if ids.any targets.contains then
-          if pos == steps.size then
-            if !necessary then return
-            found := true
-          else if necessary then invalid s!"trace {i} reached {targets} without {steps}"
-        if steps[pos]?.any ids.contains then pos := pos + 1
-      | _ => pure ()
-  unless found do gap s!"no single run witnessed {steps} reaching {targets} without {absent}"
+  for (i,cards) in ev.positions.get do
+    unless targets.any cards.contains do continue
+    -- Greedy earliest matches leave every possible later target available.
+    -- A blocker takes effect on its own row, a choice only on the next.
+    let next := steps.foldlM (m := Option) (fun first id =>
+      ((cards[id]?.getD #[]).find? (· >= first)).map (· + 1)) 0
+    for target in targets do
+      for j in cards[target]?.getD #[] do
+        if absent.any (fun id => (cards[id]?.bind (·[0]?)).any (· <= j)) then break
+        if next.any (· <= j) then
+          if !necessary then return .ok ()
+          found := true
+        else if necessary then return invalid s!"trace {i} reached {targets} without {steps}"
+  return if found then .ok () else gap s!"no single run witnessed {steps} reaching {targets} without {absent}"
 
 /-- Projection hints only. Untracked VM tests explore both arms, so a
 coarser projection may lose precision but cannot prove a new prerequisite. -/
@@ -75,7 +91,7 @@ private def slices : Array (List Nat) :=
 
 def required (ev : Evidence) (steps : Array String) (target : Guide.Node)
     (unlessPicked : Option String := none) (registers : Array (List Nat) := slices) : Check Unit := do
-  witness ev.db steps #[target.id] unlessPicked.toArray true
+  witness ev steps #[target.id] unlessPicked.toArray true
   let goals := (ev.c.goals[target.id]?.getD #[]).map fun o => ev.graph.vertex o.cursor
   unless EventNecessity.requiresSequence ev.p ev.graph ev.c steps goals false registers unlessPicked do
     gap s!"could not rule out a path to {target.id} bypassing {steps}"
@@ -109,11 +125,14 @@ def atSite (ev : Evidence) (n : Guide.Node) (scene line : Nat)
       o.cursor == site && choice.all (fun i => o.action == some (.choose i))) do
     invalid s!"{n.id} does not match the script effect at {scene}:{line} {choice}"
 
-def role (ev : Evidence) (kind : String) (scene line : Nat) : Check Guide.Node := do
+def role (ev : Evidence) (kind : String) (scene line : Nat) (choice : Option Nat := none) :
+    Check Guide.Node := do
   let site ← pos ev scene line
-  one (ev.c.nodes.toArray.filterMap fun (id,n) =>
-    if n.kind == kind && (ev.c.goals[id]?.getD #[]).any (·.cursor == site) then some n else none)
-    s!"{kind} at {scene}:{line}"
+  let label := choice.map (fun i => s!"choice {i}") |>.getD kind
+  let nodes := ev.c.nodes.fold (fun acc id n =>
+    if n.kind == kind && (ev.c.goals[id]?.getD #[]).any (fun o =>
+        o.cursor == site && choice.all (fun i => o.action == some (.choose i))) then acc.push n else acc) #[]
+  one nodes s!"{label} at {scene}:{line}"
 
 def earlier (c : Catalog) (n : Guide.Node) : Check Guide.Node := do
   let some r := n.choiceRef <|> n.conditionRef | invalid s!"missing earlier choice at {n.id}"
