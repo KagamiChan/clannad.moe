@@ -1,3 +1,4 @@
+import Clannad.EndingBinding
 import Clannad.Verify.EventCast
 import Clannad.Verify.EndingGuidance
 
@@ -188,6 +189,28 @@ private def conditionalEntry (ev : Evidence) (owner : Guide.Node) (viaRef : Guid
   let count ← checkArms ev yes no via decline manual auto target
   return s!"verified automatic transfer and both answers for {alternatives} at {count} guard states"
 
+/-- Validate the whole presentation and its chapter-qualified title return
+without consuming an edge witness. Replay still establishes the approach
+from each particular predecessor. -/
+private def checkPresentation (p : Program) (c : Catalog) (ch : Guide.Section)
+    (n : Guide.Node) (key : String) : R Unit := do
+  let some xs := Ending.templateFor Generated.program key | throw "unknown ending presentation"
+  let some #[site] := c.goals[n.id]? | throw "expected one common ending return"
+  let route ← ch.scope.mapM (sourceGuard Generated.program)
+  unless (← ch.scope.mapM (sourceGuard p)) == route do throw "chapter guard changed"
+  unless (List.range 77).all (fun pc => p.fetch ⟨444,pc⟩ == Generated.program.fetch ⟨444,pc⟩) do
+    throw "common ending bytecode differs from the certified program"
+  let incoming := ch.edges.filter (·.to == n.id)
+  if incoming.isEmpty then throw "missing incoming presentation edge"
+  let gate := Ending.entryGuard Generated.program xs
+  for e in incoming do
+    let some w := e.endingWitness | throw s!"{e.id}: missing ending cue"
+    let point ← pointAt Generated.program w
+    unless point.cursor.scene == 444 do throw s!"{e.id}: cue outside the common ending"
+    let some cue := Generated.program.fetch point.cursor | throw s!"{e.id}: missing source instruction"
+    unless Ending.Binding.check site route gate xs cue do
+      throw s!"{e.id}: ending cue or terminal guard disagrees with the presentation"
+
 end RouteGuidance
 
 open RouteGuidance in
@@ -197,7 +220,16 @@ def routeGuidanceFindings (p : Program) (g : Solver.Graph) (c : Catalog)
   let ev : RouteGuidance.Evidence := {p, graph := g, c, db}
   let mut rows := EventCast.findings ev table sectionId wanted ++ EndingGuidance.findings ev table sectionId wanted
   for ch in book do
+    let common := ch.edges.foldl (init := ({} : Std.HashSet String)) fun ids e =>
+      if e.endingWitness.any (fun w => (sceneId w.scene).toOption == some 444)
+      then ids.insert e.to else ids
     for n in ch.nodes do
+      if sectionId.all (· == ch.sectionId) && wanted n.id then
+        if let some key := n.presentation then
+          if let .error why := checkPresentation p c ch n key then
+            rows := rows.push (finding "endingPresentation" n.id "ERROR" why none)
+        else if common.contains n.id then
+          rows := rows.push (finding "endingPresentation" n.id "ERROR" "missing presentation key" none)
       let some spec := n.routeGuidance | continue
       -- A single declaration also owns the earlier encounter-only note.
       if let .encounter help meet alt := spec then

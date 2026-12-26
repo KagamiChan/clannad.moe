@@ -1,4 +1,5 @@
 import Clannad.Verify.Menus
+import Clannad.Verify.RouteGuidance
 import Clannad.Verify.Planner
 import Clannad.Verify.SkipCauses
 import Clannad.BigStep
@@ -439,6 +440,45 @@ private def menuPartitionTests (book : Array Guide.Section) (c : Verify.Catalog)
   expect (rejected mutant (← Verify.catalog mutant book table) table)
     "empty corpus hid a changed menu destination"
 
+private def endingBindingTests (c : Verify.Catalog) (book : Array Guide.Section)
+    (table : Guide.Menus) : Test Unit := do
+  let cards := (book.flatMap (·.nodes)).filter (·.presentation.isSome)
+  let errors := fun p catalog sections =>
+    (Verify.routeGuidanceFindings p default catalog sections table {} none
+      (fun id => cards.any (·.id == id))).filter fun row =>
+        row.kind == "endingPresentation" && row.status == "ERROR"
+  expect (cards.size == 9 && (errors program c book).isEmpty) "common ending baseline"
+  -- Keep the physical return, but admit every presentation at every card.
+  let loose := cards.foldl (init := c.goals) fun goals n =>
+    goals.insert n.id #[⟨⟨444,76⟩,some .advance,none,none,0⟩]
+  let rejected := errors program {c with goals := loose} book
+  expect (cards.all fun n => rejected.any (·.id == n.id)) "empty corpus hid a missing ending gate"
+
+  let stripped := book.map fun ch =>
+    {ch with nodes := ch.nodes.map fun n => {n with presentation := none}}
+  let missing := errors program (← Verify.catalog program stripped table) stripped
+  expect (cards.all fun n => missing.any (·.id == n.id)) "empty corpus hid missing presentation keys"
+
+  -- Use a genuine source cue from a different presentation.
+  let id := "kappei_0250"
+  let cue : Guide.SourcePoint := {scene := "seen0444.ss", line := 78, serial := some "90740"}
+  let wrong := book.map fun ch => {ch with edges := ch.edges.map fun e =>
+    if e.to == id then {e with endingWitness := some cue} else e}
+  expect ((errors program c wrong).any (·.id == id)) "empty corpus hid a swapped monologue"
+
+  let some sc := program.findScene? 444 | throw "missing ending scene"
+  let flat := fun (code : Array Instr) =>
+    {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sc.id then {sc with stream := .flat code} else s}
+  expect (errors (flat sc.code) c book).isEmpty "rejected identical flat ending"
+  -- Overwrite a chapter flag after presentation decisions. The visible
+  -- templates and the five rendering flags are unchanged.
+  let overwrite := flat (sc.code.set! 73 {sc.code[73]! with op := .set ⟨.f,838⟩ (.lit 0)})
+  expect ((errors overwrite (← Verify.catalog overwrite book table) book).any
+    (·.id == "gunfight_0470")) "empty corpus hid a clobbered chapter guard"
+  let loop := flat (sc.code.set! 76 {sc.code[76]! with op := .go 0})
+  expect ((errors loop c book).size == cards.size) "empty corpus hid a missing title return"
+
 private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
   expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"
   let mut refs := 0
@@ -462,6 +502,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   -- Catalog checks coverage at every physical cursor, including hidden menus and partner variants.
   let c ← Verify.catalog program sections table
   menuPartitionTests sections c table
+  endingBindingTests c sections table
   saveProgressTests c data
   skipCutTests sections c skipCauses
   persistentAwardTests c sections
