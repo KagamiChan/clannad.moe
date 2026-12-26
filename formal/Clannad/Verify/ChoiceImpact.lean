@@ -1,3 +1,4 @@
+import Clannad.GlobalInvariants
 import Clannad.Verify.BadgeClaims
 import Clannad.ReadFlow
 
@@ -291,6 +292,264 @@ theorem checkGrant_sound {p : Program} {pos : Cursor} {answer : Nat} {effect : E
     cases h : watched effect <;> simp_all [Store.read_write,u]
   obtain ⟨n,t,path,out⟩ := forces_sound (s := u) (stack := s.stack) valid proof rfl rfl (by simp [u,Store.read_write]) same
   exact ⟨j,n,t,pol,by simp [replay,step,path],out⟩
+
+/-- Inside a helper, a fabricated stack could return straight to a grant.
+Check a cut around the menu and retain the return addresses of all calls
+into it. The second entry of scene 7100 starts a separate helper. -/
+private structure Region where
+  scene : Nat
+  limit : Nat
+  callers : List Cursor
+
+private def inside (r : Region) (c : Cursor) := c.scene == r.scene && c.pc < r.limit
+
+private def collect (sc limit id : Nat) : Code → Nat → List Cursor
+  | .narration .., _ => []
+  | .branch n l r, base => collect sc limit id l base ++ collect sc limit id r (base+n)
+  | .flat rows, base => rows.toList.enum.filterMap fun (j,i) =>
+    match i.op with
+    | .call dest pc => if dest == sc && pc < limit then some ⟨id,base+j+1⟩ else none
+    | _ => none
+
+private def region (p : Program) (pos : Cursor) : Region :=
+  let limit := if pos.scene == 7100 && pos.pc < 470 then 470 else pos.pc + 1
+  ⟨pos.scene,limit,p.sceneList.flatMap fun sc => collect pos.scene limit sc.id sc.stream 0⟩
+
+private def cut (r : Region) (sc pc : Nat) (i : Instr) :=
+  match i.op with
+  | .call id j => !inside r ⟨id,j⟩ || r.callers.contains ⟨sc,pc+1⟩
+  | .test _ j | .go j => !inside r ⟨sc,j⟩ || inside r ⟨sc,pc⟩
+  | .jump id j => !inside r ⟨id,j⟩ || inside r ⟨sc,pc⟩
+  | _ => true
+
+private def closed (p : Program) (r : Region) :=
+  GlobalInvariants.checkProgramAt p (cut r) (fun _ _ _ => true)
+
+private def StackOK (r : Region) : Option Cursor → List Cursor → Prop
+  | none, _ => True
+  | some _, [] => True
+  | some c, d::ds => (inside r c = true → d ∈ r.callers) ∧ StackOK r (some d) ds
+
+private theorem callers_sound {p : Program} {r : Region} {s : State} {names : NameMode}
+    (ok : closed p r = true) (reach : Reachable p {names} s) : StackOK r s.cursor s.stack := by
+  apply reach.invariant (P := fun t => StackOK r t.cursor t.stack) _ (by trivial)
+  rintro u t ⟨a,run⟩ h
+  cases pos : u.cursor with
+  | none =>
+    cases a <;> simp [transition,pos,enterTitle] at run
+    obtain ⟨_,_,b⟩ := Option.bind_eq_some.mp run
+    obtain ⟨_,_,e⟩ := Option.bind_eq_some.mp b
+    cases e; trivial
+  | some c =>
+    rw [pos] at h
+    cases f : p.fetch c <;> simp [transition,pos,f] at run
+    rename_i i
+    have edge := GlobalInvariants.checkProgramAt_sound ok (by intros; rfl) f
+    have move : ∀ d, (inside r d = true → inside r c = true) → StackOK r (some d) u.stack := by
+      intro d imp
+      cases eq : u.stack with
+      | nil => trivial
+      | cons => rw [eq] at h; exact ⟨fun k => h.1 (imp k),h.2⟩
+    have next := move ⟨c.scene,c.pc+1⟩ (by simp [inside]; omega)
+    revert edge
+    apply execute_cases (motive := fun op _ v =>
+      cut r c.scene c.pc {i with op} = true → StackOK r v.cursor v.stack) run
+    all_goals intros; try exact next
+    all_goals try exact True.intro
+    all_goals rename_i edge; simp [cut] at edge
+    case ret =>
+      cases st : u.stack with
+      | nil => exact True.intro
+      | cons => rw [st] at h; exact h.2
+    case call => exact ⟨fun yes => edge.resolve_left (by simp [yes]),next⟩
+    case test => split; exact next; exact move _ (fun yes => edge.resolve_left (by simp [yes]))
+    all_goals exact move _ (fun yes => edge.resolve_left (by simp [yes]))
+
+/-- Return addresses in this product are exact. Only a known empty
+bottom may terminate the scan with a bare return. -/
+private structure Point where
+  pc : Cursor
+  answer : Nat
+  stack : List Cursor := []
+  bottom : Bool := false
+  deriving DecidableEq, Hashable, Inhabited
+
+private def edges (k : Slot) (counter : Option Slot) (x : Point) (op : Op) :
+    Option (List Point) :=
+  if op == .set k (.lit 0) then some [{x with pc := {x.pc with pc := x.pc.pc+1},answer := 0}]
+  else if op == .ret && x.stack.isEmpty && x.bottom then some []
+  else (onward k x.answer counter x.pc x.stack op).map fun ds =>
+    ds.map fun d => {x with pc := d, stack := frames x.pc x.stack op}
+
+private def expand (p : Program) (k : Slot) (e : EventEffect) (x : Point) := do
+  let i ← p.fetch x.pc
+  guard (misses x.pc i.line e)
+  edges k (watched e) x i.op
+
+private abbrev Table := Std.HashSet Point
+
+private def search (p : Program) (k : Slot) (e : EventEffect) :
+    Nat → List Point → Table → Option Table
+  | 0, _, _ => none
+  | _+1, [], seen => some seen
+  | n+1, x::xs, seen =>
+    if seen.contains x then search p k e n xs seen else
+    match expand p k e x with
+    | none => none
+    | some ys => search p k e n (ys ++ xs) (seen.insert x)
+
+private def roots (r : Region) (pos : Cursor) (answer : Nat) : List Point :=
+  let x : Point := ⟨{pos with pc := pos.pc+1},answer,[],false⟩
+  if r.callers.isEmpty then [x] else
+    {x with bottom := true} :: r.callers.map fun d => {x with stack := [d]}
+
+private def quietArm (p : Program) (k : Slot) (e : EventEffect) (xs : List Point) :=
+  (search p k e 60000 xs {}).any fun tab =>
+    xs.all tab.contains && tab.toList.all fun x =>
+      (expand p k e x).any fun ds => ds.all tab.contains
+
+def checkNoGrant (p : Program) (pos : Cursor) (answer : Nat) (e : EventEffect) (want : Bool) :=
+  (p.fetch pos).any fun ins => match ins.op with
+  | .menu k opts =>
+    let r := region p pos
+    answer < opts.size && watched e != some k &&
+      (r.callers.isEmpty || (inside r pos && closed p r)) &&
+      (List.range opts.size).any fun j =>
+        (j == answer) != want && quietArm p k e (roots r pos j)
+  | _ => false
+
+variable {p : Program} {e : EventEffect} {k : Slot} {s t : State} {x : Point} {tail : List Cursor}
+
+private theorem edge_sound {op : Op} {ys : List Point}
+    (valid : validProfile p s.names = true) (saved : s.stack = x.stack ++ tail)
+    (bottom : x.bottom = true → tail = []) (val : s.regs.read k = x.answer)
+    (away : watched e ≠ some k) (ok : edges k (watched e) x op = some ys)
+    (run : execute p s x.pc op .advance = some t) (on : t.cursor.isSome = true) :
+    ∃ y ∈ ys, t.cursor = some y.pc ∧ t.stack = y.stack ++ tail ∧
+      (y.bottom = true → tail = []) ∧ t.regs.read k = y.answer ∧
+      (watched e).map t.regs.read = (watched e).map s.regs.read ∧ t.names = s.names := by
+  by_cases reset : op = .set k (.lit 0)
+  · subst op
+    simp [edges,execute] at ok run
+    subst ys t
+    cases h : watched e <;> simp_all [Store.read_write,Expr.eval]
+  simp only [edges,beq_false_of_ne reset,Bool.false_eq_true,if_false] at ok
+  split at ok
+  · rename_i h
+    simp at h
+    simp [h.1.1,execute,saved,h.1.2,bottom h.2,title] at run
+    cases run; contradiction
+  obtain ⟨ds,safe,rfl⟩ := Option.map_eq_some.mp ok
+  have more : ds ≠ [] := by
+    rintro rfl
+    cases op <;> simp [onward,successors,execute] at safe run
+    · split at safe <;> simp at safe
+    · cases run; contradiction
+  obtain ⟨u,step,names,stk,⟨d,mem,cur⟩,v,eq⟩ := onward_sound (p := p) valid saved val safe more
+  cases Option.some.inj (step.symm.trans run)
+  exact ⟨_,List.mem_map.mpr ⟨d,mem,rfl⟩,cur,stk,bottom,v,eq,names⟩
+
+/-- Throughout the entire automatic suffix, including the next input,
+the watched register stays unchanged and a watched line is never visited. -/
+def NoGrant (p : Program) (base : Store) (start : State) (e : EventEffect) :=
+  ∀ n t, replay p start (List.replicate n .advance) = some t → t.cursor.isSome = true →
+    (watched e).map t.regs.read = (watched e).map base.read ∧
+      ∃ c i, t.cursor = some c ∧ p.fetch c = some i ∧ misses c i.line e = true
+
+private theorem follow {tab : Table} (closure : ∀ y ∈ tab,
+    ∃ ys, expand p k e y = some ys ∧ ∀ z ∈ ys, z ∈ tab)
+    (away : watched e ≠ some k) {base : Store}
+    (member : x ∈ tab) (cur : s.cursor = some x.pc)
+    (valid : validProfile p s.names = true) (saved : s.stack = x.stack ++ tail)
+    (bottom : x.bottom = true → tail = []) (val : s.regs.read k = x.answer)
+    (same : (watched e).map s.regs.read = (watched e).map base.read) :
+    NoGrant p base s e := by
+  intro n t
+  induction n generalizing s x with
+  | zero =>
+    intro run _
+    cases run
+    obtain ⟨ys,h,_⟩ := closure x member
+    obtain ⟨i,f,r⟩ := Option.bind_eq_some.mp h
+    exact ⟨same,_,_,cur,f,by simp [guard] at r; split at r <;> first | assumption | contradiction⟩
+  | succ n ih =>
+    rw [List.replicate_succ,replay]
+    intro run on
+    obtain ⟨u,step,path⟩ := Option.bind_eq_some.mp run
+    have live : u.cursor.isSome = true := by
+      cases z : u.cursor with
+      | some => rfl
+      | none =>
+        cases n with
+        | zero => cases path; simp [z] at on
+        | succ => simp [List.replicate_succ,replay,transition,z,enterTitle] at path
+    obtain ⟨ys,h,keep⟩ := closure x member
+    obtain ⟨i,f,r⟩ := Option.bind_eq_some.mp h
+    obtain ⟨_,_,ed⟩ := Option.bind_eq_some.mp r
+    have ex : execute p s x.pc i.op .advance = some u := by simpa [transition,cur,f] using step
+    obtain ⟨y,mem,loc,stk,bt,v,eq,names⟩ := edge_sound valid saved bottom val away ed ex live
+    exact ih (keep y mem) loc (names.symm ▸ valid) stk bt v (eq.trans same) path on
+
+private theorem root {pos : Cursor} {r : Region} {names : NameMode} (j : Nat)
+    (ok : (r.callers.isEmpty || (inside r pos && closed p r)) = true)
+    (reach : Reachable p {names} s) (cur : s.cursor = some pos) :
+    ∃ x ∈ roots r pos j, ∃ tail, x.pc = ⟨pos.scene,pos.pc+1⟩ ∧ x.answer = j ∧
+      s.stack = x.stack ++ tail ∧ (x.bottom = true → tail = []) := by
+  unfold roots
+  split
+  · exact ⟨_,List.mem_singleton_self _,s.stack,rfl,rfl,rfl,by simp⟩
+  rename_i ne
+  obtain ⟨inside',checked⟩ := Bool.and_eq_true_iff.mp ((Bool.or_eq_true_iff.mp ok).resolve_left ne)
+  have good := callers_sound checked reach
+  rw [cur] at good
+  cases eq : s.stack with
+  | nil => exact ⟨_,List.mem_cons_self ..,[],rfl,rfl,rfl,by simp⟩
+  | cons d ds =>
+    rw [eq] at good
+    exact ⟨_,List.mem_cons_of_mem _ (List.mem_map.mpr ⟨d,good.1 inside',rfl⟩),ds,rfl,rfl,rfl,by simp⟩
+
+/-- Only the caller context comes from a reachable state. All incoming
+registers, valid name profiles and system command modes are arbitrary. -/
+theorem checkNoGrant_sound {pos : Cursor} {answer : Nat} {want : Bool}
+    (ok : checkNoGrant p pos answer e want = true)
+    {u : State} {names : NameMode} (reach : Reachable p {names} u) (loc : u.cursor = some pos)
+    (cur : s.cursor = some pos) (stk : s.stack = u.stack) (valid : validProfile p s.names = true) :
+    ∃ j t, (j == answer) = !want ∧ transition p s (.choose j) = some t ∧ NoGrant p s.regs t e := by
+  cases f : p.fetch pos <;> simp only [checkNoGrant,f,Option.any_none,Option.any_some] at ok <;> try contradiction
+  split at ok <;> try contradiction
+  rename_i ins k opts menu
+  simp only [Bool.and_eq_true,bne_iff_ne,List.any_eq_true,List.mem_range] at ok
+  obtain ⟨⟨⟨_,away⟩,cutOK⟩,j,lt,pol,h⟩ := ok
+  obtain ⟨x,mem,tail,pc,v,saved,bt⟩ := root j cutOK reach loc
+  unfold quietArm at h
+  cases ht : search p k e 60000 (roots (region p pos) pos j) {} <;> simp [ht] at h
+  rename_i tab
+  let t := {s with cursor := some ⟨pos.scene,pos.pc+1⟩, regs := s.regs.write k j}
+  refine ⟨j,t,by cases want <;> simp_all,by simp [t,transition,cur,f,menu,execute,guard,lt],?_⟩
+  refine follow (s := t) (base := s.regs) (tab := tab) (x := x) (tail := tail) ?_ away (h.1 x mem)
+    (by simp [t,pc]) valid (stk.trans saved) bt (by simp [t,Store.read_write,v])
+    (by cases he : watched e <;> simp_all [t,Store.read_write])
+  intro y m
+  have b := h.2 y m
+  cases he : expand p k e y <;> simp [he] at b ⊢; exact b
+
+
+/-- The school invitation branch enters the separate Kouko scene. -/
+def invitation (p : Program) (pos : Cursor) :=
+  pos == ⟨6444,319⟩ &&
+    (p.fetch pos).map Instr.op == some (.test (.bin .eq (.read ⟨.f,29⟩) (.lit 1)) 321) &&
+    (p.fetch ⟨6444,320⟩).map Instr.op == some (.jump 7300 0)
+
+theorem invitation_sound {p : Program} {pos : Cursor} {s : State}
+    (ok : invitation p pos = true) (cur : s.cursor = some pos) :
+    if s.regs.read ⟨.f,29⟩ = 1 then
+      replay p s [.advance,.advance] = some {s with cursor := some ⟨7300,0⟩}
+    else transition p s .advance = some {s with cursor := some ⟨6444,321⟩} := by
+  simp only [invitation,Bool.and_eq_true,beq_iff_eq] at ok
+  obtain ⟨⟨rfl,hf⟩,hg⟩ := ok
+  obtain ⟨_,f,op⟩ := Option.map_eq_some.mp hf
+  obtain ⟨_,g,j⟩ := Option.map_eq_some.mp hg
+  split <;> rename_i h <;> simp [replay,transition,cur,f,op,execute,Expr.eval,h,g,j,truth]
 
 end ChoiceImpact
 end Clannad.Verify

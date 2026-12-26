@@ -1,3 +1,4 @@
+import Clannad.RouteEntry
 import Clannad.RouteExclusion
 import Clannad.Graduation
 import Clannad.Verify.Graph
@@ -359,7 +360,10 @@ def exitExclusionFindings (p : Program) (g : Solver.Graph) (c : Catalog)
         "cannot certify same-run exclusion after this route exit" none)
   return rows
 
-def badgeFindings (ch : Guide.Section) (proved : Proved) : Array Finding := Id.run do
+/-- Production shares one checked path index across the whole report.
+The two-argument form is the replay-only view for witness diagnostics. -/
+def badgeFindings (ch : Guide.Section) (proved : Proved)
+    (entries : Option RouteEntry.Index := none) : Array Finding := Id.run do
   let mut rows := #[]
   let claims := badgeClaims ch
   for q in claims do
@@ -369,6 +373,9 @@ def badgeFindings (ch : Guide.Section) (proved : Proved) : Array Finding := Id.r
       rows := rows.push (error "unknown route key")
     else if (claims.filter fun x => x.id == q.id && x.badge.key == b.key).size > 1 then
       rows := rows.push (error "duplicate or contradictory route badges")
+    else if b.effect == "enter" && entries.any (fun idx =>
+        !RouteEntry.check idx.pairs idx.catalog q.id b.key) then
+      rows := rows.push (error "cannot certify a same-run VM path from this answer to the route target")
     else
       let steps := (proved[("badge",q.key)]?).map (·.stop)
       rows := rows.push (result "badge" q.key (steps.elim (.error "no checked route witness") .ok))
@@ -1086,6 +1093,15 @@ private def bypassTask (p : Program) (claim : OptionGroupClaim) (event : String)
     plans, accepts, indexed := some hits
     covered := fun db => (hits db).any fun hit => (extract db p hit).toOption.any accepts }
 
+private def contrast (p : Program) (pos : Cursor) (i : Nat) (effect : EventEffect) (want : Bool) :=
+  ChoiceImpact.checkGrant p pos i effect want && ChoiceImpact.checkNoGrant p pos i effect want
+
+private def bypassEffect (p : Program) (c : Catalog) (via : Guide.Ref) (slot : Nat) :=
+  (sitesFor c via.nodeId).any fun z =>
+    match z.site.action with
+    | some (.choose i) => contrast p z.site.cursor i (.increment slot) true
+    | _ => false
+
 /-- A school choice is matched against the save loaded by this ceremony.
 For a disjunction search for each arm separately, even if another arm
 already has a complete ceremony. -/
@@ -1094,13 +1110,13 @@ private def graduationBypassTasks (p : Program) (c : Catalog)
   let some node := c.nodes[via.nodeId]? | throw "unknown school bypass"
   let (guest, branches) ← match claim.group.graduationGuest, node.conditionFormula with
     | some .misae, none =>
+      unless bypassEffect p c via 21 do throw "expected the school invitation with Mei"
       pure (Guide.GraduationEffect.meiAndMisae, #[Guide.ConditionFormula.picked via])
     | some .koukoStory, some (.any arms) =>
       -- Check the actual school invitation guard, independently of the
       -- selected condition's formula and the later appearance at Graduation.
       unless arms.size >= 2 && (sitesFor c via.nodeId).any (fun site =>
-        (p.fetch site.site.cursor).any fun ins =>
-          ins.op matches .test (.bin .eq (.read ⟨.f,29⟩) (.lit 1)) _) do
+        ChoiceImpact.invitation p site.site.cursor) do
         throw "expected both branches of the school invitation guard"
       pure (.koukoSchool, arms)
     | _, _ => throw "unsupported Graduation bypass"
@@ -1182,6 +1198,7 @@ private def bypassTasks (p : Program) (c : Catalog) (claim : OptionGroupClaim)
   if c.sectionsByNode[via.nodeId]? != some via.sectionId then throw "invalid bypass section"
   if event == "Graduation" then return ← graduationBypassTasks p c claim via
   unless event == "64HIT" do throw "unsupported event bypass"
+  unless bypassEffect p c via 500 do throw "expected the combo prerequisite"
   let some first := claim.group.choices[0]? | throw "empty combo path"
   let starts ← objectives c [via.nodeId]
   let plans := starts.flatMap fun path =>
@@ -1240,7 +1257,7 @@ def eventRoleFindings (p : Program) (graph : Solver.Graph) (c : Catalog)
 /-- Check all mapped effects, including intermediate choices, independently
 of any contribution witness. Ownership and unsupported event labels retain
 their separate checks. A mutated VM cannot change the reference menu line. -/
-private def invalidGrant (p : Program) (c : Catalog) (claim : OptionGroupClaim)
+private def invalidContrast (p : Program) (c : Catalog) (claim : OptionGroupClaim)
     (targets : Array String) : Bool :=
   ownsChoices c claim && claim.group.choices.any fun choice =>
     let sites := sitesFor c choice.choiceRef.nodeId
@@ -1249,7 +1266,7 @@ private def invalidGrant (p : Program) (c : Catalog) (claim : OptionGroupClaim)
       let some (.choose i) := g.site.action | return true
       let some ins := Generated.program.fetch pos | return true
       let some (effect,want) := eventEffect targets pos.scene ins.line i | return false
-      return p.fetch pos != some ins || !ChoiceImpact.checkGrant p pos i effect want
+      return p.fetch pos != some ins || !contrast p pos i effect want
 
 def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Task := Id.run do
   let mut work := #[]
@@ -1270,7 +1287,7 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
         continue
       let targets := eventTargets evName
       if targets.isEmpty then continue
-      if invalidGrant p c claim targets || refuteContributions p c targets choiceIds then continue
+      if invalidContrast p c claim targets || refuteContributions p c targets choiceIds then continue
       let required := (claim.group.eventRoles.getD #[]).any (·.event == evName)
       let milestones := if required then EventNecessity.targets evName else targets
       let plans := if required && evName == "64HIT" then
@@ -1323,9 +1340,9 @@ def optionGroupFindings (p : Program) (c : Catalog) (ch : Guide.Section) (proved
             rows := rows.push (finding "optionGroup" k "ERROR"
               "the graduation roster disagrees with the ceremony or its saved flags" none)
             continue
-          if evName != "Graduation" && invalidGrant p c claim (eventTargets evName) then
+          if evName != "Graduation" && invalidContrast p c claim (eventTargets evName) then
             rows := rows.push (finding "optionGroup" k "ERROR"
-              "the event grant or visit is not guaranteed before the next input" none)
+              "cannot certify the event effect and its opposite before the next input" none)
             continue
           let steps := (proved[("optionGroup", k)]?).map (·.stop)
           if steps.isNone && evName != "Graduation" &&

@@ -1016,6 +1016,31 @@ private def graduationTests (c : Verify.Catalog) (book : Array Guide.Section) : 
     "accepted a nonbinary guest flag outside the ceremony"
   expect (fails (edit 7494 (.go 7494)) c) "accepted a loop after joint attendance"
 
+private def routeEntryTests (c : Verify.Catalog) (book : Array Guide.Section) : Test Unit := do
+  let rows := fun p catalog chapters =>
+    let paths := Verify.RouteEntry.build p catalog chapters
+    chapters.flatMap fun ch => Verify.badgeFindings ch {} (some paths)
+  let entries := (rows program c book).filter fun row => (row.id.splitOn ":enter:").length > 1
+  expect (entries.size == 162 && entries.all (·.status == "EVIDENCE_GAP"))
+    "static route paths must retain the independent replay obligation"
+  let id := "apr18_0400"
+  let ch := c.chapters[c.sectionsByNode[id]!]!
+  let error := fun p catalog chapter (src : String) => (rows p catalog #[chapter]).any fun row =>
+    row.id == s!"{src}:enter:kotomi" && row.status == "ERROR"
+  -- Move the enter badge to the exit answer without creating a duplicate.
+  let flipped := {ch with nodes := ch.nodes.map fun n =>
+    if n.id == id then {n with routeBadges := #[]}
+    else if n.id == "apr18_0410" then {n with routeBadges := #[⟨"right","enter","kotomi"⟩]}
+    else n}
+  expect (error program c flipped "apr18_0410") "empty corpus accepted a route-excluding answer"
+  let missing := {c with goals := c.goals.erase "kotomi_0950"}
+  expect (error program missing ch id) "empty corpus accepted a missing route target"
+  let pos := c.goals[id]![0]!.cursor
+  let broken := {program with sceneTable := program.sceneList.map fun sc =>
+    if sc.id != pos.scene then sc else
+    {sc with stream := .flat (sc.code.set! (pos.pc+1) ⟨0,.returnmenu⟩)}}
+  expect (error broken c ch id) "route evidence crossed a return to title"
+
 private def eventGrantTests (c : Verify.Catalog) : Test Unit := do
   let rejected := fun (p : Program) (catalog : Verify.Catalog) (node key : String) => Id.run do
     let some ch := catalog.sectionsByNode[node]?.bind (catalog.chapters[·]?) | return false
@@ -1043,6 +1068,20 @@ private def eventGrantTests (c : Verify.Catalog) : Test Unit := do
     "accepted a return before the required visit"
   expect (rejected (edit 423 707 (.set ⟨.f,17⟩ (.lit 0))) c "apr23_1100" "apr23_1100/1:Baseball")
     "accepted a lockout without the sibling grant"
+  -- Keep the original grant intact. Duplicate it on the other arm,
+  -- then again in the caller after the non-granting answer returns.
+  let inc := Op.set k (.bin .add (.read k) (.lit 1))
+  for (scene,pc) in [(4420,355),(420,25)] do
+    let both := edit scene pc inc
+    expect (Verify.ChoiceImpact.checkGrant both ⟨4420,259⟩ 0 (.increment 416) true &&
+      rejected both c id key) "accepted a duplicate Impression gain"
+  expect (rejected (edit 2418 59 (.go 175)) c "apr18_0050" "apr18_0050/0:Spell")
+    "accepted a visit on both arms"
+  expect (rejected (edit 423 486 (.set ⟨.f,17⟩ (.lit 1))) c "apr23_1100" "apr23_1100/1:Baseball")
+    "accepted a lockout on the avoidance arm"
+  expect (Verify.ChoiceImpact.invitation program ⟨6444,319⟩ &&
+    !Verify.ChoiceImpact.invitation (edit 6444 320 (.go 321)) ⟨6444,319⟩)
+    "accepted an invitation that skipped the Kouko scene"
 
 private def skillPanelTests (c : Verify.Catalog) (book : Array Guide.Section)
     (table : Guide.Menus) : Test Unit := do
@@ -1408,6 +1447,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   edgeFlowTests c
   castDispatchTests c table
   guidanceDispatchTests c sections table
+  routeEntryTests c sections
   eventGrantTests c
   graduationTests c sections
   quizTests c table
