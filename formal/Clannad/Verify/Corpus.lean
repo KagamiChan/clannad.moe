@@ -266,13 +266,21 @@ def Trace.ofPath (path : Path) : Trace :=
 
 def Trace.slice (t : Trace) (start stop : Nat) : List Action := Id.run do
   let mut offset := 0
-  let mut result := []
-  for (a,n) in t.moves do
+  -- Find the end in compressed coordinates, then prepend the intersecting
+  -- runs directly. No expanded intermediate lists or final reversal.
+  let mut endRun := 0
+  for (_,n) in t.moves do
     if offset ≥ stop then break
-    let count := min stop (offset+n) - max start offset
-    result := List.replicate count a ++ result
-    offset := offset+n
-  return result.reverse
+    offset := offset + n
+    endRun := endRun + 1
+  let mut result := []
+  while endRun > 0 && offset > start do
+    endRun := endRun - 1
+    let (a,n) := t.moves[endRun]!
+    let count := min stop offset - max start (offset - n)
+    result := List.replicateTR.loop a count result
+    offset := offset - n
+  return result
 
 def Trace.afterPrefix (t : Trace) (prefixPath : Path) : Option Moves := do
   guard (t.names == prefixPath.state.names)
@@ -463,7 +471,7 @@ def Corpus.atSiteHits (db : Corpus) (pos : Cursor) : Array (Path × Hit) :=
   (db.pool[pos]?.getD #[]).map fun point => (point.path,point.hit)
 
 def Corpus.atSite (db : Corpus) (pos : Cursor) : Array Path :=
-  (db.atSiteHits pos).map (·.1)
+  (db.pool[pos]?.getD #[]).map (·.path)
 
 private def Corpus.addTitle (db : Corpus) (path : Path) : Corpus :=
   if db.titleSet.contains path.state then db
@@ -605,7 +613,7 @@ private structure IndexCtx where
   let ⟨db, _, _, rows, events, mem, features, _, dirty⟩ := ctx
   let st := current.state.toState
   ⟨db.addTitle ⟨st, current.moves⟩, {}, {}, rows.push (.enter st.regs),
-    events.onEnter, mem, features, {}, dirty⟩
+    events.onEnter, {saved := mem.saved}, features, {}, dirty⟩
 
 @[noinline] private def indexDirtyInterrupt (p : Program) (ctx : IndexCtx) (s : FastState)
     (pos : Cursor) (moves : Moves) : IndexCtx :=
@@ -626,20 +634,6 @@ private def menuArrival (p : Program) (pend : PendingOutcome) (cursor : Option C
   if pos == pend.menu then return .retry
   guard (menuShape p pos).isSome
   return .advance
-
-@[noinline] private def advanceMenuPendingNarration (p : Program) (ctx : IndexCtx)
-    (pend : PendingOutcome) (pos : Cursor) (after : FastState) (n trace : Nat) :
-    IndexCtx × Option PendingOutcome :=
-  let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
-  let ins := p.fetch pos
-  let advanced := pend.advanced || reachedPostMenu pend pos ins
-  let recent := pushRecent pend.recent (pos.scene, (ins.map (·.line)).getD 0)
-  if let some shape := menuArrival p pend after.cursor then
-    (⟨addMenuOutcome db pend shape (pend.steps + n) recent trace,
-      departures, last, rows, events, mem, features, previous, dirty⟩, none)
-  else
-    (⟨db, departures, last, rows, events, mem, features, previous, dirty⟩,
-      some { pend with advanced, steps := pend.steps + n, recent })
 
 @[noinline] private def matchSiteCards (byPC : Tags) (pos : Cursor) (s : FastState)
     (a : Action) (mem : Choices) : Array Tag × Array (Array Tag) := Id.run do
@@ -773,45 +767,35 @@ private def menuArrival (p : Program) (pend : PendingOutcome) (cursor : Option C
   let db := match a with
     | .choose n => recordChoiceVisit db pos n lastMessage previousMessage state preEvents i trace
     | _ => db
+  let mem := match a with
+    | .choose n => if byPC.historySites.contains pos then
+        {mem with current := (state.get, n) :: mem.current} else mem
+    | _ => mem
   let ctx : IndexCtx := ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩
-  let ctx := if levelHits.isEmpty then ctx else recordLevelHits ctx levelHits i trace
-  (ctx, stepHits)
+  (if levelHits.isEmpty then ctx else recordLevelHits ctx levelHits i trace, stepHits)
 
 @[noinline] private def advanceMenuPendingStep (p : Program) (ctx : IndexCtx)
-    (pend : PendingOutcome) (s nextState : FastState) (ins : Option Instr)
-    (a : Action) (trace : Nat) : IndexCtx × Option PendingOutcome :=
-  if a != .advance then
-    -- A later choice/answer/interrupt is a different input. Discard this
-    -- candidate before any boundary test can book it as the outcome.
-    (ctx, none)
-  else if nextState.cursor.isNone then
-    (ctx, none)
-  else
-    let advanced := pend.advanced ||
-      (match s.cursor with
-       | some c => reachedPostMenu pend c ins
-       | none => false)
-    let steps := pend.steps + 1
-    let recent := pushRecent pend.recent
-      (match s.cursor with
-       | some c => (c.scene, (p.fetch c).map (·.line) |>.getD 0)
-       | none => (0, 0))
-    if ins.any (fun i => i.op == .ret) && nextState.stack.length < pend.depth &&
-        nextState.cursor != some pend.menu then
-      let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
-      let db := if nextState.cursor == pend.caller && nextState.stack == pend.tail then
-          addMenuOutcome db pend (if advanced then .advance else .exit) steps recent trace
-        else db
-      (⟨db, departures, last, rows, events, mem, features, previous, dirty⟩, none)
-    else if let some shape := menuArrival p pend nextState.cursor then
-      let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
-      (⟨addMenuOutcome db pend shape steps recent trace,
-        departures, last, rows, events, mem, features, previous, dirty⟩, none)
-    else
-      (ctx, some { pend with advanced, steps, recent })
+    (pend : PendingOutcome) (pos : Cursor) (next : FastState) (ins : Option Instr)
+    (n trace : Nat) : IndexCtx × Option PendingOutcome := Id.run do
+  if next.cursor.isNone then return (ctx, none)
+  let advanced := pend.advanced || reachedPostMenu pend pos ins
+  let steps := pend.steps + n
+  let recent := pushRecent pend.recent (pos.scene, (ins.map (·.line)).getD 0)
+  let shape ← if ins.any (fun i => i.op == .ret) && next.stack.length < pend.depth &&
+      next.cursor != some pend.menu then do
+    unless next.cursor == pend.caller && next.stack == pend.tail do return (ctx, none)
+    pure (if advanced then MenuOutcomeShape.advance else .exit)
+  else do
+    let some shape := menuArrival p pend next.cursor |
+      return (ctx, some {pend with advanced, steps, recent})
+    pure shape
+  return ({ctx with db := addMenuOutcome ctx.db pend shape steps recent trace}, none)
 
-@[noinline] private def recordPostStepEffects (p : Program) (ctx : IndexCtx)
-    (s nextState : FastState) (pos : Cursor) (ins : Option Instr) (a : Action)
+/-- Observe the pre-state before handing its dense arrays to execute. For a
+global assignment the expression is the value written by that instruction.
+An illegal action discards the entire partial index. -/
+@[noinline] private def recordEffects (p : Program) (ctx : IndexCtx)
+    (s : FastState) (pos : Cursor) (op : Op) (a : Action)
     (stepHits : Array Tag) (i trace : Nat) : IndexCtx := Id.run do
   let ⟨db0, departures, last, rows0, events0, mem0, features0, previous, dirty0⟩ := ctx
   let mut db := db0
@@ -820,7 +804,7 @@ private def menuArrival (p : Program) (pend : PendingOutcome) (cursor : Option C
   let mut mem := mem0
   let mut features := features0
   let mut dirty := dirty0
-  let feature := ins.bind fun ins => traceFeatureAt ins.op s.regs.eval a
+  let feature := traceFeatureAt op s.regs.eval a
   if let some value := feature then features := features.insert (.branch pos value)
   if a == .advance then
     if schoolTransfer p pos true then
@@ -831,10 +815,12 @@ private def menuArrival (p : Program) (pend : PendingOutcome) (cursor : Option C
       rows := rows.push (.transfer false)
       events := events.transfer false
       mem := { mem with loaded := mem.saved }
-  if let some (.set slot _) := ins.map Instr.op then
-    if a == .advance && slot.bank == .g then
-      rows := rows.push (.global slot.index (nextState.regs.read slot))
-    if slot.bank == .g && s.regs.read slot != nextState.regs.read slot then
+  if let .set slot e := op then
+    if slot.bank != .g then return ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩
+    let value := s.regs.eval e
+    let old := s.regs.read slot
+    if a == .advance then rows := rows.push (.global slot.index value)
+    if old != value then
       dirty := true
       let hit : Hit := ⟨i, i + 1, trace⟩
       unless db.writes.contains pos do db := { db with writes := db.writes.insert pos hit }
@@ -842,16 +828,8 @@ private def menuArrival (p : Program) (pend : PendingOutcome) (cursor : Option C
         unless db.mappedWrites.contains pos do
           db := { db with mappedWrites := db.mappedWrites.insert pos (tag.card.id, hit) }
       else
-        features := features.insert (.unmappedWrite pos slot (s.regs.read slot) (nextState.regs.read slot))
+        features := features.insert (.unmappedWrite pos slot old value)
   return ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩
-
-@[noinline] private def recordHistoryChoice (ctx : IndexCtx) (s : FastState) (n : Nat) : IndexCtx :=
-  let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
-  ⟨db, departures, last, rows, events, { mem with current := (s.toState, n) :: mem.current }, features, previous, dirty⟩
-
-@[noinline] private def resetHistoryOnEnter (ctx : IndexCtx) : IndexCtx :=
-  let ⟨db, departures, last, rows, events, mem, features, previous, dirty⟩ := ctx
-  ⟨db, departures, last, rows, events, { saved := mem.saved }, features, previous, dirty⟩
 
 /-- Index the actual ordered observations of a replay. Title entry starts a new
 run. The checker replays each reported interval with the chapter's own card set. -/
@@ -863,6 +841,9 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
   let mut previousMessage : Option Cursor := none
   let mut lastMessage : Option Cursor := none
   let mut menuPending : Option PendingOutcome := none
+  -- Multiple watched sites can share a store even as cursor and stack move.
+  -- Keep the conversion lazy for already indexed checkpoints.
+  let mut snapshot : Option (Thunk Store) := none
   let mut i := 0
   for (a, count) in tape.moves do
     let mut remaining := count
@@ -885,7 +866,7 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
               lastMessage := some ⟨pos.scene, pos.pc + n - 1⟩
               let after : FastState := { s with cursor := some ⟨pos.scene, pos.pc + n⟩ }
               if let some pend := menuPending then
-                let (nextCtx, nextPend) := advanceMenuPendingNarration p ctx pend pos after n trace
+                let (nextCtx, nextPend) := advanceMenuPendingStep p ctx pend pos after (p.fetch pos) n trace
                 ctx := nextCtx
                 menuPending := nextPend
               current := ⟨after, push current.moves .advance n⟩
@@ -895,44 +876,43 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
       let mut stepHits : Array Tag := #[]
       if let some pos := s.cursor then
         if (a matches .choose _ | .answer _) || byPC.sites.contains pos || byPC.availabilityGuards.contains pos then
-          let state := Thunk.mk fun _ => s.toState
+          let regs := snapshot.getD (Thunk.mk fun _ => s.regs.toStore)
+          snapshot := some regs
+          let state : Thunk State := Thunk.mk fun _ =>
+            ⟨s.cursor, s.stack, regs.get, s.syscomEnabled, s.names⟩
           let (nextCtx, hits) := indexCursorSite byPC ctx s state pos a current.moves previousMessage lastMessage i trace
           ctx := nextCtx
           stepHits := hits
       let ins := s.cursor.bind (p.fetch ·)
-      if let some pos := s.cursor then
-        if a == .advance && (ins.map Instr.op matches some (.nar (some _))) then
+      if a != .advance then snapshot := none
+      if let (some pos, some instr) := (s.cursor, ins) then
+        -- Even a same-value write can change row order. Returns may apply
+        -- title promotions, and every non-advance above ends the span.
+        if instr.op.destination.isSome || (instr.op matches .ret | .returnmenu) then
+          snapshot := none
+        if a == .advance && (instr.op matches .nar (some _)) then
           previousMessage := lastMessage
           lastMessage := some pos
-      let next : Option FastState := match s.cursor with
+        if (a matches .choose _ | .answer _) || (instr.op matches .test .. | .set ..) then
+          ctx := recordEffects p ctx s pos instr.op a stepHits i trace
+      let cursor := s.cursor
+      let stack := s.stack
+      let next : Option FastState := match cursor with
         | some pos => ins.bind fun op => s.execute p pos op.op a
         | none => match a with | .enter idx => s.enter p idx | _ => none
       let some nextState := next | return .error s!"illegal action at trace {trace} step {i}"
-      if let some pend := menuPending then
-        let (nextCtx, nextPend) := advanceMenuPendingStep p ctx pend s nextState ins a trace
+      -- Only advances continue an earlier menu. A new input replaces it.
+      match a, cursor, menuPending with
+      | .advance, some pos, some pend =>
+        let (nextCtx, nextPend) := advanceMenuPendingStep p ctx pend pos nextState ins 1 trace
         ctx := nextCtx
         menuPending := nextPend
-      if let .choose n := a then
-        if let some pos := s.cursor then
-          menuPending := some
-            ⟨pos, n, menuDispatchEnd? p pos, s.stack.length, s.stack.head?, s.stack.tail,
-              false, 0, ⟨i, i + 1, trace⟩, #[]⟩
+      | .choose n, some pos, _ =>
+        menuPending := some
+          ⟨pos, n, menuDispatchEnd? p pos, stack.length, stack.head?, stack.tail,
+            false, 0, ⟨i, i + 1, trace⟩, #[]⟩
+      | _, _, _ => menuPending := none
       current := ⟨nextState, push current.moves a⟩
-      if let some pos := s.cursor then
-        let needsPost :=
-          (a matches .choose _ | .answer _) ||
-          (match ins.map Instr.op with
-           | some (.test _ _) | some (.set _ _) => true
-           | _ => false) ||
-          (a == .advance && (schoolTransfer p pos true || schoolTransfer p pos false))
-        if needsPost then
-          ctx := recordPostStepEffects p ctx s nextState pos ins a stepHits i trace
-      match a with
-      | .enter _ => ctx := resetHistoryOnEnter ctx
-      | .choose n =>
-        if s.cursor.any byPC.historySites.contains then
-          ctx := recordHistoryChoice ctx s n
-      | _ => pure ()
       i := i + 1
       remaining := remaining - 1
   let finalState := current.state.toState
@@ -954,7 +934,7 @@ def extract (db : Corpus) (p : Program) (h : Hit) : R Certificate := do
   return ⟨run.names,history,actions,target⟩
 
 private def keepFirst {α β : Type} [BEq α] [Hashable α] (old incoming : Std.HashMap α β) :=
-  incoming.fold (fun out k v => if out.contains k then out else out.insert k v) old
+  incoming.fold (fun out k v => out.insertIfNew k v) old
 
 @[noinline] private def appendMapArray {α β : Type} [BEq α] [Hashable α]
     (old incoming : Std.HashMap α (Array β)) : Std.HashMap α (Array β) :=
