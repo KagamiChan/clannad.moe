@@ -1,3 +1,5 @@
+import Clannad.SkipCut
+import Clannad.FreshFlag
 import Clannad.PlannerEntry
 import Clannad.Verify.Task
 import Clannad.Verify.Progress
@@ -343,22 +345,328 @@ theorem check_sound {p : Program} {c : Catalog} {n : Guide.Node} {z : CardSite} 
   · exact pos
   · exact neg
 
-/-- Staged outcomes, a short-circuit chain and arms with additional
-choice prerequisites retain their existing witness checks. -/
-private def separate (z : CardSite) : Bool :=
-  match z.site.cursor with
-  | ⟨6428,169⟩ | ⟨6428,1356⟩ => true
-  | ⟨6430,pc⟩ => [431,603,692,861,944,1140,1304,1539,1609,1818].contains pc
-  | ⟨1430,539⟩ | ⟨6418,230⟩ | ⟨1517,74⟩ => true
-  | ⟨7400,223⟩ => z.site.stage == 0
+end FormulaArms
+
+namespace FormulaDispatch
+
+private def opAt (p : Program) (x : Cursor) := (p.fetch x).map Instr.op
+
+/-- Master uses two physical tests with a nontrivial system-menu call between them. -/
+def chain (p : Program) (a b : Expr) :=
+  opAt p ⟨1430,539⟩ == some (.test a 555) &&
+  (opAt p ⟨1430,540⟩ matches some (.nar _)) &&
+  opAt p ⟨1430,541⟩ == some (.call 9070 1) &&
+  opAt p ⟨9070,1⟩ == some (.syscom false) &&
+  opAt p ⟨9070,2⟩ == some (.syscom true) &&
+  opAt p ⟨9070,3⟩ == some .ret &&
+  opAt p ⟨1430,542⟩ == some (.test b 552)
+
+private theorem advance (p : Program) (x : Cursor) (st : List Cursor) (r : Store) (sys : Bool) (n : NameMode) :
+    transition p ⟨some x,st,r,sys,n⟩ .advance =
+      (opAt p x).bind fun op => execute p ⟨some x,st,r,sys,n⟩ x op .advance := by
+  cases h : p.fetch x <;> simp [transition,opAt,h]
+
+theorem chain_sound {p : Program} {a b : Expr} (ok : chain p a b = true) (s : State) :
+    ∃ k t, replay p {s with cursor := some ⟨1430,539⟩} (List.replicate k .advance) = some t ∧
+      t.regs = s.regs ∧ t.stack = s.stack ∧
+      t.cursor = some ⟨1430,if a.eval s.regs != 0 then
+        if b.eval s.regs != 0 then 543 else 552 else 555⟩ := by
+  simp only [chain,Bool.and_eq_true,beq_iff_eq] at ok
+  obtain ⟨⟨⟨⟨⟨⟨ha,hn⟩,hc⟩,h₁⟩,h₂⟩,hr⟩,hb⟩ := ok
+  split at hn <;> try contradiction
+  refine ⟨if a.eval s.regs != 0 then 7 else 1,?_⟩
+  cases h : (a.eval s.regs != 0) <;> cases j : (b.eval s.regs != 0) <;>
+    simp_all [List.replicate_succ,replay,advance,execute]
+
+
+/-- A stage is selected by the physical test reached, not its polarity.
+Projected tests can carry additional choice requirements on each side. -/
+inductive Rule where
+  | stage (outcome : Bool) (tested : Bool)
+  | projected (term : Expr) (positive : Bool) (yes no : CardSite)
+  | both (second : Expr)
+
+private def bare (g : CardSite) := {g with id := ""}
+
+private def localSide (gs : Array CardSite) (x : Cursor) :=
+  (gs.filter (·.site.cursor == x)).map bare
+
+private theorem localSide_sound (gs : Array CardSite) (s : State) (m : Choices)
+    {x : Cursor} (cur : s.cursor = some x) :
+    (localSide gs x).any (·.matches s .advance m) = gs.any (·.matches s .advance m) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [localSide,Array.any_eq_true',Array.mem_map,Array.mem_filter,beq_iff_eq]
+  refine ⟨fun ⟨_,⟨g,⟨mem,_⟩,eq⟩,h⟩ => ⟨g,mem,(show (bare g).matches s .advance m = true from eq.symm ▸ h)⟩,
+    fun ⟨g,mem,h⟩ => ⟨bare g,⟨g,⟨mem,?_⟩,rfl⟩,h⟩⟩
+  simp only [CardSite.matches,Observation.matches,cur,Bool.and_eq_true,beq_iff_eq,Option.some.injEq] at h
+  exact h.1.1.1.1.1.1.symm
+
+private def layout (z : CardSite) (e : Expr) (b : Bool) : Rule → Array CardSite
+  | .stage value tested =>
+    if b != value then #[] else
+      #[{bare z with site := {z.site with
+        stage := if tested then 3 else 2,
+        branch := if tested then some (e,true) else none}}]
+  | .projected term positive yes no =>
+    #[{(if b then yes else no) with site := {z.site with branch := some (term,b == positive)}}]
+  | .both second =>
+    let inner := {bare z with site := {z.site with branch := some (second,b), scope := some (e,true)}}
+    if b then #[inner] else #[{bare z with site := {z.site with branch := some (e,false)}},inner]
+
+def check (p : Program) (c : Catalog) (n : Guide.Node) (z : CardSite) (e : Expr) (r : Rule) :=
+  Planner.guardAt p z.site.cursor e z.site.cursor.pc &&
+  z.site.branch.isNone &&
+  (match r with
+   | .stage _ tested => z.site.scope == some (e,true) || (!tested && z.site.scope == some (e,false))
+   | .both second => z.site.cursor == ⟨1430,539⟩ && z.site.scope.isNone && chain p e second
+   | .projected term _ _ _ => term == e || (conjuncts e).contains term || (disjuncts e).contains term) &&
+  [true,false].all fun b => decide (localSide (formulaGuards c n b) z.site.cursor = layout z e b r)
+
+def outcome (e : Expr) (s : State) : Rule → Bool
+  | .stage value _ => value
+  | .projected term positive _ _ => (term.eval s.regs != 0) == positive
+  | .both second => e.eval s.regs != 0 && second.eval s.regs != 0
+
+def eligible (s : State) (m : Choices) (b : Bool) : Rule → Bool
+  | .projected _ _ yes no =>
+    ({(if b then yes else no) with site := {cursor := s.cursor.getD ⟨0,0⟩}} : CardSite).matches s .advance m
+  | _ => true
+
+theorem check_sound {p : Program} {c : Catalog} {n : Guide.Node} {z : CardSite}
+    {e : Expr} {r : Rule} (ok : check p c n z e r = true)
+    {s : State} {m : Choices} (hit : z.matches s .advance m = true) :
+    (∃ d, z.site.cursor.pc+1 < d ∧ transition p s .advance =
+      some {s with cursor := some ⟨z.site.cursor.scene,
+        if e.eval s.regs != 0 then z.site.cursor.pc+1 else d⟩}) ∧
+    ∀ b, (formulaGuards c n b).any (·.matches s .advance m) =
+      ((outcome e s r == b) && eligible s m b r) := by
+  simp only [check,Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq,Option.isNone_iff_eq_none] at ok
+  have cur : s.cursor = some z.site.cursor := by
+    simp only [CardSite.matches,Observation.matches,Bool.and_eq_true,beq_iff_eq] at hit
+    exact hit.1.1.1.1.1.1
+  refine ⟨Planner.guard_step ok.1.1.1 cur,fun b => ?_⟩
+  rw [← localSide_sound _ _ _ cur,ok.2 b (by cases b <;> simp)]
+  simp only [CardSite.matches,Observation.matches,Bool.and_eq_true] at hit
+  cases r with
+  | stage value tested =>
+    cases tested <;> cases b <;> cases value <;>
+      simp_all [layout,bare,CardSite.matches,Observation.matches,outcome,eligible]
+  | projected term positive yes no =>
+    cases b <;> cases positive <;>
+      simp_all [layout,eligible,outcome,CardSite.matches,Observation.matches,Bool.and_assoc,show (Action.advance != Action.interrupt) = true from rfl]
+  | both second =>
+    cases b <;>
+      simp_all [layout,bare,CardSite.matches,Observation.matches,outcome,eligible,
+        show (Action.advance != Action.interrupt) = true from rfl] <;> cases (e.eval s.regs != 0) <;> simp
+
+private def eqF (i : Nat) (v : Int) := Expr.bin .eq (.read ⟨.f,i⟩) (.lit v)
+private def choice (x : Cursor) (i : Nat) (scope : Option (Expr × Bool) := none) : Observation :=
+  {cursor := x,action := some (.choose i),scope}
+private def school := some (eqF 410 1,false)
+private def earlier := #[#[choice ⟨423,288⟩ 0 school,choice ⟨6423,434⟩ 0 school],#[choice ⟨6424,20⟩ 0]]
+private def plain : CardSite := {id := "", site := {cursor := ⟨0,0⟩}}
+private def prior (opts : Array Observation) := {plain with prior := some opts}
+
+private def sameOp (p : Program) (x : Cursor) :=
+  (opAt p x).isSome && opAt p x == opAt Generated.program x
+
+/-- Compare the complete physical input of an atom, including the two
+scoped variants of the last common-route prank menu. -/
+private def atom (p : Program) (c : Catalog) (r : Guide.Ref) (os : Array Observation) :=
+  decide ((sitesFor c r.nodeId).map bare = os.map fun o => {plain with site := o}) &&
+    os.all fun o => sameOp p o.cursor && match o.action with
+      | none => true
+      | some (.choose i) => match opAt p o.cursor with
+        | some (.menu _ opts) => decide (i < opts.size)
+        | _ => false
+      | _ => false
+
+private def picks (p : Program) (c : Catalog) (fs : Array Guide.ConditionFormula)
+    (os : Array (Array Observation)) :=
+  fs.size == os.size && (fs.zip os).all fun
+    | (.picked r,xs) => atom p c r xs
+    | _ => false
+
+private def prank (i : Nat) (x : Cursor) :=
+  if x.scene == 1005 then
+    #[choice x i (some (eqF 11 1,true)),
+      choice x i (some (.bin .and (.bin .eq (eqF 11 1) (.lit 0)) (.bin .eq (eqF 320 4) (.lit 0)),true))]
+  else #[choice x i (if x.scene ≤ 1003 then school else none)]
+
+private def master (p : Program) (c : Catalog) : Guide.ConditionFormula → Bool
+  | .all #[.atLeast 2 a,.atLeast 2 b,.atLeast 2 d,.atLeast 2 e,x,y,z] =>
+    let menus : Array Cursor := #[⟨1001,0⟩,⟨1002,4⟩,⟨1003,31⟩,⟨1004,113⟩,⟨1005,41⟩,
+      ⟨1006,12⟩,⟨1008,3⟩,⟨1009,13⟩]
+    picks p c a (menus.map (prank 0)) &&
+    picks p c b ((menus.filter fun x => x.scene != 1001 && x.scene != 1008).map (prank 1)) &&
+    picks p c d ((menus.extract 2 5).map (prank 2)) &&
+    picks p c e ((menus.filter fun x => x.scene ≥ 1004 && x.scene != 1006).map (prank 3)) &&
+    picks p c #[x,y,z] #[#[choice ⟨1427,190⟩ 0],#[choice ⟨1009,0⟩ 0],#[choice ⟨1430,510⟩ 1]]
   | _ => false
+
+
+private def recruits : Array (Nat × Nat) :=
+  #[(550,826),(686,834),(872,835),(1069,827),(1166,832),(1327,833)]
+
+private def selected := recruits.toList.map fun (pc,_) =>
+  ({id := "",site := {cursor := ⟨6428,pc⟩}} : CardSite)
+
+private def gate : CardSite := {id := "",site := {cursor := ⟨6428,1356⟩}}
+
+private def cut : SkipCut.Cut where
+  spans := ((recruits.toList.map fun (x : Nat × Nat) => x.1+1) ++ [250,899,904,1092,1059,1071,1091]).map
+    (fun i => (6428,i,i)) ++ [(6428,1348,1356)]
+  dispatch := ([(250,[0,1]),(899,[1]),(904,[0,1]),(1092,[1]),(1059,[0,1]),(1071,[1])] : List (Nat × List Int)).map
+    fun (i,vs) => (⟨6428,i⟩,vs)
+
+private def late : Fence where
+  terminal c :=
+    let sc := c.scene
+    (sc == 6428 && (recruits.any (fun z => z.1+1 == c.pc) || 1348 ≤ c.pc)) ||
+    sc == 444 || (1426 ≤ sc && sc ≤ 1518) || (6429 ≤ sc && sc ≤ 6514) ||
+    sc == 6728 || sc == 6729 || sc == 7300
+  helper sc := [1006,1008,1009,6900,9035,9054,9070,9074,9079,9600,9999].contains sc
+  jumps := true
+
+def recruitment (p : Program) :=
+  SkipCut.check p cut selected gate && late.check p && recruits.all fun (pc,i) =>
+    (p.fetch ⟨6428,pc⟩).map Instr.op == some (.set ⟨.f,i⟩ (.lit 1)) &&
+    late.terminal ⟨6428,pc+1⟩
+
+/-- Observations since the last title. Every transition is concrete and the
+choice memory at each step is arbitrary. No step can cross another title. -/
+inductive RecruitmentHistory (p : Program) : State → State → Bool → Prop where
+  | nil (s) : RecruitmentHistory p s s false
+  | cons {s u t a b} (m : Choices) (run : transition p s a = some u)
+      (live : u.cursor.isSome = true) (tail : RecruitmentHistory p u t b) :
+      RecruitmentHistory p s t (selected.any (·.matches s a m) || b)
+
+variable {p : Program} {s t : State} {b : Bool}
+
+private theorem unseen (h : RecruitmentHistory p s t b) (no : b = false) :
+    SkipCut.Avoid p selected s t := by
+  induction h with
+  | nil => exact .refl _
+  | cons m run _ _ ih =>
+    simp only [Bool.or_eq_false_iff,List.any_eq_false] at no
+    exact .cons run ⟨m,fun g hg => Bool.eq_false_iff.mpr (no.1 g hg)⟩ (ih no.2)
+
+private theorem before (ok : recruitment p = true) (h : RecruitmentHistory p s t b)
+    (early : ¬late.Trapped t) : ¬late.Trapped s ∧ b = false := by
+  induction h with
+  | nil => exact ⟨early,rfl⟩
+  | @cons s u t a b m run live _ ih =>
+    obtain ⟨outside,rfl⟩ := ih early
+    simp only [recruitment,Bool.and_eq_true,Array.all_eq_true_iff_forall_mem,beq_iff_eq] at ok
+    refine ⟨fun pre => (late.check_sound ok.1.2 pre (.act a run)).elim outside
+      (fun eq => by simp [eq,title] at live),?_⟩
+    simp [selected,CardSite.matches,Observation.matches,allowsHistory]
+    intro i hi pos
+    obtain ⟨op,inside⟩ := ok.2 _ (Array.getElem_mem hi)
+    obtain ⟨ins,f,eq⟩ := Option.map_eq_some.mp op
+    cases a <;> simp [transition,pos,f,eq,execute] at run
+    exact (outside (late.trapped (by rw [← run]) inside)).elim
+
+/-- Both scope variants use this partition. The early stage has seen no
+recruitment, and every route into the late stage has seen at least one. -/
+theorem recruitment_sound (ok : recruitment p = true) (idle : s.cursor = none)
+    (h : RecruitmentHistory p s t b) :
+    (t.cursor = some ⟨6428,169⟩ → b = false) ∧ (t.cursor = some ⟨6428,1356⟩ → b = true) := by
+  refine ⟨fun pos => (before ok h (late.outside pos (by decide) (by decide))).2,fun pos => ?_⟩
+  cases b <;> try rfl
+  have blocked := SkipCut.check_sound (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp ok).1).1
+    idle (unseen h rfl) .advance {}
+  simp [gate,CardSite.matches,Observation.matches,pos,allowsHistory] at blocked
+
+private def lineup : Array (Nat × Nat) :=
+  #[(431,826),(603,827),(692,831),(861,832),(944,833),(1304,828),(1609,834),(1818,835)]
+
+private def invited (p : Program) (c : Catalog) (fs : Array Guide.ConditionFormula)
+    (slots : Array Nat) :=
+  fs.size == slots.size && (fs.zip slots).all fun
+    | (.observed r,i) =>
+      if i == 828 then atom p c r #[{cursor := ⟨6430,1304⟩,scope := some (eqF 828 1,true)}]
+      else
+        let x : Cursor := if i == 831 then ⟨6430,381⟩ else
+          ⟨6428,((recruits.find? (·.2 == i)).getD (0,0)).1⟩
+        opAt p x == some (.set ⟨.f,i⟩ (.lit 1)) && atom p c r #[{cursor := x}]
+    | _ => false
+
+private def finalScope : Option (Expr × Bool) :=
+  let yes := fun e => Expr.bin .ne e (.lit 0)
+  .some (Expr.bin .and (yes (.bin .and (yes (eqF 136 0)) (.bin .eq (eqF 144 1) (.lit 0))))
+    (yes (eqF 146 1)),true)
+
+def required (z : CardSite) : Bool :=
+  match z.site.cursor with
+  | ⟨6428,169⟩ | ⟨6428,1356⟩ => z.site.stage == 1
+  | ⟨6430,i⟩ => z.site.stage == 3 && (i == 1539 || i == 1140 || lineup.any (·.1 == i))
+  | ⟨1430,539⟩ | ⟨6418,230⟩ | ⟨7400,223⟩ => z.site.stage == 0
+  | ⟨1517,74⟩ => z.site.stage == 4 && z.site.scope == finalScope
+  | _ => false
+
+/-- Derive obligations from physical parents. Stage labels are independent
+of the guide's chosen positive child. The same F828 test also supplies an
+earlier observation at the same instruction. -/
+private def rule (p : Program) (c : Catalog) (f : Guide.ConditionFormula)
+    (parents : Array CardSite) (z : CardSite) (e : Expr) : Option Rule := do
+  let pcs := parents.map (·.site.cursor.pc)
+  let x := z.site.cursor
+  guard (parents.all fun g => g.site.cursor.scene == x.scene && required g &&
+    g.site.action.isNone && g.prior.isNone && !g.skipped && !g.fromSave &&
+    g.excludedChoices == (if x.scene == 1517 then earlier else #[]))
+  match x with
+  | ⟨6428,i⟩ =>
+    let .not (.any fs) := f | none
+    guard (pcs == #[169,1356] && parents.all (·.site.scope == z.site.scope) &&
+      invited p c fs (recruits.map Prod.snd))
+    return .stage (i == 169) false
+  | ⟨6430,_⟩ =>
+    let .any fs := f | none
+    let slots := #[826,831,833,828,834]
+    guard (pcs == (lineup.map Prod.fst ++ #[1539,1140]) && invited p c fs slots)
+    return .stage (slots.any (fun k => e == eqF k 1)) true
+  | _ =>
+    guard (parents.size == 1 && (x.scene == 1517 || z.site.scope.isNone))
+    match x, f with
+    | ⟨1430,539⟩, _ =>
+      guard (master p c f && sameOp p ⟨1430,542⟩)
+      let some (.test b _) := opAt p ⟨1430,542⟩ | none
+      return .both b
+    | ⟨7400,223⟩, .picked r =>
+      let opts := #[choice ⟨6421,49⟩ 0 school]
+      guard (atom p c r opts)
+      return .projected (← (conjuncts e)[0]?) true (prior opts)
+        {plain with excludedChoices := #[opts,#[choice ⟨6421,49⟩ 1 school]]}
+    | ⟨6418,230⟩, .any #[a,.all #[b,.not d]] =>
+      guard (picks p c #[a,b,d] #[#[choice ⟨4418,493⟩ 0],#[choice ⟨4418,417⟩ 0],#[choice ⟨416,481⟩ 0]])
+      return .projected e true plain {prior #[choice ⟨4418,493⟩ 1] with skipped := true}
+    | ⟨1517,74⟩, .any fs =>
+      let opts := fun i => #[choice ⟨6425,425⟩ i]
+      guard (picks p c fs (earlier.push (opts 0)))
+      let arm := fun i => {prior (opts i) with excludedChoices := earlier}
+      return .projected (← (disjuncts e)[2]?) false (arm 0) (arm 1)
+    | _, _ => none
+
+def valid (p : Program) (c : Catalog) (n : Guide.Node) (parents : Array CardSite) :=
+  (!parents.any (·.site.cursor.scene == 6428) || recruitment p) &&
+  n.conditionFormula.any fun f => parents.all fun z =>
+    let x := z.site.cursor
+    sameOp p x && match opAt p x with
+    | some (.test e _) => (rule p c f parents z e).any fun r =>
+      let term := if x.scene == 7400 then (conjuncts e).headD e else e
+      (c.conditionTests[n.id]?.getD #[]).contains (z.site,term) && check p c n z e r
+    | _ => false
+
+end FormulaDispatch
+
+namespace FormulaArms
 
 def invalid (p : Program) (c : Catalog) (n : Guide.Node) : Bool := Id.run do
   let parents := sitesFor c n.id
   -- Only physical conditions have a parent to partition. Synthetic
   -- formulas with child witnesses alone still use replay.
   if parents.isEmpty then return n.kind == "condition" || n.scriptPoints.isSome
-  if parents.all separate then return false
   let yes := formulaGuards c n true
   let no := formulaGuards c n false
   let mapped := yes ++ no
@@ -368,6 +676,7 @@ def invalid (p : Program) (c : Catalog) (n : Guide.Node) : Bool := Id.run do
       mapped.size == ((children c n).flatMap (sitesFor c)).size do return true
   if mapped.any (fun g => !parents.any (·.site.cursor == g.site.cursor)) then
     return true
+  if parents.any FormulaDispatch.required then return !FormulaDispatch.valid p c n parents
   for z in parents do
     let x := source z.site.cursor
     for loc in [z.site.cursor,x] do
@@ -577,8 +886,11 @@ def formulaTasks (p : Program) (c : Catalog) (n : Guide.Node) : Array Task := Id
     titleStateOnly := true }
 
 def formulaFindings (p : Program) (c : Catalog) (n : Guide.Node) (db : Corpus) : Array Finding := Id.run do
-  let some f := n.conditionFormula | return #[]
   let row := finding "conditionFormula" n.id
+  let some f := n.conditionFormula | do
+    if n.kind == "condition" && (sitesFor c n.id).any FormulaDispatch.required then
+      return #[row "ERROR" "missing formula at a staged or compound VM test" none]
+    return #[]
   for (r,pick) in formulaRefs f do
     if let .error why := checkRefSection c r then return #[row "ERROR" why none]
     unless (sitesFor c r.nodeId).any (fun g => !pick || (g.site.action matches some (.choose _))) do

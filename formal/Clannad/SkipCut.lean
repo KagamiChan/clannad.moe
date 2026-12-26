@@ -46,7 +46,7 @@ private def pick (q : Scope) (c : Cursor) (i : Nat) (card : CardSite) :=
 private def branch (c : Cursor) (e : Expr) (j : Nat) (r : Store) :=
   if e.eval r != 0 then {c with pc := c.pc+1} else {c with pc := j}
 
-private def narration (c : Cursor) (g : CardSite) :=
+private def unconditional (c : Cursor) (g : CardSite) :=
   g.site == ({cursor := c} : Observation) && g.prior.isNone && g.excludedChoices.isEmpty
 
 private def arm (q : Scope) (c : Cursor) (e : Expr) (b : Bool) (g : CardSite) :=
@@ -70,11 +70,12 @@ private def checkOp (d : Cut) (q : Scope) (cards : List CardSite) (c : Cursor) (
   | .go j => plain d c ⟨c.scene,j⟩
   | .jump sc j => plain d c ⟨sc,j⟩
   | .call sc j => (!inside d next || (q.isNone && core d c)) && plain d c ⟨sc,j⟩
-  | .nar _ => plain d c next || cards.any (narration c)
+  | .nar _ => plain d c next || cards.any (unconditional c)
   | .ret | .returnmenu => true
   | .menu k os => !inside d next || (core d c && preserves q k) || (k == answer && preserves q k &&
       (List.range os.size).all fun i => allows d next i || cards.any (pick q c i))
-  | .set k _ | .dialog k | .nameCheck k .. =>
+  | .set k _ => (!inside d next || (core d c && preserves q k)) || cards.any (unconditional c)
+  | .dialog k | .nameCheck k .. =>
     !inside d next || (core d c && preserves q k)
   | _ => plain d c next
 
@@ -194,6 +195,14 @@ private theorem choose {k : Slot} {os : Array Choice} {i : Nat}
 private def Inv (d : Cut) (q : Scope) (s : State) : Prop :=
   (∀ c, s.cursor = some c → Safe d q c s.regs) ∧ ∀ k ∈ s.stack, inside d k = false
 
+private theorem notMiss {g : CardSite} (src : s.cursor = some c) (absent : Miss cards s .advance)
+    (m : g ∈ cards) (h : unconditional c g = true) : False := by
+    obtain ⟨mem,no⟩ := absent
+    specialize no g m
+    simp [unconditional] at h
+    rw [CardSite.matches,h.2,h.1.2,h.1.1] at no
+    simp [Observation.matches,src,allowsHistory] at no
+
 private theorem step {o : Op} (src : s.cursor = some c)
     (ok : checkOp d q cards c o = true) (run : execute p s c o a = some u)
     (pre : Inv d q s) (miss : Miss cards s a) : Inv d q u := by
@@ -207,6 +216,9 @@ private theorem step {o : Op} (src : s.cursor = some c)
   all_goals simp [Inv,title,pre.2]
   all_goals try exact ⟨write safe passed,pre.2⟩
   all_goals try exact ⟨move safe passed,pre.2⟩
+  · rcases Bool.or_eq_true_iff.mp passed with ok | hit
+    · exact ⟨write safe ok,pre.2⟩
+    · exact (List.any_eq_true.mp hit).elim fun _ h => (notMiss src absent h.1 h.2).elim
   · have h := test src absent safe passed
     split <;> simp_all [branch,pre.2]
   · simp [checkOp] at passed
@@ -221,11 +233,7 @@ private theorem step {o : Op} (src : s.cursor = some c)
   · simp only [checkOp,Bool.or_eq_true,List.any_eq_true] at passed
     rcases passed with ok | ⟨g,m,h⟩
     · exact ⟨move safe ok,pre.2⟩
-    obtain ⟨mem,no⟩ := absent
-    specialize no g m
-    simp [narration] at h
-    rw [CardSite.matches,h.2,h.1.2,h.1.1] at no
-    simp [Observation.matches,src,allowsHistory] at no
+    exact (notMiss src absent m h).elim
 
 /-- A path avoiding the entrance, with arbitrary choice memory at each
 step. Starting at any title also covers saved progress after interrupts. -/
