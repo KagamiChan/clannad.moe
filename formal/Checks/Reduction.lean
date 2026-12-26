@@ -39,3 +39,15 @@ private def returnsThrough (target : String) :=
 
 #guard returnsThrough "helper"
 #guard !returnsThrough "s"
+
+-- Specializing the continuation must neither assume the menu guard nor
+-- hide a contradictory obligation on the second answer.
+private def guardedMenu (initial expected : Nat) :=
+  model.any fun p => Reduction.check p
+    #[⟨"s+10", #[1,2]⟩, ⟨"s+30", #[]⟩, ⟨"s+40", #[]⟩] 0 0 [(slot 2, initial)]
+    (fun _ id => if id == "s+10" then Reduction.flag 2 7
+      else if id == "s+40" then Reduction.flag 2 expected else .lit true)
+
+#guard guardedMenu 7 7
+#guard !guardedMenu 6 7
+#guard !guardedMenu 7 8
