@@ -2335,6 +2335,35 @@ private def choiceHistoryTests : IO Unit := do
   check (make 0 3) 0 false true true
   check (make 1 2) 1 true false true
 
+open Verify in
+private def scopedHistoryTests (book : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
+  let c ← IO.ofExcept (catalog program book table)
+  let check := fun (p : Program) (n : Guide.Node) (status : String) => do
+    let ch : Guide.Section := {
+      sectionId := c.sectionsByNode[n.id]!, route := "",
+      subgraphs := #[], nodes := #[n], edges := #[]}
+    let rows ← historyFindings p c #[ch] {} {}
+    unless rows.any (fun r => r.kind == "choiceRef" && r.id == n.id && r.status == status) do
+      throw (IO.userError s!"expected empty history {status} for {n.id}")
+  -- Force the flag at only the second physical anchor, erase a three-way assignment,
+  -- break an indirect predicate, and corrupt each direction of the archive.
+  for (id,sid,pc,op) in ([
+      ("nagisa_1250",6428,1400,Op.set ⟨.f,26⟩ (.lit 1)),
+      ("apr24_0290",423,118,.set ⟨.f,813⟩ (.lit 0)),
+      ("apr23_0220",3422,450,.set ⟨.f,305⟩ (.lit 0)),
+      ("after_story_0570",6514,356,.set ⟨.g,56⟩ (.lit 0)),
+      ("after_story_0570",6800,5,.set ⟨.f,601⟩ (.read ⟨.g,55⟩))] :
+      List (String × Nat × Nat × Op)) do
+    let n := c.nodes[id]!
+    check program n "EVIDENCE_GAP"
+    let changed := {program with sceneTable := program.sceneList.map fun sc =>
+      if sc.id != sid then sc else
+      {sc with stream := .flat (sc.code.set! pc {sc.code[pc]! with op})}}
+    check changed n "ERROR"
+  let n := c.nodes["tomoyo_0710"]!
+  check program n "EVIDENCE_GAP"
+  check program {n with unlessChoice := none} "ERROR"
+
 def main (_args : List String) : IO Unit := do
   choiceHistoryTests
   IO.ofExcept necessityTests
@@ -2363,6 +2392,7 @@ def main (_args : List String) : IO Unit := do
   Checks.GlobalInvariants.run
   Clannad.Verify.diagnosticsTest
   let (sections, table, skipCauses, saveData) ← loadGuide "../data"
+  scopedHistoryTests sections table
   hiddenOutcomeTests sections table
   let (outcomes,_) ← loadMenuOutcomes "../data/locales" sections table
   IO.ofExcept (menuOutcomeTests outcomes)

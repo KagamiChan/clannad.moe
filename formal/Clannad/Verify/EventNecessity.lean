@@ -73,6 +73,7 @@ structure Frame where
   matched : Nat := 0
   visited : Bool := false
   ready : Bool := false
+  blocked : Bool := false
   deriving DecidableEq, Hashable, Inhabited
 
 /-- Include the continuation of every call, even calls that never return.
@@ -262,7 +263,8 @@ structure Query where
   bypass : MenuStep := #[]
   ifVisited : Bool := false
   keys : List Nat := []
-  prior : Option Observation := none
+  prior : MenuStep := #[]
+  excluded : Array MenuStep := #[]
   skipped : Bool := false
   /-- Optional physical answers that also trigger the obligation. -/
   triggers : List (Cursor × Nat) := []
@@ -298,16 +300,20 @@ private def count (q : Query) (f : Frame) (pos : Cursor) (i : Nat) :=
 /-- The most recent scoped visit supersedes the previous answer. An
 uncertain visit invalidates certainty, even if the old answer matched. -/
 private def updatePrior (q : Query) (f : Frame) (pos : Cursor) (i : Nat) :=
-  match q.prior with
-  | none => false
-  | some o => if inScope q.keys f pos true o then certain q f pos i o else f.ready
+  q.prior.any (certain q f pos i) || (f.ready && !q.prior.any (inScope q.keys f pos true))
+
+/-- Retain a definite exclusion until a visit could supersede it. -/
+private def blocked (q : Query) (f : Frame) (pos : Cursor) (i : Nat) :=
+  q.excluded.any (·.any (certain q f pos i)) ||
+    (f.blocked && !q.excluded.any (·.any (inScope q.keys f pos true)))
 
 private def pick (q : Query) (f : Frame) (pos : Cursor) (pc : Nat) (k : Slot) (i : Nat) :
     Option Frame :=
   if q.bypass.any (certain q f pos i) || count q f pos i == q.steps.size then none
   else some {f with
     pc, regs := write q.keys f.regs k (some i),
-    matched := count q f pos i, visited := visit q f pos i, ready := updatePrior q f pos i}
+    matched := count q f pos i, visited := visit q f pos i, ready := updatePrior q f pos i,
+    blocked := blocked q f pos i}
 
 private def successors (q : Query) (f : Frame) (pos : Cursor) (pc dst : Nat) (o : Op) :
     List Frame :=
@@ -378,14 +384,15 @@ def checkExclusion (p : Program) (g : Graph) (goals : Array Nat) (q : Query)
 variable {q : Query} {f : Frame} {xs : History} {fs : Frames}
 
 private def Last (q : Query) (xs : History) :=
-  ∀ o, q.prior = some o → (match lastVisit #[o] xs with
+  (match lastVisit q.prior xs with
     | none => q.skipped
-    | some (s,i) => o.matches s (.choose i)) = true
+    | some (s,i) => q.prior.any fun o => o.matches s (.choose i)) = true
 
 private def Models (g : Graph) (q : Query) (f : Frame) (xs : History) (s : State) :=
   f.pc = g.vertex (s.cursor.getD default) ∧ f.stack = s.stack.map g.vertex ∧
   Agree q.keys f.regs s.regs ∧ Ordered q.steps xs f.matched ∧ (Visited q xs → f.visited = true) ∧
-    (f.ready = true → Last q xs)
+    (f.ready = true → Last q xs) ∧
+    (f.blocked = true → allowsHistory q.excluded {current := xs} = false)
 
 private def Inv (g : Graph) (q : Query) (live : Array Bool) (fs : Frames) (xs : History) (s : State) :=
   Dead g live s ∨ Ordered q.steps xs q.steps.size ∨ ∃ f ∈ fs, Models g q f xs s
@@ -447,27 +454,56 @@ private theorem visited (m : Models g q f xs s) (pos : s.cursor = some c)
       exact ⟨⟨loc.symm,(bounds m o.scope).2 sc⟩,(bounds m o.branch).2 br⟩⟩
   exact .inl (m.2.2.2.2.1 ⟨u,j,past,trigger⟩)
 
+private theorem fresh (m : Models g q f xs s) (pos : s.cursor = some c)
+    {os : MenuStep} {i : Nat} (hit : os.any (certain q f c i)) :
+    lastVisit os ((s,i)::xs) = some (s,i) ∧ os.any (fun o => o.matches s (.choose i)) = true := by
+  obtain ⟨o,mem,act,yes⟩ := picked m pos hit
+  have scope : ({o with action := none} : Observation).matches s (.choose i) = true := by
+    simpa [Observation.matches,act] using yes
+  have seen : os.any (fun a => ({a with action := none} : Observation).matches s (.choose i)) :=
+    Array.any_eq_true'.mpr ⟨o,mem,scope⟩
+  exact ⟨by simp [lastVisit,List.find?_cons,seen],
+    Array.any_eq_true'.mpr ⟨o,mem,yes⟩⟩
+
+private theorem stale (m : Models g q f xs s) (pos : s.cursor = some c)
+    {os : MenuStep} (off : os.any (inScope q.keys f c true) = false) (i : Nat) :
+    lastVisit os ((s,i)::xs) = lastVisit os xs := by
+  have no : os.any (fun o => ({o with action := none} : Observation).matches s (.choose i)) = false := by
+    apply Bool.eq_false_iff.mpr
+    intro hit
+    obtain ⟨o,mem,h⟩ := Array.any_eq_true'.mp hit
+    simp [Observation.matches,pos] at h
+    exact Bool.eq_false_iff.mp off (Array.any_eq_true'.mpr ⟨o,mem,by
+      simp [inScope,h.1.1,(bounds m o.branch).2 h.1.2,(bounds m o.scope).2 h.2]⟩)
+  simp [lastVisit,List.find?_cons,no]
+
 private theorem prior_ok (m : Models g q f xs s) (pos : s.cursor = some c)
     {i : Nat} (ok : updatePrior q f c i = true) : Last q ((s,i)::xs) := by
-  intro o h
-  simp only [updatePrior,h] at ok
-  simp [lastVisit]
-  split at ok
-  · obtain ⟨act,⟨loc,sc⟩,br⟩ := (show o.action = some (.choose i) ∧
-        (o.cursor = c ∧ o.scope.all (holds q.keys f false) = true) ∧
-        o.branch.all (holds q.keys f false) = true by simpa [certain,inScope] using ok)
-    have a := (bounds m o.scope).1 sc
-    have b := (bounds m o.branch).1 br
-    simp [List.find?_cons,Observation.matches,pos,loc,act,show (Action.choose i != Action.interrupt) = true from rfl,
-      show o.scope.all (fun x => (x.1.eval s.regs != 0) == x.2) = true from a,
-      show o.branch.all (fun x => (x.1.eval s.regs != 0) == x.2) = true from b]
-  rename_i off
-  have miss : ({o with action := none} : Observation).matches s (.choose i) = false := by
-    apply Bool.eq_false_iff.mpr
-    simp [Observation.matches,pos]
-    exact fun eq br => Bool.eq_false_iff.mpr fun sc => off (by
-      simp [inScope,eq,(bounds m o.scope).2 sc,(bounds m o.branch).2 br])
-  simpa [lastVisit,List.find?_cons,miss] using m.2.2.2.2.2 ok o h
+  unfold Last
+  simp only [updatePrior,Bool.or_eq_true,Bool.and_eq_true,Bool.not_eq_true'] at ok
+  rcases ok with ans|⟨ready,away⟩
+  · obtain ⟨eq,hit⟩ := fresh m pos ans
+    rw [eq]; exact hit
+  · rw [stale m pos away i]
+    exact m.2.2.2.2.2.1 ready
+
+private theorem blocked_ok (m : Models g q f xs s) (pos : s.cursor = some c)
+    {i : Nat} (ok : blocked q f c i = true) :
+    allowsHistory q.excluded {current := (s,i)::xs} = false := by
+  apply Bool.eq_false_iff.mpr
+  intro allowed
+  simp only [blocked,Bool.or_eq_true,Bool.and_eq_true,Bool.not_eq_true'] at ok
+  rcases ok with hit|⟨prev,clear⟩
+  · obtain ⟨os,mem,h⟩ := Array.any_eq_true'.mp hit
+    obtain ⟨eq,yes⟩ := fresh m pos h
+    have no := Array.all_eq_true_iff_forall_mem.mp allowed os mem
+    simp [eq,yes] at no
+  · apply Bool.eq_false_iff.mp (m.2.2.2.2.2.2 prev)
+    apply Array.all_eq_true_iff_forall_mem.mpr
+    intro os mem
+    have off : os.any (inScope q.keys f c true) = false :=
+      Bool.eq_false_iff.mpr fun yes => Bool.eq_false_iff.mp clear (Array.any_eq_true'.mpr ⟨os,mem,yes⟩)
+    simpa [stale m pos off i] using Array.all_eq_true_iff_forall_mem.mp allowed os mem
 
 private theorem pick_sound (m : Models g q f xs s) (pos : s.cursor = some c)
     {i : Nat} {k : Slot} (avoid : Avoids q ((s,i)::xs))
@@ -485,7 +521,7 @@ private theorem pick_sound (m : Models g q f xs s) (pos : s.cursor = some c)
     Bool.eq_false_iff.mpr fun hit => avoid s i (by simp) (picked m pos hit)
   unfold pick at closed
   simp only [miss,Bool.false_or,beq_iff_eq,if_neg done] at closed
-  exact admitFrame (closed _ rfl) ⟨rfl,m.2.1,write_ok m.2.2.1 k (by simp),ordered,visited m pos,prior_ok m pos⟩
+  exact admitFrame (closed _ rfl) ⟨rfl,m.2.1,write_ok m.2.2.1 k (by simp),ordered,visited m pos,prior_ok m pos,blocked_ok m pos⟩
 
 private def Closed (g : Graph) (q : Query) (live : Array Bool) (fs : Frames) (f : Frame)
     (c : Cursor) (o : Op) :=
@@ -566,7 +602,7 @@ private theorem init {e : Entry} (entry : e ∈ p.entries) (r : Store) (names : 
     (base : ∀ z ∈ roots p g q, covered live fs z = true) :
     Inv g q live fs [] {names, cursor := some ⟨e.scene,0⟩,regs := r.filter (·.1.bank == .g)} := by
   apply admitFrame (base _ (List.mem_map.mpr ⟨e,by simpa using entry,rfl⟩))
-  refine ⟨rfl,rfl,⟨by simp,?_⟩,.nil,?_,?_⟩
+  refine ⟨rfl,rfl,⟨by simp,?_⟩,.nil,?_,?_,by simp⟩
   · intro k v hit
     simp only [read,Array.getElem?_mkArray] at hit
     split at hit <;> try contradiction
@@ -576,7 +612,7 @@ private theorem init {e : Entry} (entry : e ∈ p.entries) (r : Store) (names : 
     rw [Store.read,Store.lookupFilter r (·.bank == .g)]
     simp [beq_iff_eq.mp bank]
   · simp [Visited]
-  · intro h o _; simpa [lastVisit] using h
+  · intro h; simpa [lastVisit] using h
 
 private theorem invariant {u : State} (ok : checkExclusion p g goals q live fs = true)
     (run : Run p u xs s) (start : Inv g q live fs [] u) (avoid : Avoids q xs) :
@@ -720,7 +756,7 @@ structure Spec where
   scope : Option (Expr × Bool)
 
 def Spec.query (d : Spec) : Query :=
-  {steps := #[d.picks],keys := d.keys,prior := d.prior,skipped := d.skipped}
+  {steps := #[d.picks],keys := d.keys,prior := d.prior.toList.toArray,skipped := d.skipped}
 
 private def certainCard (d : Spec) (f : Frame) (pos : Cursor) (z : CardSite) :=
   z.site.action.isNone && z.excludedChoices.isEmpty && inScope d.keys f pos false z.site &&
@@ -756,10 +792,10 @@ private theorem observed (m : Models g d.query f xs s) (pos : s.cursor = some c)
   rcases last with no | ⟨⟨⟨ready,localOnly⟩,skip⟩,h⟩
   · rw [CardSite.matches,ex,no,site]; simp [allowsHistory]
   cases prior : d.prior <;> simp [prior] at h
-  have prev := m.2.2.2.2.2 ready _ prior
+  have prev := m.2.2.2.2.2.1 ready
   rw [CardSite.matches,ex,site,h]
   rename_i o
-  cases visit : lastVisit #[o] xs <;> simpa [localOnly,cur,skip,allowsHistory,Spec.query,visit] using prev
+  cases visit : lastVisit #[o] xs <;> simpa [localOnly,cur,skip,allowsHistory,Last,Spec.query,prior,visit] using prev
 
 /-- A prefix within a single entry, with no declared observed entrance.
 The last scoped visit is interpreted using the actual preceding choices. -/
@@ -855,23 +891,30 @@ end Entrance
 
 /-- Expose the last-visit component of the checked invariant at any live
 point. The action-free monitor observes visits but cannot consume a pick. -/
-theorem monitor_sound {o : Observation} {skip : Bool} {keys : List Nat}
+theorem monitor_sound {os : MenuStep} {ex : Array MenuStep} {skip : Bool} {keys : List Nat}
     (ok : checkExclusion p g #[]
-      {steps := #[#[{o with action := none}]], prior := some o, skipped := skip, keys} live fs = true)
+      {steps := #[os.map fun o => {o with action := none}], prior := os, excluded := ex, skipped := skip, keys} live fs = true)
     {e : Entry} (entry : e ∈ p.entries) (r : Store) (names : NameMode)
     (run : Run p {names,cursor := some ⟨e.scene,0⟩,regs := r.filter (·.1.bank == .g)} xs s)
     (pos : s.cursor = some c) (onPath : live[g.vertex c]?.getD false = true) :
     ∃ z ∈ fs, z.pc = g.vertex c ∧
       (∀ k v, read keys z.regs k = some v → s.regs.read k = v) ∧
-      (z.ready = true → (match lastVisit #[o] xs with
+      ((z.ready || z.blocked) = true → allowsHistory ex {current := xs} → (match lastVisit os xs with
         | none => skip
-        | some (u,i) => o.matches u (.choose i)) = true) := by
+        | some (u,i) => os.any fun o => o.matches u (.choose i)) = true) := by
   have cert := ok
   simp only [checkExclusion,checkFrames,Bool.and_eq_true,List.all_eq_true] at cert
   rcases invariant ok run (init entry r names cert.2.1) (by simp [Avoids,Picked]) with dead | ord | ⟨z,hz,m⟩
   · exact absurd onPath (Bool.eq_false_iff.mp (dead.1 c pos))
-  · suffices ∀ {ys n}, Ordered #[#[{o with action := none}]] ys n → n = 0 from Nat.one_ne_zero (this ord) |>.elim
+  · suffices ∀ {ys n}, Ordered #[os.map fun o => {o with action := none}] ys n → n = 0 from Nat.one_ne_zero (this ord) |>.elim
     intro ys n h
     induction h <;> simp_all [atStep,Picked]
-  exact ⟨z,hz,by simpa [pos] using m.1,m.2.2.1.2,fun h => m.2.2.2.2.2 h o rfl⟩
+    rename_i choice _
+    obtain ⟨_,⟨_,_,rfl⟩,bad,_⟩ := choice
+    contradiction
+  refine ⟨z,hz,by simpa [pos] using m.1,m.2.2.1.2,?_⟩
+  intro h valid
+  rcases Bool.or_eq_true_iff.mp h with yes | no
+  · exact m.2.2.2.2.2.1 yes
+  · exact (Bool.eq_false_iff.mp (m.2.2.2.2.2.2 no) valid).elim
 end Clannad.Verify.EventNecessity
