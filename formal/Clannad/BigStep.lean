@@ -49,7 +49,8 @@ theorem run_append {p : Program} {c : Cursor} (block : Block p c)
     split <;> first | exact ih _ (k+1) s cur r rel pre | exact ⟨s.regs, rel, by simpa [← cur] using pre⟩
   case hop.succ src d count cost ok tail ih k =>
     exact ih log (k+1-cost) {s with cursor := some d} rfl r rel (extend pre (ok s cur))
-  case write.succ c slot e ok tail ih k =>
+  case write.succ c slot index e ok tail ih k =>
+    simp only [runWith, FastStore.writeHint_eq]
     apply ih (observe log r none e) k {s with cursor := some {c with pc := c.pc+1}, regs := s.regs.write slot (r.eval e)} rfl _ (rel.write slot _)
     rw [List.replicate_succ', replay_append, pre]
     obtain ⟨ins, fetch, op⟩ := Option.map_eq_some.mp ok
@@ -98,7 +99,7 @@ def checked (p : Program) (g : Graph) (table : Table p) (c : Cursor) (op : Op) :
     | .call scene pc => some (.call ⟨scene,pc⟩ ok (atPC ⟨scene,pc⟩) (atPC next))
     | .syscom on => some (.sys on ok (atPC next))
     | .ret => some (.ret c (g.vertex c) ok)
-    | .set r e => some (.write r e ok (atPC next))
+    | .set r e => some (.write r (g.slots.bitIndex r) e ok (atPC next))
     | .test e alt => some (.branch c e alt ok (atPC next) (atPC {c with pc := alt}))
     | .go pc => some (.hop 1 1 (by
         obtain ⟨i, fetch, eq⟩ := Option.map_eq_some.mp ok

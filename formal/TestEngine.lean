@@ -705,6 +705,21 @@ private def helperTests : Test Unit := do
   expect (seeds.size == 2 && seeds[1]!.2.state.regs.read x == 3)
     "entry quotient ignored a guard or merged distinct persistent stores"
 
+private def pageTests : Test Unit := do
+  let table := SlotTable.ofSlots ((List.range 33).map f)
+  let seed : Store := [(f 32,8),(f 16,2),(f 15,1),(f 0,5)]
+  let regs := Solver.FastStore.ofStore seed table
+  -- The hint points to a different live row in the adjacent page.
+  let left := regs.writeHint (f 15) 16 9
+  let right := (regs.writeHint (f 16) 16 0).writeHint (g 9) 32 7
+  expect (left.toStore == seed.write (f 15) 9 && regs.toStore == seed &&
+    right.toStore == (seed.write (f 16) 0).write (g 9) 7)
+    "a stale dense index or a sibling update corrupted a register page"
+  let state : Solver.FastState := {regs}
+  let (_,equal) := Solver.testEdge state ⟨1,0⟩ (.lit 0) 1
+  let (_,taken) := Solver.testEdge state ⟨1,0⟩ (.lit 0) 3
+  expect (equal == 0 && taken == 1) "test dispatch folded a distinct alternate edge"
+
 private def entryBlockTests : IO Unit := do
   let slot : Slot := ⟨.f,0⟩
   let code := Code.flat #[⟨1,.set slot (.lit 1)⟩,⟨2,.set slot (.lit 2)⟩,
@@ -971,6 +986,7 @@ def main (_args : List String) : IO Unit := do
   IO.ofExcept forkMutants
   IO.ofExcept blockTests
   IO.ofExcept helperTests
+  IO.ofExcept pageTests
   entryBlockTests
   IO.ofExcept automaticMutants
   IO.ofExcept retrySummaries

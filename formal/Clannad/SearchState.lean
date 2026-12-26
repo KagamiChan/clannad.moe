@@ -7,14 +7,41 @@ private structure RankedValue where
   value : Int
   deriving Inhabited
 
+/-- Branches retain immutable snapshots. A write copies at most one
+16-row page and its directory instead of two full register arrays. -/
+private structure Rows where
+  size : Nat
+  pages : Array (Vector RankedValue 16)
+  count : pages.size = (size + 15) / 16
+
+private def Rows.empty (size : Nat) : Rows :=
+  ⟨size, Array.mkArray ((size+15)/16) (Vector.mkVector 16 default), by simp⟩
+
+private instance : Inhabited Rows := ⟨Rows.empty 0⟩
+
+@[inline] private def Rows.get (a : Rows) (i : Nat) : RankedValue :=
+  if h : i < a.size then
+    let page := a.pages[i / 16]'(by rw [a.count]; omega)
+    page.toArray[i % 16]'(by rw [page.size_toArray]; omega)
+  else default
+
+@[inline] private def Rows.set (a : Rows) (i : Nat) (row : RankedValue) : Rows :=
+  ⟨a.size, a.pages.modify (i / 16) (fun page => page.set (i % 16) row (by omega)),
+    by rw [Array.size_modify, a.count]⟩
+
+private theorem Rows.get_set (a : Rows) (i j : Nat) (row : RankedValue) (hj : j < a.size) :
+    (a.set i row).get j = if i = j then row else a.get j := by
+  simp [Rows.get, Rows.set, hj, Array.getElem_modify]
+  by_cases h : i = j <;> by_cases q : i / 16 = j / 16 <;> simp_all [Vector.set, Array.getElem_set]
+  omega
+
 /-- The live, nonzero first value of each slot carries its last-write rank.
 Active program slots live in dense slot-indexed arrays with a 6-word `RegMask`
 occupancy bitset. Out-of-table slots fall back to `overflow`, and external seed
 zeros/shadowed rows are preserved in `extraRows` until overwritten. -/
 structure FastStore where
   private table : SlotTable := default
-  private values : Array Int := #[]
-  private ranks : Array Nat := #[]
+  private values : Rows := .empty 0
   private occupied : RegMask := {}
   private overflow : Std.HashMap Slot RankedValue := {}
   private extraRows : Std.HashMap Slot (List RankedValue) := {}
@@ -23,8 +50,7 @@ structure FastStore where
 
 def FastStore.empty (table : SlotTable := default) : FastStore :=
   { table
-    values := Array.mkArray table.slots.size 0
-    ranks := Array.mkArray table.slots.size 0
+    values := .empty table.slots.size
     occupied := {}
     overflow := {}
     extraRows := {}
@@ -42,8 +68,7 @@ def FastStore.ofStore (rows : Store) (table : SlotTable := default) : FastStore 
         regs := {regs with extraRows := regs.extraRows.alter slot fun old => some (row::old.getD [])}
       else
         regs := {regs with
-          values := regs.values.set! idx value
-          ranks := regs.ranks.set! idx rank
+          values := regs.values.set idx row
           occupied := regs.occupied.setBit idx}
     | none =>
       if value == 0 || regs.overflow.contains slot || regs.extraRows.contains slot then
@@ -54,25 +79,49 @@ def FastStore.ofStore (rows : Store) (table : SlotTable := default) : FastStore 
 
 @[inline] def FastStore.read (regs : FastStore) (slot : Slot) : Int :=
   match regs.table.indexOf? slot with
-  | some idx => if regs.occupied.testBit idx then regs.values[idx]! else 0
+  | some idx => if regs.occupied.testBit idx then (regs.values.get idx).value else 0
   | none => (regs.overflow[slot]?.map (·.value)).getD 0
 
-@[inline] def FastStore.write (regs : FastStore) (slot : Slot) (value : Int) : FastStore :=
+/-- A graph and a search store can come from different slot tables. Only
+use an index if the store itself confirms the destination. -/
+@[inline] def resolveSlot (t : SlotTable) (s : Slot) (i : Nat) : Option Nat :=
+  if h : i < t.slots.size then
+    if t.slots[i] = s then some i else t.indexOf? s
+  else t.indexOf? s
+
+theorem resolveSlot_exact (t : SlotTable) (s : Slot) (i : Nat) :
+    resolveSlot t s i = t.indexOf? s := by
+  unfold resolveSlot
+  split <;> try rfl
+  split <;> try rfl
+  subst s
+  exact (t.indexOf?_complete' ⟨i,by assumption⟩).symm
+
+@[inline] private def FastStore.writeAt (regs : FastStore) (slot : Slot) (value : Int) (index : Option Nat) : FastStore :=
   let extraRows := if regs.extraRows.isEmpty then regs.extraRows else regs.extraRows.erase slot
-  match regs.table.indexOf? slot with
+  match index with
   | some idx =>
     if value == 0 then
       { regs with occupied := regs.occupied.clearBit idx, extraRows, nextRank := regs.nextRank + 1 }
     else
       { regs with
-        values := regs.values.set! idx value
-        ranks := regs.ranks.set! idx regs.nextRank
+        values := regs.values.set idx ⟨regs.nextRank,value⟩
         occupied := regs.occupied.setBit idx
         extraRows
         nextRank := regs.nextRank + 1 }
   | none =>
     let overflow := if value == 0 then regs.overflow.erase slot else regs.overflow.insert slot ⟨regs.nextRank, value⟩
     { regs with overflow, extraRows, nextRank := regs.nextRank + 1 }
+
+@[inline] def FastStore.write (regs : FastStore) (slot : Slot) (value : Int) : FastStore :=
+  regs.writeAt slot value (regs.table.indexOf? slot)
+
+def FastStore.writeHint (regs : FastStore) (slot : Slot) (i : Nat) (value : Int) : FastStore :=
+  regs.writeAt slot value (resolveSlot regs.table slot i)
+
+theorem FastStore.writeHint_eq (r : FastStore) (s : Slot) (i : Nat) (v : Int) :
+    r.writeHint s i v = r.write s v := by
+  simp only [writeHint, resolveSlot_exact, write]
 
 @[inline] private def FastStore.persistent (regs : FastStore) : FastStore :=
   { regs with
@@ -83,7 +132,7 @@ def FastStore.ofStore (rows : Store) (table : SlotTable := default) : FastStore 
 def FastStore.toStore (regs : FastStore) : Store := Id.run do
   let mut rows : List (Slot × RankedValue) :=
     regs.occupied.foldBits [] (fun acc i =>
-      (regs.table.slots[i]!, RankedValue.mk regs.ranks[i]! regs.values[i]!) :: acc)
+      (regs.table.slots[i]!, regs.values.get i) :: acc)
   if !regs.overflow.isEmpty then
     for (slot, row) in regs.overflow do
       rows := (slot, row) :: rows
@@ -97,7 +146,7 @@ without sorting the register map. -/
 def FastStore.regHash (regs : FastStore) : UInt64 := Id.run do
   let mut h : UInt64 :=
     regs.occupied.foldBits (0 : UInt64) (fun acc i =>
-      acc + mixHash regs.table.slotHashes[i]! (hash regs.values[i]!))
+      acc + mixHash regs.table.slotHashes[i]! (hash (regs.values.get i).value))
   if !regs.overflow.isEmpty then
     for (slot, row) in regs.overflow do
       h := h + mixHash (hash slot) (hash row.value)
@@ -120,7 +169,7 @@ def FastStore.eqStore (regs : FastStore) (rows : Store) : Bool := Id.run do
   for (slot,val) in rows do
     let rv? : Option (Int × Nat) :=
       match regs.table.indexOf? slot with
-      | some idx => if regs.occupied.testBit idx then some (regs.values[idx]!, regs.ranks[idx]!) else none
+      | some idx => if regs.occupied.testBit idx then some ((regs.values.get idx).value, (regs.values.get idx).rank) else none
       | none => regs.overflow[slot]?.map (fun rv => (rv.value, rv.rank))
     let some (v, r) := rv? | return false
     if v != val then return false
@@ -154,11 +203,11 @@ def FastStore.projectMask (regs : FastStore) (mask : RegMask) : List (Nat × Int
     let live := mask.and regs.occupied
     if live.isZero then return []
     let rev := live.foldBits ([] : List (Nat × Int)) (fun acc i =>
-      (regs.table.codes[i]!, regs.values[i]!) :: acc)
+      (regs.table.codes[i]!, (regs.values.get i).value) :: acc)
     return rev.reverse
   let key : List (Nat × RankedValue) :=
     (mask.and regs.occupied).foldBits [] (fun acc i =>
-      (regs.table.codes[i]!, RankedValue.mk regs.ranks[i]! regs.values[i]!) :: acc)
+      (regs.table.codes[i]!, regs.values.get i) :: acc)
   return regs.finishProjection (fun slot => mask.testBit (regs.table.bitIndex slot)) key
 
 /-- Check whether two `FastStore`s agree on all registers present in `mask` (indexed by `table`). -/
@@ -168,8 +217,8 @@ def FastStore.changedOnMask (a b : FastStore) (mask : RegMask) : Bool := Id.run 
   if !active.isZero then
     let diff := active.foldBits false (fun acc i =>
       if acc then true else
-      let va := if a.occupied.testBit i then a.values[i]! else 0
-      let vb := if b.occupied.testBit i then b.values[i]! else 0
+      let va := if a.occupied.testBit i then (a.values.get i).value else 0
+      let vb := if b.occupied.testBit i then (b.values.get i).value else 0
       va != vb)
     if diff then return true
   if !a.overflow.isEmpty then
@@ -187,7 +236,7 @@ def FastStore.project (regs : FastStore) (mask : Nat) : List (Nat × Int) := Id.
   let key : List (Nat × RankedValue) :=
     regs.occupied.foldBits [] (fun acc i =>
       let code := regs.table.codes[i]!
-      if mask.testBit code then (code, RankedValue.mk regs.ranks[i]! regs.values[i]!) :: acc else acc)
+      if mask.testBit code then (code, regs.values.get i) :: acc else acc)
   return regs.finishProjection (fun slot => mask.testBit (slotCode slot)) key
 
 def FastStore.eval (regs : FastStore) : Expr → Int
@@ -213,20 +262,17 @@ def FastStore.eval (regs : FastStore) : Expr → Int
 theorem FastStore.read_write (r : FastStore) (size : r.values.size = r.table.slots.size)
     (k : Slot) (v : Int) (j : Slot) :
     (r.write k v).read j = if j = k then v else r.read j := by
-  unfold FastStore.write
+  unfold FastStore.write FastStore.writeAt
   cases hk : r.table.indexOf? k <;> cases hj : r.table.indexOf? j <;>
     by_cases hv : v = 0 <;> simp [FastStore.read, hj, hv, RegMask.testBit_clearBit,
       RegMask.testBit_setBit, Std.HashMap.getElem?_erase, Std.HashMap.getElem?_insert]
   all_goals by_cases h : j = k <;> simp_all [eq_comm (a := k) (b := j)]
-  all_goals have get (a : Array Int) (i : Nat) (hi : i < r.table.slots.size)
-      (eq : a.size = r.table.slots.size) : a[i]! = a[i]'(by omega) := getElem!_pos _ _ (by omega)
-  case pos a b => simp [get (r.values.setIfInBounds b v) b (r.table.indexOf?_sound' hk).choose (by simp [size]), Array.getElem_setIfInBounds]
+  case pos a b => simp [Rows.get_set _ _ _ _ (show b < r.values.size by rw [size]; exact (r.table.indexOf?_sound' hk).choose)]
   all_goals rename_i a b
   all_goals have ne : a ≠ b := fun eq => h (by
     subst b
     exact (r.table.indexOf?_sound' hj).choose_spec.symm.trans (r.table.indexOf?_sound' hk).choose_spec)
-  all_goals simp [ne, get (r.values.setIfInBounds a v) b (r.table.indexOf?_sound' hj).choose
-    (by simp [size]), get r.values b (r.table.indexOf?_sound' hj).choose size, Array.getElem_setIfInBounds]
+  all_goals simp [ne, Rows.get_set _ _ _ _ (show b < r.values.size by rw [size]; exact (r.table.indexOf?_sound' hj).choose)]
 
 def FastStore.Models (r : FastStore) (s : Store) : Prop :=
   r.values.size = r.table.slots.size ∧ ∀ slot, r.read slot = s.read slot
@@ -234,7 +280,7 @@ def FastStore.Models (r : FastStore) (s : Store) : Prop :=
 theorem FastStore.Models.write {r : FastStore} {s : Store} (h : r.Models s) (k : Slot) (v : Int) :
     (r.write k v).Models (s.write k v) := by
   refine ⟨?_, fun slot => by simp [FastStore.read_write r h.1, h.2, Store.read_write]⟩
-  unfold FastStore.write; cases r.table.indexOf? k <;> by_cases z : v = 0 <;> simp [z, Array.set!, h.1]
+  unfold FastStore.write FastStore.writeAt; cases r.table.indexOf? k <;> by_cases z : v = 0 <;> simp [z, Rows.set, h.1]
 
 theorem FastStore.Models.eval {r : FastStore} {s : Store} (h : r.Models s) (e : Expr) :
     r.eval e = e.eval s := by

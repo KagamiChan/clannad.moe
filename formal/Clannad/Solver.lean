@@ -19,7 +19,7 @@ inductive Block (p : Program) : Cursor → Type where
       (ok : ∀ s : State, s.cursor = some c →
         replay p s (List.replicate count .advance) = some {s with cursor := some d})
       (tail : Block p d) : Block p c
-  | write {c : Cursor} (slot : Slot) (e : Expr)
+  | write {c : Cursor} (slot : Slot) (index : Nat) (e : Expr)
       (ok : (p.fetch c).map Instr.op = some (.set slot e))
       (tail : Block p {c with pc := c.pc+1}) : Block p c
   | branch (c : Cursor) (e : Expr) (alt : Nat)
@@ -66,9 +66,9 @@ selects an arm. Narration spans cost physical moves but no graph ticks. -/
     | some next => runWith gate observe tail regs next n (k+1) on
   | _, .hop m cost _ tail, regs, log, n, k+1, on =>
     runWith gate observe tail regs log (n+m) (k+1-cost) on
-  | _, .write r e _ tail, regs, log, n, k+1, on =>
+  | _, .write r index e _ tail, regs, log, n, k+1, on =>
     let log := observe log regs none e
-    runWith gate observe tail (regs.write r (regs.eval e)) log (n+1) k on
+    runWith gate observe tail (regs.writeHint r index (regs.eval e)) log (n+1) k on
   | _, .branch c e _ _ yes no, regs, log, n, k+1, on =>
     let log := observe log regs (some c) e
     if regs.eval e != 0 then runWith gate observe yes regs log (n+1) k on
@@ -706,7 +706,15 @@ def populateSliceCache (g : Graph) (ret : Array Nat) (cache : SliceCache)
 
 def prepare (g : Graph) (ret : Array Nat) (goals : Array Observation) : Array Slice :=
   (prepareChecked g ret goals).1
-private abbrev SearchNode := FastPath × Nat × Nat × Bool × List (Cursor × Nat) × RegMask
+
+private structure SearchNode where
+  path : FastPath
+  stage : Nat
+  cut : Nat
+  initial : Bool
+  visits : List (Cursor × Nat)
+  written : RegMask
+  deriving Inhabited
 
 @[noinline] private def pushEntries (p : Program) (g : Graph) (sl : Slice)
     (path : FastPath) (collect : Bool)
@@ -720,7 +728,7 @@ private abbrev SearchNode := FastPath × Nat × Nat × Bool × List (Cursor × N
     if collect then guards := guards.or (readsMask g.slots p.entries[i]!.guard)
     if let some state := path.state.enter p i then
       let next : FastPath := ⟨state, push path.moves (.enter i)⟩
-      acc := (next, 0, 0, false, [], RegMask.empty) :: acc
+      acc := ⟨next, 0, 0, false, [], RegMask.empty⟩ :: acc
   return (acc, guards)
 
 @[inline] private def stepSearchChild (p : Program) (g : Graph) (ret : Array Nat)
@@ -737,7 +745,7 @@ private abbrev SearchNode := FastPath × Nat × Nat × Bool × List (Cursor × N
     | .choose i => if historySites.contains n.pos then
         (n.pos, i) :: visits.filter (·.1 != n.pos) else visits
     | _ => visits
-  return (rank, (next, (if hit then stage + 1 else stage), cut', false, visits', written))
+  return (rank, ⟨next, (if hit then stage + 1 else stage), cut', false, visits', written⟩)
 
 @[noinline] private def expandSearchBranch (p : Program) (g : Graph) (ret : Array Nat)
     (sl : Slice) (n : Node) (goal : Observation) (historySites : Std.HashSet Cursor)
@@ -785,10 +793,10 @@ private def traverseSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : 
   -- constant across the entire pending stack.
   while !pending.isEmpty || nextRoot < starts.size do
     if pending.isEmpty then
-      pending := [(FastPath.ofPath starts[nextRoot]! g.slots, 0, 0, true, [], RegMask.empty)]
+      pending := [⟨FastPath.ofPath starts[nextRoot]! g.slots, 0, 0, true, [], RegMask.empty⟩]
       nextRoot := nextRoot + 1
     let root := nextRoot - 1
-    let (path, stage, cut, initial, visits, written) := pending.head!
+    let ⟨path, stage, cut, initial, visits, written⟩ := pending.head!
     popped := popped + 1
     if popped > (budget + 1) * 64 then break
     pending := pending.tail!
@@ -840,7 +848,7 @@ private def traverseSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : 
       if out.steps != 0 then
         popped := popped + (left - out.left) - 1
         footprint := out.log.1.1
-        pending := (path,stage,cut,false,visits,out.log.1.2) :: pending
+        pending := ⟨path,stage,cut,false,visits,out.log.1.2⟩ :: pending
         continue
     -- A search only enters at its root. After choosing here the visit
     -- persists until the end of this run, regardless of the answer.

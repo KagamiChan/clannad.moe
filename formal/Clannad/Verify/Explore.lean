@@ -123,10 +123,12 @@ private def compileScan (p : Program) (g : Graph) (idx : Tags) (goals : List Cur
     idx.ordered.contains n.pos || goals.contains n.pos ||
     n.ins.op.destination.any (·.bank == .g) || isSchoolTransferInstr n.pos n.ins false
 
-private def observeBlock (coverage : Bool) (acc : InputCoverage × Option TransferReads)
-    (regs : FastStore) (site : Option Cursor) (e : Expr) : InputCoverage × Option TransferReads :=
+-- Scans only append features. Hash at commitment, where a repeated
+-- feature cannot change either novelty or the union with prior coverage.
+private def observeBlock (coverage : Bool) (acc : Array TraceFeature × Option TransferReads)
+    (regs : FastStore) (site : Option Cursor) (e : Expr) : Array TraceFeature × Option TransferReads :=
   let seen := match site with
-    | some c => if coverage then acc.1.insert (.branch c (guardBitsBy regs.eval e)) else acc.1
+    | some c => if coverage then acc.1.push (.branch c (guardBitsBy regs.eval e)) else acc.1
     | none => acc.1
   (seen, acc.2.map (·.observeExpr e))
 
@@ -134,10 +136,10 @@ private partial def scanLoop (p : Program) (graph : Graph) (blocks : BigStep.Tab
     (forks firstUnrecorded : Bool) (stopBefore : Option Observation)
     (trackCoverage collectTitles hasOrdered hasHistory : Bool)
     (current : FastPath) (played : InputTape) (memory : Choices) (previous : Std.HashMap String String)
-    (seen : InputCoverage) (choices : Array InputRun)
+    (seen : Array TraceFeature) (choices : Array InputRun)
     (loops : Std.HashMap Cursor (List (Thunk State × Action))) (reads : Option TransferReads)
     (titles : Array Path) (dirty : Bool) (left : Nat) (extra : PendingCalls) :
-    (InputPrefix × InputCoverage × Array InputRun) × Option TransferReads × Array Path :=
+    (InputPrefix × Array TraceFeature × Array InputRun) × Option TransferReads × Array Path :=
   match current.skipCues graph with
   | none =>
     ((⟨current.toPath,played,memory,previous⟩,seen,choices),if current.state.cursor.isNone then reads else none,
@@ -165,14 +167,14 @@ private partial def scanLoop (p : Program) (graph : Graph) (blocks : BigStep.Tab
         let record := fun action =>
           let seen := if trackCoverage then
               match traceFeatureAt n.ins.op path.state.regs.eval action with
-              | some f => seen.insert (.branch n.pos f)
+              | some f => seen.push (.branch n.pos f)
               | none => seen
             else seen
           if !hasOrdered then (false,previous,seen) else
             (idx.ordered[n.pos]?.getD #[]).foldl (fun (mapped,prev,cov) tag =>
               if tag.card.matchesFast path.state action memory then
                 let cov := if trackCoverage then
-                    cov.insert (.successor (prev[tag.sectionId]?.getD "") tag.card.id)
+                    cov.push (.successor (prev[tag.sectionId]?.getD "") tag.card.id)
                   else cov
                 (true,prev.insert tag.sectionId tag.card.id,cov)
               else (mapped,prev,cov)) (false,previous,seen)
@@ -194,7 +196,7 @@ private partial def scanLoop (p : Program) (graph : Graph) (blocks : BigStep.Tab
                 | .set slot _ =>
                   if slot.bank == .g && path.state.regs.read slot != next.regs.read slot then
                     let seen := if trackCoverage && !mapped then
-                        seen.insert (.unmappedWrite n.pos slot (path.state.regs.read slot) (next.regs.read slot))
+                        seen.push (.unmappedWrite n.pos slot (path.state.regs.read slot) (next.regs.read slot))
                       else seen
                     (seen,dirty || collectTitles)
                   else (seen,dirty)
@@ -234,20 +236,21 @@ private partial def scanLoop (p : Program) (graph : Graph) (blocks : BigStep.Tab
                 reads titles dirty (AutoDag.rank AutoDag.certificate {cursor := next.cursor, stack := next.stack}) {}
 
 private def scanInputsCore (p : Program) (graph : Graph) (idx : Tags) (run : InputRun)
-    (coverage : InputCoverage) (forks firstUnrecorded : Bool) (stopBefore : Option Observation)
+    (forks firstUnrecorded : Bool) (stopBefore : Option Observation)
     (trackCoverage : Bool) (reads : Option TransferReads) (collectTitles := false)
     (blocks : BigStep.Table p := #[]) :
-    (InputPrefix × InputCoverage × Array InputRun) × Option TransferReads × Array Path :=
+    (InputPrefix × Array TraceFeature × Array InputRun) × Option TransferReads × Array Path :=
   scanLoop p graph blocks idx run forks firstUnrecorded stopBefore trackCoverage collectTitles
     (!idx.ordered.isEmpty) (!idx.historySites.isEmpty) (FastPath.ofPath run.start.path graph.slots) run.start.played
-    run.start.memory run.start.previous coverage #[] {} reads #[] false
+    run.start.memory run.start.previous #[] #[] {} reads #[] false
     (AutoDag.rank AutoDag.certificate run.start.path.state) {}
 
 def scanInputs (p : Program) (graph : Graph) (idx : Tags) (run : InputRun)
     (coverage : InputCoverage) (forks : Bool) (firstUnrecorded := false)
     (stopBefore : Option Observation := none) (trackCoverage : Bool := true) :
     InputPrefix × InputCoverage × Array InputRun :=
-  (scanInputsCore p graph idx run coverage forks firstUnrecorded stopBefore trackCoverage none).1
+  let (stop, delta, choices) := (scanInputsCore p graph idx run forks firstUnrecorded stopBefore trackCoverage none).1
+  (stop, delta.foldl (·.insert ·) coverage, choices)
 
 /-- The source save ends with a consecutive block of school-to-title copies. -/
 private def saveSlots (p : Program) (endPos : Cursor) : List (Slot × Slot) := Id.run do
@@ -382,12 +385,12 @@ def savedProfileTest : IO Unit := do
   unless restored.contains 0 && restored.contains 1 do
     throw (IO.userError "profile extraction conflated two saved school histories")
 
-private def hasNovelFeature (coverage delta : InputCoverage) : Bool := Id.run do
+private def hasNovelFeature (coverage : InputCoverage) (delta : Array TraceFeature) : Bool := Id.run do
   for f in delta do
     unless coverage.contains f do return true
   return false
 
-private def mergeNovel (coverage delta : InputCoverage) : Bool × InputCoverage := Id.run do
+private def mergeNovel (coverage : InputCoverage) (delta : Array TraceFeature) : Bool × InputCoverage := Id.run do
   unless hasNovelFeature coverage delta do return (false,coverage)
   let mut acc := coverage
   for f in delta do
@@ -413,13 +416,13 @@ private def indexPathBatch (p : Program) (idx : Tags) (done_ : Corpus → Bool)
 
 private def expandBatchSize : Nat := 16
 
-private abbrev ScanOutcome := InputPrefix × InputCoverage × Array InputRun
+private abbrev ScanOutcome := InputPrefix × Array TraceFeature × Array InputRun
 
 private abbrev Scan := InputRun → Bool → Bool → Bool → ScanOutcome
 
 private def scanWith (p : Program) (idx : Tags) (graph : Graph) (blocks : BigStep.Table p) : Scan :=
   fun run forks first coverage =>
-    (scanInputsCore p graph idx run {} forks first none coverage none false blocks).1
+    (scanInputsCore p graph idx run forks first none coverage none false blocks).1
 
 @[noinline] private def runBatchForkTrials (scan : Scan)
     (entries : Array (InputRun × InputPrefix)) :
@@ -636,7 +639,7 @@ def neighboringInputs (p : Program) (idx : Tags) (g : Graph) (db : Corpus)
   for goal in plan do
     let deps := reads.map fun r =>
       (goal.branch.toList ++ goal.scope.toList).foldl (fun acc pred => acc.observeExpr pred.1) r
-    let ((stop, _, _), observed, _) := scanInputsCore p g {} run {} false false (some goal) false deps false blocks
+    let ((stop, _, _), observed, _) := scanInputsCore p g {} run false false (some goal) false deps false blocks
     reads := observed
     let a := goal.action.getD .advance
     unless goal.matches stop.path.state a do return (none, reads)
@@ -801,7 +804,7 @@ def guardedEntry (p : Program) (graph : Graph) (db : Corpus) (entry : Nat)
     todo := todo.extract 1 todo.size
     for donor in donors do
       let some run := fromTitle p title {} donor | continue
-      let (_,_,titles) := scanInputsCore p graph {} run {} false false none false none true
+      let (_,_,titles) := scanInputsCore p graph {} run false false none false none true
       for next in titles do
         unless eligible next do continue
         if opens next then return some next
