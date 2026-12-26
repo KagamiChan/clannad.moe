@@ -909,6 +909,44 @@ private def endingReturnTests (c : Verify.Catalog) (book : Array Guide.Section)
   expect ((errors loop c book).map (·.id) == #["nagisa_2010"] &&
     !Ending.checkReturns loop loop #[⟨6514,340⟩] #[]) "accepted looping save branch"
 
+private def menuOutcomeTests (table : Guide.Menus) : Test Unit := do
+  let rows := fun p menus => Verify.menuOutcomeFindings p menus {} #[]
+  let baseline := rows program table
+  expect (baseline.size == 16 && baseline.all (·.status == "EVIDENCE_GAP"))
+    "static menu outcomes must still require reachability witnesses"
+  -- Try all three wrong kinds on every declared option, without locale clues.
+  let kinds := ["retry","conditional-retry","exit","advance"]
+  for i in [:3] do
+    let changed := {table with bindings := table.bindings.map fun m =>
+      {m with choices := m.choices.map fun c => {c with outcome := c.outcome.map fun o =>
+        {o with kind := (kinds.erase o.kind)[i]!}}}}
+    let results := rows program changed
+    for row in baseline do
+      expect (results.any fun r => r.id == row.id && r.status == "ERROR")
+        s!"accepted wrong outcome {row.id} (alternative {i})"
+
+  -- Redirect a retry to each terminal shape, insert shared work before
+  -- a return, erase shared work, collapse both sides of a conditional,
+  -- and invalidate each of the two global entry assumptions.
+  for (id,sid,pc,op) in [
+      ("1006:52/17001040",1006,205,Op.go 222),
+      ("1009:54/17001040",1009,122,.go 219),
+      ("1008:21/04015080",1008,124,.set ⟨.f,123⟩ (.lit 1)),
+      ("1009:54/04016300",1009,219,.ret),
+      ("1006:52/17001020",1006,14,.test (.lit 0) 17),
+      ("1008:21/17001050",1008,66,.test (.lit 1) 74),
+      ("6428:769/18071070",6428,900,.test (.lit 0) 903),
+      ("6428:769/18071070",6428,159,.go 249),
+      ("1006:52/04013310",1426,688,.jump 1006 0)] do
+    let some sc := program.findScene? sid | throw id
+    let code := sc.code.set! pc {sc.code[pc]! with op}
+    let code := if sid == 1008 && pc == 124 then code.push ⟨0,.ret⟩ else code
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sid then {sc with stream := .flat code} else s}
+    expect ((rows mutant table).any fun r =>
+      r.id == id && r.status == "ERROR" && r.message.startsWith "uncertified")
+      s!"accepted menu outcome mutation {id} at {sid}:{pc}"
+
 private def castDispatchTests (c : Verify.Catalog) (table : Guide.Menus) : Test Unit := do
   let graph := Solver.buildGraph program #[]
   let rows := fun p catalog id =>
@@ -1727,6 +1765,8 @@ def main (_args : List String) : IO Unit := do
   Checks.GlobalInvariants.run
   Clannad.Verify.diagnosticsTest
   let (sections, table, skipCauses, saveData) ← loadGuide "../data"
+  let (outcomes,_) ← loadMenuOutcomes "../data/locales" sections table
+  IO.ofExcept (menuOutcomeTests outcomes)
   if saveData.achievements.size != 22 then
     throw (IO.userError s!"expected 22 Steam achievements, loaded {saveData.achievements.size}")
   Checks.checkPackedForks
