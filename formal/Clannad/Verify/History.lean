@@ -356,6 +356,21 @@ private def siblingTasks (p : Program) (c : Catalog) (ch : Guide.Section) (n : G
       titleStateOnly := true }
   return work
 
+/-- A school choice needs a matching last visit in the loaded archive.
+The current run and an unloaded save cannot supply it. -/
+def refuteSavedChoice (opts : Array Observation) (mem : Choices) : Bool :=
+  !opts.any fun o => archiveMatches opts o false mem
+
+theorem refuteSavedChoice_sound {p : Program} {opts : Array Observation} {mem : Choices}
+    {cert : Certificate} {s : State} {o g : Observation}
+    (h : refuteSavedChoice opts mem = true) (ho : o ∈ opts)
+    (hist : withHistory p {names := cert.names} {} cert.history = some (s,mem)) :
+    savedVisit p opts o g cert false = false ∧
+    savedVisitFrom p opts o g cert.names s mem .advance cert.target false = false := by
+  simp only [refuteSavedChoice, Bool.not_eq_true', Array.any_eq_false] at h
+  obtain ⟨i,hi,rfl⟩ := Array.getElem_of_mem ho
+  simp [savedVisit, savedVisitFrom, hist, Bool.eq_false_iff.mpr (h i hi)]
+
 /-- History tasks for one chapter: choice, skip, and derived condition arms. -/
 def historyTasks (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Node) (scope : VerifyOptions) : Array Task := Id.run do
   let mut work := #[]
@@ -454,6 +469,7 @@ def historyTasks (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Nod
             check ⟨t.state.names,expand point.path.moves,[.advance],t.state⟩
         accepts := check
         acceptsFrom := acceptsFrom
+        rejectsAtGuard := if saved && !skip then some (refuteSavedChoice opts) else none
         historySites := Std.HashSet.ofList ((opts ++ (excludedOptions c n).flatten).toList.map (·.cursor))
         indexed := some fun db => Id.run do
           let mut hits := #[]
