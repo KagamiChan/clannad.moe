@@ -255,23 +255,32 @@ private theorem assigned {p s c r e a t} (ex : execute p s c (.set r e) a = some
 def checkMonotone (p : Program) : Bool :=
   !isMonotoneSlot p.mode && p.checkExplicit (fun i => opMonotone i.op)
 
-private theorem titleUpdate_read_ne {p : Program} {regs : Store} {r : Slot} (hne : r ≠ p.mode) :
-    (titleUpdate p regs).read r = regs.read r := by
+-- A title update is a fold of guarded writes. An invariant only needs to
+-- handle enabled promotions, in the store produced by preceding rules.
+private theorem title_induction {p : Program} {regs : Store} (P : Store → Prop)
+    (init : P regs) (step : ∀ pr ∈ p.promotions, ∀ r, P r →
+      (pr.guard.eval r != 0) = true → P (r.write p.mode pr.mode)) :
+    P (titleUpdate p regs) := by
   unfold titleUpdate
-  suffices ∀ (rules : List Promotion) (s : Store),
-      (rules.foldl (fun s rule => if rule.guard.eval s != 0 then s.write p.mode rule.mode else s) s).read r =
-        s.read r by
-    simpa [Array.foldl_toList] using this p.promotions.toList regs
-  intro rules
-  induction rules with
-  | nil => intro s; rfl
-  | cons rule rest ih =>
-    intro s
-    simp only [List.foldl_cons]
-    rw [ih]
+  rw [← Array.foldl_toList]
+  suffices ∀ ps : List Promotion, (∀ pr ∈ ps, pr ∈ p.promotions) → ∀ r, P r →
+      P (ps.foldl (fun s rule => if rule.guard.eval s != 0 then s.write p.mode rule.mode else s) r) from
+    this _ (fun _ h => Array.mem_def.mpr h) _ init
+  intro ps
+  induction ps with
+  | nil => exact fun _ _ h => h
+  | cons pr rest ih =>
+    intro mem r h
+    apply ih (fun x hx => mem x (List.mem_cons_of_mem _ hx))
+    dsimp only
     split
-    · simp [Store.read_write, hne]
-    · rfl
+    · exact step pr (mem _ (List.mem_cons_self _ _)) r h (by assumption)
+    · exact h
+
+private theorem titleUpdate_read_ne {p : Program} {regs : Store} {r : Slot} (hne : r ≠ p.mode) :
+    (titleUpdate p regs).read r = regs.read r :=
+  title_induction (fun t => t.read r = regs.read r) rfl fun _ _ _ h _ => by
+    simpa [Store.read_write,hne] using h
 
 private theorem title_read_monotone {p : Program} {s : State} {r : Slot}
     (hmode : isMonotoneSlot p.mode = false) (hr : isMonotoneSlot r = true) :
@@ -393,6 +402,23 @@ theorem flagSum_titleUpdate {p : Program} {fs : List Nat} {regs : Store}
     have hne : (⟨.g, f⟩ : Slot) ≠ p.mode := Ne.symm (hmode f (List.mem_cons_self _ _))
     simp only [flagSum, titleUpdate_read_ne hne]
     rw [ih (fun g hg => hmode g (List.mem_cons_of_mem _ hg))]
+
+private theorem outside_ne {region : Slot → Bool} {mode k : Slot}
+    (out : region mode = false) (inside : region k = true) : mode ≠ k := by
+  rintro rfl; rw [out] at inside; contradiction
+
+private theorem title_frame {p : Program} {s : State} {region : Slot → Bool}
+    (out : region p.mode = false) (f : Nat) (inside : region ⟨.g,f⟩ = true) :
+    (title p s).regs.read ⟨.g,f⟩ = s.regs.read ⟨.g,f⟩ := by
+  simp [title, titleUpdate_read_ne (outside_ne out inside).symm, Store.read_persistent]
+
+private theorem title_sum {p : Program} {s : State} {region : Slot → Bool}
+    (out : region p.mode = false) (fs : List Nat) (inside : ∀ f ∈ fs, region ⟨.g,f⟩ = true) :
+    flagSum fs (title p s).regs = flagSum fs s.regs := by
+  unfold title
+  dsimp only
+  rw [flagSum_titleUpdate (fun f hf => outside_ne out (inside f hf)),flagSum_persistent]
+
 /-- A sparse P-invariant with counter weight +1, award weights -1 and an
 optional expenditure of weight +1. The offset is the signed pending update. -/
 structure LinearRow where
@@ -601,33 +627,6 @@ private theorem achBlocks_disjoint :
       b₁.scene ≠ b₂.scene ∨ b₁.testPc + 5 < b₂.testPc ∨ b₂.testPc + 5 < b₁.testPc := by
   decide
 
-private theorem achBlocks_not_interior_exit :
-    ∀ b ∈ achBlocks, isAchInterior b.scene (b.testPc + 5) = false := by decide
-
-private theorem achBlocks_not_pending_at_start :
-    ∀ b ∈ achBlocks, isAchPending (some ⟨b.scene, b.testPc⟩) = false ∧
-      isPlatPending (some ⟨b.scene, b.testPc⟩) = false := by decide
-
-private theorem achBlocks_not_pending_at_set :
-    ∀ b ∈ achBlocks, isAchPending (some ⟨b.scene, b.testPc + 1⟩) = false ∧
-      isPlatPending (some ⟨b.scene, b.testPc + 1⟩) = false := by decide
-
-private theorem achBlocks_pending_at_inc :
-    ∀ b ∈ achBlocks, isAchPending (some ⟨b.scene, b.testPc + 2⟩) = true ∧
-      isPlatPending (some ⟨b.scene, b.testPc + 2⟩) = false := by decide
-
-private theorem achBlocks_pending_at_test21 :
-    ∀ b ∈ achBlocks, isAchPending (some ⟨b.scene, b.testPc + 3⟩) = false ∧
-      isPlatPending (some ⟨b.scene, b.testPc + 3⟩) = true := by decide
-
-private theorem achBlocks_pending_at_plat :
-    ∀ b ∈ achBlocks, isAchPending (some ⟨b.scene, b.testPc + 4⟩) = false ∧
-      isPlatPending (some ⟨b.scene, b.testPc + 4⟩) = true := by decide
-
-private theorem achBlocks_not_pending_at_exit :
-    ∀ b ∈ achBlocks, isAchPending (some ⟨b.scene, b.testPc + 5⟩) = false ∧
-      isPlatPending (some ⟨b.scene, b.testPc + 5⟩) = false := by decide
-
 private theorem not_interior_implies_not_pending {sc pc : Nat} (h : isAchInterior sc pc = false) :
     isAchPending (some ⟨sc, pc⟩) = false ∧ isPlatPending (some ⟨sc, pc⟩) = false ∧
     (∀ b ∈ achBlocks, (⟨sc, pc⟩ : Cursor) ≠ ⟨b.scene, b.testPc + 1⟩) ∧
@@ -729,21 +728,9 @@ private theorem achInv_title {p : Program} {s : State}
     (hmode : isAchSlot p.mode = false)
     (hpend : isAchPending s.cursor = false) (hplat : isPlatPending s.cursor = false)
     (h : AchInv s) : AchInv (title p s) := by
-  have hne123 : (⟨.g, 123⟩ : Slot) ≠ p.mode := by
-    intro heq; rw [← heq] at hmode; simp [isAchSlot] at hmode
-  have hne102 : (⟨.g, 102⟩ : Slot) ≠ p.mode := by
-    intro heq; rw [← heq] at hmode; simp [isAchSlot] at hmode
-  have hne21 : ∀ f ∈ ach21Flags, p.mode ≠ ⟨.g, f⟩ := by
-    intro f hf heq; rw [heq] at hmode
-    have h21 : ∀ x ∈ ach21Flags, 101 ≤ x ∧ x ≤ 123 := by decide
-    have hr := h21 f hf
-    simp [isAchSlot, hr.1, hr.2] at hmode
-  have h123 : (title p s).regs.read ⟨.g, 123⟩ = s.regs.read ⟨.g, 123⟩ := by
-    simp [title, titleUpdate_read_ne hne123, Store.read_persistent]
-  have h102 : (title p s).regs.read ⟨.g, 102⟩ = s.regs.read ⟨.g, 102⟩ := by
-    simp [title, titleUpdate_read_ne hne102, Store.read_persistent]
-  have hsum : flagSum ach21Flags (title p s).regs = flagSum ach21Flags s.regs := by
-    simp [title, flagSum_titleUpdate hne21, flagSum_persistent]
+  have h123 := title_frame (s := s) hmode 123 (by decide)
+  have h102 := title_frame (s := s) hmode 102 (by decide)
+  have hsum := title_sum (s := s) hmode ach21Flags (by decide)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [h123]; exact h.nonneg
   · have heq := h.eq
@@ -776,16 +763,47 @@ private theorem achInv_unchanged_cursor {s : State} {cur : Cursor} {stk : List C
   · intro h1; rw [h123]; exact h.platImp (by rwa [← h102])
   · intro _ _ h21; rw [h102]; exact h.platComplete hprevOut.1 hprevOut.2 (by rwa [← h123])
 
-private theorem achBlock_unique {b b' : AchBlock} {k : Nat}
-    (hb : b ∈ achBlocks) (hb' : b' ∈ achBlocks) (hk : k ≤ 4)
-    (hcur : (⟨b.scene, b.testPc + k⟩ : Cursor) = ⟨b'.scene, b'.testPc + 1⟩ ∨
-            (⟨b.scene, b.testPc + k⟩ : Cursor) = ⟨b'.scene, b'.testPc + 4⟩) :
-    b = b' :=
-  Decidable.byContradiction fun hne => by
-    have hd := achBlocks_disjoint b hb b' hb' hne
-    rcases hcur with heq | heq <;>
-      · simp only [Cursor.mk.injEq] at heq
-        omega
+-- Equality tests are shared by the achievement, gain and spend protocols.
+private theorem testedEq {p s c k v pc a t}
+    (ex : execute p s c (.test (.bin .eq (.read k) (.lit v)) pc) a = some t) :
+    t = if s.regs.read k = v then {s with cursor := some {c with pc := c.pc+1}}
+        else {s with cursor := some {c with pc}} := by
+  rw [tested ex]
+  by_cases eq : s.regs.read k = v <;> simp [Expr.eval, truth, eq]
+
+-- One position in the five-instruction protocol (including the exit).
+-- Only offset 2 owes a count. Offsets 3 and 4 defer the platinum implication.
+private theorem achPhase : ∀ b ∈ achBlocks, ∀ k ∈ List.range 6,
+    isAchPending (some ⟨b.scene,b.testPc+k⟩) = (k == 2) ∧
+    isPlatPending (some ⟨b.scene,b.testPc+k⟩) = (k == 3 || k == 4) := by
+  decide +kernel
+
+private theorem achAt {s : State} {b : AchBlock} (hb : b ∈ achBlocks) (k : Nat) (hk : k < 6)
+    {r : Store} (h : AchInv s)
+    (nonneg : 0 ≤ r.read ⟨.g,123⟩)
+    (row : achRow.Holds r (if k == 2 then 1 else 0))
+    (fresh : k = 1 → r.read ⟨.g,b.flag⟩ = 0)
+    (plat : k = 4 → r.read ⟨.g,123⟩ = 21)
+    (imp : r.read ⟨.g,102⟩ = 1 → r.read ⟨.g,123⟩ = 21)
+    (complete : (k == 2) = false → (k == 3 || k == 4) = false →
+      r.read ⟨.g,123⟩ = 21 → r.read ⟨.g,102⟩ = 1) :
+    AchInv {s with cursor := some ⟨b.scene,b.testPc+k⟩, regs := r} := by
+  have same (d : AchBlock) (hd : d ∈ achBlocks) (j : Nat) (hj : j ≤ 4)
+      (e : some (Cursor.mk b.scene (b.testPc+k)) = some ⟨d.scene,d.testPc+j⟩) :
+      b = d ∧ k = j := by
+    simp only [Option.some.injEq, Cursor.mk.injEq] at e
+    by_cases eq : b = d
+    · subst d; exact ⟨rfl, by omega⟩
+    · have := achBlocks_disjoint b hb d hd eq
+      omega
+  obtain ⟨a,p⟩ := achPhase b hb k (List.mem_range.mpr hk)
+  refine ⟨nonneg, ?_, ?_, ?_, imp, ?_, h.stackOut⟩
+  · rw [a]; exact row
+  · intro d hd e
+    obtain ⟨rfl,eq⟩ := same d hd 1 (by decide) e
+    exact fresh eq
+  · exact fun d hd e => plat (same d hd 4 (by decide) e).2
+  · rw [a,p]; exact complete
 
 private theorem ach_step {p : Program} {names : NameMode} {s t : State}
     (hok : checkAchievements p = true)
@@ -821,17 +839,10 @@ private theorem ach_step {p : Program} {names : NameMode} {s t : State}
           (s.regs.write dst v).read ⟨.g, 102⟩ = s.regs.read ⟨.g, 102⟩ ∧
           flagSum ach21Flags (s.regs.write dst v) = flagSum ach21Flags s.regs := by
         intro dst v hno
-        refine ⟨?_, ?_, ?_⟩
-        · have hne : (⟨.g, 123⟩ : Slot) ≠ dst := by intro e; rw [← e] at hno; simp [isAchSlot] at hno
-          simp [Store.read_write, hne]
-        · have hne : (⟨.g, 102⟩ : Slot) ≠ dst := by intro e; rw [← e] at hno; simp [isAchSlot] at hno
-          simp [Store.read_write, hne]
-        · exact flagSum_write_of_not_mem fun f hf' e => by
-            rw [e] at hno
-            have hrange : 101 ≤ f ∧ f ≤ 123 := by
-              have h21 : ∀ x ∈ ach21Flags, 101 ≤ x ∧ x ≤ 123 := by decide
-              exact h21 f hf'
-            simp [isAchSlot, hrange.1, hrange.2] at hno
+        have slots : ∀ f ∈ ach21Flags, isAchSlot ⟨.g,f⟩ = true := by decide
+        exact ⟨by simp [Store.read_write,(outside_ne hno (k := ⟨.g,123⟩) (by decide)).symm],
+          by simp [Store.read_write,(outside_ne hno (k := ⟨.g,102⟩) (by decide)).symm],
+          flagSum_write_of_not_mem fun f hf => outside_ne hno (slots f hf)⟩
       cases transfer hexec hnowr htgt with
       | exit => exact achInv_title hmode hprevOut.1 hprevOut.2 h
       | pop d rest hs =>
@@ -847,221 +858,83 @@ private theorem ach_step {p : Program} {names : NameMode} {s t : State}
         obtain ⟨h1,h2,h3⟩ := hwriteUnchanged k v ((fun h => by simpa using h) hw)
         exact achInv_unchanged_cursor clear hprevOut h1 h2 h3 outside h
     | some b =>
-      obtain ⟨hbMem, hbSc, hbLo, hbHi⟩ := achBlockAtFast_some hblk
-      have hflMem : b.flag ∈ ach21Flags := achBlocks_flags_mem b hbMem
-      simp only [hblk] at hop
-      by_cases h0 : c.pc = b.testPc
-      · -- PC = b.testPc: .test (G[b.flag] == 0) (b.testPc + 3)
-        simp only [h0, beq_self_eq_true, ↓reduceIte, beq_iff_eq] at hop
-        rw [hop] at hexec
-        obtain rfl := tested hexec
-        have hp0 := achBlocks_not_pending_at_start b hbMem
-        have hcur0 : s.cursor = some ⟨b.scene, b.testPc⟩ := by
-          rw [cur]; congr 1; cases c; simp_all
-        have heq := h.eq
-        rw [hcur0, hp0.1] at heq
-        simp only [Bool.false_eq_true, ↓reduceIte, Int.add_zero] at heq
+      obtain ⟨hb,sc,lo,hi⟩ := achBlockAtFast_some hblk
+      simp only [hblk, beq_iff_eq] at hop
+      obtain ⟨scene,pc⟩ := c
+      change b.scene = scene at sc
+      subst scene
+      have phase (k : Nat) (lt : k < 6) (e : pc = b.testPc+k) :
+          isAchPending s.cursor = (k == 2) ∧ isPlatPending s.cursor = (k == 3 || k == 4) := by
+        rw [cur,e]; exact achPhase b hb k (List.mem_range.mpr lt)
+      have row (k : Nat) (lt : k < 6) (e : pc = b.testPc+k) :
+          achRow.Holds s.regs (if k == 2 then 1 else 0) := by
+        have eq := h.eq
+        rw [(phase k lt e).1] at eq
+        exact eq
+      dsimp only at hop lo hi
+      split at hop
+      · rename_i e
+        have eq := row 0 (by decide) e
+        obtain ⟨a,p⟩ := phase 0 (by decide) e
+        subst pc
+        rw [eq_of_beq hop] at hexec
+        rw [testedEq hexec]
         split
-        · -- True branch: G[b.flag] == 0, advance to b.testPc + 1
-          rename_i htrue
-          have hfl0 : s.regs.read ⟨.g, b.flag⟩ = 0 := Decidable.byContradiction fun hne => by
-            simp only [Expr.eval, truth, bne_iff_ne, ne_eq] at htrue
-            have : (s.regs.read ⟨.g, b.flag⟩ == 0) = false := beq_false_of_ne hne
-            simp [this] at htrue
-          have hp1 := achBlocks_not_pending_at_set b hbMem
-          have hnext : ({ c with pc := c.pc + 1 } : Cursor) = ⟨b.scene, b.testPc + 1⟩ := by
-            cases c; simp_all
-          refine ⟨h.nonneg, ?_, ?_, ?_, h.platImp, ?_, h.stackOut⟩
-          · simp [hnext, hp1.1, heq]
-          · intro b' hb' hc'
-            simp only [hnext, Option.some.injEq] at hc'
-            have hbe := achBlock_unique hbMem hb' (by omega) (Or.inl hc')
-            subst hbe; exact hfl0
-          · intro b' hb' hc'
-            simp only [hnext, Option.some.injEq] at hc'
-            have hbe := achBlock_unique hbMem hb' (by omega) (Or.inr hc')
-            subst hbe; simp only [Cursor.mk.injEq] at hc'; omega
-          · intro _ _ h21
-            exact h.platComplete (by rw [hcur0]; exact hp0.1) (by rw [hcur0]; exact hp0.2) h21
-        · -- False branch: jump to b.testPc + 3 (platinum check)
-          have hp3 := achBlocks_pending_at_test21 b hbMem
-          have hnext : ({ c with pc := b.testPc + 3 } : Cursor) = ⟨b.scene, b.testPc + 3⟩ := by
-            cases c; simp_all
-          refine ⟨h.nonneg, ?_, ?_, ?_, h.platImp, ?_, h.stackOut⟩
-          · simp [hnext, hp3.1, heq]
-          · intro b' hb' hc'
-            simp only [hnext, Option.some.injEq] at hc'
-            have hbe := achBlock_unique hbMem hb' (by omega) (Or.inl hc')
-            subst hbe; simp only [Cursor.mk.injEq] at hc'; omega
-          · intro b' hb' hc'
-            simp only [hnext, Option.some.injEq] at hc'
-            have hbe := achBlock_unique hbMem hb' (by omega) (Or.inr hc')
-            subst hbe; simp only [Cursor.mk.injEq] at hc'; omega
-          · intro _ hpp
-            simp [hnext, hp3.2] at hpp
-      · by_cases h1 : c.pc = b.testPc + 1
-        · -- PC = b.testPc + 1: .set G[b.flag] 1
-          have hne0 : (c.pc == b.testPc) = false := beq_false_of_ne h0
-          simp only [hne0, Bool.false_eq_true, ↓reduceIte] at hop
-          simp only [h1, beq_self_eq_true, ↓reduceIte, beq_iff_eq] at hop
-          rw [hop] at hexec
-          obtain rfl := assigned hexec
-          have hcur1 : s.cursor = some ⟨b.scene, b.testPc + 1⟩ := by
-            rw [cur]; congr 1; cases c; simp_all
-          have hfl0 : s.regs.read ⟨.g, b.flag⟩ = 0 := h.atSet b hbMem hcur1
-          have hp1 := achBlocks_not_pending_at_set b hbMem
-          have hp2 := achBlocks_pending_at_inc b hbMem
-          have hnext : ({ c with pc := c.pc + 1 } : Cursor) = ⟨b.scene, b.testPc + 2⟩ := by
-            cases c; simp_all
-          have hne123 : (⟨.g, 123⟩ : Slot) ≠ ⟨.g, b.flag⟩ := by
-            intro e
-            have hidx : 123 = b.flag := by injection e
-            rw [← hidx] at hflMem
-            exact absurd hflMem (by decide)
-          have hne102 : (⟨.g, 102⟩ : Slot) ≠ ⟨.g, b.flag⟩ := by
-            intro e
-            have hidx : 102 = b.flag := by injection e
-            rw [← hidx] at hflMem
-            exact absurd hflMem (by decide)
-          have heq := h.eq
-          rw [hcur1, hp1.1] at heq
-          simp only [Bool.false_eq_true, ↓reduceIte] at heq
-          refine ⟨?_, ?_, ?_, ?_, ?_, ?_, h.stackOut⟩
-          · simp only [Expr.eval, Store.read_write, hne123, ↓reduceIte]; exact h.nonneg
-          · simp only [hnext, hp2.1, ↓reduceIte, Expr.eval]
-            exact achRow.conserve (r := s.regs) (δ := 0) heq
-              (.award hflMem hfl0)
-          · intro b' hb' hc'
-            simp only [hnext, Option.some.injEq] at hc'
-            have hbe := achBlock_unique hbMem hb' (by omega) (Or.inl hc')
-            subst hbe; simp only [Cursor.mk.injEq] at hc'; omega
-          · intro b' hb' hc'
-            simp only [hnext, Option.some.injEq] at hc'
-            have hbe := achBlock_unique hbMem hb' (by omega) (Or.inr hc')
-            subst hbe; simp only [Cursor.mk.injEq] at hc'; omega
-          · intro h102
-            simp only [Expr.eval, Store.read_write, hne123, hne102, ↓reduceIte] at h102 ⊢
-            exact h.platImp h102
-          · intro hpa
-            simp [hnext, hp2.1] at hpa
-        · by_cases h2 : c.pc = b.testPc + 2
-          · -- PC = b.testPc + 2: .set G[123] (G[123] + 1)
-            have hne0 : (c.pc == b.testPc) = false := beq_false_of_ne h0
-            have hne1 : (c.pc == b.testPc + 1) = false := beq_false_of_ne h1
-            simp only [hne0, hne1, Bool.false_eq_true, ↓reduceIte] at hop
-            simp only [h2, beq_self_eq_true, ↓reduceIte, beq_iff_eq] at hop
-            rw [hop] at hexec
-            obtain rfl := assigned hexec
-            have hcur2 : s.cursor = some ⟨b.scene, b.testPc + 2⟩ := by
-              rw [cur]; congr 1; cases c; simp_all
-            have hp2 := achBlocks_pending_at_inc b hbMem
-            have hp3 := achBlocks_pending_at_test21 b hbMem
-            have hnext : ({ c with pc := c.pc + 1 } : Cursor) = ⟨b.scene, b.testPc + 3⟩ := by
-              cases c; simp_all
-            have heq := h.eq
-            rw [hcur2, hp2.1] at heq
-            simp only [↓reduceIte] at heq
-            have hne102 : (⟨.g, 102⟩ : Slot) ≠ ⟨.g, 123⟩ := by decide
-            refine ⟨?_, ?_, ?_, ?_, ?_, ?_, h.stackOut⟩
-            · simp only [Expr.eval, Store.read_write, ↓reduceIte]; have := h.nonneg; omega
-            · simp only [hnext, hp3.1, Bool.false_eq_true, ↓reduceIte, Expr.eval]
-              exact achRow.conserve (r := s.regs) (δ := 1) heq .settle
-            · intro b' hb' hc'
-              simp only [hnext, Option.some.injEq] at hc'
-              have hbe := achBlock_unique hbMem hb' (by omega) (Or.inl hc')
-              subst hbe; simp only [Cursor.mk.injEq] at hc'; omega
-            · intro b' hb' hc'
-              simp only [hnext, Option.some.injEq] at hc'
-              have hbe := achBlock_unique hbMem hb' (by omega) (Or.inr hc')
-              subst hbe; simp only [Cursor.mk.injEq] at hc'; omega
-            · intro h102
-              simp only [Expr.eval, Store.read_write, hne102, ↓reduceIte] at h102 ⊢
-              have h21 := h.platImp h102
-              omega
-            · intro _ hpp
-              simp [hnext, hp3.2] at hpp
-          · by_cases h3 : c.pc = b.testPc + 3
-            · -- PC = b.testPc + 3: .test (G[123] == 21) (b.testPc + 5)
-              have hne0 : (c.pc == b.testPc) = false := beq_false_of_ne h0
-              have hne1 : (c.pc == b.testPc + 1) = false := beq_false_of_ne h1
-              have hne2 : (c.pc == b.testPc + 2) = false := beq_false_of_ne h2
-              simp only [hne0, hne1, hne2, Bool.false_eq_true, ↓reduceIte] at hop
-              simp only [h3, beq_self_eq_true, ↓reduceIte, beq_iff_eq] at hop
-              rw [hop] at hexec
-              obtain rfl := tested hexec
-              have hcur3 : s.cursor = some ⟨b.scene, b.testPc + 3⟩ := by
-                rw [cur]; congr 1; cases c; simp_all
-              have hp3 := achBlocks_pending_at_test21 b hbMem
-              have heq := h.eq
-              rw [hcur3, hp3.1] at heq
-              simp only [Bool.false_eq_true, ↓reduceIte, Int.add_zero] at heq
-              split
-              · -- True: G[123] == 21, advance to b.testPc + 4
-                rename_i htrue
-                have h21 : s.regs.read ⟨.g, 123⟩ = 21 := Decidable.byContradiction fun hne => by
-                  simp only [Expr.eval, truth, bne_iff_ne, ne_eq] at htrue
-                  have : (s.regs.read ⟨.g, 123⟩ == 21) = false := beq_false_of_ne hne
-                  simp [this] at htrue
-                have hp4 := achBlocks_pending_at_plat b hbMem
-                have hnext : ({ c with pc := c.pc + 1 } : Cursor) = ⟨b.scene, b.testPc + 4⟩ := by
-                  cases c; simp_all
-                refine ⟨h.nonneg, ?_, ?_, ?_, h.platImp, ?_, h.stackOut⟩
-                · simp [hnext, hp4.1, heq]
-                · intro b' hb' hc'
-                  simp only [hnext, Option.some.injEq] at hc'
-                  have hbe := achBlock_unique hbMem hb' (by omega) (Or.inl hc')
-                  subst hbe; simp only [Cursor.mk.injEq] at hc'; omega
-                · intro b' hb' hc'
-                  exact h21
-                · intro _ hpp
-                  simp [hnext, hp4.2] at hpp
-              · -- False: G[123] != 21, jump to b.testPc + 5
-                rename_i hfalse
-                have hne21 : s.regs.read ⟨.g, 123⟩ ≠ 21 := by
-                  intro h21
-                  apply hfalse
-                  simp [Expr.eval, truth, h21]
-                have hp5 := achBlocks_not_pending_at_exit b hbMem
-                have hnext : ({ c with pc := b.testPc + 5 } : Cursor) = ⟨b.scene, b.testPc + 5⟩ := by
-                  cases c; simp_all
-                have hnotInt5 := achBlocks_not_interior_exit b hbMem
-                obtain ⟨_, _, hne1, hne4⟩ := not_interior_implies_not_pending hnotInt5
-                refine ⟨h.nonneg, ?_, ?_, ?_, h.platImp, ?_, h.stackOut⟩
-                · simp [hnext, hp5.1, heq]
-                · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'; exact False.elim (hne1 b' hb' hc')
-                · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'; exact False.elim (hne4 b' hb' hc')
-                · intro _ _ h21; exact False.elim (hne21 h21)
-            · -- PC = b.testPc + 4: .set G[102] 1
-              have h4 : c.pc = b.testPc + 4 := by omega
-              have hne0 : (c.pc == b.testPc) = false := beq_false_of_ne h0
-              have hne1 : (c.pc == b.testPc + 1) = false := beq_false_of_ne h1
-              have hne2 : (c.pc == b.testPc + 2) = false := beq_false_of_ne h2
-              have hne3 : (c.pc == b.testPc + 3) = false := beq_false_of_ne h3
-              simp only [hne0, hne1, hne2, hne3, Bool.false_eq_true, ↓reduceIte, beq_iff_eq] at hop
-              rw [hop] at hexec
-              obtain rfl := assigned hexec
-              have hcur4 : s.cursor = some ⟨b.scene, b.testPc + 4⟩ := by
-                rw [cur]; congr 1; cases c; simp_all
-              have h21 : s.regs.read ⟨.g, 123⟩ = 21 := h.atPlat b hbMem hcur4
-              have hp4 := achBlocks_pending_at_plat b hbMem
-              have hp5 := achBlocks_not_pending_at_exit b hbMem
-              have hnext : ({ c with pc := c.pc + 1 } : Cursor) = ⟨b.scene, b.testPc + 5⟩ := by
-                cases c; simp_all
-              have hnotInt5 := achBlocks_not_interior_exit b hbMem
-              obtain ⟨_, _, hne1', hne4'⟩ := not_interior_implies_not_pending hnotInt5
-              have heq := h.eq
-              rw [hcur4, hp4.1] at heq
-              simp only [Bool.false_eq_true, ↓reduceIte, Int.add_zero] at heq
-              have hne123 : (⟨.g, 123⟩ : Slot) ≠ ⟨.g, 102⟩ := by decide
-              have hsum' : flagSum ach21Flags (s.regs.write ⟨.g, 102⟩ 1) = flagSum ach21Flags s.regs :=
-                flagSum_write_of_not_mem fun f hf' e => by cases e; exact absurd hf' (by decide)
-              refine ⟨?_, ?_, ?_, ?_, ?_, ?_, h.stackOut⟩
-              · simp only [Expr.eval, Store.read_write, hne123, ↓reduceIte]; exact h.nonneg
-              · simp [hnext, hp5.1, Expr.eval, Store.read_write, hne123, hsum', heq]
-              · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'; exact False.elim (hne1' b' hb' hc')
-              · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'; exact False.elim (hne4' b' hb' hc')
-              · intro _; simp [Expr.eval, Store.read_write, hne123, h21]
-              · intro _ _ _; simp [Expr.eval, Store.read_write]
+        · rename_i fresh
+          exact achAt hb 1 (by decide) h h.nonneg eq (fun _ => fresh) (by simp) h.platImp
+            (fun _ _ => h.platComplete a p)
+        · exact achAt hb 3 (by decide) h h.nonneg eq (by simp) (by simp) h.platImp (by simp)
+      split at hop
+      · rename_i _ e
+        have eq := row 1 (by decide) e
+        subst pc
+        rw [eq_of_beq hop] at hexec
+        rw [assigned hexec]
+        have mem := achBlocks_flags_mem b hb
+        have ne : ∀ f ∈ ach21Flags, (⟨.g,123⟩ : Slot) ≠ ⟨.g,f⟩ ∧
+            (⟨.g,102⟩ : Slot) ≠ ⟨.g,f⟩ := by decide
+        obtain ⟨n,m⟩ := ne _ mem
+        refine achAt hb 2 (by decide) h ?_ (achRow.conserve eq (.award mem (h.atSet b hb cur)))
+          (by simp) (by simp) ?_ (by simp)
+        · simpa only [Store.read_write,n,↓reduceIte] using h.nonneg
+        · simpa only [Store.read_write,n,m,↓reduceIte] using h.platImp
+      split at hop
+      · rename_i e
+        have eq := row 2 (by decide) e
+        subst pc
+        rw [eq_of_beq hop] at hexec
+        rw [assigned hexec]
+        refine achAt hb 3 (by decide) h ?_ (achRow.conserve eq .settle)
+          (by simp) (by simp) ?_ (by simp)
+        · simp [Expr.eval, Store.read_write]; have := h.nonneg; omega
+        · simp [Expr.eval, Store.read_write]
+          intro plat
+          have := h.platImp plat
+          change s.regs.read ⟨.g,123⟩ + 1 = flagSum ach21Flags s.regs at eq
+          omega
+      split at hop
+      · rename_i e
+        have eq := row 3 (by decide) e
+        subst pc
+        rw [eq_of_beq hop] at hexec
+        rw [testedEq hexec]
+        split
+        · rename_i full
+          exact achAt hb 4 (by decide) h h.nonneg eq (by simp) (fun _ => full) h.platImp (by simp)
+        · rename_i ne
+          exact achAt hb 5 (by decide) h h.nonneg eq (by simp) (by simp) h.platImp
+            (fun _ _ full => (ne full).elim)
+      have e : pc = b.testPc+4 := by omega
+      have eq := row 4 (by decide) e
+      subst pc
+      rw [eq_of_beq hop] at hexec
+      rw [assigned hexec]
+      have same : (s.regs.write ⟨.g,102⟩ 1).read ⟨.g,123⟩ = s.regs.read ⟨.g,123⟩ := by
+        simp [Store.read_write]
+      have sum : flagSum ach21Flags (s.regs.write ⟨.g,102⟩ 1) = flagSum ach21Flags s.regs :=
+        flagSum_write_of_not_mem fun _ mem e => by cases e; exact absurd mem (by decide)
+      exact achAt hb 5 (by decide) h (same.symm ▸ h.nonneg) (achRow.conserve eq (.boundary same sum))
+        (by simp) (by simp) (fun _ => same.trans (h.atPlat b hb cur)) (by simp [Expr.eval, Store.read_write])
 
 theorem checkAchievements_sound {p : Program} (hok : checkAchievements p = true) :
     ∀ (names : NameMode) {s : State}, Reachable p {names} s → AchInv s := by
@@ -1339,68 +1212,62 @@ local instance (lo hi : Nat) (p : Nat → Prop) [DecidablePred p] :
     exact ⟨fun h i l u => h i l (by omega), fun h i l u => h i l (by omega)⟩)
     (List.decidableBAll p _)
 
+-- A gain can enter a flag write only at its own first successor. The
+-- three wish windows at any destination are inherited from the block.
+private abbrev GainDest (b : OrbGainBlock) (x : Nat) (δ : Int) (fresh : Bool) :=
+  orbPending (some ⟨b.scene,x⟩) = δ ∧
+  (∀ d ∈ orbGainBlocks, (⟨b.scene,x⟩ : Cursor) = ⟨d.scene,d.testPc+1⟩ → fresh = true ∧ b = d) ∧
+  (inWish33 b.scene x = true → inWish33 b.scene b.testPc = true) ∧
+  (inWishGuard b.scene x = true → inWishGuard b.scene b.testPc = true) ∧
+  (inWish10 b.scene x = true → inWish10 b.scene b.testPc = true)
+
+local instance (b x δ fresh) : Decidable (GainDest b x δ fresh) := by
+  unfold GainDest
+  infer_instance
+
 private theorem orbGainAt_spec {sc pc : Nat} {b : OrbGainBlock} (h : orbGainAt sc pc = some b) :
     b ∈ orbGainBlocks ∧ b.scene = sc ∧ b.testPc ≤ pc ∧ pc ≤ b.addPc ∧ b.flag ∈ orbFlags ∧
     b.testPc + 2 ≤ b.addPc ∧
-    (∀ x, b.testPc + 2 ≤ x → x ≤ b.addPc → orbPending (some ⟨b.scene, x⟩) = 1) ∧
-    orbPending (some ⟨b.scene, b.testPc⟩) = 0 ∧
-    orbPending (some ⟨b.scene, b.testPc + 1⟩) = 0 ∧
-    orbPending (some ⟨b.scene, b.addPc + 1⟩) = 0 ∧
-    orbPending (some ⟨b.scene, b.skipTo⟩) = 0 ∧
-    (inSpendPos b.scene b.addPc = false) ∧
-    (b.flag = 33 → inWish33 b.scene (b.testPc + 1) = true) ∧
-    (b.flag = 10 → inWish10 b.scene (b.testPc + 1) = true ∧ inWishGuard b.scene (b.testPc + 1) = true) ∧
-    (inSpendFuko b.scene (b.addPc + 1) = false ∧ inSpendPos b.scene (b.addPc + 1) = false ∧
-     (inWish33 b.scene (b.addPc + 1) = true → inWish33 b.scene b.addPc = true) ∧
-     (inWishGuard b.scene (b.addPc + 1) = true → inWishGuard b.scene b.addPc = true) ∧
-     (inWish10 b.scene (b.addPc + 1) = true → inWish10 b.scene b.addPc = true)) ∧
-    (inSpendFuko b.scene b.skipTo = false ∧ inSpendPos b.scene b.skipTo = false ∧
-     inWish33 b.scene b.skipTo = false ∧
-     (inWishGuard b.scene b.skipTo = true → inWishGuard b.scene b.testPc = true) ∧
-     inWish10 b.scene b.skipTo = false) ∧
-    (∀ b' ∈ orbGainBlocks, (⟨b.scene, b.addPc + 1⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-    (∀ b' ∈ orbGainBlocks, (⟨b.scene, b.skipTo⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-    (∀ b' ∈ orbSpendBlocks, (⟨b.scene, b.addPc + 1⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-    (∀ b' ∈ orbSpendBlocks, (⟨b.scene, b.skipTo⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-    (∀ b' ∈ orbGainBlocks, ∀ x, b.testPc + 2 ≤ x → x ≤ b.addPc →
-      (⟨b.scene, x⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-    (∀ b' ∈ orbSpendBlocks, ∀ x, b.testPc ≤ x → x ≤ b.addPc →
-      (⟨b.scene, x⟩ : Cursor) ≠ ⟨b'.scene, b'.testPc + 1⟩) ∧
-    (∀ b' ∈ orbGainBlocks, (⟨b.scene, b.testPc + 1⟩ : Cursor) = ⟨b'.scene, b'.testPc + 1⟩ → b = b') ∧
+    (∀ x, b.testPc + 2 ≤ x → x ≤ b.addPc → GainDest b x 1 false) ∧
+    orbPending (some ⟨b.scene,b.testPc⟩) = 0 ∧
+    GainDest b (b.testPc+1) 0 true ∧ GainDest b (b.addPc+1) 0 false ∧ GainDest b b.skipTo 0 false ∧
     (b.scene ≠ 6429 ∧ b.scene ≠ 6729) ∧
     (∀ x, b.testPc ≤ x → x ≤ b.addPc →
-      inWish33 b.scene x = inWish33 b.scene b.testPc ∧
-      inWishGuard b.scene x = inWishGuard b.scene b.testPc ∧
-      inWish10 b.scene x = inWish10 b.scene b.testPc) := by
+      (b.flag = 33 → inWish33 b.scene x = true) ∧
+      (b.flag = 10 → inWish10 b.scene x = true ∧ inWishGuard b.scene x = true) ∧
+      (inWish33 b.scene b.testPc = true → inWish33 b.scene x = true) ∧
+      (inWishGuard b.scene b.testPc = true → inWishGuard b.scene x = true) ∧
+      (inWish10 b.scene b.testPc = true → inWish10 b.scene x = true)) := by
   rw [orbGainAt, findInterval] at h
   have hm := List.mem_of_find?_eq_some h
   have hr := List.find?_some h
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hr
-  refine ⟨hm,hr.1.1,hr.1.2,hr.2,?_⟩
-  clear h hr
+  obtain ⟨⟨rfl,lo⟩,hi⟩ := hr
+  refine ⟨hm,rfl,lo,hi,?_⟩
+  clear h lo hi
   revert b
   decide +kernel
 
 end
 
+-- Spending has two guarded successors and two exits. The exits carry
+-- neither a live positivity requirement nor a pending subtraction.
+private abbrev SpendDest (b : OrbSpendBlock) (x : Nat) (δ : Int) (fresh sub live : Bool) :=
+  orbPending (some ⟨b.scene,x⟩) = δ ∧
+  (∀ d ∈ orbSpendBlocks, (⟨b.scene,x⟩ : Cursor) = ⟨d.scene,d.testPc+1⟩ → fresh = true) ∧
+  (((⟨b.scene,x⟩ : Cursor) = ⟨6429,151⟩ ∨ (⟨b.scene,x⟩ : Cursor) = ⟨6729,114⟩) → sub = true) ∧
+  inSpendFuko b.scene x = live ∧ inSpendPos b.scene x = live
+
 private theorem orbSpendAt_spec {sc pc : Nat} {b : OrbSpendBlock} (h : orbSpendAt sc pc = some b) :
     b ∈ orbSpendBlocks ∧ b.scene = sc ∧ b.testPc ≤ pc ∧ pc ≤ b.subPc ∧
     b.subPc = b.testPc + 2 ∧
-    orbPending (some ⟨b.scene, b.testPc⟩) = 0 ∧
-    orbPending (some ⟨b.scene, b.testPc + 1⟩) = 0 ∧
-    orbPending (some ⟨b.scene, b.subPc⟩) = -1 ∧
-    orbPending (some ⟨b.scene, b.subPc + 1⟩) = 0 ∧
-    orbPending (some ⟨b.scene, b.skipTo⟩) = 0 ∧
-    inSpendFuko b.scene (b.testPc + 1) = true ∧
-    inSpendPos b.scene (b.testPc + 1) = true ∧
-    inSpendFuko b.scene b.subPc = true ∧
-    inSpendPos b.scene b.subPc = true ∧
-    inSpendFuko b.scene (b.subPc + 1) = false ∧
-    inSpendPos b.scene (b.subPc + 1) = false ∧
-    inSpendFuko b.scene b.skipTo = false ∧
-    inSpendPos b.scene b.skipTo = false ∧
-    inWish33 b.scene b.testPc = false ∧ inWishGuard b.scene b.testPc = false ∧ inWish10 b.scene b.testPc = false ∧
-    (b.scene = 6429 ∧ b.subPc = 151 ∧ b.skipTo = 153 ∨ b.scene = 6729 ∧ b.subPc = 114 ∧ b.skipTo = 116) := by
+    orbPending (some ⟨b.scene,b.testPc⟩) = 0 ∧
+    SpendDest b (b.testPc+1) 0 true false true ∧
+    SpendDest b b.subPc (-1) false true true ∧
+    SpendDest b (b.subPc+1) 0 false false false ∧
+    SpendDest b b.skipTo 0 false false false ∧
+    inSpendFuko b.scene b.testPc = true ∧ inSpendPos b.scene b.testPc = true ∧
+    b.scene ≠ 6802 ∧ (∀ d ∈ orbGainBlocks, b.scene ≠ d.scene) := by
   rw [orbSpendAt, findInterval] at h
   have hm := List.mem_of_find?_eq_some h
   have hr := List.find?_some h
@@ -1459,12 +1326,8 @@ private theorem not_isOrbScene_bounds {sc : Nat} (h : isOrbScene sc = false) :
     exact Bool.noConfusion ((all b hb).symm.trans (he.1.1 ▸ h : isOrbScene b.scene = false))
   refine ⟨hg,hs,?_⟩
   · have hni := orbNone_implies_not_interior hg hs
-    have hsf : inSpendFuko sc pc = false := by unfold inSpendFuko; simp [beq_false_of_ne hne6429, beq_false_of_ne hne6729]
-    have hsp : inSpendPos sc pc = false := by unfold inSpendPos; simp [beq_false_of_ne hne6429, beq_false_of_ne hne6729]
-    have hw33 : inWish33 sc pc = false := by unfold inWish33; simp [beq_false_of_ne hne6802]
-    have hwg : inWishGuard sc pc = false := by unfold inWishGuard; simp [beq_false_of_ne hne6802]
-    have hw10 : inWish10 sc pc = false := by unfold inWish10; simp [beq_false_of_ne hne6802]
-    simp [isOrbAnyGuarded, isOrbStrictRegion, hni, hsf, hsp, hw33, hwg, hw10]
+    simp [isOrbAnyGuarded, isOrbStrictRegion, hni, inSpendFuko, inSpendPos, inWish33,
+      inWishGuard, inWish10, hne6429, hne6729, hne6802]
 
 private theorem orbOpNonOrb_implies_orbOpOk {sc pc : Nat} {op : Op}
     (hns : isOrbScene sc = false) (hok : orbOpNonOrb op = true) :
@@ -1497,18 +1360,20 @@ private theorem orbNarOk_implies_opOk (sc b n q : Nat) (hnar : orbNarOk sc b n =
     obtain ⟨⟨⟨hnoGain, hnoSpend⟩, ⟨⟨hng1, hng2⟩, hng3⟩⟩,
       ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hniEnd, hsfEnd⟩, hspEnd⟩, hw33End⟩, hwgEnd⟩, hw10End⟩,
         h6429a⟩, h6429b⟩, h6729a⟩, h6729b⟩, h6802a⟩, h6802b⟩, h6802c⟩⟩ := hnar
-    have hgainNone : orbGainAt sc q = none := by
-      cases hg : orbGainAt sc q with
-      | none => rfl
-      | some blk =>
-        obtain ⟨hbMem, hbSc, hbLo, hbHi, _⟩ := orbGainAt_spec hg
-        exact False.elim (hnoGain blk hbMem hbSc (by omega) (by omega))
-    have hspendNone : orbSpendAt sc q = none := by
-      cases hs : orbSpendAt sc q with
-      | none => rfl
-      | some blk =>
-        obtain ⟨hbMem, hbSc, hbLo, hbHi, _⟩ := orbSpendAt_spec hs
-        exact False.elim (hnoSpend blk hbMem hbSc (by omega) (by omega))
+    have outside (x : Nat) (l : b ≤ x) (u : x < b+n) :
+        orbGainAt sc x = none ∧ orbSpendAt sc x = none := by
+      constructor
+      · cases hg : orbGainAt sc x with
+        | none => rfl
+        | some blk =>
+          obtain ⟨mem,scene,lo,hi,_⟩ := orbGainAt_spec hg
+          exact (hnoGain blk mem scene (by omega) (by omega)).elim
+      · cases hs : orbSpendAt sc x with
+        | none => rfl
+        | some blk =>
+          obtain ⟨mem,scene,lo,hi,_⟩ := orbSpendAt_spec hs
+          exact (hnoSpend blk mem scene (by omega) (by omega)).elim
+    obtain ⟨hgainNone,hspendNone⟩ := outside q hlo hhi
     simp only [Bool.and_eq_false_iff, Bool.or_eq_false_iff, beq_eq_false_iff_ne, decide_eq_false_iff_not] at hng1 hng2 hng3 h6429a h6429b h6729a h6729b h6802a h6802b h6802c
     have hnotGate :
         !(sc == 6429 && q == 117) ∧ !(sc == 6429 && q == 144) ∧
@@ -1521,16 +1386,8 @@ private theorem orbNarOk_implies_opOk (sc b n q : Nat) (hnar : orbNarOk sc b n =
     have hnotIntNext : isOrbInterior sc (q + 1) = false := by
       by_cases hlast : q + 1 = b + n
       · rwa [hlast]
-      · cases hg' : orbGainAt sc (q + 1) with
-        | some blk =>
-          obtain ⟨hbMem, hbSc, hbLo, hbHi, _⟩ := orbGainAt_spec hg'
-          exact False.elim (hnoGain blk hbMem hbSc (by omega) (by omega))
-        | none =>
-          cases hs' : orbSpendAt sc (q + 1) with
-          | some blk =>
-            obtain ⟨hbMem, hbSc, hbLo, hbHi, _⟩ := orbSpendAt_spec hs'
-            exact False.elim (hnoSpend blk hbMem hbSc (by omega) (by omega))
-          | none => exact orbNone_implies_not_interior hg' hs'
+      · obtain ⟨hg,hs⟩ := outside (q+1) (by omega) (by omega)
+        exact orbNone_implies_not_interior hg hs
     have hedge : orbEdgeAllowed sc q sc (q + 1) = true := by
       simp only [orbEdgeAllowed, hnotIntNext, Bool.not_false, Bool.true_and, Bool.and_eq_true,
         decide_eq_true_eq]
@@ -1582,27 +1439,13 @@ private theorem orbInv_title {p : Program} {s : State}
     (hmode : isOrbSlot p.mode = false) (hmode2 : p.mode ≠ ⟨.g, 2⟩)
     (hpend : orbPending s.cursor = 0)
     (h : OrbInv s) : OrbInv (title p s) := by
-  have hne0 : (⟨.g, 0⟩ : Slot) ≠ p.mode := by intro e; rw [← e] at hmode; simp [isOrbSlot] at hmode
-  have hne32 : (⟨.g, 32⟩ : Slot) ≠ p.mode := by intro e; rw [← e] at hmode; simp [isOrbSlot] at hmode
-  have hne33 : (⟨.g, 33⟩ : Slot) ≠ p.mode := by intro e; rw [← e] at hmode; simp [isOrbSlot] at hmode
-  have hne10 : (⟨.g, 10⟩ : Slot) ≠ p.mode := by intro e; rw [← e] at hmode; simp [isOrbSlot] at hmode
-  have hne2 : (⟨.g, 2⟩ : Slot) ≠ p.mode := Ne.symm hmode2
-  have hneOrbs : ∀ f ∈ orbFlags, p.mode ≠ ⟨.g, f⟩ := by
-    intro f hf e; rw [e] at hmode
-    have horb : ∀ x ∈ orbFlags, isOrbSlot ⟨.g, x⟩ = true := by decide
-    have := horb f hf; rw [hmode] at this; contradiction
-  have h0 : (title p s).regs.read ⟨.g, 0⟩ = s.regs.read ⟨.g, 0⟩ := by
-    simp [title, titleUpdate_read_ne hne0, Store.read_persistent]
-  have h32 : (title p s).regs.read ⟨.g, 32⟩ = s.regs.read ⟨.g, 32⟩ := by
-    simp [title, titleUpdate_read_ne hne32, Store.read_persistent]
-  have h33 : (title p s).regs.read ⟨.g, 33⟩ = s.regs.read ⟨.g, 33⟩ := by
-    simp [title, titleUpdate_read_ne hne33, Store.read_persistent]
-  have h10 : (title p s).regs.read ⟨.g, 10⟩ = s.regs.read ⟨.g, 10⟩ := by
-    simp [title, titleUpdate_read_ne hne10, Store.read_persistent]
+  have h0 := title_frame (s := s) hmode 0 (by decide)
+  have h32 := title_frame (s := s) hmode 32 (by decide)
+  have h33 := title_frame (s := s) hmode 33 (by decide)
+  have h10 := title_frame (s := s) hmode 10 (by decide)
   have h2 : (title p s).regs.read ⟨.g, 2⟩ = s.regs.read ⟨.g, 2⟩ := by
-    simp [title, titleUpdate_read_ne hne2, Store.read_persistent]
-  have hsum : flagSum orbFlags (title p s).regs = flagSum orbFlags s.regs := by
-    unfold title; dsimp only; rw [flagSum_titleUpdate hneOrbs, flagSum_persistent]
+    simp [title, titleUpdate_read_ne (Ne.symm hmode2), Store.read_persistent]
+  have hsum := title_sum (s := s) hmode orbFlags (by decide)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [h0]; exact h.nonneg
   · have heq := h.eq; rw [hpend] at heq
@@ -1689,425 +1532,201 @@ private theorem orb_step {p : Program} {names : NameMode} {s t : State}
     rw [orbOpOk] at hop
     cases hgb : orbGainAt c.scene c.pc with
     | some b =>
-      obtain ⟨hbMem, hbSc, hbLo, hbHi, hflMem, hlen2, hpendMid, hpend0, hpend1, hpendEnd,
-        hpendSkip, hnotPos, h33Win, h10Win, hEndWin, hSkipWin, hEndNotG, hSkipNotG,
-        hEndNotS, hSkipNotS, hMidNotG, hMidNotS, hUniqG, hNotSpendSc, hWinConst⟩ := orbGainAt_spec hgb
-      simp only [hgb] at hop
-      have hne0 : (⟨.g, 0⟩ : Slot) ≠ ⟨.g, b.flag⟩ := by
-        intro e; have hidx : 0 = b.flag := by injection e
-        rw [← hidx] at hflMem; exact absurd hflMem (by decide)
-      have hne32 : (⟨.g, 32⟩ : Slot) ≠ ⟨.g, b.flag⟩ := by
-        intro e; have hidx : 32 = b.flag := by injection e
-        rw [← hidx] at hflMem; exact absurd hflMem (by decide)
-      have hne2 : (⟨.g, 2⟩ : Slot) ≠ ⟨.g, b.flag⟩ := by
-        intro e; have hidx : 2 = b.flag := by injection e
-        rw [← hidx] at hflMem; exact absurd hflMem (by decide)
-      have hneF45 : (⟨.f, 45⟩ : Slot) ≠ ⟨.g, b.flag⟩ := by intro e; cases e
-      have hnotSf : inSpendFuko b.scene c.pc = false := by
-        simp [inSpendFuko, hNotSpendSc.1, hNotSpendSc.2]
-      have hnotSp : inSpendPos b.scene c.pc = false := by
-        simp [inSpendPos, hNotSpendSc.1, hNotSpendSc.2]
-      by_cases h0 : c.pc = b.testPc
-      · -- PC = b.testPc: .test (G[b.flag] == 0) b.skipTo
-        simp only [h0, beq_self_eq_true, ↓reduceIte, beq_iff_eq] at hop
-        rw [hop] at hexec
-        obtain rfl := tested hexec
-        have hcur0 : s.cursor = some ⟨b.scene, b.testPc⟩ := cur ▸ congrArg some (cursor_eq hbSc.symm h0)
-        have heq := h.eq; rw [hcur0, hpend0, Int.add_zero] at heq
+      obtain ⟨hb,sc,lo,hi,mem,len,mid,start,first,finish,skip,away,windows⟩ := orbGainAt_spec hgb
+      simp only [hgb,beq_iff_eq] at hop
+      obtain ⟨scene,pc⟩ := c
+      change b.scene = scene at sc
+      subst scene
+      dsimp only at hop lo hi
+      obtain ⟨w33,w10,i33,ig,i10⟩ := windows pc lo hi
+      -- Reuse the source guards and stack for every gain successor. Only
+      -- a flag write can introduce a new wish implication.
+      have gain {x δ fresh} (dest : GainDest b x δ fresh) (r : Store)
+          (nn : 0 ≤ r.read ⟨.g,0⟩) (row : orbRow.Holds r δ)
+          (zero : fresh = true → r.read ⟨.g,b.flag⟩ = 0)
+          (g32 : r.read ⟨.g,32⟩ = s.regs.read ⟨.g,32⟩)
+          (f45 : r.read ⟨.f,45⟩ = s.regs.read ⟨.f,45⟩)
+          (keep : s.regs.read ⟨.g,2⟩ = 1 → r.read ⟨.g,2⟩ = 1)
+          (req33 : r.read ⟨.g,33⟩ = 1 → s.regs.read ⟨.g,32⟩ = 1)
+          (req10 : r.read ⟨.g,10⟩ = 1 → s.regs.read ⟨.g,32⟩ = 1) :
+          OrbInv {s with cursor := some ⟨b.scene,x⟩, regs := r} := by
+        obtain ⟨pending,set,d33,dg,d10⟩ := dest
+        refine ⟨nn,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+        · rw [pending]; exact row
+        · intro d hd e
+          obtain ⟨yes,rfl⟩ := set d hd (Option.some.inj e)
+          exact zero yes
+        · simp [orbSpendBlocks,away.1,away.2]
+        · rw [g32]; exact fun one => keep (h.spendReqFuko one)
+        · rw [g32]; exact req33
+        · rw [g32]; exact req10
+        · simp [away.1,away.2]
+        · simp [inSpendFuko,away.1,away.2]
+        · simp [inSpendPos,away.1,away.2]
+        · intro d e w; cases e; exact g32.trans (h.inWish33Ok _ cur (i33 (d33 w)))
+        · intro d e w; cases e; rw [g32,f45]; exact h.inWishGuardOk _ cur (ig (dg w))
+        · intro d e w; cases e; rw [f45]; exact h.inWish10Ok _ cur (i10 (d10 w))
+        · rw [g32,f45]; exact h.stackOk
+      have eq := h.eq
+      rw [cur] at eq
+      split at hop
+      · subst pc
+        rw [start] at eq
+        rw [eq_of_beq hop] at hexec
+        rw [testedEq hexec]
         split
-        · rename_i htrue
-          have hfl0 : s.regs.read ⟨.g, b.flag⟩ = 0 := Decidable.byContradiction fun hne => by
-            simp only [Expr.eval, truth, bne_iff_ne, ne_eq] at htrue
-            have : (s.regs.read ⟨.g, b.flag⟩ == 0) = false := beq_false_of_ne hne
-            simp [this] at htrue
-          have hnext : ({ c with pc := c.pc + 1 } : Cursor) = ⟨b.scene, b.testPc + 1⟩ :=
-            cursor_eq hbSc.symm (by dsimp; omega)
-          have hw1 := hWinConst (b.testPc + 1) (by omega) (by omega)
-          refine ⟨h.nonneg, ?_, ?_, ?_, h.spendReqFuko, h.wish33ReqSpend, h.wish10ReqSpend,
-            ?_, ?_, ?_, ?_, ?_, ?_, h.stackOk⟩
-          · simp [hnext, hpend1, heq]
-          · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'
-            have hbe := hUniqG b' hb' hc'; subst hbe; exact hfl0
-          · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'
-            exact False.elim (hMidNotS b' hb' (b.testPc + 1) (by omega) (by omega) hc')
-          · rintro (hc' | hc') <;> simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc'
-            · exact False.elim (hNotSpendSc.1 hc'.1)
-            · exact False.elim (hNotSpendSc.2 hc'.1)
-          · intro c' hc' hsf; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-            simp [inSpendFuko, hNotSpendSc.1, hNotSpendSc.2] at hsf
-          · intro c' hc' hsp; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-            simp [inSpendPos, hNotSpendSc.1, hNotSpendSc.2] at hsp
-          · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-            exact h.inWish33Ok _ hcur0 (by rwa [← hw1.1])
-          · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-            exact h.inWishGuardOk _ hcur0 (by rwa [← hw1.2.1])
-          · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-            exact h.inWish10Ok _ hcur0 (by rwa [← hw1.2.2])
-        · have hnext : ({ c with pc := b.skipTo } : Cursor) = ⟨b.scene, b.skipTo⟩ :=
-            cursor_eq hbSc.symm rfl
-          refine ⟨h.nonneg, ?_, ?_, ?_, h.spendReqFuko, h.wish33ReqSpend, h.wish10ReqSpend,
-            ?_, ?_, ?_, ?_, ?_, ?_, h.stackOk⟩
-          · simp [hnext, hpendSkip, heq]
-          · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'
-            exact False.elim (hSkipNotG b' hb' hc')
-          · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'
-            exact False.elim (hSkipNotS b' hb' hc')
-          · rintro (hc' | hc') <;> simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc'
-            · exact False.elim (hNotSpendSc.1 hc'.1)
-            · exact False.elim (hNotSpendSc.2 hc'.1)
-          · intro c' hc' hsf; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-            simp [hSkipWin.1] at hsf
-          · intro c' hc' hsp; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-            simp [hSkipWin.2.1] at hsp
-          · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-            simp [hSkipWin.2.2.1] at hw
-          · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-            exact h.inWishGuardOk _ hcur0 (hSkipWin.2.2.2.1 hw)
-          · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-            simp [hSkipWin.2.2.2.2] at hw
-      · by_cases h1 : c.pc = b.testPc + 1
-        · -- PC = b.testPc + 1: .set G[b.flag] 1
-          have hne0' : (c.pc == b.testPc) = false := beq_false_of_ne h0
-          simp only [hne0', Bool.false_eq_true, ↓reduceIte] at hop
-          simp only [h1, beq_self_eq_true, ↓reduceIte, beq_iff_eq] at hop
-          rw [hop] at hexec
+        · rename_i zero
+          exact gain first _ h.nonneg eq (fun _ => zero) rfl rfl id h.wish33ReqSpend h.wish10ReqSpend
+        · exact gain skip _ h.nonneg eq (by simp) rfl rfl id h.wish33ReqSpend h.wish10ReqSpend
+      split at hop
+      · subst pc
+        rw [first.1] at eq
+        rw [eq_of_beq hop] at hexec
+        rw [assigned hexec]
+        have ne : ∀ f ∈ orbFlags, (⟨.g,0⟩ : Slot) ≠ ⟨.g,f⟩ ∧
+            (⟨.g,32⟩ : Slot) ≠ ⟨.g,f⟩ ∧ (⟨.g,2⟩ : Slot) ≠ ⟨.g,f⟩ := by decide
+        obtain ⟨n0,n32,n2⟩ := ne _ mem
+        refine gain (mid _ (Nat.le_refl _) len) _ ?_
+          (orbRow.conserve (r := s.regs) (δ := 0) eq (.award mem (h.atGainSet b hb cur)))
+          (by simp) ?_ ?_ ?_ ?_ ?_
+        · simpa only [Store.read_write,n0,↓reduceIte] using h.nonneg
+        · simp [Store.read_write,n32]
+        · simp [Store.read_write]
+        · simp [Store.read_write,n2]
+        · by_cases e : b.flag = 33
+          · exact fun _ => h.inWish33Ok _ cur (w33 e)
+          · simpa [Store.read_write,Ne.symm e] using h.wish33ReqSpend
+        · by_cases e : b.flag = 10
+          · obtain ⟨inside,guarded⟩ := w10 e
+            exact fun _ => hbin32.resolve_left fun z =>
+              h.inWish10Ok _ cur inside (h.inWishGuardOk _ cur guarded z)
+          · simpa [Store.read_write,Ne.symm e] using h.wish10ReqSpend
+      have lower : b.testPc+2 ≤ pc := by omega
+      rw [(mid pc lower hi).1] at eq
+      split at hop
+      · -- Nested achievement instructions may only write disjoint slots
+        -- or branch within the same pending interval.
+        have middle (x : Nat) (l : b.testPc+2 ≤ x) (u : x ≤ b.addPc) (r : Store)
+            (read : ∀ k, isOrbSlot k = true → r.read k = s.regs.read k)
+            (sum : flagSum orbFlags r = flagSum orbFlags s.regs)
+            (f45 : r.read ⟨.f,45⟩ = s.regs.read ⟨.f,45⟩)
+            (keep : s.regs.read ⟨.g,2⟩ = 1 → r.read ⟨.g,2⟩ = 1) :
+            OrbInv {s with cursor := some ⟨b.scene,x⟩, regs := r} := by
+          refine gain (mid x l u) r ?_ ?_ (by simp) (read _ (by decide)) f45 keep ?_ ?_
+          · rw [read _ (by decide)]; exact h.nonneg
+          · simp only [LinearRow.Holds,LinearRow.total,orbRow,sum]
+            rw [read ⟨.g,0⟩ (by decide),read ⟨.g,32⟩ (by decide)]; exact eq
+          · rw [read _ (by decide)]; exact h.wish33ReqSpend
+          · rw [read _ (by decide)]; exact h.wish10ReqSpend
+        cases op : ins.op <;> simp only [op] at hop <;> try contradiction
+        · rename_i k e
+          rw [op] at hexec
           obtain rfl := assigned hexec
-          have hcur1 : s.cursor = some ⟨b.scene, b.testPc + 1⟩ := cur ▸ congrArg some (cursor_eq hbSc.symm h1)
-          have hfl0 : s.regs.read ⟨.g, b.flag⟩ = 0 := h.atGainSet b hbMem hcur1
-          have hnext : ({ c with pc := c.pc + 1 } : Cursor) = ⟨b.scene, b.testPc + 2⟩ :=
-            cursor_eq hbSc.symm (by dsimp; omega)
-          have hpend2 : orbPending (some ⟨b.scene, b.testPc + 2⟩) = 1 := hpendMid (b.testPc + 2) (by omega) (by omega)
-          have heq := h.eq; rw [hcur1, hpend1] at heq
-          have hw1 := hWinConst (b.testPc + 1) (by omega) (by omega)
-          have hw2 := hWinConst (b.testPc + 2) (by omega) (by omega)
-          refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-          · simp only [Expr.eval, Store.read_write, hne0, ↓reduceIte]; exact h.nonneg
-          · simp only [hnext, hpend2, Expr.eval]
-            exact orbRow.conserve (r := s.regs) (δ := 0) heq (.award hflMem hfl0)
-          · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'
-            exact False.elim (hMidNotG b' hb' (b.testPc + 2) (by omega) (by omega) hc')
-          · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'
-            exact False.elim (hMidNotS b' hb' (b.testPc + 2) (by omega) (by omega) hc')
-          · intro h32'; simp only [Expr.eval, Store.read_write, hne32, hne2, ↓reduceIte] at h32' ⊢
-            exact h.spendReqFuko h32'
-          · intro h33'
-            simp only [Expr.eval, Store.read_write, hne32, ↓reduceIte] at h33' ⊢
-            by_cases hfl33 : b.flag = 33
-            · exact h.inWish33Ok _ hcur1 (h33Win hfl33)
-            · have hne33 : (⟨.g, 33⟩ : Slot) ≠ ⟨.g, b.flag⟩ := by intro e; apply hfl33; injection e; symm; assumption
-              simp only [hne33, ↓reduceIte] at h33'
-              exact h.wish33ReqSpend h33'
-          · intro h10'
-            simp only [Expr.eval, Store.read_write, hne32, ↓reduceIte] at h10' ⊢
-            by_cases hfl10 : b.flag = 10
-            · obtain ⟨hw10', hwg'⟩ := h10Win hfl10
-              have hnf45 := h.inWish10Ok _ hcur1 hw10'
-              have himp := h.inWishGuardOk _ hcur1 hwg'
-              rcases hbin32 with h32z | h32o
-              · exact False.elim (hnf45 (himp h32z))
-              · exact h32o
-            · have hne10 : (⟨.g, 10⟩ : Slot) ≠ ⟨.g, b.flag⟩ := by intro e; apply hfl10; injection e; symm; assumption
-              simp only [hne10, ↓reduceIte] at h10'
-              exact h.wish10ReqSpend h10'
-          · rintro (hc' | hc') <;> simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc'
-            · exact False.elim (hNotSpendSc.1 hc'.1)
-            · exact False.elim (hNotSpendSc.2 hc'.1)
-          · intro c' hc' hsf; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-            simp [inSpendFuko, hNotSpendSc.1, hNotSpendSc.2] at hsf
-          · intro c' hc' hsp; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-            simp [inSpendPos, hNotSpendSc.1, hNotSpendSc.2] at hsp
-          · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-            simp only [Expr.eval, Store.read_write, hne32, ↓reduceIte]
-            exact h.inWish33Ok _ hcur1 (by rw [hw1.1, ← hw2.1]; exact hw)
-          · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-            simp only [Expr.eval, Store.read_write, hne32, hneF45, ↓reduceIte]
-            exact h.inWishGuardOk _ hcur1 (by rw [hw1.2.1, ← hw2.2.1]; exact hw)
-          · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-            simp only [Expr.eval, Store.read_write, hneF45, ↓reduceIte]
-            exact h.inWish10Ok _ hcur1 (by rw [hw1.2.2, ← hw2.2.2]; exact hw)
-          · intro x hx
-            have hxs := h.stackOk x hx
-            refine ⟨hxs.1, fun hwg => ?_⟩
-            simp only [Expr.eval, Store.read_write, hne32, hneF45, ↓reduceIte]
-            exact hxs.2 hwg
-        · by_cases hlt : c.pc < b.addPc
-          · -- Intermediate PC inside nested achievement block: b.testPc + 2 ≤ c.pc < b.addPc
-            have hne0' : (c.pc == b.testPc) = false := beq_false_of_ne h0
-            have hne1' : (c.pc == b.testPc + 1) = false := beq_false_of_ne h1
-            simp only [hne0', hne1', hlt, Bool.false_eq_true, ↓reduceIte] at hop
-            have hge2 : b.testPc + 2 ≤ c.pc := by omega
-            have hcurM : s.cursor = some ⟨b.scene, c.pc⟩ := cur ▸ congrArg some (cursor_eq hbSc.symm rfl)
-            have hpendC : orbPending s.cursor = 1 := by rw [hcurM]; exact hpendMid c.pc hge2 (by omega)
-            have heq := h.eq; rw [hpendC] at heq
-            have hwC := hWinConst c.pc (by omega) (by omega)
-            -- A nested achievement may branch or write a disjoint slot.
-            -- Both operations stay in the same pending interval.
-            have middle (x : Nat) (lo : b.testPc + 2 ≤ x) (hi : x ≤ b.addPc) (r : Store)
-                (read : ∀ k, isOrbSlot k = true → r.read k = s.regs.read k)
-                (sum : flagSum orbFlags r = flagSum orbFlags s.regs)
-                (f45 : r.read ⟨.f,45⟩ = s.regs.read ⟨.f,45⟩)
-                (keep : s.regs.read ⟨.g,2⟩ = 1 → r.read ⟨.g,2⟩ = 1) :
-                OrbInv {s with cursor := some {c with pc := x}, regs := r} := by
-              rw [cursor_eq (c := {c with pc := x}) hbSc.symm (show _ = x from rfl)]
-              have next := hWinConst x (by omega) hi
-              have same := read ⟨.g,32⟩ (by decide)
-              refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
-              · rw [read _ (by decide)]; exact h.nonneg
-              · rw [read ⟨.g,0⟩ (by decide),hpendMid x lo hi,sum,same]; exact heq
-              · intro y hy e; exact (hMidNotG y hy x lo hi (Option.some.inj e)).elim
-              · intro y hy e; exact (hMidNotS y hy x (by omega) hi (Option.some.inj e)).elim
-              · rw [same]; exact fun z => keep (h.spendReqFuko z)
-              · rw [same,read _ (by decide)]; exact h.wish33ReqSpend
-              · rw [same,read _ (by decide)]; exact h.wish10ReqSpend
-              · simp [hNotSpendSc.1,hNotSpendSc.2]
-              · simp [inSpendFuko,hNotSpendSc.1,hNotSpendSc.2]
-              · simp [inSpendPos,hNotSpendSc.1,hNotSpendSc.2]
-              · intro d hd; cases hd; rw [same,next.1,← hwC.1]; exact h.inWish33Ok _ hcurM
-              · intro d hd; cases hd; rw [same,f45,next.2.1,← hwC.2.1]; exact h.inWishGuardOk _ hcurM
-              · intro d hd; cases hd; rw [f45,next.2.2,← hwC.2.2]; exact h.inWish10Ok _ hcurM
-              · rw [same,f45]; exact h.stackOk
-            cases op : ins.op <;> simp only [op] at hop <;> try contradiction
-            · rename_i k e
-              rw [op] at hexec
-              obtain rfl := assigned hexec
-              simp only [Bool.and_eq_true,Bool.not_eq_true',bne_iff_ne] at hop
-              have ne : ∀ x, isOrbSlot x = true → k ≠ x := by
-                rintro _ hx rfl; simp [hx] at hop
-              have slots : ∀ f ∈ orbFlags, isOrbSlot ⟨.g,f⟩ = true := by decide
-              exact middle (c.pc+1) (by omega) (by omega) _
-                (fun x hx => by simp [Store.read_write,Ne.symm (ne x hx)])
-                (flagSum_write_of_not_mem fun f hf => ne _ (slots f hf))
-                (by simp [Store.read_write,Ne.symm hop.2])
-                ((checkMonotone_sound hmono).1 (.cons step (.refl _)) ⟨.g,2⟩ (by decide))
-            · rw [op] at hexec
-              obtain rfl := tested hexec
-              simp only [Bool.and_eq_true,decide_eq_true_eq] at hop
-              split <;> exact middle _ (by omega) (by omega) _ (fun _ _ => rfl) rfl rfl id
-          · -- PC = b.addPc: .set G[0] (G[0] + 1)
-            have hadd : c.pc = b.addPc := by omega
-            have hne0' : (c.pc == b.testPc) = false := beq_false_of_ne h0
-            have hne1' : (c.pc == b.testPc + 1) = false := beq_false_of_ne h1
-            simp only [hne0', hne1', hlt, Bool.false_eq_true, ↓reduceIte, beq_iff_eq] at hop
-            rw [hop] at hexec
-            obtain rfl := assigned hexec
-            have hcurA : s.cursor = some ⟨b.scene, b.addPc⟩ := cur ▸ congrArg some (cursor_eq hbSc.symm hadd)
-            have hpendA : orbPending s.cursor = 1 := by rw [hcurA]; exact hpendMid b.addPc hlen2 (Nat.le_refl _)
-            have heq := h.eq; rw [hpendA] at heq
-            have hnext : ({ c with pc := c.pc + 1 } : Cursor) = ⟨b.scene, b.addPc + 1⟩ :=
-              cursor_eq hbSc.symm (by dsimp; omega)
-            have hne32' : (⟨.g, 32⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
-            have hne33' : (⟨.g, 33⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
-            have hne10' : (⟨.g, 10⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
-            have hne2' : (⟨.g, 2⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
-            have hneF45' : (⟨.f, 45⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
-            refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-            · simp only [Expr.eval, Store.read_write, ↓reduceIte]; have := h.nonneg; omega
-            · simp only [hnext, hpendEnd, Expr.eval]
-              exact orbRow.conserve (r := s.regs) (δ := 1) heq .settle
-            · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'
-              exact False.elim (hEndNotG b' hb' hc')
-            · intro b' hb' hc'; simp only [hnext, Option.some.injEq] at hc'
-              exact False.elim (hEndNotS b' hb' hc')
-            · intro h32; simp only [Expr.eval, Store.read_write, hne32', hne2', ↓reduceIte] at h32 ⊢
-              exact h.spendReqFuko h32
-            · intro h33; simp only [Expr.eval, Store.read_write, hne32', hne33', ↓reduceIte] at h33 ⊢
-              exact h.wish33ReqSpend h33
-            · intro h10; simp only [Expr.eval, Store.read_write, hne32', hne10', ↓reduceIte] at h10 ⊢
-              exact h.wish10ReqSpend h10
-            · rintro (hc' | hc') <;> simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc'
-              · exact False.elim (hNotSpendSc.1 hc'.1)
-              · exact False.elim (hNotSpendSc.2 hc'.1)
-            · intro c' hc' hsf; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [hEndWin.1] at hsf
-            · intro c' hc' hsp; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [hEndWin.2.1] at hsp
-            · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp only [Expr.eval, Store.read_write, hne32', ↓reduceIte]
-              exact h.inWish33Ok _ hcurA (hEndWin.2.2.1 hw)
-            · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp only [Expr.eval, Store.read_write, hne32', hneF45', ↓reduceIte]
-              exact h.inWishGuardOk _ hcurA (hEndWin.2.2.2.1 hw)
-            · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp only [Expr.eval, Store.read_write, hneF45', ↓reduceIte]
-              exact h.inWish10Ok _ hcurA (hEndWin.2.2.2.2 hw)
-            · intro x hx
-              have hxs := h.stackOk x hx
-              refine ⟨hxs.1, fun hwg => ?_⟩
-              simp only [Expr.eval, Store.read_write, hne32', hneF45', ↓reduceIte]
-              exact hxs.2 hwg
+          simp only [Bool.and_eq_true,Bool.not_eq_true',bne_iff_ne] at hop
+          have ne : ∀ x, isOrbSlot x = true → k ≠ x := by
+            rintro _ hx rfl; simp [hx] at hop
+          have slots : ∀ f ∈ orbFlags, isOrbSlot ⟨.g,f⟩ = true := by decide
+          exact middle (pc+1) (by omega) (by omega) _
+            (fun x hx => by simp [Store.read_write,Ne.symm (ne x hx)])
+            (flagSum_write_of_not_mem fun f hf => ne _ (slots f hf))
+            (by simp [Store.read_write,Ne.symm hop.2])
+            ((checkMonotone_sound hmono).1 (.cons step (.refl _)) ⟨.g,2⟩ (by decide))
+        · rw [op] at hexec
+          obtain rfl := tested hexec
+          simp only [Bool.and_eq_true,decide_eq_true_eq] at hop
+          split
+          · exact middle (pc+1) (by omega) (by omega) _ (fun _ _ => rfl) rfl rfl id
+          · exact middle _ hop.1 hop.2 _ (fun _ _ => rfl) rfl rfl id
+      · have e : pc = b.addPc := by omega
+        subst pc
+        rw [eq_of_beq hop] at hexec
+        rw [assigned hexec]
+        refine gain finish _ ?_ (orbRow.conserve (r := s.regs) (δ := 1) eq .settle)
+          (by simp) ?_ ?_ ?_ ?_ ?_ <;> simp [Expr.eval, Store.read_write]
+        · have := h.nonneg; omega
+        · exact h.wish33ReqSpend
+        · exact h.wish10ReqSpend
     | none =>
       simp only [hgb] at hop
       cases hsb : orbSpendAt c.scene c.pc with
       | some b =>
-        obtain ⟨hbMem, hbSc, hbLo, hbHi, hsub2, hpend0, hpend1, hpendSub, hpendEnd, hpendSkip,
-          hsf1, hsp1, hsfSub, hspSub, hsfEnd, hspEnd, hsfSkip, hspSkip, hw33f, hwgf, hw10f, hscCase⟩ :=
-          orbSpendAt_spec hsb
-        simp only [hsb] at hop
-        have hnotWishSc : b.scene ≠ 6802 := by rcases hscCase with ⟨h1, _, _⟩ | ⟨h1, _, _⟩ <;> omega
-        have hnotGainSc : ∀ b' ∈ orbGainBlocks, b'.scene ≠ b.scene := by
-          have hall : ∀ g ∈ orbGainBlocks, g.scene ≠ 6429 ∧ g.scene ≠ 6729 := by decide
-          intro b' hb'
-          rcases hscCase with ⟨h1, _, _⟩ | ⟨h1, _, _⟩
-          · rw [h1]; exact (hall b' hb').1
-          · rw [h1]; exact (hall b' hb').2
-        by_cases h0 : c.pc = b.testPc
-        · -- PC = b.testPc: .test (G[32] == 0) b.skipTo
-          simp only [h0, beq_self_eq_true, ↓reduceIte, beq_iff_eq] at hop
-          rw [hop] at hexec
-          obtain rfl := tested hexec
-          have hcur0 : s.cursor = some ⟨b.scene, b.testPc⟩ := cur ▸ congrArg some (cursor_eq hbSc.symm h0)
-          have heq := h.eq; rw [hcur0, hpend0, Int.add_zero] at heq
-          have hsf0 : inSpendFuko b.scene b.testPc = true := by
-            rcases hscCase with ⟨h1, h2, _⟩ | ⟨h1, h2, _⟩ <;> (simp [inSpendFuko, h1]; omega)
-          have hsp0 : inSpendPos b.scene b.testPc = true := by
-            rcases hscCase with ⟨h1, h2, _⟩ | ⟨h1, h2, _⟩ <;> (simp [inSpendPos, h1]; omega)
+        obtain ⟨hb,sc,lo,hi,len,start,first,sub,finish,skip,sf,sp,away,noGain⟩ := orbSpendAt_spec hsb
+        simp only [hsb,beq_iff_eq] at hop
+        obtain ⟨scene,pc⟩ := c
+        change b.scene = scene at sc
+        subst scene
+        dsimp only at hop lo hi
+        have spend {x δ fresh debit live} (dest : SpendDest b x δ fresh debit live) (r : Store)
+            (nn : 0 ≤ r.read ⟨.g,0⟩) (row : orbRow.Holds r δ)
+            (zero : fresh = true → r.read ⟨.g,32⟩ = 0)
+            (once : debit = true → r.read ⟨.g,32⟩ = 1 ∧ r.read ⟨.g,33⟩ = 0 ∧ r.read ⟨.g,10⟩ = 0)
+            (inside : live = true → r.read ⟨.g,2⟩ = 1 ∧ 0 < r.read ⟨.g,0⟩)
+            (keep : r.read ⟨.g,32⟩ = 1 → r.read ⟨.g,2⟩ = 1)
+            (req33 : r.read ⟨.g,33⟩ = 1 → r.read ⟨.g,32⟩ = 1)
+            (req10 : r.read ⟨.g,10⟩ = 1 → r.read ⟨.g,32⟩ = 1)
+            (guarded : r.read ⟨.g,32⟩ = 0 → s.regs.read ⟨.g,32⟩ = 0)
+            (f45 : r.read ⟨.f,45⟩ = s.regs.read ⟨.f,45⟩) :
+            OrbInv {s with cursor := some ⟨b.scene,x⟩, regs := r} := by
+          obtain ⟨pending,set,dec,fuko,pos⟩ := dest
+          refine ⟨nn,?_,?_,?_,keep,req33,req10,?_,?_,?_,?_,?_,?_,?_⟩
+          · rw [pending]; exact row
+          · intro d hd e; exact (noGain d hd (congrArg Cursor.scene (Option.some.inj e))).elim
+          · exact fun d hd e => zero (set d hd (Option.some.inj e))
+          · intro e; exact once (dec (e.imp Option.some.inj Option.some.inj))
+          · intro d e u; cases e; exact (inside (fuko.symm.trans u)).1
+          · intro d e u; cases e; exact (inside (pos.symm.trans u)).2
+          · simp [inWish33,away]
+          · simp [inWishGuard,away]
+          · simp [inWish10,away]
+          · rw [f45]
+            exact fun d hd => ⟨(h.stackOk d hd).1,fun w z => (h.stackOk d hd).2 w (guarded z)⟩
+        have eq := h.eq
+        rw [cur] at eq
+        split at hop
+        · subst pc
+          rw [start] at eq
+          rw [eq_of_beq hop] at hexec
+          rw [testedEq hexec]
           split
-          · rename_i htrue
-            have h32z : s.regs.read ⟨.g, 32⟩ = 0 := Decidable.byContradiction fun hne => by
-              simp only [Expr.eval, truth, bne_iff_ne, ne_eq] at htrue
-              have : (s.regs.read ⟨.g, 32⟩ == 0) = false := beq_false_of_ne hne
-              simp [this] at htrue
-            have hnext : ({ c with pc := c.pc + 1 } : Cursor) = ⟨b.scene, b.testPc + 1⟩ :=
-              cursor_eq hbSc.symm (by dsimp; omega)
-            refine ⟨h.nonneg, ?_, ?_, ?_, h.spendReqFuko, h.wish33ReqSpend, h.wish10ReqSpend,
-              ?_, ?_, ?_, ?_, ?_, ?_, h.stackOk⟩
-            · simp [hnext, hpend1, heq]
-            · intro b' hb' hc'; simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc'
-              exact False.elim (hnotGainSc b' hb' hc'.1.symm)
-            · intro _ _ _; exact h32z
-            · rintro (hc' | hc') <;> simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc' <;>
-                (rcases hscCase with ⟨h1, h2, _⟩ | ⟨h1, h2, _⟩ <;> omega)
-            · intro c' hc' _; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              exact h.inSpendFukoOk _ hcur0 hsf0
-            · intro c' hc' _; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              exact h.inSpendPosOk _ hcur0 hsp0
-            · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [inWish33, hnotWishSc] at hw
-            · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [inWishGuard, hnotWishSc] at hw
-            · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [inWish10, hnotWishSc] at hw
-          · have hnext : ({ c with pc := b.skipTo } : Cursor) = ⟨b.scene, b.skipTo⟩ :=
-              cursor_eq hbSc.symm rfl
-            refine ⟨h.nonneg, ?_, ?_, ?_, h.spendReqFuko, h.wish33ReqSpend, h.wish10ReqSpend,
-              ?_, ?_, ?_, ?_, ?_, ?_, h.stackOk⟩
-            · simp [hnext, hpendSkip, heq]
-            · intro b' hb' hc'; simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc'
-              exact False.elim (hnotGainSc b' hb' hc'.1.symm)
-            · intro b' hb' hc'; simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc'
-              simp only [orbSpendBlocks, List.mem_cons, List.not_mem_nil, or_false] at hb'
-              rcases hb' with rfl | rfl <;> (dsimp only at hc'; rcases hscCase with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ <;> omega)
-            · rintro (hc' | hc') <;> simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc' <;>
-                (rcases hscCase with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ <;> omega)
-            · intro c' hc' hsf; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [hsfSkip] at hsf
-            · intro c' hc' hsp; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [hspSkip] at hsp
-            · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [inWish33, hnotWishSc] at hw
-            · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [inWishGuard, hnotWishSc] at hw
-            · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [inWish10, hnotWishSc] at hw
-        · by_cases h1 : c.pc = b.testPc + 1
-          · -- PC = b.testPc + 1: .set G[32] 1
-            have hne0' : (c.pc == b.testPc) = false := beq_false_of_ne h0
-            simp only [hne0', Bool.false_eq_true, ↓reduceIte] at hop
-            simp only [h1, beq_self_eq_true, ↓reduceIte, beq_iff_eq] at hop
-            rw [hop] at hexec
-            obtain rfl := assigned hexec
-            have hcur1 : s.cursor = some ⟨b.scene, b.testPc + 1⟩ := cur ▸ congrArg some (cursor_eq hbSc.symm h1)
-            have h32z : s.regs.read ⟨.g, 32⟩ = 0 := h.atSpendSet b hbMem hcur1
-            have h2o : s.regs.read ⟨.g, 2⟩ = 1 := h.inSpendFukoOk _ hcur1 hsf1
-            have h0pos : 0 < s.regs.read ⟨.g, 0⟩ := h.inSpendPosOk _ hcur1 hsp1
-            have h33z : s.regs.read ⟨.g, 33⟩ = 0 := by
-              rcases (checkMonotone_sound hmono).2 names hreach ⟨.g, 33⟩ (by decide) with hz | ho
-              · exact hz
-              · have := h.wish33ReqSpend ho; omega
-            have h10z : s.regs.read ⟨.g, 10⟩ = 0 := by
-              rcases (checkMonotone_sound hmono).2 names hreach ⟨.g, 10⟩ (by decide) with hz | ho
-              · exact hz
-              · have := h.wish10ReqSpend ho; omega
-            have hnext : ({ c with pc := c.pc + 1 } : Cursor) = ⟨b.scene, b.subPc⟩ :=
-              cursor_eq hbSc.symm (by dsimp; omega)
-            have heq := h.eq; rw [hcur1, hpend1] at heq
-            have hne0s : (⟨.g, 0⟩ : Slot) ≠ ⟨.g, 32⟩ := by decide
-            have hne2s : (⟨.g, 2⟩ : Slot) ≠ ⟨.g, 32⟩ := by decide
-            have hne33s : (⟨.g, 33⟩ : Slot) ≠ ⟨.g, 32⟩ := by decide
-            have hne10s : (⟨.g, 10⟩ : Slot) ≠ ⟨.g, 32⟩ := by decide
-            refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-            · simp only [Expr.eval, Store.read_write, hne0s, ↓reduceIte]; exact h.nonneg
-            · simp only [hnext, hpendSub, Expr.eval]
-              exact orbRow.conserve (r := s.regs) (δ := 0) heq (.debit (f := 32) rfl h32z)
-            · intro b' hb' hc'; simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc'
-              exact False.elim (hnotGainSc b' hb' hc'.1.symm)
-            · intro b' hb' hc'; simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc'
-              simp only [orbSpendBlocks, List.mem_cons, List.not_mem_nil, or_false] at hb'
-              rcases hb' with rfl | rfl <;> (dsimp only at hc'; rcases hscCase with ⟨h1', h2', _⟩ | ⟨h1', h2', _⟩ <;> omega)
-            · intro _; simp [Expr.eval, Store.read_write, hne2s, h2o]
-            · intro _; simp [Expr.eval, Store.read_write]
-            · intro _; simp [Expr.eval, Store.read_write]
-            · intro _; simp [Expr.eval, Store.read_write, hne33s, hne10s, h33z, h10z]
-            · intro _ _ _; simp [Expr.eval, Store.read_write, hne2s, h2o]
-            · intro _ _ _; simp [Expr.eval, Store.read_write, hne0s, h0pos]
-            · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [inWish33, hnotWishSc] at hw
-            · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [inWishGuard, hnotWishSc] at hw
-            · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [inWish10, hnotWishSc] at hw
-            · intro x hx
-              refine ⟨(h.stackOk x hx).1, fun _ h32z' => ?_⟩
-              simp [Expr.eval, Store.read_write] at h32z'
-          · -- PC = b.subPc: .set G[0] (G[0] - 1)
-            have hsub : c.pc = b.subPc := by omega
-            have hne0' : (c.pc == b.testPc) = false := beq_false_of_ne h0
-            have hne1' : (c.pc == b.testPc + 1) = false := beq_false_of_ne h1
-            simp only [hne0', hne1', Bool.false_eq_true, ↓reduceIte, beq_iff_eq] at hop
-            rw [hop] at hexec
-            obtain rfl := assigned hexec
-            have hcurS : s.cursor = some ⟨b.scene, b.subPc⟩ := cur ▸ congrArg some (cursor_eq hbSc.symm hsub)
-            have h0pos : 0 < s.regs.read ⟨.g, 0⟩ := h.inSpendPosOk _ hcurS hspSub
-            have heq := h.eq; rw [hcurS, hpendSub] at heq
-            have hnext : ({ c with pc := c.pc + 1 } : Cursor) = ⟨b.scene, b.subPc + 1⟩ :=
-              cursor_eq hbSc.symm (by dsimp; omega)
-            have hne32' : (⟨.g, 32⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
-            have hne33' : (⟨.g, 33⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
-            have hne10' : (⟨.g, 10⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
-            have hne2' : (⟨.g, 2⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
-            have hneF45' : (⟨.f, 45⟩ : Slot) ≠ ⟨.g, 0⟩ := by decide
-            refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-            · simp only [Expr.eval, Store.read_write, ↓reduceIte]; omega
-            · simp only [hnext, hpendEnd, Expr.eval, Int.sub_eq_add_neg]
-              exact orbRow.conserve (r := s.regs) (δ := -1) heq .settle
-            · intro b' hb' hc'; simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc'
-              exact False.elim (hnotGainSc b' hb' hc'.1.symm)
-            · intro b' hb' hc'; simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc'
-              simp only [orbSpendBlocks, List.mem_cons, List.not_mem_nil, or_false] at hb'
-              rcases hb' with rfl | rfl <;> (dsimp only at hc'; rcases hscCase with ⟨h1', h2', _⟩ | ⟨h1', h2', _⟩ <;> omega)
-            · intro h32; simp only [Expr.eval, Store.read_write, hne32', hne2', ↓reduceIte] at h32 ⊢
-              exact h.spendReqFuko h32
-            · intro h33; simp only [Expr.eval, Store.read_write, hne32', hne33', ↓reduceIte] at h33 ⊢
-              exact h.wish33ReqSpend h33
-            · intro h10; simp only [Expr.eval, Store.read_write, hne32', hne10', ↓reduceIte] at h10 ⊢
-              exact h.wish10ReqSpend h10
-            · rintro (hc' | hc') <;> simp only [hnext, Option.some.injEq, Cursor.mk.injEq] at hc' <;>
-                (rcases hscCase with ⟨h1', h2', _⟩ | ⟨h1', h2', _⟩ <;> omega)
-            · intro c' hc' hsf; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [hsfEnd] at hsf
-            · intro c' hc' hsp; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [hspEnd] at hsp
-            · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [inWish33, hnotWishSc] at hw
-            · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [inWishGuard, hnotWishSc] at hw
-            · intro c' hc' hw; simp only [hnext, Option.some.injEq] at hc'; subst hc'
-              simp [inWish10, hnotWishSc] at hw
-            · intro x hx
-              have hxs := h.stackOk x hx
-              refine ⟨hxs.1, fun hwg => ?_⟩
-              simp only [Expr.eval, Store.read_write, hne32', hneF45', ↓reduceIte]
-              exact hxs.2 hwg
+          · rename_i z
+            exact spend first _ h.nonneg eq (fun _ => z) (by simp)
+              (fun _ => ⟨h.inSpendFukoOk _ cur sf,h.inSpendPosOk _ cur sp⟩)
+              h.spendReqFuko h.wish33ReqSpend h.wish10ReqSpend id rfl
+          · exact spend skip _ h.nonneg eq (by simp) (by simp) (by simp)
+              h.spendReqFuko h.wish33ReqSpend h.wish10ReqSpend id rfl
+        split at hop
+        · subst pc
+          rw [first.1] at eq
+          rw [eq_of_beq hop] at hexec
+          rw [assigned hexec]
+          have z := h.atSpendSet b hb cur
+          have two := h.inSpendFukoOk _ cur first.2.2.2.1
+          have pos := h.inSpendPosOk _ cur first.2.2.2.2
+          have off (i : Nat) (m : isMonotoneSlot ⟨.g,i⟩ = true)
+              (req : s.regs.read ⟨.g,i⟩ = 1 → s.regs.read ⟨.g,32⟩ = 1) :
+              s.regs.read ⟨.g,i⟩ = 0 :=
+            ((checkMonotone_sound hmono).2 names hreach _ m).resolve_right fun one => by
+              have := req one; omega
+          have clear33 := off 33 (by decide) h.wish33ReqSpend
+          have clear10 := off 10 (by decide) h.wish10ReqSpend
+          rw [← len]
+          refine spend sub _ ?_ (orbRow.conserve (r := s.regs) (δ := 0) eq (.debit (f := 32) rfl z))
+            (by simp) ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
+            simp [Expr.eval,Store.read_write,h.nonneg,two,pos,clear33,clear10]
+        have e : pc = b.subPc := by omega
+        subst pc
+        rw [sub.1] at eq
+        have pos := h.inSpendPosOk _ cur sub.2.2.2.2
+        rw [eq_of_beq hop] at hexec
+        rw [assigned hexec]
+        dsimp only [Expr.eval]
+        rw [Int.sub_eq_add_neg]
+        refine spend finish _ ?_ (orbRow.conserve (r := s.regs) (δ := -1) eq .settle)
+          (by simp) (by simp) (by simp) ?_ ?_ ?_ ?_ ?_ <;> simp [Store.read_write]
+        · omega
+        · exact h.spendReqFuko
+        · exact h.wish33ReqSpend
+        · exact h.wish10ReqSpend
       | none =>
         -- Outside any orb gain/spend block: orbOpOutsideBlock c.scene c.pc ins.op = true
         simp only [hsb] at hop
@@ -2311,7 +1930,7 @@ private theorem orbCounterFrame {c : Cursor} {op : Op}
         · cases op <;> simp [writes] at ok ⊢
           rintro rfl; simp [isOrbSlot] at ok
         · have e := cursor_eq sc.symm (show c.pc = b.addPc by omega)
-          rw [e,mid _ len (Nat.le_refl _)] at zero; contradiction
+          rw [e,(mid _ len (Nat.le_refl _)).1] at zero; contradiction
   · split at ok
     · rename_i b hb
       obtain ⟨_,sc,lo,hi,len,_,_,subPc,_⟩ := orbSpendAt_spec hb
@@ -2320,7 +1939,7 @@ private theorem orbCounterFrame {c : Cursor} {op : Op}
       · rw [eq_of_beq ok]; rfl
       · split at ok
         · rw [eq_of_beq ok]; rfl
-        · rw [cursor_eq sc.symm (show c.pc = b.subPc by omega),subPc] at zero; contradiction
+        · rw [cursor_eq sc.symm (show c.pc = b.subPc by omega),subPc.1] at zero; contradiction
     · unfold orbOpOutsideBlock at ok
       repeat' split at ok
       all_goals try rw [eq_of_beq ok]; rfl
@@ -2608,108 +2227,56 @@ structure EndInv (s : State) : Prop where
     (inTrueEndScene c.scene = true → s.regs.read ⟨.g, 0⟩ = 13) ∧
     (inTrueEndPostClear c.scene c.pc = true → s.regs.read ⟨.g, 43⟩ = 1)
 
+private theorem endInv_persistent {s : State} (h : EndInv s) :
+    EndInv {names := s.names, regs := s.regs.filter (·.1.bank == .g)} := by
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · simpa [Store.read_persistent] using h.allLightsReq13
+  · simpa [Store.read_persistent] using h.trueEndAchReq13
+  · simpa [Store.read_persistent] using h.trueEndFlagReq
+  · simpa [Store.read_persistent] using h.modeNonneg
+  · simpa [Store.read_persistent] using h.modeLe3
+  · simpa [Store.read_persistent] using h.mode2Req
+  · simpa [Store.read_persistent] using h.mode3Req
+  all_goals intro _ hc; cases hc
+
 private theorem endInv_title {p : Program} {s : State}
     (hmode : p.mode = ⟨.g, 1007⟩)
     (hpromos : p.promotions.all endPromoOk = true)
     (h : EndInv s) : EndInv (title p s) := by
-  -- Helper: foldl of promotions preserves mode invariants while leaving all other global slots unchanged!
-  suffices hfold : ∀ (ps : List Promotion) (r : Store),
-      (∀ pr ∈ ps, endPromoOk pr = true) →
-      (r.read ⟨.g, 115⟩ = 1 → r.read ⟨.g, 0⟩ = 13) →
-      (r.read ⟨.g, 116⟩ = 1 → r.read ⟨.g, 0⟩ = 13) →
-      (r.read ⟨.g, 45⟩ = 1 → r.read ⟨.g, 0⟩ = 13 ∧ r.read ⟨.g, 43⟩ = 1) →
-      0 ≤ r.read ⟨.g, 1007⟩ →
-      r.read ⟨.g, 1007⟩ ≤ 3 →
-      (2 ≤ r.read ⟨.g, 1007⟩ → ∀ f ∈ schoolClearFlags, r.read ⟨.g, f⟩ = 1) →
-      (r.read ⟨.g, 1007⟩ = 3 → r.read ⟨.g, 45⟩ = 1 ∧ r.read ⟨.g, 0⟩ = 13) →
-      let r' := ps.foldl (fun acc pr => if pr.guard.eval acc != 0 then acc.write ⟨.g, 1007⟩ pr.mode else acc) r
-      (r'.read ⟨.g, 115⟩ = 1 → r'.read ⟨.g, 0⟩ = 13) ∧
-      (r'.read ⟨.g, 116⟩ = 1 → r'.read ⟨.g, 0⟩ = 13) ∧
-      (r'.read ⟨.g, 45⟩ = 1 → r'.read ⟨.g, 0⟩ = 13 ∧ r'.read ⟨.g, 43⟩ = 1) ∧
-      0 ≤ r'.read ⟨.g, 1007⟩ ∧
-      r'.read ⟨.g, 1007⟩ ≤ 3 ∧
-      (2 ≤ r'.read ⟨.g, 1007⟩ → ∀ f ∈ schoolClearFlags, r'.read ⟨.g, f⟩ = 1) ∧
-      (r'.read ⟨.g, 1007⟩ = 3 → r'.read ⟨.g, 45⟩ = 1 ∧ r'.read ⟨.g, 0⟩ = 13) by
-    have hps : ∀ pr ∈ p.promotions.toList, endPromoOk pr = true :=
-      fun pr hmem => Array.all_eq_true_iff_forall_mem.mp hpromos pr (Array.mem_def.mpr hmem)
-    have hpers : ∀ k, Store.read (s.regs.filter (·.1.bank == .g)) ⟨.g, k⟩ = s.regs.read ⟨.g, k⟩ :=
-      fun k => Store.read_persistent s.regs k
-    have hres := hfold p.promotions.toList (s.regs.filter (·.1.bank == .g)) hps
-      (by simpa [hpers] using h.allLightsReq13)
-      (by simpa [hpers] using h.trueEndAchReq13)
-      (by simpa [hpers] using h.trueEndFlagReq)
-      (by simpa [hpers] using h.modeNonneg)
-      (by simpa [hpers] using h.modeLe3)
-      (by intro h2 f hf; rw [hpers]; exact h.mode2Req (by rwa [← hpers]) f hf)
-      (by simpa [hpers] using h.mode3Req)
-    have hregs : (title p s).regs = p.promotions.toList.foldl
-        (fun (acc : Store) pr => if pr.guard.eval acc != 0 then acc.write ⟨.g, 1007⟩ pr.mode else acc)
-        (s.regs.filter (·.1.bank == .g)) := by
-      simp [title, titleUpdate, hmode, Array.foldl_toList]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · rw [hregs]; exact hres.1
-    · rw [hregs]; exact hres.2.1
-    · rw [hregs]; exact hres.2.2.1
-    · rw [hregs]; exact hres.2.2.2.1
-    · rw [hregs]; exact hres.2.2.2.2.1
-    · rw [hregs]; exact hres.2.2.2.2.2.1
-    · rw [hregs]; exact hres.2.2.2.2.2.2
-    · intro _ hc; cases hc
-    · intro _ hc; cases hc
-    · intro _ hc; cases hc
-    · intro _ hc; cases hc
-    · intro _ hc; cases hc
-  intro ps
-  induction ps with
-  | nil => intro r _ h1 h2 h3 h4 h5 h6 h7; exact ⟨h1, h2, h3, h4, h5, h6, h7⟩
-  | cons pr rest ih =>
-    intro r hok h1 h2 h3 h4 h5 h6 h7
-    dsimp only [List.foldl]
-    have hpr := hok pr (List.mem_cons_self _ _)
-    have hrest : ∀ x ∈ rest, endPromoOk x = true := fun x hx => hok x (List.mem_cons_of_mem _ hx)
-    by_cases hg : (pr.guard.eval r != 0) = true
-    · rw [if_pos hg]
-      have hne0 : (⟨.g, 0⟩ : Slot) ≠ ⟨.g, 1007⟩ := by decide
-      have hne43 : (⟨.g, 43⟩ : Slot) ≠ ⟨.g, 1007⟩ := by decide
-      have hne45 : (⟨.g, 45⟩ : Slot) ≠ ⟨.g, 1007⟩ := by decide
-      have hne115 : (⟨.g, 115⟩ : Slot) ≠ ⟨.g, 1007⟩ := by decide
-      have hne116 : (⟨.g, 116⟩ : Slot) ≠ ⟨.g, 1007⟩ := by decide
-      have hneSc : ∀ f ∈ schoolClearFlags, (⟨.g, f⟩ : Slot) ≠ ⟨.g, 1007⟩ := by
-        intro f hf e
-        have hidx : f = 1007 := by injection e
-        rw [hidx] at hf; exact absurd hf (by decide)
-      have hpr' : pr.mode = 0 ∨ pr.mode = 1 ∨ (pr.mode = 2 ∧ pr.guard = promo2Guard) ∨
-          (pr.mode = 3 ∧ pr.guard = promo3Guard) := by
-        simp only [endPromoOk, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at hpr
-        rcases hpr with ((ht | ht) | h2') | h3'
-        · exact Or.inl ht
-        · exact Or.inr (Or.inl ht)
-        · exact Or.inr (Or.inr (Or.inl h2'))
-        · exact Or.inr (Or.inr (Or.inr h3'))
-      refine ih _ hrest
-        (by simpa [Store.read_write, hne115, hne0] using h1)
-        (by simpa [Store.read_write, hne116, hne0] using h2)
-        (by simpa [Store.read_write, hne45, hne0, hne43] using h3)
-        ?_ ?_ ?_ ?_
-      · rcases hpr' with ht | ht | ⟨ht, _⟩ | ⟨ht, _⟩ <;> (simp only [Store.read_write, ↓reduceIte, ht]; omega)
-      · rcases hpr' with ht | ht | ⟨ht, _⟩ | ⟨ht, _⟩ <;> (simp only [Store.read_write, ↓reduceIte, ht]; omega)
-      · intro hge f hf
-        rw [Store.read_write, if_neg (hneSc f hf)]
-        rcases hpr' with ht | ht | ⟨ht, hgd⟩ | ⟨ht, hgd⟩
-        · simp only [Store.read_write, ↓reduceIte, ht] at hge; omega
-        · simp only [Store.read_write, ↓reduceIte, ht] at hge; omega
-        · exact promo2Guard_sound (by rwa [← hgd]) f hf
-        · exact h6 (promo3Guard_sound (by rwa [← hgd])).1 f hf
-      · intro heq3
-        rw [Store.read_write, if_neg hne45, Store.read_write, if_neg hne0]
-        rcases hpr' with ht | ht | ⟨ht, _⟩ | ⟨ht, hgd⟩
-        · simp only [Store.read_write, ↓reduceIte, ht] at heq3; omega
-        · simp only [Store.read_write, ↓reduceIte, ht] at heq3; omega
-        · simp only [Store.read_write, ↓reduceIte, ht] at heq3; omega
-        · have h45 := (promo3Guard_sound (by rwa [← hgd])).2
-          exact ⟨h45, (h3 h45).1⟩
-    · rw [if_neg hg]
-      exact ih r hrest h1 h2 h3 h4 h5 h6 h7
+  apply title_induction (p := p) (regs := s.regs.filter (·.1.bank == .g))
+    (fun r => EndInv {names := s.names, regs := r})
+  · exact endInv_persistent h
+  intro pr mem r prev enabled
+  have ok := Array.all_eq_true_iff_forall_mem.mp hpromos pr mem
+  simp only [endPromoOk,Bool.or_eq_true,Bool.and_eq_true,beq_iff_eq] at ok
+  have bounds : 0 ≤ pr.mode ∧ pr.mode ≤ 3 := by omega
+  have school : 2 ≤ pr.mode → ∀ f ∈ schoolClearFlags, r.read ⟨.g,f⟩ = 1 := by
+    intro high
+    rcases ok with ((e | e) | ⟨_,guard⟩) | ⟨_,guard⟩
+    · omega
+    · omega
+    · exact promo2Guard_sound (by rwa [← guard])
+    · exact prev.mode2Req (promo3Guard_sound (by rwa [← guard])).1
+  have full : pr.mode = 3 → r.read ⟨.g,45⟩ = 1 ∧ r.read ⟨.g,0⟩ = 13 := by
+    intro high
+    have guard : pr.guard = promo3Guard := by
+      rcases ok with small | large
+      · omega
+      · exact large.2
+    have done45 := (promo3Guard_sound (r := r) (by rwa [← guard])).2
+    exact ⟨done45,(prev.trueEndFlagReq done45).1⟩
+  rw [hmode]
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · simpa [Store.read_write] using prev.allLightsReq13
+  · simpa [Store.read_write] using prev.trueEndAchReq13
+  · simpa [Store.read_write] using prev.trueEndFlagReq
+  · simpa [Store.read_write] using bounds.1
+  · simpa [Store.read_write] using bounds.2
+  · intro ge f hf
+    have ne : ∀ i ∈ schoolClearFlags, i ≠ 1007 := by decide
+    simpa [Store.read_write,ne f hf] using school (by simpa [Store.read_write] using ge) f hf
+  · simpa [Store.read_write] using full
+  all_goals intro _ hc; cases hc
 
 private theorem end_step {p : Program} {names : NameMode} {s t : State}
     (hok : checkEndings p = true)
@@ -2732,13 +2299,9 @@ private theorem end_step {p : Program} {names : NameMode} {s t : State}
   rcases splitStep step with ⟨e,he,cur,rfl⟩ | ⟨c,ins,a,cur,hf,hexec⟩
   · have heOut := Array.all_eq_true_iff_forall_mem.mp hentries e he
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at heOut
-    have hp : ∀ k, Store.read (s.regs.filter (·.1.bank == .g)) ⟨.g, k⟩ = s.regs.read ⟨.g, k⟩ :=
-      fun k => Store.read_persistent s.regs k
-    refine ⟨by simpa [hp] using h.allLightsReq13, by simpa [hp] using h.trueEndAchReq13,
-      by simpa [hp] using h.trueEndFlagReq, by simpa [hp] using h.modeNonneg,
-      by simpa [hp] using h.modeLe3,
-      (fun h2 f hf => by rw [hp]; exact h.mode2Req (by rwa [← hp]) f hf),
-      by simpa [hp] using h.mode3Req,
+    have kept := endInv_persistent h
+    refine ⟨kept.allLightsReq13, kept.trueEndAchReq13, kept.trueEndFlagReq,
+      kept.modeNonneg, kept.modeLe3, kept.mode2Req, kept.mode3Req,
       (fun c hc hl => by cases hc; simp [heOut.1.1] at hl),
       (fun c hc hg' => by cases hc; simp [heOut.1.2] at hg'),
       (fun c hc hs' => by cases hc; simp [heOut.2] at hs'),
@@ -2749,7 +2312,7 @@ private theorem end_step {p : Program} {names : NameMode} {s t : State}
     repeat' split at hop
     all_goals try
       rw [eq_of_beq hop] at hexec
-      have result := tested hexec
+      have result := testedEq hexec
       rename_i site
       simp only [Bool.and_eq_true,beq_iff_eq] at site
       obtain ⟨sc,pc⟩ := site
@@ -2758,7 +2321,7 @@ private theorem end_step {p : Program} {names : NameMode} {s t : State}
         refine ⟨h.allLightsReq13,h.trueEndAchReq13,h.trueEndFlagReq,h.modeNonneg,h.modeLe3,
           h.mode2Req,h.mode3Req,?_,?_,?_,?_,h.stackOk⟩ <;>
         simp [sc,pc,inAllLights,inTrueEndGate,inTrueEndScene,inTrueEndPostClear] <;>
-        exact eval_bin_eq_lit_ne_zero branch
+        exact branch
     · rename_i site
       simp only [Bool.and_eq_true,beq_iff_eq] at site
       obtain ⟨hsc,hpc⟩ := site
@@ -2882,22 +2445,47 @@ private theorem checkRegion_eq (active : Nat → Bool) (ok : Nat → Nat → Op 
       checkRegion active ok nar other sc := by
   cases h : active sc.id <;> simp [checkRegion, h, checkCodeAt_const]
 
+-- Use primitive recursion in the kernel certificate to avoid building
+-- course-of-values recursion tables for every branch and leaf.
+private noncomputable def certify (op : Nat → Instr → Bool) (nar : Nat → Nat → Bool) :
+    Code → Nat → Bool :=
+  Code.rec (motive := fun _ => Nat → Bool)
+    (fun rows => List.rec (motive := fun _ => Nat → Bool) (fun _ => true)
+      (fun i _ rest pc => op pc i && rest (Nat.succ pc)) rows.toList)
+    (fun n _ _ pc => nar pc n)
+    (fun k _ _ l r pc => l pc && r (Nat.add pc k))
+
+private theorem certify_eq (op : Nat → Instr → Bool) (nar : Nat → Nat → Bool)
+    (code : Code) (pc : Nat) : certify op nar code pc = checkCodeAt pc op nar code := by
+  induction code generalizing pc with
+  | narration => rfl
+  | branch k l r ihl ihr =>
+    change (certify op nar l pc && certify op nar r (pc+k)) = _
+    rw [ihl,ihr,checkCodeAt]
+  | flat rows =>
+    change List.rec (motive := fun _ => Nat → Bool) (fun _ => true)
+      (fun i _ rest j => op j i && rest (Nat.succ j)) rows.toList pc = scan op pc rows.toList
+    generalize rows.toList = xs
+    induction xs generalizing pc with
+    | nil => rfl
+    | cons i is ih => exact congrArg (op pc i && ·) (ih (pc+1))
+
 /-- Check all four policies in one traversal. Each region keeps its own
 activation predicate, including for packed narration. -/
-private def joint (s : Scene) : Bool :=
-  checkCodeAt 0 (fun pc i => opMonotone i.op &&
+private noncomputable def joint (s : Scene) : Bool :=
+  certify (fun pc i => opMonotone i.op &&
     (if isAchScene s.id then achOpOk s.id pc i.op else achOpNonAch i.op) &&
     (if isOrbScene s.id then orbOpOk s.id pc i.op else orbOpNonOrb i.op) &&
     (if isEndScene s.id then endOpOk s.id pc i.op else endOpNonEnd i.op))
     (fun b n => true &&
       (if isAchScene s.id then achNarOk s.id b n else true) &&
       (if isOrbScene s.id then orbNarOk s.id b n else true) &&
-      (if isEndScene s.id then endNarOk s.id b n else true)) s.stream
+      (if isEndScene s.id then endNarOk s.id b n else true)) s.stream 0
 
 private theorem joint_eq (s : Scene) :
     joint s = (s.stream.checkExplicit (fun i => opMonotone i.op) &&
       checkSceneAch s && checkSceneOrb s && checkSceneEnd s) := by
-  simp only [joint, checkCodeAt_and, checkCodeAt_const, checkRegion_eq, checkSceneAch,
+  simp only [joint, certify_eq, checkCodeAt_and, checkCodeAt_const, checkRegion_eq, checkSceneAch,
     checkSceneOrb, checkSceneEnd]
 
 private theorem joint_at {sc : Scene} (h : joint sc = true) :
