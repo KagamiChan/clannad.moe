@@ -95,10 +95,9 @@ structure PhaseCache where
   deriving Inhabited
 
 private def phaseGoal (table : SlotTable) (goal : Observation) : Cursor × RegMask :=
-  let mask := (goal.scope.toList ++ goal.branch.toList).foldl (fun bits (e,_) => bits.or (readsMask table e)) RegMask.empty
-  (goal.cursor, mask)
+  (goal.cursor, goalReads table goal)
 
-private def historyKey (history : Std.HashSet Cursor) : List Cursor :=
+def historyKey (history : Std.HashSet Cursor) : List Cursor :=
   if history.isEmpty then []
   else history.toList.mergeSort fun a b =>
     a.scene < b.scene || (a.scene == b.scene && a.pc ≤ b.pc)
@@ -108,6 +107,7 @@ A nonzero representative denotes a forward continuation to a goal. -/
 private def phase (g : Graph) (cg : CallGraph) (goal : Observation) (later : Option Phase)
     (history : Std.HashSet Cursor) : Phase := Id.run do
   let table := g.slots
+  let needed := goalReads table goal
   let mut reps := Array.mkArray cg.keys.size 0
   let mut live := Array.mkArray cg.keys.size RegMask.empty
   let mut distance := Array.mkArray cg.keys.size cg.keys.size
@@ -137,8 +137,7 @@ private def phase (g : Graph) (cg : CallGraph) (goal : Observation) (later : Opt
           label := i+1
           mask := mask.clearBit idx
           if let .set _ e := n.ins.op then mask := mask.or (readsMask table e)
-      if hit then
-        for (e,_) in goal.scope.toList ++ goal.branch.toList do mask := mask.or (readsMask table e)
+      if hit then mask := mask.or needed
       if history.contains n.pos then label := i+1
       let d := edges.foldl (fun d j => min d (distance[j]!+1)) cg.keys.size
       distance := distance.set! i (if hit then 0 else d)
@@ -397,7 +396,7 @@ private def searchChunk (p : Program) (g : Graph) (cg : CallGraph)
       let hit := before.matches goal a
       let some state := before.execute p n.pos n.ins.op a | continue
       let next : FastPath := ⟨state,push moves a⟩
-      let cut := if hit && stage == 0 then moves.foldl (fun k x => k+x.2) 0 else cut
+      let cut := if hit && stage == 0 then actionCount moves else cut
       if hit && stage+1 == goals.size then
         if accept next.toPath cut then return .found next.toPath
         continue
