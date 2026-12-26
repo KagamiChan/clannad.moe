@@ -386,17 +386,55 @@ def savedProfileTest : IO Unit := do
   unless restored.contains 0 && restored.contains 1 do
     throw (IO.userError "profile extraction conflated two saved school histories")
 
-private def hasNovelFeature (coverage : InputCoverage) (delta : Array TraceFeature) : Bool := Id.run do
-  for f in delta do
-    unless coverage.contains f do return true
-  return false
+private def hasNovelFeature (coverage : InputCoverage) (delta : Array TraceFeature) : Bool :=
+  delta.any fun f => !coverage.contains f
 
-private def mergeNovel (coverage : InputCoverage) (delta : Array TraceFeature) : Bool × InputCoverage := Id.run do
-  unless hasNovelFeature coverage delta do return (false,coverage)
-  let mut acc := coverage
-  for f in delta do
-    unless acc.contains f do acc := acc.insert f
-  return (true,acc)
+def mergeNovel (coverage : InputCoverage) (delta : Array TraceFeature) : Bool × InputCoverage :=
+  if hasNovelFeature coverage delta then
+    (true, delta.foldl (fun acc f => if acc.contains f then acc else acc.insert f) coverage)
+  else (false,coverage)
+
+private instance : LawfulBEq TraceFeature where
+  eq_of_beq := by
+    intro a b h
+    cases a <;> cases b <;> try contradiction
+    · change (_ == _ && _ == _) = true at h
+      simp_all
+    · change (_ == _ && _ == _) = true at h
+      simp_all
+    · change (_ == _ && (_ == _ && (_ == _ && _ == _))) = true at h
+      simp_all
+  rfl := by
+    intro a
+    cases a
+    · change (_ == _ && _ == _) = true
+      simp
+    · change (_ == _ && _ == _) = true
+      simp
+    · change (_ == _ && (_ == _ && (_ == _ && _ == _))) = true
+      simp
+theorem mergeNovel_grows (base : InputCoverage) (delta : Array TraceFeature) (f : TraceFeature)
+    (h : base.contains f) : (mergeNovel base delta).2.contains f := by
+  unfold mergeNovel
+  split
+  · apply Array.foldl_induction (fun _ (c : InputCoverage) => c.contains f = true) h
+    intro i c hc
+    split <;> simp [hc, Std.HashSet.contains_insert]
+  · exact h
+
+/-- A rejected delta stays invisible after earlier siblings commit. Positive
+results must still be checked against the actual ordered coverage. -/
+theorem mergeNovel_stable (base later : InputCoverage) (delta : Array TraceFeature)
+    (extendsBase : ∀ f, base.contains f → later.contains f)
+    (miss : (mergeNovel base delta).1 = false) :
+    mergeNovel later delta = (false,later) := by
+  have h : hasNovelFeature base delta = false := by
+    unfold mergeNovel at miss
+    split at miss <;> simp_all
+  have h' : hasNovelFeature later delta = false := by
+    simp [hasNovelFeature, Array.any_eq_false'] at h ⊢
+    exact fun f hf => extendsBase _ (h f hf)
+  simp [mergeNovel, h']
 
 private def indexPathBatch (p : Program) (idx : Tags) (done_ : Corpus → Bool)
     (db : Corpus) (paths : Array Path) : IO (Corpus × Bool) := do
@@ -425,31 +463,24 @@ private def scanWith (p : Program) (idx : Tags) (graph : Graph) (blocks : BigSte
   fun run forks first coverage =>
     (scanInputsCore p graph idx run forks first none coverage none false blocks).1
 
-@[noinline] private def runBatchForkTrials (scan : Scan)
-    (entries : Array (InputRun × InputPrefix)) :
-    IO (Array (Array InputRun) × Array (Array ScanOutcome)) := do
-  -- `scanInputs` never branches on `coverage`, so fork discovery runs in parallel with `{}`.
-  let forkJobs ← entries.mapM fun (run,_) =>
-    IO.asTask (IO.lazyPure fun _ => (scan run true false false).2.2)
-  let allForks ← forkJobs.mapM fun job => IO.wait job >>= IO.ofExcept
-  -- Launch the entire batch before waiting, preserving profile and fork order.
-  let jobs ← allForks.mapM fun forks => forks.mapM fun fork =>
-    IO.asTask (IO.lazyPure fun _ => scan fork false true true)
-  let allTrialResults ← jobs.mapM fun batch => batch.mapM fun job => IO.wait job >>= IO.ofExcept
-  return (allForks, allTrialResults)
+private abbrev Candidate := InputRun × InputPrefix × Array TraceFeature
 
-@[noinline] private def launchPreUnrecordedJobs (scan : Scan)
-    (coverage : InputCoverage) (allTrialResults : Array (Array ScanOutcome)) :
-    IO (Std.HashMap (Nat × Nat) (Array (_root_.Task (Except IO.Error ScanOutcome)))) := do
-  let mut preJobs : Std.HashMap (Nat × Nat) (Array (_root_.Task (Except IO.Error ScanOutcome))) := {}
-  for pIdx in [:allTrialResults.size] do
-    let trialResults := allTrialResults[pIdx]!
-    for fIdx in [:trialResults.size] do
-      let (_, features, unrecorded) := trialResults[fIdx]!
-      if !unrecorded.isEmpty && !hasNovelFeature coverage features then
-        let jobs ← unrecorded.mapM fun cand => IO.asTask (IO.lazyPure fun _ => scan cand false false true)
-        preJobs := preJobs.insert (pIdx, fIdx) jobs
-  return preJobs
+/-- Only candidates which could add coverage cross the worker boundary.
+When the first trial is already covered, evaluate its newly exposed arms
+locally. Otherwise defer them until the ordered commit decides the trial. -/
+private inductive Trial where
+  | pending (first : Candidate) (arms : Array InputRun)
+  | alternatives (arms : Array Candidate)
+
+private def alternatives (scan : Scan) (coverage : InputCoverage) (arms : Array InputRun) :=
+  arms.filterMap fun arm =>
+    let (stop,delta,_) := scan arm false false true
+    if hasNovelFeature coverage delta then some (arm,stop,delta) else none
+
+private def trial (scan : Scan) (coverage : InputCoverage) (fork : InputRun) : Trial :=
+  let (stop,delta,arms) := scan fork false true true
+  if hasNovelFeature coverage delta then .pending (fork,stop,delta) arms
+  else .alternatives (alternatives scan coverage arms)
 
 @[noinline] private def recordProductiveRun (start endPath : InputPrefix) (candidate : InputRun)
     (pendingPaths : Array Path) (added : Array (InputRun × InputPrefix)) :
@@ -459,54 +490,39 @@ private def scanWith (p : Program) (idx : Tags) (graph : Graph) (blocks : BigSte
     tape.insert pos (used ++ prior.extract used.size prior.size)) candidate.tape
   (pendingPaths.push endPath.path, added.push ({ start := start, tape }, start))
 
-@[noinline] private def commitBatchResults (scan : Scan)
-    (entries : Array (InputRun × InputPrefix)) (allForks : Array (Array InputRun))
-    (allTrialResults : Array (Array ScanOutcome))
-    (preJobs : Std.HashMap (Nat × Nat) (Array (_root_.Task (Except IO.Error ScanOutcome))))
-    (coverage : InputCoverage) :
-    IO (InputCoverage × Array Path × Array (InputRun × InputPrefix)) := do
-  let mut coverage := coverage
-  let mut pendingPaths : Array Path := #[]
-  let mut added : Array (InputRun × InputPrefix) := #[]
-  for pIdx in [:entries.size] do
-    let (_, start) := entries[pIdx]!
-    let forks := allForks[pIdx]!
-    let trialResults := allTrialResults[pIdx]!
-    for fIdx in [:forks.size] do
-      let fork := forks[fIdx]!
-      -- Changing an input can expose a decision absent from the original run.
-      -- Try its legal arms before discarding an otherwise familiar continuation.
-      let (stop, features, unrecorded) := trialResults[fIdx]!
-      let (productive, next) := mergeNovel coverage features
-      if productive then
-        coverage := next
-        let (p', a') := recordProductiveRun start stop fork pendingPaths added
-        pendingPaths := p'
-        added := a'
-      else if !unrecorded.isEmpty then
-        let jobs ← match preJobs[(pIdx, fIdx)]? with
-          | some jobs => pure jobs
-          | none => unrecorded.mapM fun cand => IO.asTask (IO.lazyPure fun _ => scan cand false false true)
-        for (candidate, job) in unrecorded.zip jobs do
-          let (endPath, candFeatures, _) ← IO.wait job >>= IO.ofExcept
-          let (novel, seen) := mergeNovel coverage candFeatures
-          if novel then
-            coverage := seen
-            let (p', a') := recordProductiveRun start endPath candidate pendingPaths added
-            pendingPaths := p'
-            added := a'
-  return (coverage, pendingPaths, added)
-
-/-- Process a bounded wave of queued profiles in parallel, then commit novel features,
-queued continuations, and indexed traces strictly in original `(profileIndex, forkIndex)` order. -/
+/-- Commit in profile and fork order, even when workers finish out of order. -/
 private def expandBatch (p : Program) (idx : Tags) (scan : Scan) (done_ : Corpus → Bool)
     (entries : Array (InputRun × InputPrefix)) (coverage : InputCoverage) (db : Corpus) :
     IO (InputCoverage × Corpus × Array (InputRun × InputPrefix) × Bool) := do
-  let (allForks, allTrialResults) ← runBatchForkTrials scan entries
-  let preJobs ← launchPreUnrecordedJobs scan coverage allTrialResults
-  let (coverage, pendingPaths, added) ←
-    commitBatchResults scan entries allForks allTrialResults preJobs coverage
-  let (db, stopped) ← indexPathBatch p idx done_ db pendingPaths
+  let jobs ← entries.mapM fun (run,_) =>
+    IO.asTask (IO.lazyPure fun _ => (scan run true false false).2.2)
+  let batches ← jobs.mapM fun job => do
+    let forks ← IO.wait job >>= IO.ofExcept
+    forks.mapM fun fork => IO.asTask (IO.lazyPure fun _ => trial scan coverage fork)
+  let mut coverage := coverage
+  let mut pending := #[]
+  let mut added := #[]
+  for ((_,start),batch) in entries.zip batches do
+    for job in batch do
+      let candidates ← match ← IO.wait job >>= IO.ofExcept with
+        | .alternatives arms => pure arms
+        | .pending (fork,stop,delta) arms =>
+          let (productive,next) := mergeNovel coverage delta
+          if productive then
+            coverage := next
+            let (ps,as') := recordProductiveRun start stop fork pending added
+            pending := ps
+            added := as'
+            continue
+          pure (alternatives scan coverage arms)
+      for (arm,stop,delta) in candidates do
+        let (productive,next) := mergeNovel coverage delta
+        if productive then
+          coverage := next
+          let (ps,as') := recordProductiveRun start stop arm pending added
+          pending := ps
+          added := as'
+  let (db, stopped) ← indexPathBatch p idx done_ db pending
   return (coverage, db, added, stopped)
 
 @[noinline] private def expandStep (p : Program) (idx : Tags) (scan : Scan) (done_ : Corpus → Bool)

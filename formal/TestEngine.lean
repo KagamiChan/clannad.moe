@@ -998,6 +998,30 @@ private def pageTests : Test Unit := do
   let (_,taken) := Solver.testEdge state ⟨1,0⟩ (.lit 0) 3
   expect (equal == 0 && taken == 1) "test dispatch folded a distinct alternate edge"
 
+private def sharedReplayTests : Test Unit := do
+  let code := Code.flat #[⟨1,.syscom true⟩,
+    ⟨2,.menu (g 1) #[⟨1,none⟩,⟨2,none⟩]⟩, ⟨3,.returnmenu⟩]
+  let p : Program := ⟨[Scene.mk 1 #[] code], #[⟨1,1,.lit 1⟩], g 0, #[], #[]⟩
+  let goal : Observation := ⟨⟨1,2⟩,some .advance,none,none,0⟩
+  let graph := Solver.buildGraph p #[goal]
+  let task : Verify.Task := {
+    key := ("test","sharedReplay"), plans := [[goal]], covered := fun _ => false
+    historySites := {⟨1,1⟩}, titleStateOnly := true
+    acceptsFrom := some fun _ start actions _ => start.state.regs.read (g 1) == 1 && actions == [.advance]
+    accepts := fun cert => cert.history == [.enter 0,.advance,.choose 1] }
+  let (_,hit,diag) := Verify.solvePending p graph graph.returnDistances {task} {} #[{}]
+  expect (hit.isSome && diag.checkerRejections == 1)
+    "a rejected sibling hid the witness after the shared cut"
+  let (titles,_) := Solver.titlePrefixes p #[{}] 12
+  expect (titles.any fun t => t.state.regs.read (g 1) == 1)
+    "control bucket merged two menu answers with different persistent writes"
+  let a := Verify.TraceFeature.branch ⟨1,1⟩ 0
+  let b := Verify.TraceFeature.branch ⟨1,1⟩ 1
+  let (_,base) := Verify.mergeNovel {} #[a]
+  let (novel,later) := Verify.mergeNovel base #[a,b]
+  expect (novel && !(Verify.mergeNovel later #[a]).1 && !(Verify.mergeNovel later #[b]).1)
+    "a covered arm hid a novel sibling or became novel again"
+
 private def entryBlockTests : IO Unit := do
   let slot : Slot := ⟨.f,0⟩
   let code := Code.flat #[⟨1,.set slot (.lit 1)⟩,⟨2,.set slot (.lit 2)⟩,
@@ -1279,6 +1303,7 @@ def main (_args : List String) : IO Unit := do
   IO.ofExcept blockTests
   IO.ofExcept helperTests
   IO.ofExcept pageTests
+  IO.ofExcept sharedReplayTests
   entryBlockTests
   IO.ofExcept automaticMutants
   IO.ofExcept retrySummaries
