@@ -1017,12 +1017,12 @@ private def graduationTests (c : Verify.Catalog) (book : Array Guide.Section) : 
   expect (fails (edit 7494 (.go 7494)) c) "accepted a loop after joint attendance"
 
 private def routeEntryTests (c : Verify.Catalog) (book : Array Guide.Section) : Test Unit := do
-  let rows := fun p catalog chapters =>
-    let paths := Verify.RouteEntry.build p catalog chapters
-    chapters.flatMap fun ch => Verify.badgeFindings ch {} (some paths)
+  let rows := fun p catalog (chapters : Array Guide.Section) =>
+    let g := Solver.buildGraph p #[]
+    chapters.flatMap fun ch => Verify.badgeFindings ch {} (some (p, g, catalog))
   let entries := (rows program c book).filter fun row => (row.id.splitOn ":enter:").length > 1
   expect (entries.size == 162 && entries.all (·.status == "EVIDENCE_GAP"))
-    "static route paths must retain the independent replay obligation"
+    "static route checks must retain the independent replay obligation"
   let id := "apr18_0400"
   let ch := c.chapters[c.sectionsByNode[id]!]!
   let error := fun p catalog chapter (src : String) => (rows p catalog #[chapter]).any fun row =>

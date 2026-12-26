@@ -1,4 +1,3 @@
-import Clannad.RouteEntry
 import Clannad.RouteExclusion
 import Clannad.Graduation
 import Clannad.Verify.Graph
@@ -360,10 +359,21 @@ def exitExclusionFindings (p : Program) (g : Solver.Graph) (c : Catalog)
         "cannot certify same-run exclusion after this route exit" none)
   return rows
 
-/-- Production shares one checked path index across the whole report.
-The two-argument form is the replay-only view for witness diagnostics. -/
+/-- Check for a kernel-proved same-run exclusion contradicting an `enter` badge
+when no witness has proved it. Only an independent impossibility proof (missing
+target mapping or `RouteExclusion.certifyExits`) emits `ERROR`; an unwitnessed
+badge without an exclusion proof remains an `EVIDENCE_GAP`. -/
+private def enterContradicted (p : Program) (g : Solver.Graph) (c : Catalog)
+    (id route : String) : Bool :=
+  let targets := routeTargets route
+  targets.all (fun t => (sitesFor c t).isEmpty) ||
+    RouteExclusion.certifyExits p g c [id] targets (exitSlice route)
+
+/-- Production passes `(p, graph, catalog)` to reject provably unreachable
+`enter` badges even without a corpus. The two-argument form is the replay-only
+view for witness diagnostics. -/
 def badgeFindings (ch : Guide.Section) (proved : Proved)
-    (entries : Option RouteEntry.Index := none) : Array Finding := Id.run do
+    (vm : Option (Program × Solver.Graph × Catalog) := none) : Array Finding := Id.run do
   let mut rows := #[]
   let claims := badgeClaims ch
   for q in claims do
@@ -373,12 +383,13 @@ def badgeFindings (ch : Guide.Section) (proved : Proved)
       rows := rows.push (error "unknown route key")
     else if (claims.filter fun x => x.id == q.id && x.badge.key == b.key).size > 1 then
       rows := rows.push (error "duplicate or contradictory route badges")
-    else if b.effect == "enter" && entries.any (fun idx =>
-        !RouteEntry.check idx.pairs idx.catalog q.id b.key) then
-      rows := rows.push (error "cannot certify a same-run VM path from this answer to the route target")
     else
       let steps := (proved[("badge",q.key)]?).map (·.stop)
-      rows := rows.push (result "badge" q.key (steps.elim (.error "no checked route witness") .ok))
+      if steps.isNone && b.effect == "enter" && vm.any (fun (p,g,c) =>
+          enterContradicted p g c q.id b.key) then
+        rows := rows.push (error "VM proves this answer cannot reach the route target in the same run")
+      else
+        rows := rows.push (result "badge" q.key (steps.elim (.error "no checked route witness") .ok))
   for n in ch.nodes do
     unless n.kind == "selection" do continue
     let children := ch.nodes.filter fun child => child.kind == "option" &&

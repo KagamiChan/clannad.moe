@@ -164,8 +164,6 @@ run_cmd do
     ``Clannad.Verify.ChoiceImpact.checkGrant_sound,
     ``Clannad.Verify.ChoiceImpact.checkNoGrant_sound,
     ``Clannad.Verify.ChoiceImpact.invitation_sound,
-    ``Clannad.Verify.RouteEntry.check_sound,
-    ``Clannad.Verify.RouteEntry.Since.sameRun,
     ``Clannad.Verify.Graduation.check_sound,
     ``Clannad.CastDispatch.check_sound,
     ``Clannad.CastDispatch.checkChoice_sound,
