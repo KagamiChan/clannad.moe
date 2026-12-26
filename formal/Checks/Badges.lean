@@ -1,4 +1,5 @@
 import Clannad.Generated.Program
+import Clannad.Verify.RouteGuidance
 import Clannad.Verify.Worklist
 
 namespace Clannad.Verify
@@ -94,6 +95,126 @@ private def eventRequirementTests (sections : Array Guide.Section) (c : Catalog)
   unless checkOptionGroupFrom program c (← get "tomoyo_0490") (eventTargets "64HIT")
       cert.names short cert.actions target && !check cert.names short cert.actions target do
     throw (IO.userError "reaching the scene alone must not certify a 64 HIT requirement")
+
+set_option compiler.extract_closed false in
+/-- Fast in-memory negative controls for every `EventCast`, `EndingGuidance`, and
+    `RouteGuidance` verifier branch against the already-indexed regression corpus. -/
+private def routeGuidanceNegativeTests (sections : Array Guide.Section) (table : Guide.Menus)
+    (c : Catalog) (graph : Solver.Graph) (db : Corpus) : IO Unit := do
+  let base := routeGuidanceFindings program graph c sections table db none
+  unless base.size == 16 && base.all (·.status == "PASS") do
+    throw (IO.userError s!"unexpected routeGuidance baseline: count={base.size}, failed={(base.filter (·.status != "PASS")).map (·.id)}")
+  let some links := table.optionLinks | throw (IO.userError "missing optionLinks")
+  let expectReject (label id : String) (c' : Catalog) (secs' : Array Guide.Section)
+      (tbl' : Guide.Menus) (sec : Option String) : IO Unit := do
+    let rows := routeGuidanceFindings program graph c' secs' tbl' db sec
+    unless rows.any fun f => f.id == id && f.status == "ERROR" do
+      throw (IO.userError s!"{label}: expected {id} to fail with ERROR, got {repr (rows.map fun f => (f.id, f.status))}")
+  let mapNode (c0 : Catalog) (nodeId : String) (f : Guide.Node → Guide.Node) : Catalog :=
+    match c0.nodes[nodeId]?, c0.sectionsByNode[nodeId]? with
+    | some n, some sid =>
+      match c0.chapters[sid]? with
+      | some ch =>
+        let n' := f n
+        let ch' := {ch with nodes := ch.nodes.map fun x => if x.id == nodeId then n' else x}
+        {c0 with nodes := c0.nodes.insert nodeId n', chapters := c0.chapters.insert sid ch'}
+      | none => c0
+    | _, _ => c0
+  let findBySite (kind : String) (sc ln : Nat) : IO Guide.Node := do
+    let .ok cur := atLine program sc ln | throw (IO.userError s!"missing script site {sc}:{ln}")
+    let hits := c.nodes.toArray.filterMap fun (id, n) =>
+      if n.kind == kind && (c.goals[id]?.getD #[]).any (·.cursor == cur) then some n else none
+    let some hit := hits[0]? | throw (IO.userError s!"missing {kind} node at {sc}:{ln}")
+    pure hit
+  let childrenOf (nodeId : String) : Array Guide.Node :=
+    match c.sectionsByNode[nodeId]?.bind (c.chapters[·]?) with
+    | some ch => ch.edges.filterMap fun e => if e.fromId == nodeId then c.nodes[e.to]? else none
+    | none => #[]
+
+  -- EventCast: storage, basketball, guests, story, combo.
+  expectReject "cast/storage wrong link" "cast/storage" c sections
+    {table with optionLinks := some {links with Storage := links.Spell}}
+    (some links.Spell.sectionId)
+  let badBballTable := {table with bindings := table.bindings.map fun m =>
+    if m.role == "live-choice" && (c.nodes[m.parentId]?.bind (·.eventMark)) == some "Basketball" then
+      {m with variants := m.variants.map (·.pop)}
+    else m}
+  expectReject "cast/basketball dropped variant" "cast/basketball" c sections badBballTable
+    (some "nagisa")
+  expectReject "cast/guests wrong graduation link" "cast/guests" c sections
+    {table with optionLinks := some {links with Graduation := links.Spell}}
+    (some links.Spell.sectionId)
+  let gradCh := c.chapters[links.Graduation.sectionId]!
+  let some storyOwner := gradCh.nodes.find? (fun n =>
+    ((n.comment.bind (·.optionGroups)).getD #[]).any fun g =>
+      g.graduationGuest == some .koukoStory && g.choices.size > 1)
+    | throw (IO.userError "missing koukoStory owner")
+  let badStoryC := mapNode c storyOwner.id fun n =>
+    {n with comment := n.comment.map fun cm =>
+      {cm with optionGroups := cm.optionGroups.map fun gs => gs.map fun g =>
+        if g.graduationGuest == some .koukoStory then
+          {g with eventRoles := g.eventRoles.map fun rs => rs.map fun r =>
+            {r with bypass := some links.Spell}}
+        else g}}
+  expectReject "cast/story wrong bypass" "cast/story" badStoryC sections table
+    (some links.Graduation.sectionId)
+  let badComboC := mapNode c links.«64HIT».nodeId fun n =>
+    {n with targetRule := n.targetRule.map fun r => match r with
+      | .choices gs (some clear) m p => .choices gs (some (clear + 1)) m p
+      | other => other}
+  expectReject "cast/combo wrong clear flag" "cast/combo" badComboC sections table
+    (some links.«64HIT».sectionId)
+
+  -- EndingGuidance: forbidden, confession, lodging, cat, hallway.
+  expectReject "endings/forbidden missing availability" "endings/forbidden" c sections
+    {table with nodeAvailability := {}} (some "public/apr-23")
+  let confTest ← findBySite "condition" 3514 4252
+  let badConfC := {c with goals := c.goals.insert confTest.id #[]}
+  expectReject "endings/confession missing guard site" "endings/confession" badConfC sections table
+    (some "fujibayashi")
+  let kappeiRecap ← findBySite "condition" 7600 7563
+  let some kappeiSkip := (childrenOf kappeiRecap.id).find? (·.includesSkipped == some true)
+    | throw (IO.userError "missing kappei skipped arm")
+  let badKappeiC := mapNode c kappeiSkip.id fun n => {n with includesSkipped := some false}
+  expectReject "endings/lodging cleared includesSkipped" "endings/lodging" badKappeiC sections table
+    (some "kappei")
+  let catMenu ← findBySite "selection" 2511 1478
+  let some catHelp := (childrenOf catMenu.id).find? fun n =>
+      (c.goals[n.id]?.getD #[]).any (·.action == some (.choose 0))
+    | throw (IO.userError "missing cat help option")
+  let some catClear := (childrenOf catHelp.id)[0]?
+    | throw (IO.userError "missing cat clear guard")
+  let badCatC := mapNode c catClear.id fun n =>
+    {n with persistentGuard := n.persistentGuard.map fun g => {g with flag := some 999}}
+  expectReject "endings/cat wrong Misae clear flag" "endings/cat" badCatC sections table
+    (some "tomoyo")
+  let hallwayMenu ← findBySite "selection" 6424 651
+  let badHallwayC := mapNode c hallwayMenu.id fun n => {n with endingExclusions := none}
+  expectReject "endings/hallway missing endingExclusions" "endings/hallway" badHallwayC sections table
+    (some "fuuko")
+
+  -- RouteGuidance: encounter (both primary and alternative) and conditionalEntry.
+  let badEncSections := sections.map fun ch =>
+    {ch with nodes := ch.nodes.map fun n =>
+      if n.id == "apr18_0290" then
+        match n.routeGuidance with
+        | some (.encounter help meet _) =>
+          {n with routeGuidance := some (.encounter help meet ⟨"public/apr-17", "apr17_0450"⟩)}
+        | other => {n with routeGuidance := other}
+      else n}
+  let badEncC := mapNode c "apr17_0450" fun n =>
+    {n with comment := n.comment.map fun cm => {cm with optionGroups := some #[]}}
+  expectReject "routeGuidance encounter primary" "apr18_0290" badEncC badEncSections table
+    (some "public/apr-18")
+  expectReject "routeGuidance encounter alternative" "apr17_0450" badEncC badEncSections table
+    (some "public/apr-17")
+  let badCondSections := sections.map fun ch =>
+    {ch with nodes := ch.nodes.map fun n =>
+      if n.id == "apr20_0270" then
+        {n with routeGuidance := some (.conditionalEntry ⟨"public/apr-20", "apr20_0270"⟩)}
+      else n}
+  expectReject "routeGuidance conditionalEntry wrong via" "apr20_0270" c badCondSections table
+    (some "public/apr-20")
 
 def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus) : IO Unit := do
   let c ← IO.ofExcept (catalog program sections table)
@@ -362,5 +483,6 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   unless (endingExclusionFindings badReachApr20 db).any (fun f =>
       f.id == "apr20_0170/0:apr20_0170" && f.status == "EVIDENCE_GAP") do
     throw (IO.userError "unrelated reachableTarget kotomi_0950 on apr20_0170 was accepted")
+  routeGuidanceNegativeTests sections table c graph db
 
 end Clannad.Verify
