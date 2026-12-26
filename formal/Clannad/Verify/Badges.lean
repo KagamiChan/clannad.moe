@@ -30,16 +30,28 @@ inductive BadgeRun (p : Program) (sites : Array CardSite) (tape : InputTape) (wa
         next t (recordChoice p m s a) →
       BadgeRun p sites tape want pending counts s m
 
-/-- Accumulate the proof in an erased continuation to keep long VM runs tail recursive. -/
-private def runArm {goal : Prop} (p : Program) (sites : Array CardSite) (tape : InputTape) (want : Bool) :
-    Nat → (pending : Option (Array CardSite)) → (counts : VisitCounts) → (s : State) → (m : Choices) →
-      (BadgeRun p sites tape want pending counts s m → goal) → Option (PLift goal)
-  | 0,_,_,_,_,_ => none
-  | fuel+1,pending,counts,s,m,finish =>
+/-- Carry the proof of the prefix as an erased continuation. Only a checked
+hit or a legal title can discharge it, never a control-cycle cutoff. -/
+private structure ArmCursor (p : Program) (sites : Array CardSite) (tape : InputTape)
+    (want : Bool) (goal : Prop) where
+  pending : Option (Array CardSite)
+  counts : VisitCounts
+  state : State
+  memory : Choices
+  finish : BadgeRun p sites tape want pending counts state memory → goal
+
+private def runArm (p : Program) (sites : Array CardSite) (tape : InputTape) (want : Bool)
+    (required : Option (Array CardSite)) (start : State) (memory : Choices) :
+    Option (PLift (BadgeRun p sites tape want required {} start memory)) := do
+  let mut arm : ArmCursor p sites tape want (BadgeRun p sites tape want required {} start memory) :=
+    ⟨required,{},start,memory,id⟩
+  let mut progress := RunProgress.start start.cursor start.stack
+  repeat
+    let ⟨pending,counts,s,m,finish⟩ := arm
     match cur : s.cursor with
     | none =>
       match pending with
-      | none => if h : want = false then some ⟨finish (.title h cur)⟩ else none
+      | none => if h : want = false then return ⟨finish (.title h cur)⟩ else none
       | some _ => none
     | some pos =>
       match inp : inputAt p tape counts pos with
@@ -51,11 +63,13 @@ private def runArm {goal : Prop} (p : Program) (sites : Array CardSite) (tape : 
           match hit : sites.any (·.matches s a m) with
           | true =>
             match pending with
-            | none => if h : want = true then some ⟨finish (.hit h cur inp tr hit)⟩ else none
+            | none => if h : want = true then return ⟨finish (.hit h cur inp tr hit)⟩ else none
             | some _ => none
-          | false => runArm p sites tape want fuel
-              (pending.filter fun cards => !cards.any (·.matches s a m)) next t (recordChoice p m s a)
-              (fun rest => finish (.step cur inp tr hit rest))
+          | false =>
+            progress ← progress.input pos s.stack a t.cursor tape counts
+            arm := ⟨pending.filter (fun cards => !cards.any (·.matches s a m)), next, t,
+              recordChoice p m s a, fun rest => finish (.step cur inp tr hit rest)⟩
+  none
 
 def suffixTape (p : Program) (start : State) (actions : List Action) :
     Option InputTape := Id.run do
@@ -74,27 +88,33 @@ menu can loop forever (e.g. basketball recruitment). This is a candidate
 generator only: both arms are checked again against the same completed tape. -/
 def completeTape (p : Program) (start : State) (recorded : InputTape)
     (pivot : Option Cursor := none) : InputTape := Id.run do
-  -- Narration consumes fuel but never reads the input tape.
   let mut tape := recorded
   let mut counts : VisitCounts := {}
   let mut s := start
-  let mut remaining := 100000
-  while remaining > 0 do
+  let mut progress := RunProgress.start s.cursor s.stack
+  repeat
     let some pos := s.cursor | break
-    let room := min remaining (p.narrationRoom pos)
+    let room := p.narrationRoom pos
     if room > 0 then
       s := s.afterNarrations pos room
-      remaining := remaining - room
+      progress := progress.skip room
       continue
-    remaining := remaining - 1
+    -- Generated answers are not an infinite supply of fresh inputs.
+    -- Allow one rotation through the options at each new menu, then
+    -- require control progress until another recorded input is consumed.
+    let mut fresh : Bool := counts[pos]?.getD 0 < (recorded[pos]?.getD #[]).size
     if let some (.menu _ opts) := (p.fetch pos).map Instr.op then
       let entries := tape[pos]?.getD #[]
       let n := counts[pos]?.getD 0
       if n == entries.size then
+        if opts.isEmpty then break
+        fresh := n - (recorded[pos]?.getD #[]).size < opts.size
         let offset := if pivot == some pos then 1 else 0
         tape := tape.insert pos (entries.push (.choose ((n + offset) % opts.size)))
     let some (a,next) := inputAt p tape counts pos | break
     let some t := transition p s a | break
+    let some more := progress.step pos s.stack a t.cursor fresh | break
+    progress := more
     counts := next
     s := t
   return tape
@@ -133,10 +153,10 @@ private def exitProof (p : Program) (c : Catalog) (badge opt : String) (targets 
                 | some tape =>
                   let sites := targetSites c targets
                   if clear : sites.any (·.matches s (.choose bad) m) = false then
-                    let some yes := runArm p sites tape true 100000 none {} left
-                      (recordChoice p m s (.choose good)) id | continue
-                    let some no := runArm p sites tape false 100000 (requiredVisit c badge opt) {} right
-                      (recordChoice p m s (.choose bad)) id | continue
+                    let some yes := runArm p sites tape true none left
+                      (recordChoice p m s (.choose good)) | continue
+                    let some no := runArm p sites tape false (requiredVisit c badge opt) right
+                      (recordChoice p m s (.choose bad)) | continue
                     return ⟨hp,he,s,m,good,bad,rest,left,right,tape,hist,
                       replay_sound (withHistory_replay hist),acts,diff,hit,clear,l,r,ht,yes.down,no.down⟩
                 | none => continue
@@ -172,10 +192,10 @@ def checkBadgeExitFrom (p : Program) (c : Catalog) (badge opt : String)
     let some right := transition p s (.choose bad) | continue
     let some tape := (suffixTape p left rest).map (completeTape p right) | continue
     if sites.any (·.matches s (.choose bad) m) then continue
-    if (runArm p sites tape true 100000 none {} left
-        (recordChoice p m s (.choose good)) id).isNone then continue
-    if (runArm p sites tape false 100000 (requiredVisit c badge opt) {} right
-        (recordChoice p m s (.choose bad)) id).isNone then continue
+    if (runArm p sites tape true none left
+        (recordChoice p m s (.choose good))).isNone then continue
+    if (runArm p sites tape false (requiredVisit c badge opt) right
+        (recordChoice p m s (.choose bad))).isNone then continue
     return true
   return false
 
@@ -753,18 +773,19 @@ private def runToGraduationStart (p : Program) (c : Catalog) (tape : InputTape) 
   let mut counts : VisitCounts := {}
   let mut s := sInit
   let starts := (sitesFor c graduationStart).map (·.site)
-  let mut remaining := 100000
-  while remaining > 0 do
+  let mut progress := RunProgress.start s.cursor s.stack
+  repeat
     if matchesCard c graduationStart s .advance {} then return some s
     let some pos := s.cursor | return none
-    let room := starts.foldl (fun n site => PackedReplay.before pos site.cursor n) (min remaining (p.narrationRoom pos))
+    let room := starts.foldl (fun n site => PackedReplay.before pos site.cursor n) (p.narrationRoom pos)
     if room > 0 then
       s := s.afterNarrations pos room
-      remaining := remaining - room
+      progress := progress.skip room
       continue
-    remaining := remaining - 1
     let some (act, next) := inputAt p tape counts pos | return none
     let some t := transition p s act | return none
+    let some more := progress.input pos s.stack act t.cursor tape counts | return none
+    progress := more
     counts := next
     s := t
   return none
@@ -774,20 +795,21 @@ private def runSchoolToTransferTitle (p : Program) (tape : InputTape) (sInit : S
   let mut counts : VisitCounts := {}
   let mut s := sInit
   let mut transferred := false
-  let mut remaining := 100000
-  while remaining > 0 do
+  let mut progress := RunProgress.start s.cursor s.stack
+  repeat
     match s.cursor with
     | none => return if transferred then some s else none
     | some pos =>
-      let room := min remaining (p.narrationRoom pos)
+      let room := p.narrationRoom pos
       if room > 0 then
         s := s.afterNarrations pos room
-        remaining := remaining - room
+        progress := progress.skip room
         continue
-      remaining := remaining - 1
       if schoolTransfer p pos true then transferred := true
       let some (act, next) := inputAt p tape counts pos | return none
       let some t := transition p s act | return none
+      let some more := progress.input pos s.stack act t.cursor tape counts | return none
+      progress := more
       counts := next
       s := t
   return none
@@ -805,7 +827,8 @@ private def ceremony (p : Program) (c : Catalog) (guest : Guide.GraduationEffect
   let mut present := false
   let mut companion := false
   let other := companionCard guest
-  for _ in [:100000] do
+  let mut progress := RunProgress.start s.cursor s.stack
+  repeat
     let pos ← s.cursor
     let ins ← p.fetch pos
     if ins.op matches .menu .. then
@@ -814,7 +837,9 @@ private def ceremony (p : Program) (c : Catalog) (guest : Guide.GraduationEffect
       return (flags, present)
     if matchesCard c guest.card s .advance {} then present := true
     if other.any (fun card => matchesCard c card s .advance {}) then companion := true
-    s ← transition p s .advance
+    let next ← transition p s .advance
+    progress ← progress.step pos s.stack .advance next.cursor false
+    s := next
   none
 
 /-- Both arms use the same inputs by position and visit count, including
@@ -929,8 +954,12 @@ private def completionWitness (p : Program) (c : Catalog) (claim : OptionGroupCl
   if let some (last, _) := withHistory p start.state start.choices actions.dropLast then
     if actions.getLast? == some .advance && sites.any (·.matches last .advance) then return true
   let mut s := target
-  for _ in [:100000] do
+  let mut progress := RunProgress.start s.cursor s.stack
+  repeat
+    let some pos := s.cursor | return false
     let some next := transition p s .advance | return false
+    let some more := progress.step pos s.stack .advance next.cursor false | return false
+    progress := more
     if sites.any (·.matches s .advance) then return true
     s := next
   return false
@@ -1023,15 +1052,14 @@ private def comboBypass (p : Program) (c : Catalog) (claim : OptionGroupClaim)
       let mut counts : VisitCounts := {}
       let mut state := fromVia
       let mut choices := recordChoice p mem before a
-      let mut remaining := 100000
-      while remaining > 0 do
+      let mut progress := RunProgress.start state.cursor state.stack
+      repeat
         let some here := state.cursor | break
-        let room := sites.foldl (fun n site => PackedReplay.before here site.cursor n) (min remaining (p.narrationRoom here))
+        let room := sites.foldl (fun n site => PackedReplay.before here site.cursor n) (p.narrationRoom here)
         if room > 0 then
           state := state.afterNarrations here room
-          remaining := remaining - room
+          progress := progress.skip room
           continue
-        remaining := remaining - 1
         let some (answer, next) := inputAt p tape counts here | break
         let mut act := answer
         if let .choose orig := answer then
@@ -1039,6 +1067,8 @@ private def comboBypass (p : Program) (c : Catalog) (claim : OptionGroupClaim)
             let some (.menu _ opts) := (p.fetch here).map Instr.op | break
             act := .choose ((orig + 1) % opts.size)
         let some after := transition p state act | break
+        let some more := progress.input here state.stack act after.cursor tape counts | break
+        progress := more
         if sites.any (·.matches state act) && !selectedInOrder c claim.group.choices choices.current then
           return true
         choices := recordChoice p choices state act

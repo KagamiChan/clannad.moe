@@ -1,3 +1,4 @@
+import Clannad.Solver
 import Steam.Compile
 import Steam.Terminal
 
@@ -21,8 +22,12 @@ def run (model : Compiled) (entry : String) (regs : Clannad.Store)
   let mut visits := #[]
   let mut arms := #[]
   let mut beforeMenus := #[]
-  for _ in [:10000] do
+  -- Only a consumed answer permits a new automatic segment. Between
+  -- answers reject both repeated control and unmatched recursive calls.
+  let mut seen : Clannad.Solver.PendingCalls := {}
+  repeat
     let pos ← state.cursor
+    seen ← Clannad.Solver.rememberControl seen pos state.stack
     let instr ← model.program.fetch pos
     let loc := Loc.mk (← model.scenes[pos.scene]?) instr.line
     let mut action := Clannad.Action.advance
@@ -38,6 +43,7 @@ def run (model : Compiled) (entry : String) (regs : Clannad.Store)
       beforeMenus := beforeMenus.push state.regs
       action := .choose a.index
       remaining := rest
+      seen := {}
       visits := visits.push ({cursor := pos, action := some action} : Clannad.Observation)
     | .test expr _ =>
       let pass := expr.eval state.regs != 0

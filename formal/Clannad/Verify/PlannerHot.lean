@@ -183,7 +183,7 @@ inductive ReplayStop where
   | returnedToTitle
   | vmDeadEnd
   | stepLimit
-  | postCardStepLimit
+  | controlCycle
   | inputFailed
   | transitionFailed
   | enterFailed
@@ -206,7 +206,7 @@ Siglus VM, recording the actual cards observed/chosen before reaching the target
 and check whether the target card is reached and its persistent unlock register
 (when present) is written to nonzero. -/
 def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choices : Array String)
-    (targetSites : PreparedCardSites) (flag : Option Nat) (maxSteps : Nat := 40000) : TargetReplay := Id.run do
+    (targetSites : PreparedCardSites) (flag : Option Nat) (maxSteps : Option Nat := none) : TargetReplay := Id.run do
   let mut options : Std.HashMap Cursor (Array Observation) := {}
   for id in choices do
     for o in c.goals[id]?.getD #[] do
@@ -220,7 +220,8 @@ def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choic
   let mut counts : VisitCounts := {}
   let mut reachedCard := false
   let mut wroteFlag := false
-  let mut postSteps := 0
+  let mut progress := RunProgress.start init.cursor init.stack
+  let mut remaining := maxSteps
   let mut hitDetail := ""
   let mut taken : Array String := #[]
   let mut stop : ReplayStop := .stepLimit
@@ -234,7 +235,10 @@ def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choic
     if targetSites.hasHistory then
       targetSites.historyCursors.fold (fun acc pos => acc.insert pos) idx.historySites
     else idx.historySites
-  for _ in [:maxSteps] do
+  repeat
+    if let some limit := remaining then
+      if limit == 0 then break
+      remaining := some (limit-1)
     let some pos := s.cursor |
       stop := .returnedToTitle
       if reachedCard && !wroteFlag && fallbackChoices == 0 then
@@ -244,10 +248,6 @@ def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choic
       if let some ts := targetScene then
         if pos.scene != ts && !wroteFlag && fallbackChoices == 0 then
           leftTargetSceneNoFallback := true
-      postSteps := postSteps + 1
-      if postSteps > 4000 then
-        stop := .postCardStepLimit
-        break
     let room := p.narrationRoom pos
     if room > 0 then
       let n0 := if !reachedCard then idx.freeRoom pos room else room
@@ -255,6 +255,7 @@ def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choic
         let q := site.site.cursor
         if q.scene == pos.scene && q.pc ≥ pos.pc then min n (q.pc - pos.pc) else n) n0
       if n > 0 then
+        progress := progress.skip n
         s := {s with cursor := some ⟨pos.scene, pos.pc + n⟩}
         continue
     let some (fallback, next) := inputAt p {} counts pos |
@@ -295,6 +296,10 @@ def guidedTarget (p : Program) (c : Catalog) (idx : Tags) (start : State) (choic
           return ⟨true, true, .unlocked, fallbackChoices, firstFallbackTaken, firstFallbackPos, false, taken, s!"{hitDetail}, G[{f}]=1"⟩
     else if reachedCard then
       return ⟨true, true, .unlocked, fallbackChoices, firstFallbackTaken, firstFallbackPos, false, taken, hitDetail⟩
+    let some more := progress.step pos s.stack a t.cursor chosenOpt.isSome |
+      stop := .controlCycle
+      break
+    progress := more
     if hasHistory then
       mem := recordChoiceFast p historyCursors mem s a
     counts := next

@@ -31,6 +31,9 @@ private def replayProgressTest : IO Unit := do
     let some root := ({} : Path).step p (.enter 0) | throw (IO.userError "missing cycle fixture entry")
     if let .ok _ := walkArms p root .title then
       throw (IO.userError "hidden traversal accepted an unfinished sibling")
+    let result := Planner.guidedTarget p {} {} {} #[] target none
+    unless result.stop == .controlCycle && !Planner.isWitnessedLockout result do
+      throw (IO.userError "cyclic defaults supplied a planner lockout")
     unless (Planner.guided p {} #[]).moves.isEmpty do
       throw (IO.userError "cyclic defaults supplied a guided prefix")
     let .unknown := Planner.runArm p {pt with path := root} (.choose 0) target none {}
@@ -1180,6 +1183,30 @@ private def choiceImpactTest (sections : Array Guide.Section) (c : Catalog) : IO
     if ChoiceImpact.excludesEffect (fixture op) ⟨1,0⟩ 0 (.increment 1) then
       throw (IO.userError "uncertain choice effect was refuted")
 
+/-- The first answer at the recruitment menu retries. Only the second
+can reach the title. A generated tape is a proposal, never an exclusion. -/
+private def badgeProgressTest : IO Unit := do
+  let scene := 900001
+  let slot : Slot := ⟨.f,0⟩
+  let menu := Op.menu slot #[⟨1,none⟩,⟨2,none⟩]
+  let node := fun id => {(default : Guide.Node) with id}
+  let c : Catalog := {
+    nodes := .ofList [("src",node "src"),("alt",node "alt"),("dst",node "dst")]
+    goals := .ofList [("src",#[{cursor := ⟨scene,0⟩,action := some (.choose 1)}]),
+      ("alt",#[{cursor := ⟨scene,0⟩,action := some (.choose 0)}]),
+      ("dst",#[{cursor := ⟨scene,2⟩}])] }
+  let check := fun (op : Op) => Id.run do
+    let code := Code.flat #[⟨1,menu⟩,⟨2,.test (.read slot) 3⟩,⟨3,.nar none⟩,
+      ⟨4,menu⟩,⟨5,op⟩,⟨6,.returnmenu⟩]
+    let p := Program.mk [Scene.mk scene #[] code] #[⟨1,scene,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+    let actions := [Action.choose 1,.advance,.advance]
+    let some target := replay p {} (.enter 0 :: actions) | return false
+    return checkBadgeExit p c "alt" "alt" #["src"] #["dst"] ⟨.steamDefault,[.enter 0],actions,target⟩
+  unless check (.test (.read slot) 3) do
+    throw (IO.userError "the generated retry never reached its second option")
+  for op in [Op.go 3, .go 4, .call scene 4] do
+    if check op then throw (IO.userError "a cyclic alternate arm proved a badge exclusion")
+
 def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   let c ← IO.ofExcept (catalog program sections table)
   formulaRefutationTest sections c
@@ -1187,6 +1214,7 @@ def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) 
   localAgreementTest
   hiddenArmsTest
   replayProgressTest
+  badgeProgressTest
   menuEvidenceTest
   menuRetryThenExitTest
   menuDeclarationTest sections table
