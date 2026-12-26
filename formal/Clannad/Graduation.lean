@@ -1,3 +1,4 @@
+import Clannad.FlagBits
 import Clannad.Verify.BadgeClaims
 import Clannad.EndingFlow
 
@@ -10,78 +11,11 @@ private def localBit (k : Slot) := k.bank == .f && keys.contains k.index
 private def watched (k : Slot) :=
   localBit k || (k.bank == .g && [52,58,59,57,61,60,63,51].contains k.index)
 
-private def legal : Op → Bool
-  | .set k e => !watched k || (match e with
-      | .lit n => n == 0 || n == 1
-      | .read src => watched src
-      | _ => false)
-  | .menu k _ | .dialog k | .nameCheck k .. => !watched k
-  | _ => true
-
-private def Bits (r : Store) := ∀ k, watched k = true → r.read k = 0 ∨ r.read k = 1
-
-private theorem writing {r : Store} {k : Slot} {n : Int} (h : Bits r)
-    (ok : watched k = true → n = 0 ∨ n = 1) : Bits (r.write k n) := by
-  intro j mem; rw [Store.read_write]; split <;> subst_vars <;> first | exact ok mem | exact h _ mem
-
-private theorem assign {r : Store} {k : Slot} {e : Expr} (h : Bits r)
-    (ok : legal (.set k e) = true) : Bits (r.write k (e.eval r)) := by
-  apply writing h
-  intro mem
-  cases e <;> simp [legal,mem,Expr.eval] at ok ⊢
-  · exact ok
-  · exact h _ ok
-
-private theorem reset {r : Store} (h : Bits r) : Bits (r.filter (·.1.bank == .g)) := by
-  intro k mem
-  by_cases hg : k.bank == .g
-  · simpa only [Store.read,Store.lookupFilter r (·.bank == .g) k,hg,if_true] using h k mem
-  · simp only [Store.read,Store.lookupFilter r (·.bank == .g) k,hg,Bool.false_eq_true,if_false,Option.getD_none,true_or]
-
-private theorem other {r : Store} {k : Slot} (h : Bits r) (off : (!watched k) = true)
-    (n : Int) : Bits (r.write k n) := writing h fun on => by simp [on] at off
-
-private theorem atTitle {p : Program} {s : State} (off : (!watched p.mode) = true)
-    (h : Bits s.regs) : Bits (title p s).regs := by
-  simp only [title,titleUpdate,← Array.foldl_toList]
-  generalize p.promotions.toList = ps
-  have init := reset h
-  generalize s.regs.filter (·.1.bank == .g) = regs at *
-  induction ps generalizing regs <;> simp only [List.foldl_cons,List.foldl_nil]
-  · exact init
-  · apply_assumption; split <;> first | exact init | exact other init off _
-
-private def audit (p : Program) := !watched p.mode && p.checkExplicit (legal ·.op)
-
-private theorem binary {p : Program} {names : NameMode} {s : State}
-    (ok : audit p = true) (reach : Reachable p {names} s) : Bits s.regs := by
-  refine reach.invariant (P := fun t => Bits t.regs) ?_ (fun _ _ => .inl rfl)
-  obtain ⟨off,code⟩ := Bool.and_eq_true_iff.mp ok
-  rintro t u ⟨a,act⟩ h
-  cases pos : t.cursor with
-  | none =>
-    cases a <;> simp [transition,pos,enterTitle] at act
-    rename_i i
-    cases e : p.entries[i]? <;> simp [e,guard] at act
-    split at act <;> cases act <;> exact reset h
-  | some c =>
-    cases f : p.fetch c <;> simp [transition,pos,f] at act
-    have pass := Program.checkExplicit_sound code (fun _ _ => rfl) f
-    have exit := atTitle off h
-    revert pass
-    apply execute_cases (motive := fun op _ v => legal op = true → Bits v.regs) act <;> intros
-    all_goals first
-      | exact h
-      | exact exit
-      | apply assign h; assumption
-      | apply other h; assumption
-      | split <;> first | exact h | exact exit
-
 private def rows : List Nat → List Store
   | [] => [[]]
   | i::is => (rows is).flatMap fun r => [r.write ⟨.f,i⟩ 0,r.write ⟨.f,i⟩ 1]
 
-private theorem cover {s : Store} (bits : Bits s) {is : List Nat} (sub : is ⊆ keys) :
+private theorem cover {s : Store} (bits : FlagBits.Bits watched s) {is : List Nat} (sub : is ⊆ keys) :
     ∃ r ∈ rows is, ∀ i ∈ is, s.read ⟨.f,i⟩ = r.read ⟨.f,i⟩ := by
   induction is with
   | nil => exact ⟨[],by simp [rows],by simp⟩
@@ -193,7 +127,7 @@ private def roster (c : Catalog) (path : List Cursor) (read : Nat → Int) :=
 private def view (s : Store) (i : Nat) := if i ∈ keys then s.read ⟨.f,i⟩ else 0
 
 def check (p : Program) (c : Catalog) :=
-  audit p && anchor c graduationStart 7369 && anchor c graduationEnd 8288 &&
+  FlagBits.audit watched p && anchor c graduationStart 7369 && anchor c graduationEnd 8288 &&
     (companion :: guests.map (·.card)).all (fun id => (sitesFor c id).all plain) &&
     walk p (fun path r => roster c path (view r)) 920 7369 [] (rows keys)
 
@@ -207,7 +141,7 @@ theorem check_sound {p : Program} {c : Catalog} {s : State} {names : NameMode}
         ((g.flags.all fun (i,v) => s.regs.read ⟨.f,i⟩ == v) = true →
           present c path g.card = true ∧ (g = .meiAndMisae → present c path companion = true)) := by
   simp only [check,Bool.and_eq_true] at ok
-  obtain ⟨r,mem,agree⟩ := cover (binary ok.1.1.1.1 reach) (List.Subset.refl keys)
+  obtain ⟨r,mem,agree⟩ := cover (FlagBits.binary ok.1.1.1.1 reach) (List.Subset.refl keys)
   have eq : Agree s.regs r := by rintro ⟨b,i⟩ h; simp [localBit] at h; rw [h.1]; exact agree i h.2
   obtain ⟨path,tour,pass⟩ := walk_ok ok.2 pos mem eq
   have same : view r = view s.regs := by funext i; unfold view; split <;> first | rfl | exact (agree i (by assumption)).symm
