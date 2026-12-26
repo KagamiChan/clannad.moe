@@ -1555,12 +1555,28 @@ private def edgeFlowTests (c : Verify.Catalog) : Test Unit := do
       ("sunohara","sunohara_0070","sunohara_0100"),
       ("public/apr-16","apr16_0330","apr16_0350"),
       ("public/apr-21","apr21_0373","apr21_0420"),
-      ("public/apr-23","apr23_0030","apr23_0050")] do
+      ("public/apr-23","apr23_0030","apr23_0050"),
+      -- Split an arbitrary persistent integer, follow a shared return,
+      -- and pair school menu history with a restored and a fresh register.
+      ("nagisa","nagisa_0290","nagisa_0300"),
+      ("tomoyo","tomoyo_0810","tomoyo_0830"),
+      ("after-story","after_story_0963","after_story_0980"),
+      ("after-story","after_story_1260","after_story_1270"),
+      ("after-story","after_story_1560","after_story_1580")] do
     let some sectionData := c.chapters[sectionId]? | throw "missing frontier chapter"
     let edges := sectionData.edges.filter fun e => e.fromId != x || e.to != y
     expect (edges.size < sectionData.edges.size &&
       check program {sectionData with edges} "missingSuccessor" (x ++ " → " ++ y) "ERROR")
       s!"lost return, shared cursor or scoped successor from {x}"
+  for (chapter,sid,pc,dst,key) in [
+      ("tomoyo",2511,408,589,"tomoyo_0810 → tomoyo_0840"),
+      ("after-story",6800,7495,7492,"after_story_1560 → after_story_1570")] do
+    let some sectionData := c.chapters[chapter]? | throw "missing redirect chapter"
+    let some sc := program.findScene? sid | throw "missing redirect scene"
+    let code := sc.code.set! pc {sc.code[pc]! with op := .go dst}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sid then {sc with stream := .flat code} else s}
+    expect (check mutant sectionData "missingSuccessor" key "ERROR") s!"missed redirect {key}"
   -- Force a return to the preceding question instead of testing the answer.
   let some quiz := c.chapters["misae"]? | throw "missing Misae"
   let some scene := program.findScene? 7500 | throw "missing Misae scene"
