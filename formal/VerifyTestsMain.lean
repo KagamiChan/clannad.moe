@@ -19,11 +19,6 @@ private def withGuide (run : Array Guide.Section → Guide.Menus → Guide.SkipC
   let (sections, table, skipCauses, saveData) ← loadGuide "../data"
   run sections table skipCauses saveData
 
-private structure TestShard where
-  index : Nat
-  total : Nat
-  deriving BEq, Repr
-
 private inductive TestScope where
   | all
   | corpusFree
@@ -32,7 +27,6 @@ private inductive TestScope where
 
 private structure TestOptions where
   corpus : Option System.FilePath := none
-  shard : Option TestShard := none
   scope : TestScope := .all
   deriving BEq, Repr
 
@@ -72,28 +66,17 @@ private def TestSuite.needsPlanner : TestSuite → Bool
   | .planner => true
   | _ => false
 
-private def TestSuite.weight : TestSuite → Nat
-  | .planner => 190
-  | .worklistHistory => 136
-  | .auditCorpusFree => 55
-  | .audit => 50
-  | .savedSchool => 46
-  | .badges => 44
-  | .formula => 4
-  | .skipCauses => 26
-  | .reference => 15
-  | .basketball => 7
-  | .hidden => 5
-  | .saveBindings => 5
-  | .tomoyoCat => 5
-  | .criteria => 4
-  | .history => 2
-  | .conditionRetirement => 2
-  | .diagnostics => 2
-  | .successor => 1
-  | .kappeiSkipped => 1
-  | .endingCard => 1
-  | .prompt => 1
+private def TestSuite.priority : TestSuite → Nat
+  | .planner => 0
+  | .badges => 1
+  | .audit => 2
+  | .savedSchool => 3
+  | .worklistHistory => 4
+  | .auditCorpusFree => 5
+  | .skipCauses => 6
+  | .formula => 7
+  | .basketball => 8
+  | _ => 9
 
 private def allTestSuites : Array TestSuite := #[
   .criteria,
@@ -119,16 +102,6 @@ private def allTestSuites : Array TestSuite := #[
   .successor
 ]
 
-private def parseShard (value : String) : Except String TestShard := do
-  match value.splitOn "/" with
-  | [idxStr, totalStr] =>
-    let some index := idxStr.toNat? | throw s!"invalid shard index in {value}"
-    let some total := totalStr.toNat? | throw s!"invalid shard total in {value}"
-    if total == 0 || index == 0 || index > total then
-      throw s!"shard {value} must satisfy 1 <= index <= total"
-    pure { index, total }
-  | _ => throw s!"invalid shard format {value}, expected <index>/<total>"
-
 private def parseTestOptions (args : List String) : Except String TestOptions := do
   let rec parse (opts : TestOptions) : List String → Except String TestOptions
     | [] => do
@@ -138,10 +111,6 @@ private def parseTestOptions (args : List String) : Except String TestOptions :=
     | "--corpus" :: file :: rest => do
       if opts.corpus.isSome then throw "choose one corpus file"
       parse { opts with corpus := some (System.FilePath.mk file) } rest
-    | "--shard" :: spec :: rest => do
-      if opts.shard.isSome then throw "choose one --shard specification"
-      let shard ← parseShard spec
-      parse { opts with shard := some shard } rest
     | "--corpus-free" :: rest => do
       if opts.scope == .corpusOnly then
         throw "--corpus-free and --corpus-only are mutually exclusive"
@@ -153,76 +122,22 @@ private def parseTestOptions (args : List String) : Except String TestOptions :=
     | flag :: _ => throw s!"unknown or incomplete option {flag}"
   parse {} args
 
-private def shardUnits (suites : Array TestSuite) : Array (Nat × Nat × Array TestSuite) := Id.run do
-  let coLocate := suites.contains .worklistHistory && suites.contains .basketball
-  let mut units : Array (Nat × Nat × Array TestSuite) := #[]
-  for h : i in [0:suites.size] do
-    let suite := suites[i]
-    if coLocate && suite == .basketball then
-      continue
-    else if coLocate && suite == .worklistHistory then
-      let group := #[.worklistHistory, .basketball]
-      let weight := TestSuite.weight .worklistHistory + TestSuite.weight .basketball
-      units := units.push (i, weight, group)
-    else
-      units := units.push (i, suite.weight, #[suite])
-  units
-
 private def selectTestSuites (opts : TestOptions) : Array TestSuite :=
-  let suites := match opts.scope with
-    | .all => allTestSuites
-    | .corpusFree => allTestSuites.filter (!·.needsCorpus)
-    | .corpusOnly => allTestSuites.filter (·.needsCorpus)
-  match opts.shard with
-  | none => suites
-  | some shard =>
-    Id.run do
-      let units := shardUnits suites
-      let mut loads := Array.mkArray shard.total 0
-      let mut buckets : Array (Array TestSuite) := Array.mkArray shard.total #[]
-      let mut remaining : Array (Nat × Nat × Array TestSuite) := #[]
-      for unit in units do
-        let (_, weight, group) := unit
-        if group.contains .planner then
-          let target := shard.total - 1
-          loads := loads.set! target (loads[target]! + weight)
-          buckets := buckets.set! target (buckets[target]! ++ group)
-        else
-          remaining := remaining.push unit
-      let ordered := remaining.qsort fun (i1, w1, _) (i2, w2, _) =>
-        if w1 != w2 then w1 > w2 else i1 < i2
-      for (_, weight, group) in ordered do
-        let mut best := 0
-        for b in [1:shard.total] do
-          if loads[b]! < loads[best]! then
-            best := b
-        loads := loads.set! best (loads[best]! + weight)
-        buckets := buckets.set! best (buckets[best]! ++ group)
-      let selected := buckets[shard.index - 1]!
-      suites.filter (fun s => selected.contains s)
+  match opts.scope with
+  | .all => allTestSuites
+  | .corpusFree => allTestSuites.filter (!·.needsCorpus)
+  | .corpusOnly => allTestSuites.filter (·.needsCorpus)
 
-private def shardSelectionTests : IO Unit := do
+private def scopeSelectionTests : IO Unit := do
   let corpusFree := selectTestSuites { scope := .corpusFree }
   let expectedCorpusFree : Array TestSuite :=
     #[.criteria, .conditionRetirement, .diagnostics, .tomoyoCat, .auditCorpusFree]
   unless corpusFree == expectedCorpusFree do
     throw (IO.userError s!"unexpected corpus-free suites: {repr corpusFree}")
   let corpusOnly := selectTestSuites { scope := .corpusOnly }
-  let shards := (Array.range 4).map fun i =>
-    selectTestSuites { scope := .corpusOnly, shard := some { index := i + 1, total := 4 } }
-  let combined := shards.foldl (· ++ ·) #[]
-  unless combined.size == corpusOnly.size && corpusOnly.all (fun s => combined.contains s) do
-    throw (IO.userError "corpus-only 4-way sharding did not partition all corpus-backed suites")
-  unless shards[3]!.contains .planner do
-    throw (IO.userError "planner must remain pinned to shard 4/4")
-  let shardOf (s : TestSuite) : Option Nat :=
-    (Array.range 4).find? fun i => shards[i]!.contains s
-  unless shardOf .worklistHistory == shardOf .basketball do
-    throw (IO.userError "worklistHistory and basketball must share a shard")
-  let heavyShards := #[.planner, .savedSchool, .audit, .worklistHistory].filterMap shardOf
-  unless heavyShards.size == 4 &&
-      (Array.range 4).all (fun i => heavyShards.contains i) do
-    throw (IO.userError s!"heavy suites did not map to distinct shards: {repr heavyShards}")
+  unless corpusFree.size + corpusOnly.size == allTestSuites.size &&
+      allTestSuites.all (fun s => corpusFree.contains s != corpusOnly.contains s) do
+    throw (IO.userError "corpus-free and corpus-only scopes did not partition all test suites")
 
 private def requireLoaded {α : Type} (name : String) : Option α → IO α
   | some value => pure value
@@ -282,7 +197,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
       match suite with
       | .criteria =>
         indexedWorkerTests
-        shardSelectionTests
+        scopeSelectionTests
         criteriaTests sections table
         skipBypassTests sections (← requireLoaded "catalog" c) skipCauses
       | .conditionRetirement => conditionRetirementTest
@@ -308,13 +223,13 @@ private def runTests (opts : TestOptions) : IO Unit :=
       | .savedSchool => savedSchoolTest sections table (← requireLoaded "corpus" db)
       | .successor => successorTest sections table (← requireLoaded "corpus" db)
 
-    -- Prioritize heavy suites only after sharding. Logs retain the selected suite order.
-    let (heavy, rest) := (Array.range suites.size).partition fun i =>
-      match suites[i]! with
-      | .planner | .savedSchool | .audit | .auditCorpusFree | .worklistHistory | .basketball
-      | .badges | .formula | .skipCauses => true
-      | _ => false
-    runSuitesParallel actions (heavy ++ rest)
+    -- Launch the longest suites first so planner overlaps with the other corpus suites.
+    -- Logs retain the selected suite order.
+    let schedule := (Array.range suites.size).qsort fun (i j : Nat) =>
+      let pi := suites[i]!.priority
+      let pj := suites[j]!.priority
+      if pi != pj then Nat.blt pi pj else Nat.blt i j
+    runSuitesParallel actions schedule
 
 set_option compiler.extract_closed false in
 def main (args : List String) : IO Unit := do

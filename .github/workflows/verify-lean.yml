@@ -296,9 +296,9 @@ jobs:
           name: lean-guide-verification
           path: formal/verification.json
           if-no-files-found: error
-      - name: Stage test shard inputs
+      - name: Stage test inputs
         run: cp planner-graph.json "${{ runner.temp }}/clannad-test-inputs/planner-graph.json"
-      - name: Upload test shard inputs
+      - name: Upload test inputs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: clannad-test-inputs
@@ -329,25 +329,17 @@ jobs:
     needs: [scope, build-proofs, clannad-strict-gaps]
     if: ${{ needs.scope.outputs.run-clannad == 'true' }}
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ['1/4', '2/4', '3/4', '4/4']
     defaults:
       run:
         working-directory: formal
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        # Only plannerTests invokes Node. Cost-weighted sharding pins planner to shard 4/4 in VerifyTestsMain.lean.
-        if: &planner-shard ${{ matrix.shard == '4/4' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: *planner-shard
         with:
           node-version: 24
           cache: pnpm
       - name: Install workspace dependencies
-        if: *planner-shard
         working-directory: .
         run: pnpm install --frozen-lockfile
       - name: Download clannad-verify-tests binary
@@ -355,16 +347,16 @@ jobs:
         with:
           name: clannad-verify-tests-bin
           path: ${{ runner.temp }}/bin
-      - name: Download test shard inputs
+      - name: Download test inputs
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: clannad-test-inputs
           path: ${{ runner.temp }}/clannad-test-inputs
-      - name: Run sharded CLANNAD regression tests
+      - name: Run corpus-backed CLANNAD regression tests
         run: |
           chmod +x "${{ runner.temp }}/bin/clannad-verify-tests"
           cp "${{ runner.temp }}/clannad-test-inputs/planner-graph.json" planner-graph.json
-          "${{ runner.temp }}/bin/clannad-verify-tests" --corpus-only --corpus "${{ runner.temp }}/clannad-test-inputs/corpus.json" --shard "${{ matrix.shard }}"
+          "${{ runner.temp }}/bin/clannad-verify-tests" --corpus-only --corpus "${{ runner.temp }}/clannad-test-inputs/corpus.json"
 
   clannad-guide-mutations:
     needs: [scope, build-verify, clannad-strict-gaps]
@@ -384,7 +376,7 @@ jobs:
         with:
           name: clannad-verify-bin
           path: ${{ runner.temp }}/bin
-      - name: Download test shard inputs
+      - name: Download test inputs
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: clannad-test-inputs
