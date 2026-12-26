@@ -65,6 +65,7 @@ run_cmd do
     ``Clannad.Verify.Planner.schoolGates_all,
     ``Clannad.Verify.ChoiceImpact.excludesEffect_sound,
     ``Clannad.Verify.refuteContributions_sound,
+    ``Clannad.Verify.ChoiceImpact.checkGrant_sound,
     ``Clannad.Verify.refuteEndingExclusion_sound,
     ``Clannad.Verify.refuteSavedChoice_sound,
     ``Clannad.Verify.refuteReachableFormula_sound,

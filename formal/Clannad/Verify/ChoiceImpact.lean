@@ -165,5 +165,132 @@ theorem excludesEffect_sound {p : Program} {c : Cursor} {answer : Nat} {effect :
   exact quiet_sound h.2 rfl (by simp [Store.read_write])
     (by cases he : watched effect <;> simp_all [Store.read_write]) hit
 
+/-- Follow only returns paired with calls made after the choice. -/
+private def frames (c : Cursor) (ks : List Cursor) : Op → List Cursor
+  | .call .. => {c with pc := c.pc+1} :: ks
+  | .ret => ks.tail
+  | _ => ks
+
+private theorem advance {p : Program} {s : State} {c : Cursor} {op : Op}
+    {k : Slot} {n : Nat} {counter : Option Slot} {ds ks stack : List Cursor}
+    (saved : s.stack = ks ++ stack) (safe : successors k n counter c op = some ds)
+    (more : ds ≠ []) :
+    ∃ t, execute p s c op .advance = some t ∧ t.cursor ≠ none ∧
+      t.stack = frames c ks op ++ stack ∧ t.names = s.names := by
+  cases op <;> simp [successors,execute,frames,saved] at safe ⊢
+  case test => split <;> simp
+  all_goals contradiction
+
+private def onward (k : Slot) (n : Nat) (counter : Option Slot) (c : Cursor)
+    (ks : List Cursor) (op : Op) :=
+  match op with
+  | .ret => ks.head?.map (fun d => [d])
+  | .nameCheck r .. => if r == k || counter == some r then none else some [⟨c.scene,c.pc+1⟩]
+  | _ => successors k n counter c op
+
+private theorem onward_sound {p : Program} {s : State} {c : Cursor} {op : Op}
+    {k : Slot} {n : Nat} {counter : Option Slot} {ds ks stack : List Cursor}
+    (valid : validProfile p s.names = true) (saved : s.stack = ks ++ stack) (val : s.regs.read k = n)
+    (safe : onward k n counter c ks op = some ds) (more : ds ≠ []) :
+    ∃ t, execute p s c op .advance = some t ∧ t.names = s.names ∧ t.stack = frames c ks op ++ stack ∧
+      (∃ d ∈ ds, t.cursor = some d) ∧ t.regs.read k = n ∧
+      counter.map t.regs.read = counter.map s.regs.read := by
+  unfold onward at safe
+  split at safe
+  · cases ks <;> simp at safe
+    subst ds
+    simp [execute,saved,frames,val]
+  · split at safe <;> try contradiction
+    rename_i r i d ne
+    simp only [Bool.or_eq_true,beq_iff_eq,not_or] at ne
+    cases safe
+    cases hn : s.names <;> simp [validProfile,hn] at valid
+    all_goals cases counter <;> simp_all [execute,frames,Store.read_write,Ne.symm ne.1]
+  obtain ⟨t,step,on,stk,names⟩ := advance (p := p) saved safe more
+  exact ⟨t,step,names,stk,successors_sound val safe step on⟩
+/-- Impression is a repeatable counter. The other event prerequisites
+are set to one, even if the incoming store already contains a one. -/
+private def grant (n : Nat) : Op :=
+  let k : Slot := ⟨.f,n⟩
+  .set k (if n == impressionCounter then .bin .add (.read k) (.lit 1) else .lit 1)
+
+private def endpoint (c : Cursor) (i : Instr) : EventEffect → Bool
+  | .visit sc line => c.scene == sc && i.line == line
+  | .increment n => i.op == grant n
+
+def Outcome (p : Program) (base : Store) (t : State) : EventEffect → Prop
+  | .visit sc line => ∃ c i, t.cursor = some c ∧ p.fetch c = some i ∧ c.scene = sc ∧ i.line = line
+  | .increment n =>
+    let k : Slot := ⟨.f,n⟩
+    ∃ u, transition p t .advance = some u ∧
+      u.regs.read k = (if n == impressionCounter then base.read k + 1 else 1)
+
+private theorem endpoint_sound {p : Program} {s : State} {base : Store} {c : Cursor}
+    {i : Instr} {effect : EventEffect} (cur : s.cursor = some c) (fetch : p.fetch c = some i)
+    (same : (watched effect).map s.regs.read = (watched effect).map base.read)
+    (hit : endpoint c i effect = true) : Outcome p base s effect := by
+  cases effect <;> simp [endpoint,Outcome,watched] at hit same ⊢
+  · simp [transition,cur,fetch,hit,execute,grant,Store.read_write]
+    split <;> simp [Expr.eval,same]
+  exact ⟨c,cur,i,fetch,hit⟩
+
+/-- Specialize only the menu answer. Every unresolved branch must reach
+the effect before another input or an unknown return. -/
+private def forces (p : Program) (k : Slot) (answer : Nat) (effect : EventEffect) :
+    Nat → Nat → List Cursor → Cursor → Bool
+  | 0, _, _, _ => false
+  | fuel+1, forks, ks, c => (p.fetch c).any fun i =>
+    endpoint c i effect || (onward k answer (watched effect) c ks i.op).any fun ds =>
+      let cost := ds.length - 1
+      !ds.isEmpty && cost ≤ forks &&
+        ds.all (forces p k answer effect fuel (forks-cost) (frames c ks i.op))
+
+private theorem forces_sound {p : Program} {s : State} {base : Store} {c : Cursor}
+    {k : Slot} {answer fuel forks : Nat} {ks stack : List Cursor} {effect : EventEffect}
+    (valid : validProfile p s.names = true) (ok : forces p k answer effect fuel forks ks c = true)
+    (cur : s.cursor = some c) (saved : s.stack = ks ++ stack)
+    (val : s.regs.read k = answer)
+    (same : (watched effect).map s.regs.read = (watched effect).map base.read) :
+    ∃ n t, replay p s (List.replicate n .advance) = some t ∧ Outcome p base t effect := by
+  induction fuel generalizing s c ks forks <;> simp only [forces] at ok
+  · contradiction
+  rename_i fuel ih
+  cases fetch : p.fetch c <;> simp only [fetch,Option.any_none,Option.any_some] at ok <;> try contradiction
+  rename_i i
+  rcases Bool.or_eq_true_iff.mp ok with hit | ok
+  · exact ⟨0,s,rfl,endpoint_sound cur fetch same hit⟩
+  cases safe : onward k answer (watched effect) c ks i.op <;> simp [safe] at ok
+  obtain ⟨u,step,names,stk,⟨d,mem,atD⟩,kept,eq⟩ := onward_sound valid saved val safe ok.1.1
+  obtain ⟨n,t,path,out⟩ := ih (names.symm ▸ valid) (ok.2 d mem) atD stk kept (eq.trans same)
+  exact ⟨n+1,t,by simp [List.replicate_succ,replay,transition,cur,fetch,step,path],out⟩
+
+/-- Check the effect-producing side of the intervention. For a lockout
+avoidance claim this is a different answer at the very same prompt. -/
+def checkGrant (p : Program) (pos : Cursor) (answer : Nat) (effect : EventEffect) (want : Bool) :=
+  (p.fetch pos).any fun ins => match ins.op with
+  | .menu k opts =>
+    answer < opts.size && watched effect != some k &&
+      (List.range opts.size).any fun j =>
+        (j == answer) == want && forces p k j effect 800 12 [] ⟨pos.scene,pos.pc+1⟩
+  | _ => false
+
+theorem checkGrant_sound {p : Program} {pos : Cursor} {answer : Nat} {effect : EventEffect}
+    {want : Bool} {s : State} (ok : checkGrant p pos answer effect want = true)
+    (cur : s.cursor = some pos) (valid : validProfile p s.names = true) :
+    ∃ j n t, (j == answer) = want ∧
+      replay p s (.choose j :: List.replicate n .advance) = some t ∧
+      Outcome p s.regs t effect := by
+  cases fetch : p.fetch pos <;> simp [checkGrant,fetch] at ok
+  split at ok <;> try contradiction
+  rename_i ins k opts menu
+  simp only [Bool.and_eq_true,bne_iff_ne,List.any_eq_true,List.mem_range,beq_iff_eq] at ok
+  obtain ⟨⟨_,away⟩,j,lt,pol,proof⟩ := ok
+  let u := {s with cursor := some ⟨pos.scene,pos.pc+1⟩, regs := s.regs.write k j}
+  have step : transition p s (.choose j) = some u := by simp [transition,cur,fetch,menu,execute,guard,lt,u]
+  have same : (watched effect).map u.regs.read = (watched effect).map s.regs.read := by
+    cases h : watched effect <;> simp_all [Store.read_write,u]
+  obtain ⟨n,t,path,out⟩ := forces_sound (s := u) (stack := s.stack) valid proof rfl rfl (by simp [u,Store.read_write]) same
+  exact ⟨j,n,t,pol,by simp [replay,step,path],out⟩
+
 end ChoiceImpact
 end Clannad.Verify

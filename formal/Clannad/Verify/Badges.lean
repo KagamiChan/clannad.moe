@@ -1161,6 +1161,20 @@ def eventRoleFindings (p : Program) (graph : Solver.Graph) (c : Catalog)
         s!"checked {r.role} for {scope} by positive replay and {proof}")
   return rows
 
+/-- Check all mapped effects, including intermediate choices, independently
+of any contribution witness. Ownership and unsupported event labels retain
+their separate checks. A mutated VM cannot change the reference menu line. -/
+private def invalidGrant (p : Program) (c : Catalog) (claim : OptionGroupClaim)
+    (targets : Array String) : Bool :=
+  ownsChoices c claim && claim.group.choices.any fun choice =>
+    let sites := sitesFor c choice.choiceRef.nodeId
+    sites.isEmpty || sites.any fun g => Id.run do
+      let pos := g.site.cursor
+      let some (.choose i) := g.site.action | return true
+      let some ins := Generated.program.fetch pos | return true
+      let some (effect,want) := eventEffect targets pos.scene ins.line i | return false
+      return p.fetch pos != some ins || !ChoiceImpact.checkGrant p pos i effect want
+
 def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Task := Id.run do
   let mut work := #[]
   for claim in optionGroupClaims ch do
@@ -1180,7 +1194,7 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
         continue
       let targets := eventTargets evName
       if targets.isEmpty then continue
-      if refuteContributions p c targets choiceIds then continue
+      if invalidGrant p c claim targets || refuteContributions p c targets choiceIds then continue
       let required := (claim.group.eventRoles.getD #[]).any (·.event == evName)
       let milestones := if required then EventNecessity.targets evName else targets
       let plans := if required && evName == "64HIT" then
@@ -1228,6 +1242,10 @@ def optionGroupFindings (p : Program) (c : Catalog) (ch : Guide.Section) (proved
         if (eventTargets evName).isEmpty then
           rows := rows.push (finding "optionGroup" k "ERROR" "unknown event mark" none)
         else
+          if evName != "Graduation" && invalidGrant p c claim (eventTargets evName) then
+            rows := rows.push (finding "optionGroup" k "ERROR"
+              "the event grant or visit is not guaranteed before the next input" none)
+            continue
           let steps := (proved[("optionGroup", k)]?).map (·.stop)
           if steps.isNone && evName != "Graduation" &&
               refuteContributions p c (eventTargets evName) (claim.group.choices.toList.map (·.choiceRef.nodeId)) then
