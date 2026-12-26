@@ -1,3 +1,4 @@
+import Clannad.Verify.Badges
 import Clannad.Verify.Menus
 import Clannad.Verify.RouteGuidance
 import Clannad.Verify.Planner
@@ -518,6 +519,34 @@ private def endingBindingTests (c : Verify.Catalog) (book : Array Guide.Section)
   let loop := flat (sc.code.set! 76 {sc.code[76]! with op := .go 0})
   expect ((errors loop c book).size == cards.size) "empty corpus hid a missing title return"
 
+private def eventGrantTests (c : Verify.Catalog) : Test Unit := do
+  let rejected := fun (p : Program) (catalog : Verify.Catalog) (node key : String) => Id.run do
+    let some ch := catalog.sectionsByNode[node]?.bind (catalog.chapters[·]?) | return false
+    return (Verify.optionGroupFindings p catalog ch {}).any (fun r =>
+      r.kind == "optionGroup" && r.id == key && r.status == "ERROR") &&
+      !(Verify.optionGroupTasks p catalog ch).any (·.key == ("optionGroup",key))
+  let edit := fun (scene pc : Nat) (op : Op) => {program with
+    sceneTable := program.sceneList.map fun sc =>
+      if sc.id != scene then sc else
+      {sc with stream := .flat (sc.code.set! pc {sc.code[pc]! with op})}}
+  let id := "kotomi_0020"
+  let key := id ++ "/0:Impression"
+  let some #[site] := c.goals["kotomi_0030"]? | throw "missing impression option"
+  let swap := {c with goals := c.goals.insert "kotomi_0030" #[{site with action := some (.choose 1)}]}
+  expect (rejected program swap id key) "empty corpus hid the wrong impression answer"
+  -- A constant one agrees with the true increment on a fresh counter.
+  let k : Slot := ⟨.f,416⟩
+  let same := edit 4420 353 (.set k (.bin .add (.read k) (.lit 1)))
+  expect (!rejected same c id key && rejected (edit 4420 353 (.set k (.lit 1))) c id key)
+    "accepted a sample-specific replacement for an increment"
+  -- The name-dependent route must set the flag after entering the callee.
+  expect (rejected (edit 5418 139 (.set ⟨.f,500⟩ (.lit 0))) c "apr18_0550" "apr18_0550/0:64HIT")
+    "accepted a lost event flag in a callee"
+  expect (rejected (edit 2418 57 (.go 81)) c "apr18_0050" "apr18_0050/0:Spell")
+    "accepted a return before the required visit"
+  expect (rejected (edit 423 707 (.set ⟨.f,17⟩ (.lit 0))) c "apr23_1100" "apr23_1100/1:Baseball")
+    "accepted a lockout without the sibling grant"
+
 private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
   expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"
   let mut refs := 0
@@ -540,6 +569,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   expect (physical == 309) s!"expected 309 physical script menus, found {physical}"
   -- Catalog checks coverage at every physical cursor, including hidden menus and partner variants.
   let c ← Verify.catalog program sections table
+  eventGrantTests c
   menuPartitionTests sections c table
   endingBindingTests c sections table
   saveProgressTests c data
