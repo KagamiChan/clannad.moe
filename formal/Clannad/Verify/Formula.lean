@@ -24,6 +24,33 @@ def evalFormula (events : FormulaEvents) : Guide.ConditionFormula → Bool
       if evalFormula events x.val then acc + 1 else acc) 0
     min ≤ count
 
+/-- A necessary VM test for a formula outcome. Unknown history is never guessed. -/
+private def requiredTest : Guide.ConditionFormula → Bool → Option (Expr × Bool)
+  | .not f, b => requiredTest f (!b)
+  | .flag i, b => some (.bin .eq (.read ⟨.g,i⟩) (.lit 0), !b)
+  | .orbs none none (some n), b => some (.bin .eq (.read ⟨.g,0⟩) (.lit n), b)
+  | .orbs (some n) none none, b => some (.bin .lt (.read ⟨.g,0⟩) (.lit n), !b)
+  | _, _ => none
+
+private def holdsTest (r : Store) (t : Expr × Bool) := (t.1.eval r != 0) = t.2
+
+private theorem requiredTest_sound (f : Guide.ConditionFormula) (events : FormulaEvents)
+    (r : Store) (hr : events.regs = r.filter (·.1.bank == .g)) (b : Bool)
+    (value : evalFormula events f = b) (t : Expr × Bool)
+    (h : requiredTest f b = some t) : holdsTest r t := by
+  induction f, b using requiredTest.induct <;> simp_all [requiredTest, evalFormula, Store.read_persistent] <;>
+    subst_vars <;> simp [holdsTest, Expr.eval, truth] <;> split <;> simp_all <;> omega
+
+/-- Two positive equalities cannot assign different values to the same term. -/
+private def distinctValues : Expr × Bool → Expr × Bool → Bool
+  | (.bin .eq x (.lit a), true), (.bin .eq y (.lit b), true) => x == y && a != b
+  | _, _ => false
+
+private theorem distinctValues_sound (r : Store) (x y : Expr × Bool)
+    (hx : holdsTest r x) (hy : holdsTest r y) (h : distinctValues x y = true) : False := by
+  unfold distinctValues at h
+  split at h <;> simp_all [holdsTest, Expr.eval, truth]
+
 private def children (c : Catalog) (n : Guide.Node) : Array String := Id.run do
   let some sectionId := c.sectionsByNode[n.id]? | return #[]
   let some ch := c.chapters[sectionId]? | return #[]
@@ -41,7 +68,7 @@ def formulaGuards (c : Catalog) (n : Guide.Node) (expected : Bool) : Array CardS
 /-- Replay the strict prefix independently of corpus indexes, plus any earlier-stage
 card firing at the same instruction as the guard. All physical variants of a
 referenced card use their own scope and preceding choices. -/
-def formulaHistory (p : Program) (c : Catalog) (f : Guide.ConditionFormula)
+private def formulaCards (p : Program) (c : Catalog) (f : Guide.ConditionFormula)
     (names : NameMode) (actions : List Action) (atState : State) (atChoices : Choices)
     (guardOrder : Nat) : Option FormulaEvents := do
   let cards := (formulaRefs f).flatMap fun (r,_) => (sitesFor c r.nodeId).toList
@@ -61,7 +88,14 @@ def formulaHistory (p : Program) (c : Catalog) (f : Guide.ConditionFormula)
   for card in cards do
     if card.site.order < guardOrder && card.matches atState .advance atChoices then
       events := events.record card
-  return { events with regs := s.regs.filter (·.1.bank == .g) }
+  return events
+
+/-- Read the globals at the guard from the independently checked interval start. -/
+def formulaHistory (p : Program) (c : Catalog) (f : Guide.ConditionFormula)
+    (names : NameMode) (actions : List Action) (atState : State) (atChoices : Choices)
+    (guardOrder : Nat) : Option FormulaEvents :=
+  (formulaCards p c f names actions atState atChoices guardOrder).map fun events =>
+    { events with regs := atState.regs.filter (·.1.bank == .g) }
 
 def checkFormulaWitness (p : Program) (c : Catalog) (n : Guide.Node) (expected : Bool)
     (cert : Certificate) : Bool :=
@@ -92,6 +126,40 @@ theorem checkFormulaWitness_sound {p : Program} {c : Catalog} {n : Guide.Node}
   exact ⟨profile,f,s,m,(formulaGuards c n expected)[i],events,hf,hist,
     recorded_reachable (withHistory_sound hist),acts,step,Array.getElem_mem hi,guard,recorded,value⟩
 
+/-- Every physical alternative must contradict the requested outcome. -/
+def refuteFormula (c : Catalog) (n : Guide.Node) (b : Bool) : Bool :=
+  n.conditionFormula.any fun f => (requiredTest f b).any fun t =>
+    let guards := formulaGuards c n b
+    !guards.isEmpty && guards.all fun g => g.site.branch.any fun u =>
+      (u.1 == t.1 && u.2 != t.2) || distinctValues u t
+
+/-- Even an arbitrary VM state cannot match a mapped guard and the requested
+formula outcome at once. This includes every state reachable by legal transitions. -/
+theorem refuteFormula_no_state {c : Catalog} {n : Guide.Node} {b : Bool}
+    (h : refuteFormula c n b = true) {f : Guide.ConditionFormula} (hf : n.conditionFormula = some f)
+    {g : CardSite} (hg : g ∈ formulaGuards c n b) {s : State} {m : Choices}
+    (matched : g.matches s .advance m = true) (events : FormulaEvents)
+    (regs : events.regs = s.regs.filter (·.1.bank == .g)) (value : evalFormula events f = b) : False := by
+  simp only [refuteFormula, hf, Option.any_some, anySome, Bool.and_eq_true,
+    Array.all_eq_true_iff_forall_mem, Bool.or_eq_true, beq_iff_eq, bne_iff_ne] at h
+  obtain ⟨t,ht,_,all⟩ := h
+  obtain ⟨u,hu,conflict⟩ := all g hg
+  simp only [CardSite.matches, Observation.matches, hu, Option.all_some, Bool.and_eq_true, beq_iff_eq] at matched
+  have taken : holdsTest s.regs u := matched.1.1.1.2
+  have needed := requiredTest_sound f events s.regs regs b value t ht
+  exact conflict.elim (fun ne => ne.2 (taken.symm.trans
+    ((congrArg (fun e : Expr => e.eval s.regs != 0) ne.1).trans needed)))
+    (distinctValues_sound s.regs u t taken needed)
+
+theorem refuteFormula_sound {p : Program} {c : Catalog} {n : Guide.Node} {b : Bool}
+    (h : refuteFormula c n b = true) (cert : Certificate) :
+    ¬ checkFormulaWitness p c n b cert = true := by
+  intro accepted
+  obtain ⟨_,f,s,m,g,events,hf,_,_,_,_,hg,matched,recorded,value⟩ :=
+    checkFormulaWitness_sound accepted
+  obtain ⟨_,_,rfl⟩ := Option.map_eq_some.mp recorded
+  exact refuteFormula_no_state h hf hg matched _ rfl value
+
 private def armOutcome (n : Guide.Node) (armId : String) (branch : Option Bool) : Option Bool :=
   match n.conditionMatch with
   | some (.stage matched) => some (armId == matched)
@@ -112,7 +180,8 @@ private def witnessed (p : Program) (c : Catalog) (n : Guide.Node) (expected : B
 def formulaTasks (p : Program) (c : Catalog) (n : Guide.Node) : Array Task := Id.run do
   let some f := n.conditionFormula | return #[]
   let sites := (formulaRefs f).flatMap fun (r,_) => (sitesFor c r.nodeId).toList.map (·.site.cursor)
-  return #[true,false].map fun b => {
+  -- Refuted outcomes never enter Worklist or any subsequent entry pass.
+  return (#[true,false].filter (!refuteFormula c n ·)).map fun b => {
     key := ("formulaWitness",s!"{n.id}/{b}")
     reportKey := ("conditionFormula",n.id)
     plans := (formulaGuards c n b).toList.map fun g => [g.site]
@@ -140,6 +209,9 @@ def formulaFindings (p : Program) (c : Catalog) (n : Guide.Node) (db : Corpus) :
   if let some (bad, outcome) := hits.find? (fun (h, outcome) => evalFormula h.events f != outcome) then
     let line := (p.fetch bad.cursor).map (·.line) |>.getD 0
     return #[row "ERROR" s!"trace {bad.hit.trace} step {bad.hit.start} seen{bad.cursor.scene}:{line} took {outcome}, formula returned {!outcome}" (some bad.hit.stop)]
+  for b in [true,false] do
+    if refuteFormula c n b then
+      return #[row "ERROR" s!"all mapped guards contradict the {b} formula witness" none]
   let mut steps := 0
   for b in [true,false] do
     let some hit := witnessed p c n b db hits | return #[row "EVIDENCE_GAP" s!"no checked {b} witness" none]

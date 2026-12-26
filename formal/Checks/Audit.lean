@@ -976,7 +976,38 @@ private def transferPlansIOTest : IO Unit := do
   assertEq "second-donor" accept true [[second]] input
   assertEq "donor-before-plan" accept true [[second], [later]] input
 
+private def formulaRefutationTest (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
+  let c ← IO.ofExcept (catalog program sections table)
+  for n in sections.flatMap (·.nodes) do
+    if n.conditionFormula.isSome && (formulaTasks program c n).size != 2 then
+      throw (IO.userError s!"refuted a real formula outcome at {n.id}")
+  let flipped := {c.nodes["after_story_0541"]! with conditionFormula := some (.flag 7)}
+  let wrongCount := {c.nodes["after_story_1620"]! with conditionFormula := some (.orbs none none (some 12))}
+  unless (formulaTasks program c flipped).isEmpty &&
+      refuteFormula c wrongCount true && !refuteFormula c wrongCount false &&
+      (formulaFindings program c flipped {}).any (·.status == "ERROR") do
+    throw (IO.userError "incorrect formula refutation or search admission")
+  let n := {(default : Guide.Node) with id := "test", conditionFormula := some (.flag 7)}
+  let arm := {(default : Guide.Node) with id := "arm", scriptPoints := some #[
+    {(default : Guide.ScriptPoint) with scene := "seen0001.ss", line := 2, branch := true}]}
+  let ch := {(default : Guide.Section) with
+    sectionId := "fixture", nodes := #[n,arm],
+    edges := #[⟨"edge",n.id,arm.id,none⟩]}
+  let slot := Slot.mk .g 7
+  for k in [0,1] do
+    let scene := Scene.mk 1 #[] (.flat #[⟨1,.set slot (.lit 1)⟩,
+      ⟨2,.test (.bin .eq (.read slot) (.lit k)) 3⟩, ⟨3,.ret⟩, ⟨4,.ret⟩])
+    let p := Program.mk [scene] #[⟨1,1,.lit 1⟩] ⟨.g,1007⟩ #[] #[]
+    let mapped ← IO.ofExcept (catalog p #[ch] {})
+    let some target := replay p {} [.enter 0,.advance,.advance]
+      | throw (IO.userError "guard fixture failed to replay")
+    let cert : Certificate := {history := [.enter 0,.advance], actions := [.advance], target}
+    unless refuteFormula mapped n true == (k == 0) &&
+        checkFormulaWitness p mapped n true cert == (k == 1) do
+      throw (IO.userError "changing the VM test did not invalidate the refutation")
+
 def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
+  formulaRefutationTest sections table
   localAgreementTest
   hiddenArmsTest
   menuEvidenceTest
