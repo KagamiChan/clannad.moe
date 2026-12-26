@@ -28,6 +28,8 @@ run_cmd do
     ``Clannad.Verify.RouteExclusion.check_sound,
     ``Clannad.Verify.RouteExclusion.certify_sound,
     ``Clannad.Verify.RouteExclusion.certify_disjoint,
+    ``Clannad.FlagBits.binary,
+    ``Clannad.Verify.GuidanceDispatch.check_sound,
     ``Clannad.Verify.EventNecessity.eval_sound,
     ``Clannad.Verify.EventNecessity.checkLive_sound,
     ``Clannad.Verify.EventNecessity.checkExclusion_sound,

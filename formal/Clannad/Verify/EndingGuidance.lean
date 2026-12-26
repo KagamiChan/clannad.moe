@@ -1,4 +1,26 @@
+import Clannad.FreshFlag
 import Clannad.Verify.GuidanceEvidence
+import Clannad.Verify.GuidanceDispatch
+
+namespace Clannad.Verify.RouteGuidance
+
+/-- Bind one physical occurrence without relying on a sampled history. -/
+def directSite (ev : Evidence) (n : Guide.Node) (k : Cursor)
+    (pick : Option Nat := none) : Check Observation := do
+  let card ← one ((sitesFor ev.c n.id).filter (·.site.cursor == k)) s!"binding at {n.id}"
+  unless card.prior.isNone && card.excludedChoices.isEmpty &&
+      (match pick with
+       | some i => card.site.action == some (.choose i)
+       | none => card.site.action.all (· == .advance)) do
+    invalid s!"unexpected action or history at {n.id}"
+  return card.site
+
+def dispatch (ev : Evidence) (k : Cursor) (pick : Option Nat) (flags : List (Nat × Int))
+    (g : GuidanceDispatch.Goal) (ks : List Cursor := []) : Check Unit := do
+  unless GuidanceDispatch.check ev.p k pick (flags.map fun (i,v) => (⟨.f,i⟩,v)) ks g do
+    invalid s!"automatic dispatch failed at {k.scene}:{k.pc} for {pick} with {flags}"
+
+end Clannad.Verify.RouteGuidance
 
 namespace Clannad.Verify.RouteGuidance.EndingGuidance
 
@@ -95,6 +117,32 @@ private def confession (ev : Evidence) : Check String := do
   atSite ev test 3514 4252
   atSite ev good 3514 4270
   steps := steps.push run
+  let start ← pos ev 3507 607
+  for (choice,i) in [(run,0),(walk,1)] do
+    unless (← directSite ev choice start (some i)) == {cursor := start, action := some (.choose i)} do
+      invalid "unexpected May 7 choice scope"
+  let ran : FreshFlag := {
+    index := 313, writer := (· == ⟨3507,249⟩), jumps := true
+    terminal := fun k => (k.scene == 3507 && k.pc > 249) ||
+      (3508 ≤ k.scene && k.scene ≤ 3514) || k.scene == 444
+    helper := fun sc => [9078,9079,9999].contains sc }
+  unless ran.check ev.p && !ran.terminal start && !ran.helper start.scene &&
+      FlagBits.audit (fun k => k.bank == .f && [308,309,310,312].contains k.index) ev.p do
+    invalid "invalid May 7 flag domain"
+  let fail ← directSite ev bad (← pos ev 444 164)
+  let pass ← directSite ev test (← pos ev 3514 4252)
+  -- These five flags identify the Fujibayashi card at the shared title return.
+  let scope := [314,512,513,307,321].map fun k => (k,(0 : Int))
+  -- Independently certify physical failure without any presentation assumptions.
+  let physical : Observation := {cursor := fail.cursor}
+  for k in [313,308,309,310,312] do
+    let answer := if k == 313 then 1 else 0
+    dispatch ev start (some answer) [(k,0)] {dst := physical, avoid := some pass.cursor}
+  dispatch ev start (some 1) ((313,0)::scope) {dst := fail, avoid := some pass.cursor}
+  for mask in [:16] do
+    let bits := [308,309,310,312].enum.map fun (i,k) => (k,truth (mask.testBit i))
+    let (dst,other) := if mask == 15 then (pass,fail) else (fail,pass)
+    dispatch ev start (some 0) (if mask == 15 then bits else bits ++ scope) {dst, avoid := some other.cursor}
   required ev (steps.map (·.id)) good none #[[308,309,310,312,313]]
   witness ev #[walk.id] #[bad.id]
   witness ev #[run.id] #[bad.id]
@@ -171,15 +219,29 @@ private def cat (ev : Evidence) : Check String := do
   let some (.not (.flag 31)) := unclaimed.conditionFormula | invalid "missing Misae orb guard"
   let orb ← child c (← branch c unclaimed true)
   atSite ev orb 2511 1773
-  required ev #[first.id,second.id,talk.id,help.id] orb none #[[630,631,632,634]]
+  let dst ← directSite ev visit (← pos ev 7500 626)
   let arrivals := adjacent c recap true
-  for (scene,line,index) in [(4420,427,0),(420,115,1),(7100,56,0),(7100,270,1)] do
+  unless arrivals.size == 4 do invalid "unexpected approach to Misae's room"
+  let mut approaches := #[]
+  -- The submenus return to April 20 immediately after the corresponding call.
+  for (scene,line,index,caller,flags) in
+      [(4420,427,0,some 24,[(410,(0 : Int))]),(420,115,1,none,[]),
+       (7100,56,0,some 43,[(610,0)]),(7100,270,1,some 43,[(610,0)])] do
     let opt ← role ev "option" scene line (some index)
     unless arrivals.any (·.id == opt.id) do invalid s!"missing approach from {opt.id}"
+    let start ← pos ev scene line
+    unless (← directSite ev opt start (some index)) == {cursor := start, action := some (.choose index)} do
+      invalid s!"unexpected approach scope at {opt.id}"
+    if let some pc := caller then
+      unless (ev.p.fetch ⟨420,pc⟩).map Instr.op == some (.call scene 0) do invalid "wrong April 20 call"
+    dispatch ev start (some index) ((632,1)::flags) {dst}
+      (caller.toList.map fun pc => ⟨420,pc+1⟩)
+    approaches := approaches.push (scene,line,opt)
+  required ev #[first.id,second.id,talk.id,help.id] orb none #[[630,631,632,634]]
+  for (scene,line,opt) in approaches do
     let prefixes ← states ev scene line
     let some cp := prefixes.find? (fun cp => flag cp.path.state 632) | gap s!"no eligible approach from {opt.id}"
     let _ ← reach ev (← choose ev cp opt) visit
-  unless arrivals.size == 4 do invalid "unexpected approach to Misae's room"
   return "checked the three hallway conversations, all four April 20 approaches and the guarded orb award"
 
 /-- The embrace removes the April 25 call. In this branch only the two
@@ -190,7 +252,6 @@ private def hallway (ev : Evidence) : Check String := do
   let embrace ← optionAt ev menu 1
   let fork ← role ev "selection" 6426 542
   let ask ← optionAt ev fork 1
-  required ev #[embrace.id] fork none #[[136]]
   let ex ← one (menu.endingExclusions.getD #[]) "embrace exclusion"
   let other ← one (fork.endingExclusions.getD #[]) "hallway exclusion"
   unless ex.choiceId == some embrace.id && other.choiceId == some ask.id &&
@@ -221,17 +282,47 @@ private def hallway (ev : Evidence) : Check String := do
   let stayed ← branch c guardCard true
   unless (← earlier c stayed).id == (← sibling c embrace).id && stayed.includesSkipped == some true do
     invalid "the April 25 branch must also admit a skipped embrace question"
+  let left ← sibling c ask
+  let nagisa ← child c left
+  let fuko ← child c ask
+  atSite ev nagisa 6426 562
+  atSite ev fuko 6444 470
+  dispatch ev (← pos ev 6425 668) none [(136,1)] {dst := ← directSite ev skipped (← pos ev 6426 10)}
+  let prompt ← pos ev 6426 542
+  for (choice,i) in [(left,0),(ask,1)] do
+    unless (← directSite ev choice prompt (some i)) == {cursor := prompt, action := some (.choose i)} do
+      invalid "unexpected hallway choice scope"
+  let turn ← directSite ev nagisa (← pos ev 6426 562)
+  dispatch ev prompt (some 0) [] {dst := {cursor := turn.cursor}}
+  dispatch ev prompt (some 0) [(128,1)] {dst := turn}
+  dispatch ev prompt (some 1) [] {dst := ← directSite ev fuko (← pos ev 6444 470)}
+  let lost ← directSite ev loss (← pos ev 1517 261)
+  let won ← directSite ev good (← pos ev 1518 1106)
+  for dst in [lost,won] do
+    unless (ev.p.fetch dst.cursor).map Instr.op == some .returnmenu do invalid "missing ending return"
+  -- F145 latches failure. F146 distinguishes the special card at the same return.
+  let finish ← pos ev 1517 200
+  let latch : FreshFlag := {
+    index := 145, writer := (· == ⟨1517,75⟩), jumps := true
+    terminal := fun k => (k.scene == 1517 && k.pc > 75) || k.scene == 1518
+    helper := fun sc => [9600,9999].contains sc }
+  unless latch.check ev.p && !latch.terminal finish && !latch.helper finish.scene do
+    invalid "invalid hallway failure latch"
+  for count in [0,1,2] do
+    for (a,b) in [(0,0),(1,0),(0,1),(1,1)] do
+      let flags : List (Nat × Int) := [(136,1),(126,count),(144,a),(147,b)]
+      if count == 0 || a == 1 || b == 1 then
+        dispatch ev finish none flags {dst := lost}
+      else
+        dispatch ev finish none ((145,0)::flags) {dst := {cursor := won.cursor}}
+        dispatch ev finish none ((145,0)::(146,0)::flags) {dst := won}
+  required ev #[embrace.id] fork none #[[136]]
   let mut skips := 0
   for cp in ← states ev 6425 668 do
     if picked c cp embrace then
       let _ ← reach ev cp.path.state skipped
       skips := skips + 1
   unless skips > 0 do gap "no April 25 history following the embrace"
-  let left ← sibling c ask
-  let nagisa ← child c left
-  let fuko ← child c ask
-  atSite ev nagisa 6426 562
-  atSite ev fuko 6444 470
   for cp in ← states ev 6426 542 do
     let _ ← reach ev (← choose ev cp left) nagisa
     let _ ← reach ev (← choose ev cp ask) fuko

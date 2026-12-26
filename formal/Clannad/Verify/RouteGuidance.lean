@@ -142,6 +142,45 @@ private def checkArms (ev : Evidence) (yes no via decline manual auto target : G
       unless seen do gap s!"no reachable guard state for {arm.id} at {site.site.cursor.scene}:{site.site.cursor.pc}"
   return total
 
+/-- Both physical prompts share the same two options. The second test's
+negative arm needs F213 = 0, which follows from binary writes and F213 ≠ 1. -/
+private def certifyArms (ev : Evidence) (yes no via decline manual auto target : Guide.Node) :
+    Check Unit := do
+  let stayed ← child ev.c decline
+  let dst ← directSite ev target ⟨7500,293⟩
+  let stay ← directSite ev stayed ⟨422,0⟩
+  unless FlagBits.audit (fun k => k.bank == .f && [410,213].contains k.index) ev.p do
+    invalid "nonbinary entry scope"
+  for (n,size) in [(yes,2),(no,1),(via,2),(decline,2),(manual,2),(auto,1),(target,1),(stayed,1)] do
+    unless (sitesFor ev.c n.id).size == size do invalid s!"wrong occurrence count for {n.id}"
+  let bit := fun i => Expr.bin .eq (.read ⟨.f,i⟩) (.lit 1)
+  for (pc,active) in [(192,true),(204,true),(204,false)] do
+    let k : Cursor := ⟨421,pc⟩
+    let arm ← directSite ev (if active then yes else no) k
+    let expr := if pc == 192 then Expr.bin .and (bit 500) (bit 501) else bit 213
+    let scope := if pc == 192 then
+        (Expr.bin .and (.bin .ne expr (.lit 0)) (.bin .eq (bit 410) (.lit 0)),true)
+      else (bit 410,false)
+    unless arm == {cursor := k, branch := some (expr,active), scope := some scope} &&
+        (ev.p.fetch k).any (fun ins => match ins.op with
+          | .test e _ => e == expr
+          | _ => false) do invalid "incorrect entry guard"
+    if active then
+      let menu : Cursor := ⟨421,pc+3⟩
+      let take ← directSite ev via menu (some 1)
+      let skip ← directSite ev decline menu (some 0)
+      unless skip == {take with action := some (.choose 0)} &&
+          take == {cursor := menu, action := some (.choose 1), scope := some (bit 410,false)} do
+        invalid "incorrect entry answers"
+      let flags : List (Nat × Int) := if pc == 192 then [(500,1),(501,1)] else [(213,1)]
+      dispatch ev k none ((410,0)::flags) {dst := take, action := .choose 1, avoid := some dst.cursor}
+      let jump ← directSite ev manual ⟨421,pc+9⟩
+      dispatch ev menu (some 1) [(410,0)] {dst, via := some jump}
+      dispatch ev menu (some 0) [(410,0)] {dst := stay, avoid := some dst.cursor}
+    else
+      let jump ← directSite ev auto ⟨421,217⟩
+      dispatch ev k none [(410,0),(213,0)] {dst, via := some jump}
+
 private def conditionalEntry (ev : Evidence) (owner : Guide.Node) (viaRef : Guide.Ref) : Check String := do
   let c := ev.c
   let trigger ← one ((adjacent c owner).filter fun n => !(enters n).isEmpty) "route trigger"
@@ -175,8 +214,6 @@ private def conditionalEntry (ev : Evidence) (owner : Guide.Node) (viaRef : Guid
     alternatives := alternatives.push route
   unless alternatives.size == 2 && alternatives[0]! != alternatives[1]! do
     invalid "expected two distinct alternative routes"
-  for f in formulaFindings ev.p c condition ev.db do
-    unless f.status == "PASS" do throw (f.status, f.message)
   let manual ← child c via
   let auto ← child c no
   for n in [manual, auto] do
@@ -184,6 +221,9 @@ private def conditionalEntry (ev : Evidence) (owner : Guide.Node) (viaRef : Guid
     let dest ← resolve c jump.target
     unless jump.kind == .transition && dest.id == target.id && enters n == #[key] do
       invalid s!"{n.id} does not commit to {key}"
+  certifyArms ev yes no via decline manual auto target
+  for f in formulaFindings ev.p c condition ev.db do
+    unless f.status == "PASS" do throw (f.status, f.message)
   required ev #[trigger.id] target
   witness ev #[trigger.id, no.id, auto.id] #[target.id] #[via.id, decline.id]
   witness ev #[trigger.id, yes.id, via.id, manual.id] #[target.id]
