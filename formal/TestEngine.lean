@@ -1261,6 +1261,32 @@ private def promptAnchorTests (table : Guide.Menus) : Test Unit := do
     expect ((Verify.promptFindings mutant focus {}).any fun r => r.status == "ERROR" && r.message.startsWith msg)
       s!"prompt mutant {sid}:{pc}"
 
+private def exitTests (c : Verify.Catalog) (book : Array Guide.Section) : Test Unit := do
+  -- The final-report audit takes no corpus or replay proofs.
+  let audit := fun p sections => Verify.exitExclusionFindings p (Solver.buildGraph p #[]) c sections
+  let exits := (book.flatMap Verify.badgeClaims).filter (·.badge.effect == "exit")
+  expect (exits.size == 163 && (audit program book).isEmpty) "route exit coverage"
+  let focus := fun id => book.filterMap fun ch =>
+    if ch.nodes.any (·.id == id) then some {ch with nodes := ch.nodes.map fun n =>
+      if n.id == id then n else {n with routeBadges := #[]}} else none
+  let rejects := fun p sections key => (audit p sections).any fun row =>
+    row.id == key && row.status == "ERROR" && row.kind == "exitExclusion"
+  -- A real Kotomi entry cannot be declared an exit.
+  let reversed := (focus "apr18_0400").map fun ch => {ch with nodes := ch.nodes.map fun n =>
+    if n.id == "apr18_0400" then {n with routeBadges := #[⟨"left","exit","kotomi"⟩]} else n}
+  expect (rejects program reversed "apr18_0400:exit:kotomi") "inverted Kotomi exit"
+  -- Redirect a school answer and an AFTER STORY answer. Also corrupt
+  -- the forced menu index that keeps the sisters' routes closed days later.
+  for (sid,pc,op,id,route) in [
+      (4418,183,Op.jump 4800 104,"apr18_0410","kotomi"),
+      (6800,4468,.jump 6802 1989,"after_story_0800","naoyuki"),
+      (3422,286,.set ⟨.f,1089⟩ (.lit 1),"apr15_0040","kyou")] do
+    let some sc := program.findScene? sid | throw "missing exit scene"
+    let code := sc.code.set! pc {sc.code[pc]! with op}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sid then {sc with stream := .flat code} else s}
+    expect (rejects mutant (focus id) s!"{id}:exit:{route}") s!"exit bypass {sid}:{pc}"
+
 private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
   expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"
   let mut refs := 0
@@ -1285,6 +1311,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   let c ← Verify.catalog program sections table
   deadlineTests c sections
   promptAnchorTests table
+  exitTests c sections
   castDispatchTests c table
   guidanceDispatchTests c sections table
   eventGrantTests c

@@ -258,6 +258,8 @@ structure Query where
   keys : List Nat := []
   prior : Option Observation := none
   skipped : Bool := false
+  /-- Optional physical answers that also trigger the obligation. -/
+  triggers : List (Cursor × Nat) := []
 
 def atStep (steps : Array MenuStep) (n : Nat) := steps[n]?.getD #[]
 
@@ -265,7 +267,9 @@ def Picked (os : MenuStep) (s : State) (i : Nat) :=
   ∃ o ∈ os, o.action = some (.choose i) ∧ o.matches s (.choose i) = true
 
 def Visited (q : Query) (xs : History) :=
-  ∃ s i, (s,i) ∈ xs ∧ ∃ o ∈ atStep q.steps 0, ({o with action := none} : Observation).matches s (.choose i) = true
+  ∃ s i, (s,i) ∈ xs ∧
+    ((∃ o ∈ atStep q.steps 0, ({o with action := none} : Observation).matches s (.choose i) = true) ∨
+      (s.cursor.getD default,i) ∈ q.triggers)
 
 def Avoids (q : Query) (xs : History) := ∀ s i, (s,i) ∈ xs → ¬Picked q.bypass s i
 
@@ -279,8 +283,8 @@ inductive Ordered (steps : Array MenuStep) : History → Nat → Prop where
 private def certain (q : Query) (f : Frame) (pos : Cursor) (i : Nat) (o : Observation) :=
   o.action == some (.choose i) && inScope q.keys f pos false o
 
-private def visit (q : Query) (f : Frame) (pos : Cursor) :=
-  f.visited || (atStep q.steps 0).any (inScope q.keys f pos true)
+private def visit (q : Query) (f : Frame) (pos : Cursor) (i : Nat) :=
+  f.visited || ((atStep q.steps 0).any (inScope q.keys f pos true) || q.triggers.contains (pos,i))
 
 private def count (q : Query) (f : Frame) (pos : Cursor) (i : Nat) :=
   if (atStep q.steps f.matched).any (certain q f pos i) then f.matched+1 else f.matched
@@ -297,7 +301,7 @@ private def pick (q : Query) (f : Frame) (pos : Cursor) (pc : Nat) (k : Slot) (i
   if q.bypass.any (certain q f pos i) || count q f pos i == q.steps.size then none
   else some {f with
     pc, regs := write q.keys f.regs k (some i),
-    matched := count q f pos i, visited := visit q f pos, ready := updatePrior q f pos i}
+    matched := count q f pos i, visited := visit q f pos i, ready := updatePrior q f pos i}
 
 private def successors (q : Query) (f : Frame) (pos : Cursor) (pc dst : Nat) (o : Op) :
     List Frame :=
@@ -356,10 +360,14 @@ def candidate (p : Program) (g : Graph) (goals : Array Nat) (q : Query) (live : 
 private def covered (live : Array Bool) (fs : Frames) (f : Frame) :=
   !active live f || fs.contains f
 
+def checkFrames (p : Program) (g : Graph) (goals : Array Nat) (q : Query)
+    (live : Array Bool) (fs : Frames) :=
+  (roots p g q).all (covered live fs) &&
+    fs.toList.all fun f => safe q goals f && (expand g q f).all (covered live fs)
+
 def checkExclusion (p : Program) (g : Graph) (goals : Array Nat) (q : Query)
     (live : Array Bool) (fs : Frames) :=
-  checkLive p g goals live && (roots p g q).all (covered live fs) &&
-    fs.toList.all fun f => safe q goals f && (expand g q f).all (covered live fs)
+  checkLive p g goals live && checkFrames p g goals q live fs
 
 variable {q : Query} {f : Frame} {xs : History} {fs : Frames}
 
@@ -416,18 +424,22 @@ private theorem picked (m : Models g q f xs s) (pos : s.cursor = some c)
   exact ⟨b,a⟩
 
 private theorem visited (m : Models g q f xs s) (pos : s.cursor = some c)
-    {i : Nat} (h : Visited q ((s,i)::xs)) : visit q f c = true := by
-  obtain ⟨u,j,mem,o,member,hit⟩ := h
+    {i : Nat} (h : Visited q ((s,i)::xs)) : visit q f c i = true := by
+  obtain ⟨u,j,mem,trigger⟩ := h
   rw [visit,Bool.or_eq_true]
   rcases List.mem_cons.mp mem with eq | past
   · obtain ⟨rfl,rfl⟩ := Prod.mk.inj eq
+    right
+    rw [Bool.or_eq_true]
+    rcases trigger with ⟨o,member,hit⟩ | h
+    case inr => exact .inr (by simpa [pos] using h)
     simp only [Observation.matches,Bool.and_eq_true,pos,beq_iff_eq,Option.some.injEq] at hit
     obtain ⟨⟨⟨⟨loc,_⟩,_⟩,br⟩,sc⟩ := hit
-    right
+    left
     exact Array.any_eq_true'.mpr ⟨o,member,by
       simp only [inScope,Bool.and_eq_true,beq_iff_eq]
       exact ⟨⟨loc.symm,(bounds m o.scope).2 sc⟩,(bounds m o.branch).2 br⟩⟩
-  exact .inl (m.2.2.2.2.1 ⟨u,j,past,o,member,hit⟩)
+  exact .inl (m.2.2.2.2.1 ⟨u,j,past,trigger⟩)
 
 private theorem prior_ok (m : Models g q f xs s) (pos : s.cursor = some c)
     {i : Nat} (ok : updatePrior q f c i = true) : Last q ((s,i)::xs) := by
@@ -563,7 +575,7 @@ private theorem init {e : Entry} (entry : e ∈ p.entries) (r : Store) (names : 
 private theorem invariant {u : State} (ok : checkExclusion p g goals q live fs = true)
     (run : Run p u xs s) (start : Inv g q live fs [] u) (avoid : Avoids q xs) :
     Inv g q live fs xs s := by
-  simp only [checkExclusion,Bool.and_eq_true,List.all_eq_true,Std.HashSet.mem_toList] at ok
+  simp only [checkExclusion,checkFrames,← Bool.and_assoc,Bool.and_eq_true,List.all_eq_true,Std.HashSet.mem_toList] at ok
   induction run with
   | nil => exact start
   | @snoc ys v w act _ inside step stay ih =>
@@ -589,7 +601,7 @@ theorem checkExclusion_sound (ok : checkExclusion p g goals q live fs = true) :
     Necessary p g goals q := by
   intro e entry r names ys u d run pos goal avoid visit
   have cert := ok
-  simp only [checkExclusion,Bool.and_eq_true,List.all_eq_true,Std.HashSet.mem_toList] at cert
+  simp only [checkExclusion,checkFrames,← Bool.and_assoc,Bool.and_eq_true,List.all_eq_true,Std.HashSet.mem_toList] at cert
   rcases invariant ok run (init entry r names cert.1.2) avoid with dead | done | ⟨z,mem,m⟩
   · have on := Array.all_eq_true_iff_forall_mem.mp (Bool.and_eq_true_iff.mp cert.1.1).1 _ goal
     simp [dead.1 d pos] at on
@@ -685,7 +697,7 @@ theorem check_sound {catalog : Catalog} {choices : Array Guide.GroupChoice} {eve
     (conditional = true → Visited q xs) → Ordered q.steps xs q.steps.size := by
   unfold check at ok
   obtain ⟨_,_,cert⟩ := accepted ok
-  have mem := goal_mem (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp cert).1).1 goal
+  have mem := goal_mem (Bool.and_eq_true_iff.mp cert).1 goal
   exact requiresSequence_sound ok e entry r names run pos mem
     (by rintro _ _ _ ⟨o,mem,_⟩; change o ∈ (#[] : MenuStep) at mem; simp at mem)
 
