@@ -1,6 +1,7 @@
 import Clannad.BigStep
 import Clannad.AutoDag
 import Clannad.CounterLoop
+import Clannad.MenuCycles
 import Steam.Opportunities
 import Steam.Diagram
 import Clannad
@@ -24,6 +25,9 @@ run_cmd do
     ``Clannad.BigStep.leaf_write,
     ``Clannad.Solver.FastStore.read_write,
     ``Clannad.AutoDag.automatic_total_or_stuck,
+    ``Clannad.KleeneLoop.MenuCycles.classified,
+    ``Clannad.KleeneLoop.MenuCycles.initialized,
+    ``Clannad.KleeneLoop.MenuCycles.no_return,
     ``Clannad.KleeneLoop.first_return_decomposition,
     ``Clannad.KleeneLoop.Scene1003.reduced_paths,
     ``Clannad.KleeneLoop.Scene1003.can_repeat,

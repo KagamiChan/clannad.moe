@@ -1,4 +1,5 @@
 import Clannad.AutoDag
+import Clannad.MenuCycles
 import Clannad.Hidden
 import Clannad.Locale
 import Clannad.Verify.Formula
@@ -970,6 +971,19 @@ def menuLoopFindings (p : Program) (c : Catalog) (book : Array Guide.Section) (t
   let entries := byMenu.toList.toArray.qsort fun a b =>
     a.1.scene < b.1.scene || (a.1.scene == b.1.scene && a.1.pc < b.1.pc)
   let mut rows := #[]
+  -- Check the whole feedback inventory, including components with intervening
+  -- menus that directLoopSites cannot see. Keep independent retry evidence below.
+  let regions := KleeneLoop.MenuCycles.regions
+  if regions.any (fun r => (p.findScene? r.site.scene).isSome) then
+    for r in regions do
+      if sectionId.isSome && !menus.any (·.cursor == r.site) then continue
+      unless KleeneLoop.MenuCycles.certify p r do
+        rows := rows.push (finding "menuLoop" s!"{r.site.scene}@{r.site.pc}" "ERROR"
+          "VM loop violates its feedback rank, progress writes or retry protocol" none)
+    for (menu,_) in entries do
+      unless regions.any (·.site == menu) do
+        rows := rows.push (finding "menuLoop" s!"{menu.scene}@{menu.pc}" "ERROR"
+          "direct retry has no certified feedback region" none)
   let loops := Std.HashSet.ofList (sites.toList.map fun s => (s.menu,s.index))
   let chapters := book.filter fun ch => sectionId.all (· == ch.sectionId)
   rows := rows ++ MenuContinuations.findings p c chapters table db parents loops
