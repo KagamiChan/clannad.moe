@@ -196,7 +196,7 @@ private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (cor
         let evidence := conditionEvidence p c ch n ref choices lookup
         rows := rows.push (result "conditionRef" n.id (evidence.map (·.steps)))
   let some g := graph | return rows
-  -- Fail closed when an in-scope binary choice card cannot be certified against
+  -- Fail closed when an in-scope choice history cannot be certified against
   -- the VM, while preserving concrete corpus contradictions and witness gaps.
   let mut failures : Std.HashSet String := {}
   for n in ch.nodes do

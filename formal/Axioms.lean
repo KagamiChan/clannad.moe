@@ -40,6 +40,7 @@ run_cmd do
     ``Clannad.Verify.EventNecessity.monitor_sound,
     ``Clannad.Verify.ChoiceHistory.check_sound,
     ``Clannad.Verify.ChoiceHistory.certify_sound,
+    ``Clannad.Verify.ChoiceHistory.certifySchool_sound,
     ``Clannad.Verify.RouteExclusion.check_sound,
     ``Clannad.Verify.RouteExclusion.certify_sound,
     ``Clannad.Verify.RouteExclusion.certify_disjoint,
