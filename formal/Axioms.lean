@@ -73,6 +73,7 @@ run_cmd do
     ``Clannad.Verify.MenuPartition.aligned_sound,
     ``Clannad.Verify.SkipCut.check_sound,
     ``Clannad.Verify.SkipCut.checkSites_sound,
+    ``Clannad.Verify.SkipCut.checkArms_sound,
     ``Clannad.Verify.checkSkippedOnlyWitness_sound,
     ``Clannad.Verify.checkSkipBypassWitness_sound,
     ``Clannad.Verify.checkSkipEntranceWitness_sound,

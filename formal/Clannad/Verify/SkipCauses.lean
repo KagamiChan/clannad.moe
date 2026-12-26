@@ -520,7 +520,14 @@ private def collectBranches (c : Catalog) (book : Array Guide.Section) :
 private def certifiedEntrance (p : Program) (c : Catalog) (menuId : String)
     (cause : Guide.SkipCause) : Bool :=
   let targets := (sitesFor c menuId).toList
-  match cause.entrances.toList with
+  if SkipCut.requiresArm targets then
+    let groups := cause.entrances.toList.map fun e => (sitesFor c e.ref.nodeId).toList.map (·.site)
+    let shape := match groups with
+      | [sites] => !sites.isEmpty
+      | [[x],[y]] => x.cursor == y.cursor && x.branch != y.branch
+      | _ => false
+    shape && cause.entrances.all (·.kind == .observed) && SkipCut.checkArms p groups.flatten targets
+  else match cause.entrances.toList with
   | [e] => if e.kind == .picked then
       SkipCut.checkSites p (sitesFor c e.ref.nodeId).toList targets
     else !SkipCut.required targets
@@ -587,7 +594,7 @@ def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.
     | .ok () =>
       unless certifiedEntrance p c menuId cause do
         rows := rows.push (finding "skipCause" menuId "ERROR"
-          "cannot certify that every VM path to this menu requires its declared choice" none)
+          "cannot certify that every VM path to this menu requires a declared entrance observation" none)
         continue
       if let some err := scan.menuVisitError[menuId]? then
         rows := rows.push (finding "skipCause" menuId "ERROR" err none)
