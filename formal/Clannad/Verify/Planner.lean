@@ -1,3 +1,4 @@
+import Clannad.PlannerResume
 import Clannad.PlannerTarget
 import Clannad.RouteExclusion
 import Clannad.RouteDeadline
@@ -392,6 +393,58 @@ private def associations (g : Export) : Array Fork := Id.run do
         for target in alt.targets do
           result := result.push ⟨menu.getD "?",choice,goal,alt.choice,target⟩
   return result
+
+/-- Check the two named answers at the same physical question. The
+exported binding itself is checked separately by evalForkMenu. -/
+private def paired (p : Program) (c : Catalog) (m : Guide.Menu) (f : Fork) : Bool := Id.run do
+  unless m.role == "live-choice" && m.parentId == f.menu do return false
+  let .ok pos := sceneId m.scene >>= (atLine p · m.menuLine) | return false
+  let some (.menu _ opts) := (p.fetch pos).map Instr.op | return false
+  let some i := (m.choices.find? (·.nodeId == some f.choice)).map (·.index) | return false
+  let some j := (m.choices.find? (·.nodeId == some f.other)).map (·.index) | return false
+  let bound := fun id k => (sitesFor c id).any fun z =>
+    z.site.cursor == pos && z.site.action == some (.choose k)
+  return i != j && opts.size == m.choices.size &&
+    m.choices.toList.enum.all (fun (k,o) => o.index == k) && bound f.choice i && bound f.other j
+
+/-- Contradictions only. Neither a failed exclusion search nor a successful
+negative certificate supplies the concrete evidence required by the report.
+Merge these diagnostics last so replay errors retain their trace details. -/
+def auditPrefixes (p : Program) (c : Catalog) (table : Guide.Menus)
+    (resumes : Array Resume) (claims : Array Fork) : Results := Id.run do
+  let mut out : Results := {}
+  if resumes.isEmpty && claims.isEmpty then return out
+  let graph := Solver.buildGraph p #[]
+  let picks := answers table
+  for r in resumes do
+    let bound := r.current.all fun (key,value) =>
+      let sites := sitesFor c (value.getD key)
+      value.all (fun id => picks[id]? == some (key,id)) && !sites.isEmpty &&
+        sites.all fun z => match (p.fetch z.site.cursor).map Instr.op,z.site.action,value with
+        | some (.menu _ opts),some (.choose i),some _ => i < opts.size
+        | some (.menu ..),none,none => true
+        | _,_,_ => false
+    let impossible := bound && PlannerResume.excludes p graph c r.start r.current
+    if r.accepted && impossible then
+      out := record out (resumeId r) false "declared history is excluded at the scoped start"
+    else if !r.accepted && !r.current.isEmpty && r.school.isEmpty && !impossible then
+      out := record out (resumeId r) false "rejected history lacks a VM exclusion certificate"
+  let mut checked : Std.HashMap (String × String) Bool := {}
+  for f in claims do
+    unless table.bindings.any (paired p c · f) do
+      out := record out f.id false "fork requires distinct answers at one live VM menu"
+      continue
+    for (src,dst) in [(f.choice,f.goal),(f.other,f.target)] do
+      let targets := sitesFor c dst
+      if targets.isEmpty then continue
+      if targets.any (fun z => (p.fetch z.site.cursor).isNone) then
+        out := record out f.id false s!"missing VM target for {dst}"
+        continue
+      unless checked.contains (src,dst) do
+        checked := checked.insert (src,dst) (RouteExclusion.certify p graph c src #[dst])
+      if checked[(src,dst)]! then
+        out := record out f.id false s!"VM excludes {dst} after {src} in the same run"
+  return out
 
 structure BaseSuggestions where
   nextSeq : Std.HashMap (Nat × Cursor × Action) Nat := {}
@@ -2248,7 +2301,7 @@ private def evalForksPure (prep : PreparedCorpus) (g : Export) (claims : Array F
   let tapes := mergeSuggestions extra prep.baseSuggestions goals
   for group in groupForkMenus prep.table claims do
     out := mergeResults out (evalForkGroup prep.program prep.catalog g prep.clearAwards extra prep.db tapes group)
-  return out
+  return mergeResults out (auditPrefixes prep.program prep.catalog prep.table #[] claims)
 
 private def evalForksIO (prep : PreparedCorpus) (g : Export) (claims : Array Fork) : IO Results := do
   let mut out : Results := {}
@@ -2268,7 +2321,7 @@ private def evalForksIO (prep : PreparedCorpus) (g : Export) (claims : Array For
       evalForkGroup prep.program prep.catalog g prep.clearAwards extra prep.db tapes group)
   for task in forkTasks do
     out := mergeResults out (← IO.wait task >>= IO.ofExcept)
-  return out
+  return mergeResults out (auditPrefixes prep.program prep.catalog prep.table #[] claims)
 
 /-- Each bit is one possible answer to one question, including the skipped
 answer. Joining histories by union forgets correlations and ignoring persistent
@@ -2508,7 +2561,7 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all
     let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
     let out := mergeResults baseOut
       (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
-    return sortFindings out
+    return sortFindings (mergeResults out (auditPrefixes prep.program prep.catalog prep.table g.resumes #[]))
   | .fork id =>
     let claims := (associations g).filter (·.id == id)
     return sortFindings (evalForksPure prep g claims)
@@ -2520,7 +2573,7 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all
     out := mergeResults out
       (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
     out := evalEndingSummaries prep.book g nodes endings out
-    return sortFindings out
+    return sortFindings (mergeResults out (auditPrefixes prep.program prep.catalog prep.table g.resumes #[]))
   | .all =>
     let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
     let mut out := mergeResults baseOut (evalAwardsFiltered prep nodes (eventFlagMap g) none)
@@ -2530,7 +2583,7 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all
     out := mergeResults out (evalTargets prep g none)
     out := mergeResults out (deadlineFindings prep.program prep.catalog prep.book nodes prep.db g.roots.school)
     out := evalEndingSummaries prep.book g nodes endings out
-    return sortFindings out
+    return sortFindings (mergeResults out (auditPrefixes prep.program prep.catalog prep.table g.resumes #[]))
 
 private def collectTargetIds (book : Array Guide.Section) (g : Export) : Array String := Id.run do
   let mut ids : Array String := #[]
@@ -2577,7 +2630,7 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
     let mut out := baseOut
     for task in obsTasks do
       out := mergeResults out (← IO.wait task >>= IO.ofExcept)
-    return sortFindings out
+    return sortFindings (mergeResults out (auditPrefixes prep.program prep.catalog prep.table g.resumes #[]))
   | .fork id =>
     let claims := (associations g).filter (·.id == id)
     return sortFindings (← evalForksIO prep g claims)
@@ -2609,7 +2662,7 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
       out := mergeResults out (← IO.wait task >>= IO.ofExcept)
     out := mergeResults out (← IO.wait deadlineTask >>= IO.ofExcept)
     out := evalEndingSummaries prep.book g nodes endings out
-    return sortFindings out
+    return sortFindings (mergeResults out (auditPrefixes prep.program prep.catalog prep.table g.resumes #[]))
 
 structure ComparePhase1 where
   program : Program
@@ -2696,7 +2749,10 @@ def advanceComparePhase2 (ph1 : ComparePhase1) : IO ComparePhase2 := do
       IO.asTask (IO.lazyPure fun _ =>
         evalForkGroup ph1.program ph1.catalog ph1.exportData ph1.clearAwards extra ph1.db tapes group)
   let deadlineTask ← IO.asTask (IO.lazyPure fun _ => deadlineFindings ph1.program ph1.catalog ph1.book ph1.nodes ph1.db ph1.exportData.roots.school)
-  return ⟨ph1.book, ph1.exportData, ph1.nodes, ph1.baseOut, ph1.claims, ph1.obsTasks, awardEvalTask, deadlineTask, forkTasks, ph1.targetTasks⟩
+  let audit ← IO.asTask (IO.lazyPure fun _ =>
+    auditPrefixes ph1.program ph1.catalog ph1.table ph1.exportData.resumes ph1.claims)
+  return ⟨ph1.book, ph1.exportData, ph1.nodes, ph1.baseOut, ph1.claims, ph1.obsTasks, awardEvalTask,
+    deadlineTask, forkTasks.push audit, ph1.targetTasks⟩
 
 /-- Join all remaining planner leaf tasks on the main thread and assemble sorted findings. -/
 def joinCompare (ph2 : ComparePhase2) : IO (Array Finding) := do
