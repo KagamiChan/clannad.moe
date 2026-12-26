@@ -605,346 +605,93 @@ theorem testBit_empty (i : Nat) : empty.testBit i = false := by
   repeat (split; · exact u64TestBit_zero _ (by omega))
   simp
 
+private theorem testBit_extra (n k : Nat) : (n != 0 && n.testBit k) = n.testBit k := by
+  by_cases h : n = 0 <;> simp [h]
+
+/-- A word operation and the unbounded tail implement the same point update.
+Only a read in the written word needs the word law. -/
+private theorem testBit_write (m : RegMask) (i j : Nat) (v : Bool)
+    (word : UInt64 → Nat → UInt64) (tail : RegMask)
+    (hw : ∀ w a b, a < 64 → b < 64 →
+      u64TestBit (word w a) b = if a = b then v else u64TestBit w b)
+    (ht : 384 ≤ i → tail.testBit j = if i = j then v else m.testBit j) :
+    testBit (if i < 64 then { m with w0 := word m.w0 i }
+      else if i < 128 then { m with w1 := word m.w1 (i - 64) }
+      else if i < 192 then { m with w2 := word m.w2 (i - 128) }
+      else if i < 256 then { m with w3 := word m.w3 (i - 192) }
+      else if i < 320 then { m with w4 := word m.w4 (i - 256) }
+      else if i < 384 then { m with w5 := word m.w5 (i - 320) }
+      else tail) j = if i = j then v else m.testBit j := by
+  iterate 6 (split; rotate_left)
+  · exact ht (by omega)
+  all_goals unfold testBit
+  all_goals by_cases eq : i = j <;> simp only [eq, ↓reduceIte]
+  all_goals try (subst j; simp only [*, ↓reduceIte])
+  all_goals repeat' first | (with_reducible rfl) | (apply ite_congr rfl <;> intro)
+  all_goals rw [hw _ _ _ (by omega) (by omega)]
+  all_goals split <;> first | (with_reducible rfl) | omega
+
+private theorem testBit_tail (m : RegMask) (i j : Nat) (n : Nat) (v : Bool) (hi : 384 ≤ i)
+    (h : ∀ k, n.testBit k = if i - 384 = k then v else m.extra.testBit k) :
+    testBit {m with extra := n} j = if i = j then v else m.testBit j := by
+  by_cases hj : j < 384
+  · simp only [testBit, hj, ↓reduceIte, show i ≠ j by omega]
+  unfold testBit
+  repeat (split; · omega)
+  simp only [testBit_extra]
+  simp only [h, show i - 384 = j - 384 ↔ i = j by omega]
+
 theorem testBit_setBit (m : RegMask) (i j : Nat) :
     (m.setBit i).testBit j = (i == j || m.testBit j) := by
-  unfold setBit testBit
-  by_cases hi0 : i < 64
-  · simp only [hi0, ↓reduceIte]
-    by_cases hj0 : j < 64
-    · simp only [hj0, ↓reduceIte]; exact u64TestBit_setBit m.w0 i j hi0 hj0
-    · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-      simp only [hj0, ↓reduceIte, hne, Bool.false_or]
-  · simp only [hi0, ↓reduceIte]
-    by_cases hi1 : i < 128
-    · simp only [hi1, ↓reduceIte]
-      by_cases hj0 : j < 64
-      · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-        simp only [hj0, ↓reduceIte, hne, Bool.false_or]
-      · simp only [hj0, ↓reduceIte]
-        by_cases hj1 : j < 128
-        · simp only [hj1, ↓reduceIte]
-          rw [u64TestBit_setBit m.w1 (i - 64) (j - 64) (by omega) (by omega)]
-          have heq : (i - 64 == j - 64) = (i == j) := by
-            cases h : (i == j) <;> simp_all <;> omega
-          rw [heq]
-        · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-          simp only [hj1, ↓reduceIte, hne, Bool.false_or]
-    · simp only [hi1, ↓reduceIte]
-      by_cases hi2 : i < 192
-      · simp only [hi2, ↓reduceIte]
-        by_cases hj0 : j < 64
-        · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-          simp only [hj0, ↓reduceIte, hne, Bool.false_or]
-        · by_cases hj1 : j < 128
-          · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-            simp only [hj0, hj1, ↓reduceIte, hne, Bool.false_or]
-          · by_cases hj2 : j < 192
-            · simp only [hj0, hj1, hj2, ↓reduceIte]
-              rw [u64TestBit_setBit m.w2 (i - 128) (j - 128) (by omega) (by omega)]
-              have heq : (i - 128 == j - 128) = (i == j) := by
-                cases h : (i == j) <;> simp_all <;> omega
-              rw [heq]
-            · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-              simp only [hj0, hj1, hj2, ↓reduceIte, hne, Bool.false_or]
-      · simp only [hi2, ↓reduceIte]
-        by_cases hi3 : i < 256
-        · simp only [hi3, ↓reduceIte]
-          by_cases hj0 : j < 64
-          · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-            simp only [hj0, ↓reduceIte, hne, Bool.false_or]
-          · by_cases hj1 : j < 128
-            · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-              simp only [hj0, hj1, ↓reduceIte, hne, Bool.false_or]
-            · by_cases hj2 : j < 192
-              · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-                simp only [hj0, hj1, hj2, ↓reduceIte, hne, Bool.false_or]
-              · by_cases hj3 : j < 256
-                · simp only [hj0, hj1, hj2, hj3, ↓reduceIte]
-                  rw [u64TestBit_setBit m.w3 (i - 192) (j - 192) (by omega) (by omega)]
-                  have heq : (i - 192 == j - 192) = (i == j) := by
-                    cases h : (i == j) <;> simp_all <;> omega
-                  rw [heq]
-                · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-                  simp only [hj0, hj1, hj2, hj3, ↓reduceIte, hne, Bool.false_or]
-        · simp only [hi3, ↓reduceIte]
-          by_cases hi4 : i < 320
-          · simp only [hi4, ↓reduceIte]
-            by_cases hj0 : j < 64
-            · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-              simp only [hj0, ↓reduceIte, hne, Bool.false_or]
-            · by_cases hj1 : j < 128
-              · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-                simp only [hj0, hj1, ↓reduceIte, hne, Bool.false_or]
-              · by_cases hj2 : j < 192
-                · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-                  simp only [hj0, hj1, hj2, ↓reduceIte, hne, Bool.false_or]
-                · by_cases hj3 : j < 256
-                  · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-                    simp only [hj0, hj1, hj2, hj3, ↓reduceIte, hne, Bool.false_or]
-                  · by_cases hj4 : j < 320
-                    · simp only [hj0, hj1, hj2, hj3, hj4, ↓reduceIte]
-                      rw [u64TestBit_setBit m.w4 (i - 256) (j - 256) (by omega) (by omega)]
-                      have heq : (i - 256 == j - 256) = (i == j) := by
-                        cases h : (i == j) <;> simp_all <;> omega
-                      rw [heq]
-                    · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-                      simp only [hj0, hj1, hj2, hj3, hj4, ↓reduceIte, hne, Bool.false_or]
-          · simp only [hi4, ↓reduceIte]
-            by_cases hi5 : i < 384
-            · simp only [hi5, ↓reduceIte]
-              by_cases hj0 : j < 64
-              · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-                simp only [hj0, ↓reduceIte, hne, Bool.false_or]
-              · by_cases hj1 : j < 128
-                · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-                  simp only [hj0, hj1, ↓reduceIte, hne, Bool.false_or]
-                · by_cases hj2 : j < 192
-                  · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-                    simp only [hj0, hj1, hj2, ↓reduceIte, hne, Bool.false_or]
-                  · by_cases hj3 : j < 256
-                    · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-                      simp only [hj0, hj1, hj2, hj3, ↓reduceIte, hne, Bool.false_or]
-                    · by_cases hj4 : j < 320
-                      · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-                        simp only [hj0, hj1, hj2, hj3, hj4, ↓reduceIte, hne, Bool.false_or]
-                      · by_cases hj5 : j < 384
-                        · simp only [hj0, hj1, hj2, hj3, hj4, hj5, ↓reduceIte]
-                          rw [u64TestBit_setBit m.w5 (i - 320) (j - 320) (by omega) (by omega)]
-                          have heq : (i - 320 == j - 320) = (i == j) := by
-                            cases h : (i == j) <;> simp_all <;> omega
-                          rw [heq]
-                        · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-                          simp only [hj0, hj1, hj2, hj3, hj4, hj5, ↓reduceIte, hne, Bool.false_or]
-            · simp only [hi5, ↓reduceIte]
-              by_cases hj5 : j < 384
-              · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-                by_cases hj0 : j < 64 <;> by_cases hj1 : j < 128 <;> by_cases hj2 : j < 192 <;>
-                  by_cases hj3 : j < 256 <;> by_cases hj4 : j < 320 <;>
-                  simp only [hj0, hj1, hj2, hj3, hj4, hj5, ↓reduceIte, hne, Bool.false_or]
-              · have hj0 : ¬ (j < 64) := by omega
-                have hj1 : ¬ (j < 128) := by omega
-                have hj2 : ¬ (j < 192) := by omega
-                have hj3 : ¬ (j < 256) := by omega
-                have hj4 : ¬ (j < 320) := by omega
-                simp only [hj0, hj1, hj2, hj3, hj4, hj5, ↓reduceIte]
-                have hnz : (m.extra ||| (1 <<< (i - 384))) != 0 := by
-                  apply bne_iff_ne.mpr
-                  intro heq
-                  have htb : (m.extra ||| (1 <<< (i - 384))).testBit (i - 384) = true := by
-                    simp [Nat.testBit_or, Nat.shiftLeft_eq]
-                  rw [heq] at htb
-                  simp at htb
-                have htb : (m.extra ||| (1 <<< (i - 384))).testBit (j - 384) =
-                    (m.extra.testBit (j - 384) || (i == j)) := by
-                  rw [Nat.testBit_or, Nat.shiftLeft_eq, Nat.one_mul, Nat.testBit_two_pow]
-                  have heq : decide (i - 384 = j - 384) = (i == j) := by
-                    by_cases h : i = j
-                    · subst h; simp
-                    · have hne1 : i - 384 ≠ j - 384 := by omega
-                      simp [hne1, beq_eq_false_iff_ne.mpr h]
-                  rw [heq]
-                rw [hnz, Bool.true_and, htb]
-                cases hm : (m.extra == 0)
-                · have hmne : (m.extra != 0) = true := by simp [bne, hm]
-                  rw [hmne, Bool.true_and, Bool.or_comm]
-                · have hm0 : m.extra = 0 := eq_of_beq hm
-                  simp [hm0]
+  rw [show (i == j || m.testBit j) = if i = j then true else m.testBit j by
+    by_cases h : i = j <;> simp [h]]
+  refine testBit_write m i j true u64SetBit {m with extra := m.extra ||| (1 <<< (i - 384))} ?_ ?_
+  · intro w a b ha hb
+    rw [u64TestBit_setBit w a b ha hb]
+    by_cases h : a = b <;> simp [h]
+  intro hi
+  refine testBit_tail _ _ _ _ _ hi ?_
+  intro k
+  by_cases h : i - 384 = k <;> simp [Nat.testBit_or, Nat.shiftLeft_eq, Nat.testBit_two_pow, h]
 
 theorem testBit_clearBit (m : RegMask) (i j : Nat) :
     (m.clearBit i).testBit j = (i != j && m.testBit j) := by
-  unfold clearBit testBit
-  by_cases hi0 : i < 64
-  · simp only [hi0, ↓reduceIte]
-    by_cases hj0 : j < 64
-    · simp only [hj0, ↓reduceIte]; exact u64TestBit_clearBit m.w0 i j hi0 hj0
-    · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-      simp only [hj0, ↓reduceIte, hne, Bool.true_and]
-  · simp only [hi0, ↓reduceIte]
-    by_cases hi1 : i < 128
-    · simp only [hi1, ↓reduceIte]
-      by_cases hj0 : j < 64
-      · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-        simp only [hj0, ↓reduceIte, hne, Bool.true_and]
-      · by_cases hj1 : j < 128
-        · simp only [hj0, hj1, ↓reduceIte]
-          rw [u64TestBit_clearBit m.w1 (i - 64) (j - 64) (by omega) (by omega)]
-          have heq : (i - 64 != j - 64) = (i != j) := by
-            by_cases h : i = j
-            · subst h; simp
-            · have hne : i - 64 ≠ j - 64 := by omega
-              rw [bne_iff_ne.mpr hne, bne_iff_ne.mpr h]
-          rw [heq]
-        · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-          simp only [hj0, hj1, ↓reduceIte, hne, Bool.true_and]
-    · simp only [hi1, ↓reduceIte]
-      by_cases hi2 : i < 192
-      · simp only [hi2, ↓reduceIte]
-        by_cases hj0 : j < 64
-        · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-          simp only [hj0, ↓reduceIte, hne, Bool.true_and]
-        · by_cases hj1 : j < 128
-          · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-            simp only [hj0, hj1, ↓reduceIte, hne, Bool.true_and]
-          · by_cases hj2 : j < 192
-            · simp only [hj0, hj1, hj2, ↓reduceIte]
-              rw [u64TestBit_clearBit m.w2 (i - 128) (j - 128) (by omega) (by omega)]
-              have heq : (i - 128 != j - 128) = (i != j) := by
-                by_cases h : i = j
-                · subst h; simp
-                · have hne : i - 128 ≠ j - 128 := by omega
-                  rw [bne_iff_ne.mpr hne, bne_iff_ne.mpr h]
-              rw [heq]
-            · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-              simp only [hj0, hj1, hj2, ↓reduceIte, hne, Bool.true_and]
-      · simp only [hi2, ↓reduceIte]
-        by_cases hi3 : i < 256
-        · simp only [hi3, ↓reduceIte]
-          by_cases hj0 : j < 64
-          · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-            simp only [hj0, ↓reduceIte, hne, Bool.true_and]
-          · by_cases hj1 : j < 128
-            · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-              simp only [hj0, hj1, ↓reduceIte, hne, Bool.true_and]
-            · by_cases hj2 : j < 192
-              · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-                simp only [hj0, hj1, hj2, ↓reduceIte, hne, Bool.true_and]
-              · by_cases hj3 : j < 256
-                · simp only [hj0, hj1, hj2, hj3, ↓reduceIte]
-                  rw [u64TestBit_clearBit m.w3 (i - 192) (j - 192) (by omega) (by omega)]
-                  have heq : (i - 192 != j - 192) = (i != j) := by
-                    by_cases h : i = j
-                    · subst h; simp
-                    · have hne : i - 192 ≠ j - 192 := by omega
-                      rw [bne_iff_ne.mpr hne, bne_iff_ne.mpr h]
-                  rw [heq]
-                · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-                  simp only [hj0, hj1, hj2, hj3, ↓reduceIte, hne, Bool.true_and]
-        · simp only [hi3, ↓reduceIte]
-          by_cases hi4 : i < 320
-          · simp only [hi4, ↓reduceIte]
-            by_cases hj0 : j < 64
-            · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-              simp only [hj0, ↓reduceIte, hne, Bool.true_and]
-            · by_cases hj1 : j < 128
-              · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-                simp only [hj0, hj1, ↓reduceIte, hne, Bool.true_and]
-              · by_cases hj2 : j < 192
-                · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-                  simp only [hj0, hj1, hj2, ↓reduceIte, hne, Bool.true_and]
-                · by_cases hj3 : j < 256
-                  · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-                    simp only [hj0, hj1, hj2, hj3, ↓reduceIte, hne, Bool.true_and]
-                  · by_cases hj4 : j < 320
-                    · simp only [hj0, hj1, hj2, hj3, hj4, ↓reduceIte]
-                      rw [u64TestBit_clearBit m.w4 (i - 256) (j - 256) (by omega) (by omega)]
-                      have heq : (i - 256 != j - 256) = (i != j) := by
-                        by_cases h : i = j
-                        · subst h; simp
-                        · have hne : i - 256 ≠ j - 256 := by omega
-                          rw [bne_iff_ne.mpr hne, bne_iff_ne.mpr h]
-                      rw [heq]
-                    · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-                      simp only [hj0, hj1, hj2, hj3, hj4, ↓reduceIte, hne, Bool.true_and]
-          · simp only [hi4, ↓reduceIte]
-            by_cases hi5 : i < 384
-            · simp only [hi5, ↓reduceIte]
-              by_cases hj0 : j < 64
-              · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-                simp only [hj0, ↓reduceIte, hne, Bool.true_and]
-              · by_cases hj1 : j < 128
-                · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-                  simp only [hj0, hj1, ↓reduceIte, hne, Bool.true_and]
-                · by_cases hj2 : j < 192
-                  · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-                    simp only [hj0, hj1, hj2, ↓reduceIte, hne, Bool.true_and]
-                  · by_cases hj3 : j < 256
-                    · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-                      simp only [hj0, hj1, hj2, hj3, ↓reduceIte, hne, Bool.true_and]
-                    · by_cases hj4 : j < 320
-                      · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-                        simp only [hj0, hj1, hj2, hj3, hj4, ↓reduceIte, hne, Bool.true_and]
-                      · by_cases hj5 : j < 384
-                        · simp only [hj0, hj1, hj2, hj3, hj4, hj5, ↓reduceIte]
-                          rw [u64TestBit_clearBit m.w5 (i - 320) (j - 320) (by omega) (by omega)]
-                          have heq : (i - 320 != j - 320) = (i != j) := by
-                            by_cases h : i = j
-                            · subst h; simp
-                            · have hne : i - 320 ≠ j - 320 := by omega
-                              rw [bne_iff_ne.mpr hne, bne_iff_ne.mpr h]
-                          rw [heq]
-                        · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-                          simp only [hj0, hj1, hj2, hj3, hj4, hj5, ↓reduceIte, hne, Bool.true_and]
-            · simp only [hi5, ↓reduceIte]
-              by_cases hj5 : j < 384
-              · have hne : (i != j) = true := by simp [bne_iff_ne]; omega
-                cases hm : (m.extra == 0)
-                · simp only [hm, Bool.false_eq_true, ↓reduceIte]
-                  cases ht : m.extra.testBit (i - 384) <;>
-                    by_cases hj0 : j < 64 <;> by_cases hj1 : j < 128 <;> by_cases hj2 : j < 192 <;>
-                    by_cases hj3 : j < 256 <;> by_cases hj4 : j < 320 <;>
-                    simp only [ht, hj0, hj1, hj2, hj3, hj4, hj5, ↓reduceIte, hne, Bool.true_and,
-                      Bool.false_eq_true]
-                · by_cases hj0 : j < 64 <;> by_cases hj1 : j < 128 <;> by_cases hj2 : j < 192 <;>
-                    by_cases hj3 : j < 256 <;> by_cases hj4 : j < 320 <;>
-                    simp only [hm, hj0, hj1, hj2, hj3, hj4, hj5, ↓reduceIte, hne, Bool.true_and]
-              · have hj0 : ¬ (j < 64) := by omega
-                have hj1 : ¬ (j < 128) := by omega
-                have hj2 : ¬ (j < 192) := by omega
-                have hj3 : ¬ (j < 256) := by omega
-                have hj4 : ¬ (j < 320) := by omega
-                cases hm : (m.extra == 0)
-                · have hmne : (m.extra != 0) = true := by simp [bne, hm]
-                  simp only [hm, Bool.false_eq_true, ↓reduceIte]
-                  cases ht : m.extra.testBit (i - 384)
-                  · simp only [ht, Bool.false_eq_true, ↓reduceIte, hj0, hj1, hj2, hj3, hj4, hj5,
-                      hmne, Bool.true_and]
-                    by_cases heq : i = j
-                    · subst heq; simp [ht]
-                    · simp [bne_iff_ne, heq]
-                  · simp only [ht, ↓reduceIte, hj0, hj1, hj2, hj3, hj4, hj5, hmne, Bool.true_and]
-                    by_cases heq : i = j
-                    · subst heq
-                      simp only [Nat.testBit_xor, Nat.shiftLeft_eq, Nat.one_mul, Nat.testBit_two_pow,
-                        decide_true, ht, Bool.xor_self, Bool.and_false, bne_self_eq_false, Bool.false_and]
-                    · have hne : i - 384 ≠ j - 384 := by omega
-                      have htb : (m.extra ^^^ (1 <<< (i - 384))).testBit (j - 384) = m.extra.testBit (j - 384) := by
-                        simp [Nat.testBit_xor, Nat.shiftLeft_eq, Nat.testBit_two_pow, hne]
-                      rw [htb]
-                      cases hmj : m.extra.testBit (j - 384)
-                      · simp [bne_iff_ne, heq]
-                      · have hnz : (m.extra ^^^ (1 <<< (i - 384))) != 0 := by
-                          apply bne_iff_ne.mpr
-                          intro hz
-                          rw [hz] at htb
-                          simp [hmj] at htb
-                        simp [hnz, bne_iff_ne, heq]
-                · have hm0 : m.extra = 0 := eq_of_beq hm
-                  simp [hm0, hj0, hj1, hj2, hj3, hj4, hj5]
+  rw [show (i != j && m.testBit j) = if i = j then false else m.testBit j by
+    by_cases h : i = j <;> simp [h]]
+  refine testBit_write m i j false u64ClearBit
+    (if m.extra == 0 then m
+     else if m.extra.testBit (i - 384) then {m with extra := m.extra ^^^ (1 <<< (i - 384))}
+     else m) ?_ ?_
+  · intro w a b ha hb
+    rw [u64TestBit_clearBit w a b ha hb]
+    by_cases h : a = b <;> simp [h]
+  intro hi
+  split
+  · rename_i zero
+    refine testBit_tail m i j m.extra false hi ?_
+    simp [eq_of_beq zero]
+  split
+  · rename_i bit
+    refine testBit_tail m i j _ false hi ?_
+    intro k
+    by_cases h : i - 384 = k
+    · subst k
+      simp [Nat.testBit_xor, Nat.shiftLeft_eq, bit]
+    · simp [Nat.testBit_xor, Nat.shiftLeft_eq, Nat.testBit_two_pow, h]
+  · rename_i bit
+    refine testBit_tail m i j m.extra false hi ?_
+    intro k
+    split <;> simp_all
 
 theorem testBit_and (a b : RegMask) (j : Nat) :
     (a.and b).testBit j = (a.testBit j && b.testBit j) := by
   unfold RegMask.and testBit
   repeat (split; · exact u64TestBit_and _ _ _ (by omega))
-  cases ha : (a.extra == 0) <;> cases hb : (b.extra == 0)
-  · have hane : (a.extra != 0) = true := by simp [bne, ha]
-    have hbne : (b.extra != 0) = true := by simp [bne, hb]
-    simp only [ha, hb, Bool.or_self, Bool.false_eq_true, ↓reduceIte, hane, hbne, Bool.true_and,
-      Nat.testBit_and]
-    cases h : (a.extra.testBit (j - 384) && b.extra.testBit (j - 384))
-    · simp
-    · have hnz : (a.extra &&& b.extra) != 0 := by
-        apply bne_iff_ne.mpr
-        intro hz
-        have : (a.extra &&& b.extra).testBit (j - 384) = false := by rw [hz]; simp
-        rw [Nat.testBit_and, h] at this
-        contradiction
-      simp [hnz]
-  · have hb0 : b.extra = 0 := eq_of_beq hb
-    simp [hb0]
-  · have ha0 : a.extra = 0 := eq_of_beq ha
-    simp [ha0]
-  · have ha0 : a.extra = 0 := eq_of_beq ha
-    simp [ha0]
+  simp only [testBit_extra]
+  split
+  · rename_i h
+    rcases Bool.or_eq_true_iff.mp h with h | h <;> simp [eq_of_beq h]
+  · exact Nat.testBit_and _ _ _
 
 end RegMask
 

@@ -484,8 +484,15 @@ def achBlocks : List AchBlock := [
   ⟨9999, 56, 119⟩
 ]
 
+/-- Specialize each block table to its scene before scanning PCs. Filtering
+preserves first-match order even when a scene contains multiple blocks. -/
+private theorem findInterval {α : Type} (xs : List α) (p l h : α → Bool) :
+    (xs.filter p).find? (fun b => l b && h b) =
+      xs.find? (fun b => p b && l b && h b) := by
+  simp [List.find?_filter, Bool.and_assoc]
+
 def isAchInterior (sc pc : Nat) : Bool :=
-  achBlocks.any fun b => b.scene == sc && b.testPc + 1 ≤ pc && pc ≤ b.testPc + 4
+  (achBlocks.filter (·.scene == sc)).any fun b => b.testPc + 1 ≤ pc && pc ≤ b.testPc + 4
 
 def isAchPending (c : Option Cursor) : Bool :=
   match c with
@@ -505,7 +512,7 @@ def isAchSlot (r : Slot) : Bool :=
 def isAchScene (sc : Nat) : Bool := achBlocks.any (·.scene == sc)
 
 def achBlockAtFast (sc pc : Nat) : Option AchBlock :=
-  achBlocks.find? fun b => b.scene == sc && b.testPc ≤ pc && pc ≤ b.testPc + 4
+  (achBlocks.filter (·.scene == sc)).find? fun b => b.testPc ≤ pc && pc ≤ b.testPc + 4
 
 abbrev isAchInteriorFast := isAchInterior
 
@@ -537,7 +544,7 @@ def achOpOk (sc pc : Nat) (op : Op) : Bool :=
 def achNarOk (sc base n : Nat) : Bool :=
   if !isAchScene sc then true
   else
-    !(achBlocks.any fun b => b.scene == sc && base < b.testPc + 5 && b.testPc < base + n) &&
+    !((achBlocks.filter (·.scene == sc)).any fun b => base < b.testPc + 5 && b.testPc < base + n) &&
     !isAchInteriorFast sc (base + n)
 
 /-- Only scenes containing guarded regions need PC-sensitive checks.
@@ -625,8 +632,8 @@ private theorem not_interior_implies_not_pending {sc pc : Nat} (h : isAchInterio
     isAchPending (some ⟨sc, pc⟩) = false ∧ isPlatPending (some ⟨sc, pc⟩) = false ∧
     (∀ b ∈ achBlocks, (⟨sc, pc⟩ : Cursor) ≠ ⟨b.scene, b.testPc + 1⟩) ∧
     (∀ b ∈ achBlocks, (⟨sc, pc⟩ : Cursor) ≠ ⟨b.scene, b.testPc + 4⟩) := by
-  simp only [isAchInterior, List.any_eq_false, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
-    not_and] at h
+  simp only [isAchInterior, List.any_filter, ← Bool.and_assoc, List.any_eq_false,
+    Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, not_and] at h
   refine ⟨?_, ?_, ?_, ?_⟩
   · simp only [isAchPending, List.any_eq_false, Bool.and_eq_true, beq_iff_eq, not_and]
     intro b hb hsc hpc
@@ -647,13 +654,15 @@ private theorem isAchInteriorFast_eq (sc pc : Nat) :
 private theorem achBlockAtFast_some {sc pc : Nat} {b : AchBlock}
     (h : achBlockAtFast sc pc = some b) :
     b ∈ achBlocks ∧ b.scene = sc ∧ b.testPc ≤ pc ∧ pc ≤ b.testPc + 4 := by
+  rw [achBlockAtFast, findInterval] at h
   have range := List.find?_some h
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at range
   exact ⟨List.mem_of_find?_eq_some h, range.1.1, range.1.2, range.2⟩
 
 private theorem achBlockAtFast_none_not_interior {sc pc : Nat} (h : achBlockAtFast sc pc = none) :
     isAchInterior sc pc = false := by
-  simp only [achBlockAtFast, List.find?_eq_none, isAchInterior, List.any_eq_false,
+  rw [achBlockAtFast, findInterval] at h
+  simp only [List.find?_eq_none, isAchInterior, List.any_filter, ← Bool.and_assoc, List.any_eq_false,
     Bool.and_eq_true, decide_eq_true_eq] at *
   exact fun b hb ⟨⟨he,lo⟩,hi⟩ => h b hb ⟨⟨he,by omega⟩,hi⟩
 
@@ -686,8 +695,9 @@ private theorem achNarOk_implies_opOk (sc b n q : Nat) (hnar : achNarOk sc b n =
     (hlo : b ≤ q) (hhi : q < b + n) (line serial : Nat) :
     achOpOk sc q (Instr.mk line (.nar (some serial))).op = true := by
   by_cases hsc : isAchScene sc = true
-  · simp only [achNarOk, hsc, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true,
-      Bool.not_eq_true', List.any_eq_false, decide_eq_true_eq, beq_iff_eq, not_and] at hnar
+  · simp only [achNarOk, List.any_filter, ← Bool.and_assoc, hsc, Bool.not_true,
+      Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false,
+      decide_eq_true_eq, beq_iff_eq, not_and] at hnar
     obtain ⟨hdisj, hnextEnd⟩ := hnar
     have hnone : achBlockAtFast sc q = none :=
       achBlockAtFast_none_of_disj fun blk hblk hscene ⟨hqlo, hqhi⟩ =>
@@ -695,8 +705,8 @@ private theorem achNarOk_implies_opOk (sc b n q : Nat) (hnar : achNarOk sc b n =
     have hnext : isAchInterior sc (q + 1) = false := by
       by_cases hlast : q + 1 = b + n
       · rw [hlast, ← isAchInteriorFast_eq]; exact hnextEnd
-      · simp only [isAchInterior, List.any_eq_false, Bool.and_eq_true, beq_iff_eq,
-          decide_eq_true_eq, not_and]
+      · simp only [isAchInterior, List.any_filter, ← Bool.and_assoc, List.any_eq_false,
+          Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, not_and]
         intro blk hblk ⟨hscene, hlo'⟩ hhi'
         exact hdisj blk hblk ⟨hscene, by omega⟩ (by omega)
     simp [achOpOk, achNoWrite, achTargetsOk, writes, edges, isAchInteriorFast_eq, hnone, hnext]
@@ -1122,10 +1132,10 @@ def isOrbScene (sc : Nat) : Bool :=
   | _ => false
 
 def orbGainAt (sc pc : Nat) : Option OrbGainBlock :=
-  orbGainBlocks.find? fun b => b.scene == sc && b.testPc ≤ pc && pc ≤ b.addPc
+  (orbGainBlocks.filter (·.scene == sc)).find? fun b => b.testPc ≤ pc && pc ≤ b.addPc
 
 def orbSpendAt (sc pc : Nat) : Option OrbSpendBlock :=
-  orbSpendBlocks.find? fun b => b.scene == sc && b.testPc ≤ pc && pc ≤ b.subPc
+  (orbSpendBlocks.filter (·.scene == sc)).find? fun b => b.testPc ≤ pc && pc ≤ b.subPc
 
 def isOrbInterior (sc pc : Nat) : Bool :=
   (orbGainAt sc pc).any (fun b => b.testPc < pc) ||
@@ -1233,8 +1243,8 @@ def orbNarOk (sc base n : Nat) : Bool :=
   else
     let hi := base + n - 1
     let noBlock :=
-      !(orbGainBlocks.any fun b => b.scene == sc && rangeOverlaps base hi b.testPc b.addPc) &&
-      !(orbSpendBlocks.any fun b => b.scene == sc && rangeOverlaps base hi b.testPc b.subPc)
+      !((orbGainBlocks.filter (·.scene == sc)).any fun b => rangeOverlaps base hi b.testPc b.addPc) &&
+      !((orbSpendBlocks.filter (·.scene == sc)).any fun b => rangeOverlaps base hi b.testPc b.subPc)
     let noGate :=
       !(sc == 6429 && (rangeOverlaps base hi 117 117 || rangeOverlaps base hi 144 144)) &&
       !(sc == 6729 && (rangeOverlaps base hi 80 80 || rangeOverlaps base hi 107 107)) &&
@@ -1362,6 +1372,7 @@ private theorem orbGainAt_spec {sc pc : Nat} {b : OrbGainBlock} (h : orbGainAt s
       inWish33 b.scene x = inWish33 b.scene b.testPc ∧
       inWishGuard b.scene x = inWishGuard b.scene b.testPc ∧
       inWish10 b.scene x = inWish10 b.scene b.testPc) := by
+  rw [orbGainAt, findInterval] at h
   have hm := List.mem_of_find?_eq_some h
   have hr := List.find?_some h
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hr
@@ -1390,6 +1401,7 @@ private theorem orbSpendAt_spec {sc pc : Nat} {b : OrbSpendBlock} (h : orbSpendA
     inSpendPos b.scene b.skipTo = false ∧
     inWish33 b.scene b.testPc = false ∧ inWishGuard b.scene b.testPc = false ∧ inWish10 b.scene b.testPc = false ∧
     (b.scene = 6429 ∧ b.subPc = 151 ∧ b.skipTo = 153 ∨ b.scene = 6729 ∧ b.subPc = 114 ∧ b.skipTo = 116) := by
+  rw [orbSpendAt, findInterval] at h
   have hm := List.mem_of_find?_eq_some h
   have hr := List.find?_some h
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hr
@@ -1432,12 +1444,14 @@ private theorem not_isOrbScene_bounds {sc : Nat} (h : isOrbScene sc = false) :
   have hne6729 : sc ≠ 6729 := fun e => by subst e; exact absurd h (by decide)
   have hne6802 : sc ≠ 6802 := fun e => by subst e; exact absurd h (by decide)
   have hg : orbGainAt sc pc = none := by
+    rw [orbGainAt, findInterval]
     apply List.find?_eq_none.mpr
     intro b hb he
     have all : ∀ x ∈ orbGainBlocks, isOrbScene x.scene = true := by decide
     simp only [Bool.and_eq_true, beq_iff_eq] at he
     exact Bool.noConfusion ((all b hb).symm.trans (he.1.1 ▸ h : isOrbScene b.scene = false))
   have hs : orbSpendAt sc pc = none := by
+    rw [orbSpendAt, findInterval]
     apply List.find?_eq_none.mpr
     intro b hb he
     have all : ∀ x ∈ orbSpendBlocks, isOrbScene x.scene = true := by decide
@@ -1477,7 +1491,7 @@ private theorem orbNarOk_implies_opOk (sc b n q : Nat) (hnar : orbNarOk sc b n =
     orbOpOk sc q (Instr.mk line (.nar (some serial))).op = true := by
   by_cases hsc : isOrbScene sc = true
   · have hn0b : (n == 0) = false := beq_false_of_ne (by omega)
-    simp only [orbNarOk, hsc, Bool.not_true, hn0b, Bool.or_self, Bool.false_eq_true,
+    simp only [orbNarOk, List.any_filter, hsc, Bool.not_true, hn0b, Bool.or_self, Bool.false_eq_true,
       ↓reduceIte, Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false, rangeOverlaps,
       decide_eq_true_eq, beq_iff_eq, not_and] at hnar
     obtain ⟨⟨⟨hnoGain, hnoSpend⟩, ⟨⟨hng1, hng2⟩, hng3⟩⟩,
@@ -2210,6 +2224,7 @@ private theorem orbPending_cases (c : Option Cursor) :
       | none => contradiction
       | some b =>
         have he : (b.subPc == pc) = true := hs
+        rw [orbSpendAt, findInterval] at hb
         have mem := List.mem_of_find?_eq_some hb
         have hr := List.find?_some hb
         simp only [Bool.and_eq_true, beq_iff_eq] at hr he
