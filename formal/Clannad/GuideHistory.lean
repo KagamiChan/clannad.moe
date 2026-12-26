@@ -96,14 +96,38 @@ def conditionMenuRefs (p : Program) (c : Catalog) (ref : Guide.Ref) : Array Guid
   if (liveOptions p c ref).isOk then #[ref] else
     (c.menuPairs.filter (·.1 == ref.nodeId)).map fun (_,id) => Guide.Ref.mk ref.sectionId id
 
+/-- A certificate designates the final action as the guard. Its observation
+overwrites every earlier guard, so only choice history crosses the prefix. -/
+def terminalGuard (p : Program) (g : Observation) (s : State) (h : TrackedHistory)
+    (moves : List Action) (a : Action) : Option (State × List GuardHistory) := do
+  let (u,choices) ← TrackedHistory.run p s h moves
+  guard (g.matches u a)
+  GuardHistory.run p g u [⟨choices,none⟩] [a]
+
+theorem terminalGuard_exact (p : Program) (g : Observation) (s : State) (h : GuardHistory)
+    (moves : List Action) (a : Action) :
+    terminalGuard p g s h.choices moves a = (do
+      let (u,[before]) ← GuardHistory.run p g s [h] moves | none
+      guard (g.matches u a)
+      GuardHistory.run p g u [before] [a]) := by
+  induction moves generalizing s h with
+  | nil =>
+    cases hit : g.matches s a <;> cases step : transition p s a <;>
+      simp [terminalGuard, TrackedHistory.run, GuardHistory.run, guardFrame, hit, guard, step] <;> rfl
+  | cons x xs ih =>
+    cases step : transition p s x with
+    | none => simp [terminalGuard, TrackedHistory.run, GuardHistory.run, guardFrame, step]
+    | some u =>
+      let seen := if g.matches s x then
+          if h.choices.allowed && !h.choices.prior.options.isEmpty then some ⟨h.choices.prior.visit⟩ else none
+        else if s.cursor.isNone || u.cursor.isNone then none else h.observed
+      simpa [terminalGuard, TrackedHistory.run, GuardHistory.run, guardFrame, step, seen] using
+        ih u ⟨TrackedHistory.step s h.choices x,seen⟩
+
 private def readChoiceHistory (p : Program) (names : NameMode) (moves : List Action)
     (opts : Array Observation) (excluded : Array (Array Observation)) (skipped : Bool)
     (g : Observation) (a : Action) (target : State) (menu : Cursor) : Option (GuardHistory × ForkHistory) := do
-  let (s,[before]) ← GuardHistory.run p g {names} [GuardHistory.project opts excluded {} none] moves | none
-  -- This certificate designates its last action as the guard. An older guard
-  -- retained in the prefix cannot satisfy that separate endpoint obligation.
-  guard (g.matches s a)
-  let (t,[h]) ← GuardHistory.run p g s [before] [a] | none
+  let (t,[h]) ← terminalGuard p g {names} (TrackedHistory.project opts excluded {}) moves a | none
   guard (t == target)
   if skipped then return (h,{})
   let (_,fork) ← PackedReplay.scanArr p (ForkHistory.recordArr menu) ForkHistory.advance {names} {} moves
@@ -1293,6 +1317,78 @@ def siblingDebug (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Nod
   let info ← siblingInfo p c ch n
   return (info.target, info.taken, info.index, info.other)
 
+/-- An observer can change the log but never the legal actions or VM state.
+Projecting the compressed scan therefore checks the entire path, including
+illegal suffixes, without building an expanded action list. -/
+theorem scanMovesArr_replay {α : Type} (p : Program) (update : ArrState → α → Action → α)
+    (batch : α → Nat → α) (s : State) (m : α) (moves : Moves) :
+    (PackedReplay.scanMovesArr p update batch s m moves).map Prod.fst =
+      replay p s (expand moves) := by
+  have one (a : Action) (n : Nat) (u : ArrState) (k : α) (inv : u.Inv) :
+      match PackedReplay.scanRunArr p update batch a u k n with
+      | none => replay p u.toState (List.replicate n a) = none
+      | some (t,_) => t.Inv ∧ replay p u.toState (List.replicate n a) = some t.toState := by
+    induction n using Nat.strongRecOn generalizing u k with
+    | ind n ih =>
+      cases n with
+      | zero => rw [PackedReplay.scanRunArr]; exact ⟨inv,rfl⟩
+      | succ n =>
+        rw [PackedReplay.scanRunArr]
+        by_cases h : 0 < min (n+1) (PackedReplay.runRoomArr p u a)
+        · simp only [h, ↓reduceDIte]
+          generalize hn : min (n+1) (PackedReplay.runRoomArr p u a) = count at *
+          have le : count ≤ n+1 := hn ▸ Nat.min_le_left ..
+          have room : count ≤ PackedReplay.runRoomArr p u a := hn ▸ Nat.min_le_right ..
+          unfold PackedReplay.runRoomArr at room
+          split at room
+          next ha =>
+            have eq : a = .advance := by simpa using ha
+            subst a
+            cases cur : u.cursor with
+            | none => simp [cur] at room; omega
+            | some pos =>
+              simp [cur] at room
+              have span := replay_narrations (s := u.toState) (p := p) (pos := pos)
+                (by simp [ArrState.toState, cur]) room
+              have sub := ih (n+1-count) (by omega) (u.afterNarrations pos count)
+                (batch k count) (ArrState.afterNarrations_inv inv)
+              have splitRun : List.replicate (n+1) Action.advance =
+                  List.replicate count .advance ++ List.replicate (n+1-count) .advance := by
+                rw [List.append_replicate_replicate, Nat.add_sub_of_le le]
+              simp only [cur, Option.get!_some, splitRun, replay_append, span, Option.some_bind]
+              exact sub
+          next => omega
+        · simp only [h, ↓reduceDIte]
+          have step := transitionArr_spec p inv a
+          rw [List.replicate_succ]
+          cases ht : transitionArr p u a with
+          | none => rw [ht] at step; simp [replay,step]
+          | some t =>
+            rw [ht] at step
+            simpa only [Option.bind_eq_bind, Option.some_bind, replay, step.2] using
+              ih n (by omega) t (update u k a) step.1
+  unfold PackedReplay.scanMovesArr expand
+  rw [List.foldl_eq_foldr_reverse]
+  generalize hx : moves.reverse = xs
+  have inv := ArrState.ofState_inv p.sceneTable.slotTable s
+  generalize hu : ArrState.ofState p.sceneTable.slotTable s = u at *
+  have eq : u.toState = s := by rw [← hu, ArrState.ofState_toState]
+  clear hu hx
+  subst s
+  induction xs generalizing u m with
+  | nil => rfl
+  | cons run rest ih =>
+    obtain ⟨a,n⟩ := run
+    simp only [List.foldlM_cons, List.foldr_cons, replay_append, Option.bind_eq_bind]
+    have h := one a n u m inv
+    cases hr : PackedReplay.scanRunArr p update batch a u m n with
+    | none => rw [hr] at h; simp [h]
+    | some pair =>
+      obtain ⟨t,k⟩ := pair
+      rw [hr] at h
+      simp only [Option.some_bind, h.2]
+      exact ih k t h.1
+
 def siblingChoiceEvidence? (p : Program) (c : Catalog) (ch : Guide.Section)
     (n : Guide.Node) (lookup : Cursor → Array Path) : Option Evidence := do
   let info ← siblingInfo p c ch n
@@ -1305,10 +1401,9 @@ def siblingChoiceEvidence? (p : Program) (c : Catalog) (ch : Guide.Section)
     for site in siblingSites info do
       for path in lookup site do
         guard (validProfile p path.state.names)
-        let some endState := replay p {names := path.state.names} (expand path.moves) | none
+        let some (endState,fork) := PackedReplay.scanMovesArr p (ForkHistory.recordArr menu) ForkHistory.advance
+          {names := path.state.names} {} path.moves | none
         guard (endState == path.state)
-        let some (_,fork) := PackedReplay.scanMovesArr p (ForkHistory.recordArr menu) ForkHistory.advance
-          {names := path.state.names} {} path.moves | continue
         let some (origin,arm) := fork.origin | continue
         unless arm == index do continue
         let g : Observation := ⟨site,none,some (info.test,info.taken),info.scope,0⟩
@@ -1332,9 +1427,8 @@ def siblingSkipEvidence? (p : Program) (c : Catalog) (ch : Guide.Section)
   for site in siblingSites info do
     for path in lookup site do
       guard (validProfile p path.state.names)
-      let some endState := replay p {names := path.state.names} (expand path.moves) | none
+      let some (endState,mem) := withHistoryMoves p {names := path.state.names} {} path.moves | none
       guard (endState == path.state)
-      let some mem := (withHistoryMoves p {names := path.state.names} {} path.moves).map Prod.snd | none
       if (lastVisit opts mem.current).isSome then continue
       unless allowsHistory (excludedOptions c n) mem do continue
       let g : Observation := ⟨site,none,some (info.test,info.taken),info.scope,0⟩
@@ -1352,13 +1446,9 @@ def siblingSkipEvidenceCached? (p : Program) (c : Catalog) (ch : Guide.Section)
     for (path, cached?) in lookup site do
       unless g.matches path.state .advance do continue
       guard (validProfile p path.state.names)
-      let some mem := (match cached? with
-        | some (st, mem) => if st == path.state then some mem else none
-        | none =>
-          (replay p {names := path.state.names} (expand path.moves)).bind fun endState =>
-            if endState == path.state then
-              (withHistoryMoves p {names := path.state.names} {} path.moves).map Prod.snd
-            else none) | none
+      let some (st,mem) := cached?.orElse (fun _ =>
+        withHistoryMoves p {names := path.state.names} {} path.moves) | none
+      guard (st == path.state)
       if (lastVisit opts mem.current).isSome then continue
       unless allowsHistory (excludedOptions c n) mem do continue
       return ⟨moveCount path.moves+1⟩

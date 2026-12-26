@@ -77,6 +77,20 @@ structure CardSite where
 def lastVisit (opts : Array Observation) (mem : MenuVisits) : Option (State × Nat) :=
   mem.find? fun (prev,i) => opts.any fun o => ({o with action := none} : Observation).matches prev (.choose i)
 
+/-- The choice index is intentionally ignored during the lookup. Test the
+cursor before reading either predicate, without rebuilding the observation
+or boxing an action for each earlier visit. -/
+private def findVisit (opts : Array Observation) (mem : MenuVisits) : Option (State × Nat) :=
+  mem.find? fun v => opts.any fun o =>
+    v.1.cursor == some o.cursor &&
+    o.branch.all (fun (e,b) => (e.eval v.1.regs != 0) == b) &&
+    o.scope.all (fun (e,b) => (e.eval v.1.regs != 0) == b)
+
+@[csimp] theorem lastVisit_eq_findVisit : lastVisit = findVisit := by
+  funext opts mem
+  have h : ∀ i, (Action.choose i != Action.interrupt) = true := fun _ => rfl
+  simp [lastVisit, findVisit, Observation.matches, h]
+
 /-- A nested question is shown only if the earlier option did not already
 decide the result. Missing game mappings cannot establish an absence. -/
 def allowsHistory (excluded : Array (Array Observation)) (mem : Choices) : Bool :=
