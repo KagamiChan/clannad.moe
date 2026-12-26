@@ -107,24 +107,25 @@ private def follow (p : Program) (options : Array Observation) (start : SchoolPa
     let run := runs[i]!
     if let some a := run.entry then cur ← cur.step p options a
     let mut counts : VisitCounts := {}
-    let mut fuel := 100000
-    while fuel > 0 do
+    let mut progress := RunProgress.start cur.path.state.cursor cur.path.state.stack
+    repeat
       let some pos := cur.path.state.cursor | break
       if i+1 == runs.size && pos == dest then return cur
       if run.interrupt == some pos then
         cur ← cur.step p options .interrupt
       else
-        let room := min fuel (p.narrationRoom pos)
+        let room := p.narrationRoom pos
         let room := if i+1 == runs.size then PackedReplay.before pos dest room else room
         let n := run.interrupt.elim room (fun site => PackedReplay.before pos site room)
         if n > 0 then
           cur := {path := cur.path.afterNarrations pos n,history := {cur.history with offset := cur.history.offset+n}}
-          fuel := fuel-n
+          progress := progress.skip n
           continue
         let (a,cs) ← inputAt p run.tape counts pos
-        cur ← cur.step p options a
+        let next ← cur.step p options a
+        progress ← progress.input pos cur.path.state.stack a next.path.state.cursor run.tape counts
+        cur := next
         counts := cs
-      fuel := fuel-1
     guard cur.path.state.cursor.isNone
   none
 

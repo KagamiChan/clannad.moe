@@ -17,6 +17,41 @@ private def localAgreementTest : IO Unit := do
   | .ok _ => pure ()
   | .error why => throw (IO.userError s!"equal two-arm localAgreement failed: {why}")
 
+/-- A completed sibling cannot mask a cycle. The recursive case never
+repeats a full VM state, and the menu case keeps consuming default inputs. -/
+private def replayProgressTest : IO Unit := do
+  let scene := 900000
+  let make := fun code => Program.mk [Scene.mk scene #[] code] #[⟨1,scene,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  let slot : Slot := ⟨.f,0⟩
+  let menu := Op.menu slot #[⟨1,none⟩,⟨2,none⟩]
+  let target := Planner.prepareCardSites #[{id := "exit", site := ⟨⟨scene,2⟩,none,none,none,0⟩}]
+  let pt : Checkpoint := default
+  for op in [Op.go 3, .call scene 3, .go 0] do
+    let p := make (.flat #[⟨1,menu⟩,⟨2,.test (.read slot) 3⟩,⟨3,.returnmenu⟩,⟨4,op⟩])
+    let some root := ({} : Path).step p (.enter 0) | throw (IO.userError "missing cycle fixture entry")
+    if let .ok _ := walkArms p root .title then
+      throw (IO.userError "hidden traversal accepted an unfinished sibling")
+    unless (Planner.guided p {} #[]).moves.isEmpty do
+      throw (IO.userError "cyclic defaults supplied a guided prefix")
+    let .unknown := Planner.runArm p {pt with path := root} (.choose 0) target none {}
+      | throw (IO.userError "cyclic arm established a planner claim")
+    if op == .go 0 then
+      let tape : InputTape := ({} : InputTape).insert ⟨scene,0⟩ #[.choose 0,.choose 1]
+      let .hit _ := Planner.runArm p {pt with path := root} (.choose 0) target none tape
+        | throw (IO.userError "consuming the next recorded choice did not allow a revisit")
+  let recursive := make (.flat #[⟨1,.call scene 2⟩,⟨2,.call scene 0⟩,
+    ⟨3,.dialog slot⟩,⟨4,.ret⟩])
+  unless (Planner.guided recursive {} #[]).moves.isEmpty do
+    throw (IO.userError "a returning dialog helper hid recursive stack growth")
+  -- A foreign, acyclic packed segment can exceed both the certificate
+  -- rank and the former global traversal limit.
+  let n := 500001
+  let p := make (.branch n (.narration n 0 0) (.flat #[⟨1,.returnmenu⟩]))
+  let some start := ({} : Path).step p (.enter 0) | throw (IO.userError "missing long fixture entry")
+  let #[arm] ← IO.ofExcept (walkArms p start .title) | throw (IO.userError "lost long arm")
+  unless arm.path.moves == [(.advance,n+1),(.enter 0,1)] do
+    throw (IO.userError "truncated a terminating packed arm")
+
 /-- A zero-option menu is an error, not a branch that silently disappears. -/
 private def hiddenArmsTest : IO Unit := do
   let scene := Scene.mk 1 #[] (.flat #[
@@ -1151,6 +1186,7 @@ def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) 
   choiceImpactTest sections c
   localAgreementTest
   hiddenArmsTest
+  replayProgressTest
   menuEvidenceTest
   menuRetryThenExitTest
   menuDeclarationTest sections table

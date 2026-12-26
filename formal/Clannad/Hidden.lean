@@ -37,9 +37,11 @@ def Arm.afterNarrations (arm : Arm) (pos : Cursor) (count : Nat) (endingMarker :
       (fun xs i => {pos with pc := first+i} :: xs) tail
   return {arm with path := arm.path.afterNarrations pos count,suffix}
 
+private abbrev PendingArm := Arm × RunProgress
+
 /-- Push every child arm for one instruction, in the original order. -/
-private def armChildren (p : Program) (endingMarker : Option Cursor) (pos : Cursor) (arm : Arm) :
-    List Action → List Arm → R (List Arm)
+private def armChildren (p : Program) (endingMarker : Option Cursor) (pos : Cursor) (arm : Arm)
+    (progress : RunProgress) : List Action → List PendingArm → R (List PendingArm)
   | [], pending => .ok pending
   | a :: rest, pending =>
     match arm.path.step p a with
@@ -47,19 +49,21 @@ private def armChildren (p : Program) (endingMarker : Option Cursor) (pos : Curs
     | some path =>
       let history := match a with | .choose i => (pos,i)::arm.decisions | _ => arm.decisions
       let trace := if some pos == endingMarker then some [pos] else arm.suffix.map (pos :: ·)
-      armChildren p endingMarker pos arm rest (⟨path,history,trace⟩ :: pending)
+      match progress.step pos arm.path.state.stack a path.state.cursor false with
+      | none => .error "cyclic control in a hidden branch"
+      | some more => armChildren p endingMarker pos arm progress rest ((⟨path,history,trace⟩,more) :: pending)
 
 /-- Explicit tail-recursive worklist for `walkArms`. Every branch ends in a
 direct recursive call, so the generated loop does not grow the native stack. -/
 private partial def walkArmsLoop (p : Program) (stop : ArmStop) (endingMarker : Option Cursor)
-    (pending : List Arm) (done : Array Arm) (steps : Nat) : R (Array Arm) :=
+    (pending : List PendingArm) (done : Array Arm) : R (Array Arm) :=
   match pending with
   | [] => if done.isEmpty then .error "no terminating branch" else .ok done
-  | arm :: rest =>
+  | (arm,progress) :: rest =>
     let s := arm.path.state
     if stop.matches s then
       if checkWitness p ⟨{names := s.names},expand arm.path.moves,s⟩ then
-        walkArmsLoop p stop endingMarker rest (done.push arm) steps
+        walkArmsLoop p stop endingMarker rest (done.push arm)
       else .error "unreplayable hidden branch"
     else
       match s.cursor with
@@ -67,9 +71,8 @@ private partial def walkArmsLoop (p : Program) (stop : ArmStop) (endingMarker : 
       | some pos =>
         let count := stop.room pos (p.narrationRoom pos)
         if count > 0 then
-          let steps := steps+count
-          if steps > 500000 then .error "unfinished branch before the downstream observation"
-          else walkArmsLoop p stop endingMarker (arm.afterNarrations pos count endingMarker :: rest) done steps
+          walkArmsLoop p stop endingMarker
+            ((arm.afterNarrations pos count endingMarker,progress.skip count) :: rest) done
         else
           match p.fetch pos with
           | none => .error "unexpected EOF in a hidden branch"
@@ -85,18 +88,15 @@ private partial def walkArmsLoop (p : Program) (stop : ArmStop) (endingMarker : 
             match actions? with
             | none => .error "hidden menu has no options"
             | some actions =>
-              match armChildren p endingMarker pos arm actions rest with
+              match armChildren p endingMarker pos arm progress actions rest with
               | .error e => .error e
-              | .ok nextPending =>
-                let steps := steps+1
-                if steps > 500000 then .error "unfinished branch before the downstream observation"
-                else walkArmsLoop p stop endingMarker nextPending done steps
+              | .ok nextPending => walkArmsLoop p stop endingMarker nextPending done
 
-/-- Enumerate every story input until the next declared observation. A cap only
-signals a missing termination argument. An unfinished branch is never counted. -/
+/-- Each branch carries its own descent and cycle history. A failed branch
+invalidates the whole enumeration, including already completed siblings. -/
 def walkArms (p : Program) (start : Path) (stop : ArmStop)
     (endingMarker : Option Cursor := none) : R (Array Arm) :=
-  walkArmsLoop p stop endingMarker [⟨start,[],none⟩] #[] 0
+  walkArmsLoop p stop endingMarker [(⟨start,[],none⟩,RunProgress.start start.state.cursor start.state.stack)] #[]
 
 abbrev ArmReplay := Path → ArmStop → Option Cursor → R (Array Arm)
 

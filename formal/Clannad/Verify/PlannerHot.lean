@@ -118,7 +118,8 @@ def runArm (p : Program) (pt : Checkpoint) (a : Action) (targetSites : PreparedC
   let mut mem := if targetSites.hasHistory then recordChoice p pt.memory start a else pt.memory
   let mut counts : VisitCounts := {}
   let mut fixed := true
-  for _ in [:100000] do
+  let mut progress := RunProgress.start s.cursor s.stack
+  repeat
     let some pos := s.cursor | return if fixed then .excluded "returned to title without target" else .unknown
     let room := p.narrationRoom pos
     if room > 0 then
@@ -126,6 +127,7 @@ def runArm (p : Program) (pt : Checkpoint) (a : Action) (targetSites : PreparedC
         let q := site.site.cursor
         if q.scene == pos.scene && q.pc ≥ pos.pc then min n (q.pc-pos.pc) else n) room
       if n > 0 then
+        progress := progress.skip n
         s := {s with cursor := some ⟨pos.scene, pos.pc + n⟩}
         continue
     let some (action,next) := inputAt p tape counts pos | return .unknown
@@ -141,6 +143,8 @@ def runArm (p : Program) (pt : Checkpoint) (a : Action) (targetSites : PreparedC
         return .hit s!"{reprStr a} → {scriptKey pos.scene (p.fetch pos).get!.line}, orb delta {delta}"
     if targetSites.hasHistory then
       mem := recordChoiceFast p targetSites.historyCursors mem s action
+    let some more := progress.input pos s.stack action t.cursor tape counts | return .unknown
+    progress := more
     counts := next
     s := t
   return .unknown
@@ -155,10 +159,12 @@ def guided (p : Program) (c : Catalog) (choices : Array String) : Solver.Path :=
   let some startState := (Solver.FastState.empty p.sceneTable.slotTable).enter p 0 | return {}
   let mut path : Solver.FastPath := ⟨startState, Solver.push [] (.enter 0)⟩
   let mut counts : VisitCounts := {}
-  for _ in [:30000] do
+  let mut progress := RunProgress.start startState.cursor startState.stack
+  repeat
     let some pos := path.state.cursor | break
     let n := p.narrationRoom pos
     if n > 0 then
+      progress := progress.skip n
       path := ⟨{path.state with cursor := some ⟨pos.scene, pos.pc + n⟩}, Solver.push path.moves .advance n⟩
       continue
     let some (fallback,next) := inputAt p {} counts pos | break
@@ -166,6 +172,8 @@ def guided (p : Program) (c : Catalog) (choices : Array String) : Solver.Path :=
     let i := counts[pos]?.getD 0
     let a := (opts[i]?.bind (·.action)).getD fallback
     let some nextState := fastTransition p path.state a | break
+    let some more := progress.step pos path.state.stack a nextState.cursor (i < opts.size) | return {}
+    progress := more
     path := ⟨nextState, Solver.push path.moves a⟩
     counts := next
   return path.toPath

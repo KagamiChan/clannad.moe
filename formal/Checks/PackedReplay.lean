@@ -89,6 +89,26 @@ def historyReplayTests : IO Unit := do
   let cert ← makeCert history
   expect (savedVisit p options chosen g cert) "saved visit after overwriting the first school save"
   let some alt := savedCounterpart p options chosen g cert | throw (IO.userError "missing saved counterpart")
+  -- The actual save still reaches the guard. Only the counterfactual
+  -- load gets stuck on the test, so it cannot supply an opposite result.
+  let stuck := Code.flat #[⟨21,.set school (.read archive)⟩,
+    ⟨22,.test (.read school) 1⟩,⟨23,.nar none⟩]
+  let cyclic := {p with sceneTable := [Scene.mk 6514 #[] code,Scene.mk 6800 #[] stuck]}
+  expect (savedVisit cyclic options chosen g cert && (savedCounterpart cyclic options chosen g cert).isNone)
+    "a cycling alternate load was accepted as a saved counterpart"
+  -- A short actual arm skips the entire alternate route. The fork must
+  -- measure both arms independently before checking the common guard.
+  let fork := fun (n : Nat) (block : Code) => {p with sceneTable := [Scene.mk 6514 #[] (.branch 3
+    (.flat #[⟨1,.menu school #[⟨2,none⟩,⟨3,none⟩]⟩,⟨4,.test (.read school) 3⟩,⟨5,.go (3+n)⟩])
+    (.branch n block (.flat #[⟨6,.returnmenu⟩])))]}
+  let forkCheck := fun n block => Id.run do
+    let script := fork n block
+    let actions := [Action.enter 0,.choose 1,.advance,.advance]
+    let some target := replay script {} (actions ++ [.advance]) | return false
+    return choiceProof script options chosen {g with cursor := pc (3+n)}
+      ⟨.steamDefault,actions,[.advance],target⟩ false
+  expect (forkCheck 100001 (.narration 100001 0 0) && !forkCheck 1 (.flat #[⟨5,.go 3⟩]))
+    "the alternate arm must reach the guard even when the actual arm is short"
   let other := {chosen with action := some (.choose 0)}
   let opposite := {g with branch := some (.read school,false)}
   expect (alt.history == play 0 ++ play 0 ++ load && savedVisit p options other opposite alt)
