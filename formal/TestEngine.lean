@@ -308,8 +308,43 @@ private def skipCutTests (book : Array Guide.Section) (c : Verify.Catalog)
   expect (reached.cursor == some ⟨6800,1757⟩ && rejected mutant causes)
     "empty corpus hid a VM path around the declared entrance"
 
+private def persistentGrantTests (c : Verify.Catalog) (book : Array Guide.Section)
+    (claims : Array Verify.PersistentClaim) : Test Unit := do
+  let atWrite := fun (rows : Array Verify.PersistentClaim) (w : Cursor) =>
+    rows.filter (·.change.cursor == w)
+  let rejected := fun p catalog rows w =>
+    let selected := atWrite rows w
+    selected.size == 1 &&
+      (Verify.persistentFindings p catalog selected {} {}).any (·.status == "ERROR") &&
+      (Verify.persistentTasks p catalog book selected {}).isEmpty
+  -- Remove the F146 scope, leaving an otherwise replayable clear.
+  let w : Cursor := ⟨1518,461⟩
+  let #[a] := atWrite claims w | throw "missing scoped grant"
+  let #[b] := a.bindings | throw "missing scoped binding"
+  let wide := {c with goals := c.goals.insert b.card #[{b.site with scope := none}]}
+  expect (rejected program wide (← Verify.persistentClaims program book wide) w)
+    "empty corpus admitted an unscoped ending"
+  let edit := fun (scene pc : Nat) (op : Op) =>
+    {program with sceneTable := program.sceneList.map fun sc =>
+      if sc.id != scene then sc else
+        {sc with stream := .flat (sc.code.set! pc {sc.code[pc]! with op})}}
+  let bypass := edit 2511 255 (.go 436)
+  let some hit := transition bypass {cursor := some ⟨2511,255⟩} .advance
+    | throw "invalid score bypass"
+  expect (hit.cursor == some ⟨2511,436⟩ && rejected bypass c claims ⟨2511,436⟩)
+    "empty corpus hid a jump around the earlier encounter"
+  expect (rejected (edit 9999 45 .returnmenu) c claims ⟨6803,87⟩)
+    "a title return in a callee can no longer reach the later card"
+  let dropped := edit 6803 375 (.nar none)
+  let remaining ← Verify.persistentClaims dropped book c
+  expect ((atWrite remaining ⟨6803,375⟩).isEmpty &&
+    (Verify.persistentFindings dropped c remaining {} {}).any fun row =>
+      row.status == "ERROR" && row.id == "6803/375/G45")
+    "removing the True End write silently removed the verification obligation"
+
 private def persistentAwardTests (c : Verify.Catalog) (book : Array Guide.Section) : Test Unit := do
   let claims ← Verify.persistentClaims program book c
+  persistentGrantTests c book claims
   let pair := fun (rows : Array Verify.PersistentClaim) =>
     rows.filter fun a => a.change.cursor == ⟨2511,740⟩ || a.change.cursor == ⟨2511,741⟩
   let rejected := fun p catalog rows =>

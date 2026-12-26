@@ -1,4 +1,4 @@
-import Clannad.PersistentAward
+import Clannad.PersistentGrant
 import Clannad.Verify.Graph
 import Clannad.Verify.Task
 
@@ -68,6 +68,9 @@ private def invalidAwards (p : Program) (c : Catalog) (claims : Array Persistent
       if vm && PersistentAward.check p c block a d then continue
     | _, _ => pure ()
     invalid := (invalid.insert first).insert last
+  for (w,i) in PersistentGrant.standalone do
+    let some claim := claims.find? (·.change.cursor == w) | continue
+    unless PersistentGrant.check p c claim w i do invalid := invalid.insert w
   return invalid
 
 /-- Persistent outcome tasks: one search per claim whose sparse bindings are known. -/
@@ -110,10 +113,20 @@ def persistentTasks (p : Program) (c : Catalog) (_book : Array Guide.Section)
 def persistentFindings (p : Program) (c : Catalog) (outcomes : Array PersistentClaim) (corpus : Corpus)
     (proved : Proved) : Array Finding :=
   let invalid := invalidAwards p c outcomes
-  outcomes.map fun claim =>
+  -- A removed write disappears from storyWrites. Check the VM itself here,
+  -- since a scoped report may legitimately omit a claim from another section.
+  let removed := PersistentGrant.standalone.filterMap fun (w,i) =>
+    if (p.findScene? w.scene).isSome && !outcomes.any (·.change.cursor == w) &&
+        (p.fetch w).map Instr.op != some (.set ⟨.g,i⟩ (.lit 1)) then
+      some (finding "persistentOutcome" s!"{w.scene}/{w.pc}/G{i}" "ERROR"
+        "missing persistent grant in candidate bytecode" none)
+    else none
+  removed ++ outcomes.map fun claim =>
     if invalid.contains claim.change.cursor then
       finding "persistentOutcome" claim.key "ERROR"
-        "first-clear flag and signed light change must share one unconditional, non-repeatable award" none
+        (if PersistentGrant.standalone.any (·.1 == claim.change.cursor) then
+          "persistent grant, scope or ordered card path disagrees with the VM"
+        else "first-clear flag and signed light change must share one unconditional, non-repeatable award") none
     else
       let evidence : R Evidence := match proved[("persistentOutcome",claim.key)]? with
         | some hit => .ok ⟨hit.stop⟩

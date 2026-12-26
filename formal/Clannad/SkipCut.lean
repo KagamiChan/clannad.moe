@@ -46,6 +46,9 @@ private def pick (q : Scope) (c : Cursor) (i : Nat) (card : CardSite) :=
 private def branch (c : Cursor) (e : Expr) (j : Nat) (r : Store) :=
   if e.eval r != 0 then {c with pc := c.pc+1} else {c with pc := j}
 
+private def narration (c : Cursor) (g : CardSite) :=
+  g.site == ({cursor := c} : Observation) && g.prior.isNone && g.excludedChoices.isEmpty
+
 private def checkOp (d : Cut) (q : Scope) (cards : List CardSite) (c : Cursor) (op : Op) : Bool :=
   let next := { c with pc := c.pc+1 }
   match op with
@@ -55,7 +58,8 @@ private def checkOp (d : Cut) (q : Scope) (cards : List CardSite) (c : Cursor) (
       (live d c).all fun v => allows d (branch c e j [(answer,v)]) v)
   | .go j => plain d c ⟨c.scene,j⟩
   | .jump sc j => plain d c ⟨sc,j⟩
-  | .call sc j => !inside d next && plain d c ⟨sc,j⟩
+  | .call sc j => (!inside d next || (q.isNone && core d c)) && plain d c ⟨sc,j⟩
+  | .nar _ => plain d c next || cards.any (narration c)
   | .ret | .returnmenu => true
   | .menu k os => !inside d next || (k == answer && preserves q k &&
       (List.range os.size).all fun i => allows d next i || cards.any (pick q c i))
@@ -65,7 +69,7 @@ private def checkOp (d : Cut) (q : Scope) (cards : List CardSite) (c : Cursor) (
 
 private def scan (p : Program) (d : Cut) (q : Scope) (cards : List CardSite) :=
   GlobalInvariants.checkProgramAt p (fun sc pc i => checkOp d q cards ⟨sc,pc⟩ i.op)
-    (fun sc b n => (List.range' b n).all fun j => plain d ⟨sc,j⟩ ⟨sc,j+1⟩)
+    (fun sc b n => (List.range' b n).all fun j => checkOp d q cards ⟨sc,j⟩ (.nar none))
 
 def check (p : Program) (d : Cut) (cards : List CardSite) (target : CardSite) :=
   core d target.site.cursor && p.entries.all (fun e => !inside d ⟨e.scene,0⟩) &&
@@ -156,11 +160,22 @@ private theorem step {o : Op} (src : s.cursor = some c)
   · have h := test safe passed
     split <;> simp_all [branch,pre.2]
   · simp [checkOp] at passed
-    exact ⟨move safe passed.2,passed.1,pre.2⟩
+    refine ⟨move safe passed.2,?_,pre.2⟩
+    rcases passed.1 with out | ⟨rfl,h⟩
+    · exact out
+    · exact (blocked h safe rfl).elim
   · have stack := pre.2
     cases hs : s.stack <;> simp [hs] at stack ⊢
     exact ⟨free stack.1,stack.2⟩
   · exact ⟨choose src absent (by assumption) passed,pre.2⟩
+  · simp only [checkOp,Bool.or_eq_true,List.any_eq_true] at passed
+    rcases passed with ok | ⟨g,m,h⟩
+    · exact ⟨move safe ok,pre.2⟩
+    obtain ⟨mem,no⟩ := absent
+    specialize no g m
+    simp [narration] at h
+    rw [CardSite.matches,h.2,h.1.2,h.1.1] at no
+    simp [Observation.matches,src,allowsHistory] at no
 
 /-- A path avoiding the entrance, with arbitrary choice memory at each
 step. Starting at any title also covers saved progress after interrupts. -/
@@ -174,7 +189,7 @@ private theorem scan_sound {i : Instr} (ok : scan p d q cards = true) (f : p.fet
     checkOp d q cards c i.op = true := by
   apply GlobalInvariants.checkProgramAt_sound
     (opOk := fun sc pc i => checkOp d q cards ⟨sc,pc⟩ i.op)
-    (narOk := fun sc b n => (List.range' b n).all fun j => plain d ⟨sc,j⟩ ⟨sc,j+1⟩) ok _ f
+    (narOk := fun sc b n => (List.range' b n).all fun j => checkOp d q cards ⟨sc,j⟩ (.nar none)) ok _ f
   exact fun _ _ _ j h l u _ _ => List.all_eq_true.mp h j (by simp; omega)
 
 private theorem fromTitle (entries : p.entries.all (fun e => !inside d ⟨e.scene,0⟩) = true)
