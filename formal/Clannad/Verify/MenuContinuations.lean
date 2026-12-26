@@ -1,3 +1,4 @@
+import Clannad.SkillPanels
 import Clannad.MenuPath
 import Clannad.Verify.Corpus
 
@@ -297,10 +298,13 @@ private def pickSite (c : Catalog) (r : Guide.Ref) : Check (Cursor × Nat) := do
 private def picked (cp : Checkpoint) (choice : Cursor × Nat) : Bool :=
   cp.memory.current.any fun (s,i) => s.cursor == some choice.1 && i == choice.2
 
-/-- Follow both sides of a historical prompt, including skipped visits. Compare the
-earlier answer with the actual next input, not just the polarity on the guide edge. -/
-private def panelGate (p : Program) (c : Catalog) (db : Corpus) (ch : Guide.Section)
-    (m : Guide.Menu) (pos : Cursor) : Check Unit := do
+private structure PanelGate where
+  parent : String
+  guardPos : Cursor
+  choice : Cursor × Nat
+
+private def panelGate (p : Program) (c : Catalog) (ch : Guide.Section)
+    (m : Guide.Menu) (q : SkillPanels.Panel) : Check PanelGate := do
   let #[edge] := ch.edges.filter fun e => e.to == m.parentId &&
     (c.nodes[e.fromId]?.bind (·.choiceRef)).isSome | throw (.error "missing historical panel entry")
   let some arm := c.nodes[edge.fromId]? | throw (.error "unknown entry")
@@ -308,56 +312,59 @@ private def panelGate (p : Program) (c : Catalog) (db : Corpus) (ch : Guide.Sect
   let choice ← pickSite c question
   let some #[pt] := arm.scriptPoints | throw (.error "missing guard point")
   let guardPos ← site p pt.scene pt.line
+  let prior : Cursor := if q.last then ⟨1428,1092⟩ else ⟨1004,107⟩
+  let src : Cursor := if q.last then ⟨1009,2⟩ else ⟨1006,0⟩
+  unless choice == (prior,0) && pt.branch == some false && guardPos == src &&
+      SkillPanels.gate p guardPos q.pos q.last do
+    throw (.error s!"{m.parentId}: invalid historical panel dispatch")
+  return ⟨m.parentId,guardPos,choice⟩
+
+/-- Compare the earlier answer with the actual next input, including skips. -/
+private def replayGate (p : Program) (db : Corpus) (q : SkillPanels.Panel) (g : PanelGate) : Check Unit := do
+  let ⟨parent,guardPos,choice⟩ := g
   let mut visible := false
   let mut hidden := false
   for cp in ← points db guardPos do
     let s := cp.path.state
     let some caller := s.stack.head? | throw (.gap "missing panel caller")
     let showMenu := picked cp choice
-    let automaticBread := !showMenu && m.choices.any (fun opt => opt.serial.bind String.toNat? == some 4016300)
+    let automaticBread := !showMenu && q.last
     let next ← advance p s #[caller] (if automaticBread then #[4040166275] else #[])
-    unless next.cursor == some (if showMenu then pos else caller) do
-      throw (.error s!"{m.parentId}: menu disagrees with {question.nodeId} on trace {cp.hit.trace}")
+    unless next.cursor == some (if showMenu then q.pos else caller) do
+      throw (.error s!"{parent}: menu disagrees with earlier prank on trace {cp.hit.trace}")
     visible := visible || showMenu
     hidden := hidden || !showMenu
-  unless visible && hidden do throw (.gap s!"{m.parentId}: need shown and skipped panels")
+  unless visible && hidden do throw (.gap s!"{parent}: need shown and skipped panels")
 
 /-- F100, F101, F103 and F104 are the four script skills, in menu order.
 F124 counts newly mastered skills. F125 records the class change at the
 end of the last panel. A failed attempt may still change a scene flag. -/
-private def skillSlots : Array Nat := #[100,101,103,104]
+private def skillSlots := SkillPanels.skills.toArray
 
-private def mastered (s : State) : Nat :=
-  (skillSlots.filter fun i => s.regs.read ⟨.f,i⟩ == 2).size
-
-private def skillPanel (p : Program) (c : Catalog) (db : Corpus) (ch : Guide.Section)
-    (menu : GameMenu) (binding : Option Guide.Menu) (skills : Std.HashSet (Cursor × Nat))
-    (nap : Cursor × Nat) : Check Nat := do
-  let pos := menu.cursor
+private def skillPanel (p : Program) (db : Corpus) (q : SkillPanels.Panel)
+    (rs : List Store) (gate : Option PanelGate) (nap : Cursor × Nat) : Check Nat := do
+  let pos := q.pos
   let states ← points db pos
+  if let some g := gate then replayGate p db q g
+  for cp in states do
+    let regs := cp.path.state.regs
+    unless rs.any (fun r => SkillPanels.agrees (SkillPanels.frame r false) regs) &&
+        regs.read MenuPath.night == truth (picked cp nap) do
+      throw (.error s!"{pos.scene}: invalid panel input at trace {cp.hit.trace}")
   let mut checked := 0
-  let last := menu.choices.any (·.serial == some 4016300)
+  let last := q.last
   let mut classChanged := false
-  if let some m := binding then
-    if last || menu.choices.any (·.serial == some 4013310) then panelGate p c db ch m pos
-  for i in [:menu.choices.size] do
-    let regular := skills.contains (pos,i)
-    let id := (binding.bind fun m => m.choices[i]?.bind (·.nodeId))
-    let back := ((id.bind (c.nodes[·]?)).map (·.jumps) |>.getD #[]).filter (·.kind == .retry)
+  for i in [:q.size] do
+    let regular := q.regular.contains i
     let advanceAtMax := last && i == 1
-    let failure := binding.isSome && !regular && i < skillSlots.size
-    if let some m := binding then
-      let needsRetry := failure || (regular && !advanceAtMax)
-      unless (if needsRetry then back.size == 1 && back[0]!.target.nodeId == m.parentId &&
-          ch.edges.any (fun e => some e.fromId == id && e.to == m.parentId)
-        else back.isEmpty) do throw (.error s!"{m.parentId}/{i}: wrong retry binding")
+    let failure := q.size == 5 && !regular && i < skillSlots.size
     let mut seen := #[]
     let mut locations := #[]
     for cp in states do
       let s := cp.path.state
       let some caller := s.stack.head? | throw (.gap "missing skill caller")
-      let level := if regular then s.regs.read ⟨.f,skillSlots[i]!⟩ else 0
-      if menu.choices[0]!.serial == some 4000020 && level != 0 then
+      let level := if regular then s.regs.read skillSlots[i]! else 0
+      if pos.scene == 1001 && level != 0 then
         throw (.error "the opening prank can exceed level one")
       let retry := failure || (regular && level == 2 && !advanceAtMax)
       let mut rooms := #[]
@@ -374,20 +381,20 @@ private def skillPanel (p : Program) (c : Catalog) (db : Corpus) (ch : Guide.Sec
           else next.cursor == some caller && next.stack == s.stack.tail) do
         throw (.error s!"{pos.scene}/{i}: wrong continuation at level {level} on trace {cp.hit.trace}")
       for j in [:skillSlots.size] do
-        let slot : Slot := ⟨.f,skillSlots[j]!⟩
+        let slot : Slot := skillSlots[j]!
         let delta := if regular && j == i && level < 2 then 1 else 0
         unless next.regs.read slot == s.regs.read slot + delta do
           throw (.error s!"{pos.scene}/{i}: wrong skill change at F[{slot.index}] on trace {cp.hit.trace}")
-      let count := mastered next
+      let count := SkillPanels.mastered next.regs
       if last && count == skillSlots.size then classChanged := true
-      unless s.regs.read ⟨.f,124⟩ == mastered s && next.regs.read ⟨.f,124⟩ == count &&
+      unless s.regs.read ⟨.f,124⟩ == SkillPanels.mastered s.regs && next.regs.read ⟨.f,124⟩ == count &&
           next.regs.read ⟨.f,125⟩ == (if last && count == skillSlots.size then 1 else 0) do
         throw (.error s!"{pos.scene}/{i}: inconsistent Master count or class change on trace {cp.hit.trace}")
       if !seen.contains level then seen := seen.push level
       checked := checked + 1
-    if regular && binding.isSome && ![0,1,2].all seen.contains then
+    if regular && q.size == 5 && ![0,1,2].all seen.contains then
       throw (.gap s!"{pos.scene}/{i}: missing skill level")
-    if regular && i == 1 && !last && menu.choices.size > 2 && locations.size != 2 then
+    if regular && i == 1 && !last && q.size > 2 && locations.size != 2 then
       throw (.gap s!"{pos.scene}/{i}: missing a level 2 location")
   if last && !classChanged then throw (.gap "no final prank completing the fourth skill")
   return checked
@@ -419,13 +426,43 @@ private def skillPanels (p : Program) (c : Catalog) (db : Corpus) (ch : Guide.Se
     (m.choices[0]?.bind (·.serial)).any fun n => n == 4000020 || n == 17001020
   unless skills.toList.all (fun (pos,_) => panels.any (·.cursor == pos)) do
     throw (.error "non-panel choice included as a skill")
-  let mut total := 0
-  for menu in panels do
+  unless panels.size == SkillPanels.panels.length && nap == (⟨5418,218⟩,0) &&
+      FlagBits.audit SkillPanels.watched p && SkillPanels.sources p do
+    throw (.error "invalid panel inventory or historical flag producers")
+  -- Finish every static obligation before a missing checkpoint can yield a gap.
+  let mut rs := [SkillPanels.initial]
+  let mut jobs := #[]
+  for q in SkillPanels.panels do
+    let some menu := panels.find? (·.cursor == q.pos) | throw (.error "missing physical skill panel")
     let binding := table.bindings.find? fun m =>
       m.role == "live-choice" && m.scriptMenuId == scriptKey menu.cursor.scene menu.line &&
       c.sectionsByNode[m.parentId]? == some ch.sectionId
-    unless binding.isSome == (menu.choices.size == 5) do throw (.error "missing route panel")
-    total := total + (← skillPanel p c db ch menu binding skills nap)
+    unless menu.choices.size == q.size && binding.isSome == (q.size == 5) &&
+        (menu.choices.any (·.serial == some 4016300)) == q.last &&
+        (menu.choices.any (·.serial == some 4013310)) == (q.pos.scene == 1006) do
+      throw (.error "incorrect skill panel binding")
+    let mut gate := none
+    for i in [:q.size] do
+      let regular := q.regular.contains i
+      unless regular == skills.contains (q.pos,i) do throw (.error s!"{q.pos.scene}/{i}: wrong skill")
+      if let some m := binding then
+        let some id := m.choices[i]?.bind (·.nodeId) |
+          if i == 4 && q.pos.scene == 1006 then continue
+          throw (.error "missing skill option")
+        let some n := c.nodes[id]? | throw (.error "unbound skill option")
+        let back := n.jumps.filter (·.kind == .retry)
+        let retry := i < skillSlots.size && !(q.last && i == 1)
+        unless (if retry then back.size == 1 && back[0]!.target.nodeId == m.parentId &&
+            back[0]!.target.sectionId == ch.sectionId && ch.edges.any (fun e => e.fromId == id && e.to == m.parentId)
+          else back.isEmpty) do throw (.error s!"{m.parentId}/{i}: wrong retry binding")
+    if let some m := binding then
+      if q.last || q.pos.scene == 1006 then gate := some (← panelGate p c ch m q)
+    unless q.checkAll p rs do throw (.error s!"{q.pos.scene}: invalid automatic skill continuation")
+    jobs := jobs.push (q,rs,gate)
+    rs := SkillPanels.extend q rs
+  let mut total := 0
+  for (q,inputs,gate) in jobs do
+    total := total + (← skillPanel p db q inputs gate nap)
   return s!"checked {panels.size} panels and {total} sibling replays against the four skills, locations and class change"
 
 def findings (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
