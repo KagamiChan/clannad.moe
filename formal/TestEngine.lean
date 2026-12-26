@@ -933,6 +933,9 @@ private def pageTests : Test Unit := do
   let cleared := (left.write (f 32) 0).write (f 0) 5
   expect (cleared.toStore == [(f 0,5),(f 15,9),(f 16,2)])
     "rank reconstruction revived a cleared row or lost an equal-value rewrite"
+  let long := (List.range 40).foldl (fun r i => r.write (f 0) i) cleared
+  expect ((long.write (f 32) 8).toStore == [(f 32,8),(f 0,39),(f 15,9),(f 16,2)])
+    "packed rank sorting mixed old and recent rows across pages"
   let mask := (Solver.bitMask table (f 16)).or (Solver.bitMask table (g 9))
   let project := fun rows => Solver.SeedIndex.project table (Solver.SeedIndex.compile rows) mask
   let shadow : Store := [(f 16,0),(g 9,7),(f 15,1),(f 16,2)]
@@ -958,6 +961,20 @@ private def entryBlockTests : IO Unit := do
   let some path ← search 3 | throw (IO.userError "failed to resume inside a block")
   unless path.state.regs.read slot == 3 && path.state.cursor == some ⟨1,3⟩ do
     throw (IO.userError "entry block crossed a goal")
+  -- The cache ends inside an advance run. Reject a past-end start before
+  -- accepting a later candidate that must resume from the exact cut.
+  let tape : Verify.Trace := ⟨.steamDefault, #[(.enter 0,1),(.advance,4)]⟩
+  let hits : Array Verify.Hit := Array.mkArray 16 ⟨2,3,0⟩ ++ #[⟨6,6,0⟩,⟨4,5,0⟩]
+  let task : Verify.Task := {
+    key := ("badge","resume"), plans := [], covered := fun _ => false
+    indexed := some fun _ => hits
+    accepts := fun cert => cert.target.regs.read slot == 4
+    acceptsFrom := some fun _ start _ target =>
+      start.state.regs.read slot == 3 && target.regs.read slot == 4 }
+  let (proved,diags) ← Verify.replayProofsDetailed p #[task] { traces := #[tape] }
+  unless (proved[task.key]?.map (·.start)) == some 4 &&
+      (diags[task.key]?.map (·.checkerRejections)) == some 16 do
+    throw (IO.userError "replay crossed the trace end or resumed at the wrong instruction")
 
 private def automaticMutants : Test Unit := do
   let some scene := program.findScene? 1003 | throw "missing loop scene"

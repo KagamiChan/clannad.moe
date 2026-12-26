@@ -129,6 +129,19 @@ theorem FastStore.writeHint_eq (r : FastStore) (s : Slot) (i : Nat) (v : Int) :
     overflow := if regs.overflow.isEmpty then regs.overflow else regs.overflow.filter (fun slot _ => slot.bank == .g)
     extraRows := if regs.extraRows.isEmpty then regs.extraRows else regs.extraRows.filter (fun slot _ => slot.bank == .g) }
 
+/-- For long traces sort scalar keys, not a linked list of register rows.
+Ranks are distinct across active rows and indices are below the table width. -/
+def rankKey (width rank idx : Nat) := rank * width + idx
+
+theorem rankKey_slot (w r i : Nat) (h : i < w) : rankKey w r i % w = i := by
+  simp [rankKey, Nat.mul_comm r w, Nat.add_mod, Nat.mod_eq_of_lt h]
+
+theorem rankKey_lt (w r i s j : Nat) (h : i < w) (hrs : r < s) :
+    rankKey w r i < rankKey w s j := by
+  have le := Nat.mul_le_mul_right w hrs
+  rw [Nat.succ_mul] at le
+  unfold rankKey; omega
+
 def FastStore.toStore (regs : FastStore) : Store := Id.run do
   -- Ranks are unique and increase on every write. Scatter dense indices
   -- by rank when the scratch space fits within one register file.
@@ -139,6 +152,14 @@ def FastStore.toStore (regs : FastStore) : Store := Id.run do
     let mut store := []
     for i in order do
       if h : i < size then store := (regs.table.slots[i], (regs.values.get i).value) :: store
+    return store
+  if regs.overflow.isEmpty && regs.extraRows.isEmpty then
+    let keys := regs.occupied.foldBits #[] fun keys i =>
+      keys.push (rankKey size (regs.values.get i).rank i)
+    let mut store := []
+    for key in keys.qsort (· < ·) do
+      let i := key % size
+      store := (regs.table.slots[i]!, (regs.values.get i).value) :: store
     return store
   let mut rows : List (Slot × RankedValue) :=
     regs.occupied.foldBits [] (fun acc i =>
