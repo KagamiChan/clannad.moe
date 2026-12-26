@@ -1,3 +1,4 @@
+import Clannad.Graduation
 import Clannad.Verify.Graph
 import Clannad.Verify.EventNecessity
 import Clannad.Verify.Formula
@@ -838,7 +839,7 @@ private def runSchoolToTransferTitle (p : Program) (tape : InputTape) (sInit : S
   return none
 
 private def companionCard (guest : Guide.GraduationEffect) : Option String :=
-  if guest == .meiAndMisae then some "after_story_1430" else none
+  if guest == .meiAndMisae then some Graduation.companion else none
 
 /-- Complete the ceremony through the first subsequent menu. Neither a
 failed transfer nor a premature return to the title establishes absence. -/
@@ -1222,6 +1223,7 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
 
 def optionGroupFindings (p : Program) (c : Catalog) (ch : Guide.Section) (proved : Proved) : Array Finding := Id.run do
   let mut rows := #[]
+  let ceremonyOK := Thunk.mk fun _ => Graduation.check p c
   for claim in optionGroupClaims ch do
     let groupKey := s!"{claim.nodeId}/{claim.groupIndex}"
     let graduation := (Guide.eventMarkNames.zip claim.group.events).any fun (name, v) =>
@@ -1242,6 +1244,10 @@ def optionGroupFindings (p : Program) (c : Catalog) (ch : Guide.Section) (proved
         if (eventTargets evName).isEmpty then
           rows := rows.push (finding "optionGroup" k "ERROR" "unknown event mark" none)
         else
+          if evName == "Graduation" && !ceremonyOK.get then
+            rows := rows.push (finding "optionGroup" k "ERROR"
+              "the graduation roster disagrees with the ceremony or its saved flags" none)
+            continue
           if evName != "Graduation" && invalidGrant p c claim (eventTargets evName) then
             rows := rows.push (finding "optionGroup" k "ERROR"
               "the event grant or visit is not guaranteed before the next input" none)
