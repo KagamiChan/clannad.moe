@@ -586,8 +586,42 @@ private def plannerEntryTests : Test Unit := do
   expect ((transition program forged (.enter 1)).isNone &&
     (transition program (title program forged) (.enter 1)).isSome) "title promotion boundary"
 
+open Clannad.Verify.Planner in
+private def plannerDispatchTests : Test Unit := do
+  -- The actual True End test, with independently bound arm names and no traces.
+  let pos : Cursor := ⟨6801,2104⟩
+  let expr := Expr.bin .eq (.read ⟨.g,0⟩) (.lit 13)
+  let site : Observation := {cursor := pos}
+  let c : Verify.Catalog := {conditionTests := Std.HashMap.ofList [("fork",#[(site,expr)])]}
+  let c := (c.add "full" {site with branch := some (expr,true)}).add
+    "short" {site with branch := some (expr,false)}
+  let forks := Std.HashMap.ofList [("fork",#["short","full"])]
+  let gate := fun n b => (⟨"progress",none,none,none,none,some b,
+    some {kind := "orbs", exact := some n}⟩ : Gate)
+  let audit := fun p gs child =>
+    let root : Node := ⟨"fork",none,#[⟨"full",gs,none⟩,⟨"short",some #[gate 13 false],none⟩],
+      none,none,none⟩
+    let nodes : Nodes := Std.HashMap.ofList [("fork",root),
+      ("full",{root with gates := child, id := "full", edges := #[]}),
+      ("short",{root with id := "short", edges := #[]})]
+    auditProgressForks p c forks nodes {}
+  let good := some #[gate 13 true]
+  expect (audit program good none).isEmpty "rejected the True End partition"
+  let rejects := fun (rows : Results) => rows["dispatch/fork"]?.any (·.status == "ERROR")
+  for bad in #[none, some #[gate 13 false], some #[gate 12 true]] do
+    expect (rejects (audit program bad none)) "accepted a missing, inverted or shifted orb gate"
+  let extra : Gate := ⟨"clear",none,none,none,some 43,some false,none⟩
+  expect (rejects (audit program good (some #[extra]))) "missed a hidden destination dependency"
+  let some scene := program.findScene? pos.scene | throw "missing True End test scene"
+  let changed := {scene with stream := Code.flat (scene.code.set! pos.pc
+    ⟨5055,.test (.bin .eq (.read ⟨.g,0⟩) (.lit 12)) 2106⟩)}
+  let mutant := {program with sceneTable := program.sceneList.map fun sc =>
+    if sc.id == pos.scene then changed else sc}
+  expect (rejects (audit mutant good none)) "accepted a stale certificate after a VM guard change"
+
 def main (_args : List String) : IO Unit := do
   IO.ofExcept plannerEntryTests
+  IO.ofExcept plannerDispatchTests
   IO.ofExcept forkMutants
   IO.ofExcept blockTests
   IO.ofExcept automaticMutants

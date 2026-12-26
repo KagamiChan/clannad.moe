@@ -120,14 +120,6 @@ def load (file : System.FilePath := "planner-graph.json") : IO Export := do
 def eventFlagMap (g : Export) : EventFlags :=
   Std.HashMap.ofList (g.events.toList.map fun e => (e.key, e.flag))
 
-def enabled (nodes : Nodes) (s : Frame) (id : String) (events : EventFlags := {}) : List String := Id.run do
-  let some n := nodes[id]? | return []
-  return (n.edges.toList.filterMap fun e => do
-    guard (e.unresolved != some true && (e.gates.getD #[]).all (permits s · events))
-    let child ← nodes[e.to]?
-    guard ((child.gates.getD #[]).all (permits s · events))
-    return e.to).eraseDups
-
 abbrev Results := Std.HashMap String Finding
 
 def record (out : Results) (id : String) (ok : Bool) (msg : String) : Results :=
@@ -2025,6 +2017,32 @@ def auditAfterRoot (nodes : Nodes) (root : String) (out : Results) : Results :=
   else record out ("entry/" ++ root) false
     "AFTER STORY entry requires exactly the VM School Life clear gates"
 
+/-- Discover direct two-arm tests from the independent guide catalog, never
+from the candidate graph. Compound, staged and multi-site conditions still
+require observation replay. A certificate adds no evidence of reachability. -/
+def auditProgressForks (p : Program) (c : Catalog) (forks : Std.HashMap String (Array String))
+    (nodes : Nodes) (out : Results) : Results := Id.run do
+  let mut out := out
+  for (src,arms) in forks do
+    let #[a,b] := arms | continue
+    let some #[(site,expr)] := c.conditionTests[src]? | continue
+    let .bin op (.read ⟨.g,i⟩) (.lit k) := expr | continue
+    unless i == 0 || GlobalInvariants.isMonotoneSlot ⟨.g,i⟩ do continue
+    let some #[left] := c.goals[a]? | continue
+    let some #[right] := c.goals[b]? | continue
+    let some (e,x) := left.branch | continue
+    let some (f,y) := right.branch | continue
+    unless left.cursor == site.cursor && right.cursor == site.cursor &&
+        e == expr && f == expr && x != y do continue
+    -- A source predicate may intentionally refer to a later instruction.
+    if c.nodes[src]?.any (fun n => (n.scriptPoints.getD #[]).any fun pt =>
+        pt.predicate.isSome || pt.conjunct.isSome) then continue
+    let (yes,no) := if x then (a,b) else (b,a)
+    unless checkDirectFork p site.cursor nodes src yes no i op k do
+      out := record out ("dispatch/" ++ src) false
+        s!"compiled arms disagree with VM G[{i}] test at {site.cursor.scene}@{site.cursor.pc}"
+  return out
+
 private def observationContext (prep : PreparedCorpus) (g : Export) :
     Nodes × List Nat × Std.HashMap String Nat × Std.HashMap String (Array Resume) × Results := Id.run do
   let nodes := buildNodes g
@@ -2034,6 +2052,7 @@ private def observationContext (prep : PreparedCorpus) (g : Export) :
   for r in g.resumes do
     resumesByStart := resumesByStart.insert r.start ((resumesByStart[r.start]?.getD #[]).push r)
   let mut out := auditAfterRoot nodes g.roots.after prep.baseExpected
+  out := auditProgressForks prep.program prep.catalog prep.forks nodes out
   for (id,_) in g.endings do out := expect out ("clear/" ++ id)
   for r in g.resumes do out := expect out (resumeId r)
   for key in g.transfers.keys do out := expect out ("school/" ++ key)
