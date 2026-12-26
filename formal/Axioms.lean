@@ -67,6 +67,8 @@ run_cmd do
     ``Clannad.Verify.refuteSavedChoice_sound,
     ``Clannad.Verify.refuteReachableFormula_sound,
     ``Clannad.Verify.refuteSkippedOnly_sound,
+    ``Clannad.Verify.MenuPartition.exclusive_sound,
+    ``Clannad.Verify.MenuPartition.aligned_sound,
     ``Clannad.Verify.SkipCut.check_sound,
     ``Clannad.Verify.SkipCut.checkSites_sound,
     ``Clannad.Verify.checkSkippedOnlyWitness_sound,
