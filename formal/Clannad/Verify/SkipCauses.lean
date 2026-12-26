@@ -36,21 +36,22 @@ current-run and school-save/After-Story transfer events. -/
 def skipHistory (p : Program) (c : Catalog) (ids : List String)
     (names : NameMode) (actions : List Action) : Option SkipRunState := do
   let cards := ids.eraseDups.flatMap fun id => (sitesFor c id).toList
-  let mut st : SkipRunState := {}
-  let mut mem : Choices := {}
-  let mut s : State := {names}
-  for a in actions do
-    if a matches .enter _ then
-      st := {st with current := {}, loaded := none}
+  -- Stop before every watched site. School transfers are writes, so they
+  -- cannot occur inside an uninterrupted narration span.
+  let limit := fun pos (_ : Choices × SkipRunState) room => cards.foldl (fun n card =>
+    PackedReplay.before pos card.site.cursor n) room
+  let update := fun (s : ArrState) (ctx : Choices × SkipRunState) (a : Action) => Id.run do
+    let mem := ctx.1
+    let mut st := ctx.2
+    if a matches .enter _ then st := {st with current := {}, loaded := none}
     for card in cards do
-      if card.matches s a mem then
-        st := {st with current := st.current.record card}
+      if card.matchesArr s a mem then st := {st with current := st.current.record card}
     if a == .advance then
       if let some pos := s.cursor then
         if schoolTransfer p pos true then st := {st with saved := some st.current}
         else if schoolTransfer p pos false then st := {st with loaded := st.saved}
-    mem := recordChoice p mem s a
-    s ← transition p s a
+    return (recordChoiceArr p mem s a, st)
+  let (_, _, st) ← PackedReplay.trackArr p limit update {names} (({} : Choices), ({} : SkipRunState)) actions
   return st
 
 def skipBypassWatchIds (menuId : String) (bypass : Guide.SkipBypass) : List String :=
@@ -414,6 +415,15 @@ private def scanSkipCorpus (causes : Guide.SkipCauses)
     (rejoinTargets : Std.HashMap String (Array (String × Guide.SkipBypass)))
     (activeCauses : Std.HashSet String) (db : Corpus) : SkipCorpusScan := Id.run do
   let mut scan : SkipCorpusScan := {}
+  -- Only these IDs are queried in current, saved or loaded histories. Include
+  -- every chain source, even outside the reporting scope.
+  let mut watched := branchById.fold (fun acc _ info => acc.insert info.menuId) ({} : Std.HashSet String)
+  for (menu, cause) in causes.causes do
+    watched := watched.insert menu
+    for e in cause.entrances do watched := watched.insert e.ref.nodeId
+    for b in cause.bypasses do
+      watched := watched.insert b.nodeId
+      if let some prev := b.skipped then watched := watched.insert prev
   let chainFuel := causes.causes.size + 1
   for traceIdx in [:db.observations.size] do
     let events := db.observations[traceIdx]!
@@ -429,16 +439,11 @@ private def scanSkipCorpus (causes : Guide.SkipCauses)
         loaded := none
         pendingStep := none
         pendingIds := #[]
-      | .transfer true =>
+      | .transfer save =>
         for id in pendingIds do current := current.insert id
         pendingStep := none
         pendingIds := #[]
-        saved := some current
-      | .transfer false =>
-        for id in pendingIds do current := current.insert id
-        pendingStep := none
-        pendingIds := #[]
-        loaded := saved
+        if save then saved := some current else loaded := saved
       | .cards _ ids step =>
         if pendingStep != some step then
           for id in pendingIds do current := current.insert id
@@ -491,7 +496,7 @@ private def scanSkipCorpus (causes : Guide.SkipCauses)
                   let key := (id, e.ref.nodeId)
                   let cur := scan.entranceCandidates[key]?.getD #[]
                   scan := {scan with entranceCandidates := scan.entranceCandidates.insert key (pushBounded cur hit)}
-          pendingIds := pendingIds.push id
+          if watched.contains id then pendingIds := pendingIds.push id
       | _ => pure ()
   return scan
 
