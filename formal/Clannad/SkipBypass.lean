@@ -76,9 +76,18 @@ def valid (q : Spec) (seen : List String) :=
 def separate (q : Spec) (seen : List String) :=
   !(seen.contains q.menu && q.blocked.any seen.contains)
 
+/-- Project a menu snapshot only at the corresponding menu. -/
+private def priorKnown (q : Spec) (x : Point) (c : Cursor) (o : Observation) :=
+  o.cursor != c || known c (snapshot q x) o
+
+private theorem priorKnown_eq (q : Spec) (x : Point) (c : Cursor) :
+    priorKnown q x c = known c (snapshot q x) := by
+  funext o
+  simp [priorKnown,known,← Bool.or_assoc]
+
 def safe (g : Graph) (q : Spec) (x : Point) :=
   (g.nodes[x.pc]?).all (fun n =>
-    q.watch.all (fun z => known n.pos x z.site && z.prior.all (·.all (known n.pos (snapshot q x))))) &&
+    q.watch.all (fun z => known n.pos x z.site && z.prior.all (·.all (priorKnown q x n.pos)))) &&
     (!q.targets.any (mayHit g x) || valid q x.seen)
 
 def successors (q : Spec) (x : Point) (c : Cursor) (pc dst : Nat) (op : Op) : List Point :=
@@ -278,15 +287,15 @@ private theorem closed {n : Nat} {todo : List Point} {seen : Table} {pending : L
     exact ⟨dis,.inr (rest.imp_right fun b => b.imp_right fun d =>
       ⟨d.1,fun z hz => .inr (d.2 z hz)⟩)⟩
 
-private def answer (os : Array Observation) (skip : Bool) (visits : MenuVisits) :=
+def answer (os : Array Observation) (skip : Bool) (visits : MenuVisits) :=
   match lastVisit os visits with
   | some (u,i) => os.any fun o => o.matches u (.choose i)
   | none => !os.isEmpty && skip
 
-private def HistoryOK (q : Spec) (ys xs : MenuVisits) :=
+def HistoryOK (q : Spec) (ys xs : MenuVisits) :=
   ∀ z ∈ q.watch, ∀ os, z.prior = some os → answer os z.skipped ys = answer os z.skipped xs
 
-private theorem exactObs (pos : s.cursor = some c) (agr : Agree x.vs s.regs)
+theorem exactObs (pos : s.cursor = some c) (agr : Agree x.vs s.regs)
     {o : Observation} (ok : known c x o = true) :
     o.matches (view c x) a = o.matches s a := by
   by_cases loc : o.cursor = c
@@ -373,7 +382,7 @@ private theorem unchanged (pos : s.cursor = some c) (off : ∀ z ∈ q.watch, z.
     simp only [List.foldl_cons,miss,Bool.false_eq_true,if_false]
     exact ih (fun w h => off w (by simp [h]))
 
-private def visits (s : State) (xs : MenuVisits) : Action → MenuVisits
+def visits (s : State) (xs : MenuVisits) : Action → MenuVisits
   | .choose i => (s,i)::xs
   | _ => xs
 
@@ -385,7 +394,7 @@ inductive Play (p : Program) (q : Spec) : State → MenuVisits → List String �
       Play p q s xs ids → s.cursor.isSome = true → transition p s a = some t →
       t.cursor.isSome = true → Play p q t (visits s xs a) (log q s a xs ids)
 
-private def Models (g : Graph) (q : Spec) (x : Point) (s : State) (xs : MenuVisits) (ids : List String) :=
+def Models (g : Graph) (q : Spec) (x : Point) (s : State) (xs : MenuVisits) (ids : List String) :=
   x.pc = g.vertex (s.cursor.getD default) ∧ x.stack = s.stack.map g.vertex ∧
     Agree x.vs s.regs ∧ HistoryOK q x.history xs ∧ x.seen = ids
 
@@ -429,7 +438,7 @@ private theorem simulate {o : Op} (m : Models g q x s xs ids) (pos : s.cursor = 
     exact ⟨_,List.mem_singleton_self _,rfl,rfl,agr,hist,rfl⟩
   all_goals exact ⟨_,List.mem_singleton_self _,rfl,stack,put_sound (v := none) agr (by simp),hist,rfl⟩
 
-private theorem dead_step {goals : Array Nat} (layoutOK : layout p g = true)
+theorem dead_step {goals : Array Nat} (layoutOK : layout p g = true)
     (vm : mask g goals live = true) (dead : Dead g live s)
     (inside : s.cursor.isSome = true) (run : transition p s a = some t) : Dead g live t := by
   refine dead_of_edges ?_ dead inside run
@@ -445,7 +454,7 @@ private theorem dead_step {goals : Array Nat} (layoutOK : layout p g = true)
   simp only [get,Option.any_some,op,nx,dst] at h
   cases o : i.op <;> simp [o,normalize,edges] at h ⊢ <;> exact h
 
-private theorem move (vm : layout p g = true)
+theorem move (vm : layout p g = true)
     (sh : q.watch.all (shape p) = true) (m : Models g q x s xs ids)
     (ok : safe g q x = true) (inside : s.cursor.isSome = true)
     (run : transition p s a = some t) (stay : t.cursor.isSome = true) :
@@ -478,14 +487,14 @@ private theorem move (vm : layout p g = true)
   have r : Ready q x c := by
     have b := (Bool.and_eq_true_iff.mp ok).1
     rw [pc,get] at b
-    simpa only [loc,Option.all_some] using b
+    simpa only [loc,Option.all_some,priorKnown_eq] using b
   obtain ⟨y,mem,model⟩ := simulate m pos sh r run stay
   have e : observed q s a xs ids i.op = log q s a xs ids := by
     cases o : i.op <;> first | rfl | exact (idle (by rw [o])).symm
   rw [e] at model
   exact ⟨y,.inr (by simpa [expand,pc,get,Option.map_some,Option.getD_some,loc,op,nx,dst] using mem),model⟩
 
-private theorem inactive (m : Models g q x s xs ids) (off : active g live x = false) :
+theorem inactive (m : Models g q x s xs ids) (off : active g live x = false) :
     Dead g live s := by
   simp [active,m.1,m.2.1] at off
   exact ⟨fun d h => by simpa [h] using off.1,off.2⟩
@@ -501,7 +510,7 @@ private theorem preserved (h : ids.contains q.menu = true) :
     apply ih
     split <;> simp_all
 
-private theorem onGoal {goals : Array Nat} (vm : mask g goals live = true)
+theorem onGoal {goals : Array Nat} (vm : mask g goals live = true)
     (mem : g.vertex c ∈ goals) (dead : Dead g live s) (pos : s.cursor = some c) : False := by
   have h := Array.all_eq_true_iff_forall_mem.mp (Bool.and_eq_true_iff.mp vm).1 _ mem
   simp [dead.1 c pos] at h
