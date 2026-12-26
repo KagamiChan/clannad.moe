@@ -519,6 +519,22 @@ private def blockTests : Test Unit := do
     ⟨6,.menu localKey #[⟨1,some 1⟩]⟩])
   let p := Program.mk [scene] #[] source #[] #[]
   let g := Solver.buildGraph p #[]
+  let needed := Solver.bitMask g.slots localKey
+  let src := Solver.bitMask g.slots source
+  let write := Solver.Effect.compile g.slots (.set localKey (.read source))
+  let update := write.pull 0 6 1 2 needed {} {}
+  expect (update.label == 0 && update.live == src && update.live != needed)
+    "backward transfer retained the overwritten value or dropped the source"
+  let branch := Solver.Effect.compile g.slots (.test (.read localKey) 4)
+  expect ((branch.pull 1 6 2 4 {} src {}).live == needed.or src &&
+    (branch.pull 1 6 2 2 {} src {}).live == RegMask.empty)
+    "branch summary confused equal and distinct continuations"
+  let call := Solver.Effect.call.pull 0 6 1 7 needed {} src
+  expect (call.caller == src.or needed && (Solver.Effect.ret.pull 2 6 0 0 {} {} call.caller).live == call.caller)
+    "return port dropped live caller registers"
+  expect (!(Solver.distanceBound 2 2 3).all (3 < ·) && (Solver.distanceBound 2 2 3).all (2 < ·) &&
+    !(Solver.distanceBound 3 2 4).all (0 < ·) && (Solver.distanceBound 1 2 0).all (5 < ·))
+    "automatic block overtook an earlier heap winner or stopped a winning child"
   let table := BigStep.compile p g (fun _ => false)
   for (pc, op) in [(0,Op.set localKey (.lit 1)), (1,.test (.read localKey) 2),
       (3,.go 2), (5,.go 0)] do
