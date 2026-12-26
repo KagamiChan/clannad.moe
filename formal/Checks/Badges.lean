@@ -1,3 +1,4 @@
+import Checks.Parallel
 import Clannad.Generated.Program
 import Clannad.Verify.RouteGuidance
 import Clannad.Verify.Worklist
@@ -107,7 +108,7 @@ private def routeGuidanceNegativeTests (sections : Array Guide.Section) (table :
   let some links := table.optionLinks | throw (IO.userError "missing optionLinks")
   let expectReject (label id : String) (c' : Catalog) (secs' : Array Guide.Section)
       (tbl' : Guide.Menus) (sec : Option String) : IO Unit := do
-    let rows := routeGuidanceFindings program graph c' secs' tbl' db sec
+    let rows := routeGuidanceFindings program graph c' secs' tbl' db sec (· == id)
     unless rows.any fun f => f.id == id && f.status == "ERROR" do
       throw (IO.userError s!"{label}: expected {id} to fail with ERROR, got {repr (rows.map fun f => (f.id, f.status))}")
   let mapNode (c0 : Catalog) (nodeId : String) (f : Guide.Node → Guide.Node) : Catalog :=
@@ -344,10 +345,10 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
     throw (IO.userError "one school history hid an uncovered alternative")
   let apr23 := c.chapters[c.sectionsByNode["apr23_1100"]!]!
   let setGroups := fun (ch : Guide.Section) (nodeId : String) (groups : Array Guide.OptionGroup) =>
-    {ch with nodes := ch.nodes.map fun n =>
-      if n.id == nodeId then
-        {n with comment := n.comment.map fun cm => {cm with optionGroups := some groups}}
-      else n}
+    -- Mutants exercise one owner. Keep every group on it and resolve references
+    -- against the original full catalog, as in the baseline above.
+    {ch with nodes := (ch.nodes.filter (·.id == nodeId)).map fun n =>
+      {n with comment := n.comment.map fun cm => {cm with optionGroups := some groups}}}
   let getGroup := fun (node : String) (idx : Nat) =>
     (((c.nodes[node]!.comment.bind (·.optionGroups)).getD #[])[idx]!)
   let rejectMetadata := fun (node : String) (event : String) (group : Guide.OptionGroup) => do
@@ -372,13 +373,18 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
     let rows := eventRoleFindings program graph catalog changed checked
     unless rows.any (fun f => f.id == s!"{node}/0:{event}" && f.status == "EVIDENCE_GAP") do
       throw (IO.userError s!"unrelated or incomplete bypass accepted for {node}")
-  rejectBypass c "apr19_0120" "64HIT" ⟨"public/apr-17","apr17_0550"⟩
-  rejectBypass c "nagisa_0830" "Graduation" ⟨"public/apr-23","apr23_1110"⟩
   let invitation := c.nodes["nagisa_1660"]!
   let some (.any arms) := invitation.conditionFormula | throw (IO.userError "missing Kouko alternatives")
   let partialInvite := {invitation with conditionFormula := some (.any #[arms[1]!])}
   let partialCatalog := {c with nodes := c.nodes.insert invitation.id partialInvite}
-  rejectBypass partialCatalog "after_story_0670" "Graduation" ⟨"nagisa",invitation.id⟩
+  -- The three bypass mutations and guidance checks share only immutable inputs.
+  let controls : Array (Unit → IO Unit) := #[
+    fun _ => rejectBypass c "apr19_0120" "64HIT" ⟨"public/apr-17","apr17_0550"⟩,
+    fun _ => rejectBypass c "nagisa_0830" "Graduation" ⟨"public/apr-23","apr23_1110"⟩,
+    fun _ => rejectBypass partialCatalog "after_story_0670" "Graduation" ⟨"nagisa",invitation.id⟩,
+    fun _ => routeGuidanceNegativeTests sections table c graph db
+  ]
+  discard <| runIndexed controls.size (Array.range controls.size) 4 fun i => controls[i]! ()
   let origApr23Groups := ((apr23.nodes.find? (·.id == "apr23_1100")).bind (·.comment) |>.bind (·.optionGroups)).getD #[]
   let g0 := origApr23Groups[0]!
   let g1 := origApr23Groups[1]!
@@ -483,6 +489,5 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   unless (endingExclusionFindings badReachApr20 db).any (fun f =>
       f.id == "apr20_0170/0:apr20_0170" && f.status == "EVIDENCE_GAP") do
     throw (IO.userError "unrelated reachableTarget kotomi_0950 on apr20_0170 was accepted")
-  routeGuidanceNegativeTests sections table c graph db
 
 end Clannad.Verify

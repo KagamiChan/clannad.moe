@@ -58,6 +58,32 @@ private def lateContradiction (c : Catalog) (table : Guide.Menus) (db : Corpus) 
   check #[first] "PASS"
   check #[first,later,first] "ERROR"
 
+/-- Generate the independent compiler mutants alongside the Lean controls.
+Join even on failure before removing the batch directory. -/
+private def withMutants (faults : Array (String × String × EvalScope))
+    (run : System.FilePath → _root_.Task (Except IO.Error IO.Process.Output) → IO Unit) : IO Unit :=
+  IO.FS.withTempDir fun dir => do
+    let mut batchArgs := #["../scripts/planner/planner-negative.ts", "--batch", "planner-graph.json"]
+    for i in [:faults.size] do
+      let (fault,_,_) := faults[i]!
+      let file := dir / s!"candidate-{i}.json"
+      batchArgs := batchArgs.push fault |>.push file.toString
+    let job ← IO.asTask (prio := .dedicated) (IO.Process.output {cmd := "node", args := batchArgs})
+    try run dir job finally discard (IO.wait job)
+
+/-- Observation frames reset per trace and ERROR is sticky. Try the first whole
+trace containing a card named in the finding. The index is only a hint:
+a miss always falls back to the full evaluation. -/
+private def contradiction? (prep : PreparedCorpus) (g : Export) (id : String)
+    (scope : EvalScope) : Option Finding := Id.run do
+  let rejects := fun (f : Finding) => f.id == id && f.status == "ERROR"
+  if scope matches .observation then
+    if let some i := (id.splitOn "/").findSome? (fun k => prep.db.cardTraces[k]?.bind (·[0]?)) then
+      let observations := (Array.mkArray i #[]).push prep.db.observations[i]!
+      let sample := {prep with db := {prep.db with observations}}
+      if let some f := (Planner.evaluatePure sample g scope).find? rejects then return some f
+  return (Planner.evaluatePure prep g scope).find? rejects
+
 /-- Each model mutation and regenerated compiler mutant must contradict its
 own executed witness, even if unrelated findings would also reject a run. -/
 def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
@@ -81,7 +107,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     ("event-key", "event/fuuko_0850", .target (some "fuuko_0850")),
     ("event-register", "event/tomoyo_0520", .target (some "tomoyo_0520"))
   ]
-  IO.FS.withTempDir fun dir => do
+  withMutants faults fun dir job => do
     let workerCap := 4
     let prep ← Planner.prepare Generated.program c book table db
     -- Verify Guide.Node decoded targetRule and progressRequirement without dropping fields.
@@ -134,7 +160,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
       let partialChapter := {ch with edges := ch.edges.filter (·.to != target)}
       let sample := Planner.prepareWithSuggestions Generated.program c #[partialChapter] table
         {db with observations := #[]} prep.baseSuggestions
-      let results := Planner.evaluatePure sample broken (.award card)
+      let results ← IO.lazyPure fun _ => Planner.evaluatePure sample broken (.award card)
       unless results.any (fun f => f.id == "award/" ++ card && f.status == "ERROR") &&
           results.any (fun f => f.id == "repeat/" ++ card && f.status == repeatStatus) do
         throw (IO.userError s!"incorrect award verdicts without edge to {target}")
@@ -151,15 +177,15 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     let checkProgress : IO Unit := do
       let probePrep := Planner.prepareWithSuggestions Generated.program c #[] table
         {observations := db.observations} prep.baseSuggestions
-      let progress := Planner.evaluatePure probePrep {g with resumes := probes, hints := #[]} .observation
+      let progress ← IO.lazyPure fun _ => Planner.evaluatePure probePrep {g with resumes := probes, hints := #[]} .observation
       for probe in probes do
         unless progress.any (fun f => f.id == resumeId probe && f.status == "EVIDENCE_GAP") do
           throw (IO.userError s!"unexpected progress witness for {resumeId probe}")
     let rejectMsg := fun (candidate : Export) (id : String) (scope : EvalScope) => do
-      let findings := match scope with
-        | .endingSummary => Planner.evaluateEndingSummaries prep candidate summaryPrereqs
-        | _ => Planner.evaluatePure prep candidate scope
-      let some f := findings.find? (fun f => f.id == id && f.status == "ERROR")
+      let some f ← IO.lazyPure (fun _ => match scope with
+        | .endingSummary => (Planner.evaluateEndingSummaries prep candidate summaryPrereqs).find?
+            (fun (f : Finding) => f.id == id && f.status == "ERROR")
+        | _ => contradiction? prep candidate id scope)
         | throw (IO.userError s!"missing planner contradiction: {id}")
       return s!"Rejected {id}: {f.message}"
     let mutate := fun (id : String) (change : Array Edge → Array Edge) =>
@@ -492,7 +518,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
         (targetId expectedStatus expectedReason : String) => do
       let modPrep := {prep with book := modBook}
       let fid := "target/" ++ targetId
-      let some f := (Planner.evaluatePure modPrep modExport (.target (some targetId))).find? (·.id == fid)
+      let some f ← IO.lazyPure fun _ => (Planner.evaluatePure modPrep modExport (.target (some targetId))).find? (·.id == fid)
         | throw (IO.userError s!"{label}: missing finding {fid}")
       unless f.status == expectedStatus && hasSubstr f.message expectedReason do
         throw (IO.userError s!"{label}: expected {expectedStatus} containing '{expectedReason}' for {fid}, got {f.status} ({f.message})")
@@ -504,7 +530,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
       let modPrep := {prep with catalog := modCatalog}
       let modExport := mutateTargetRoutes "tomoyo_0520" (·.map (·.push (histGate "apr15_0050" #[some "apr15_0070"])))
       let fid := "target/tomoyo_0520"
-      let some f := (Planner.evaluatePure modPrep modExport (.target (some "tomoyo_0520"))).find? (·.id == fid)
+      let some f ← IO.lazyPure fun _ => (Planner.evaluatePure modPrep modExport (.target (some "tomoyo_0520"))).find? (·.id == fid)
         | throw (IO.userError s!"replay-fallback: missing finding {fid}")
       unless f.status == "ERROR" && hasSubstr f.message "VM replay choices did not satisfy compiled route" do
         throw (IO.userError s!"replay-fallback: expected replay-choice ERROR for {fid}, got {f.status} ({f.message})")
@@ -538,16 +564,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     for msg? in leanOutputs do
       if let some msg := msg? then IO.println msg
 
-    -- Run the 4-worker Node fault batch after the Lean pool finishes to avoid CPU oversubscription.
-    let mut batchArgs := #["../scripts/planner/planner-negative.ts", "--batch", "planner-graph.json"]
-    for i in [:faults.size] do
-      let (fault,_,_) := faults[i]!
-      let file := dir / s!"candidate-{i}.json"
-      batchArgs := batchArgs.push fault |>.push file.toString
-    let result ← IO.Process.output {
-      cmd := "node"
-      args := batchArgs
-    }
+    let result ← IO.wait job >>= IO.ofExcept
     unless result.exitCode == 0 do throw (IO.userError s!"fault regeneration failed: {result.stderr}")
     let (targetFaults, otherFaults) := (Array.range faults.size).partition fun i =>
       match faults[i]!.2.2 with
@@ -558,7 +575,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
       let file := dir / s!"candidate-{i}.json"
       let candidate ← Planner.load file
       if ← file.pathExists then IO.FS.removeFile file
-      let some f := (Planner.evaluatePure prep candidate scope).find? (fun f => f.id == id && f.status == "ERROR")
+      let some f := contradiction? prep candidate id scope
         | throw (IO.userError s!"missing planner contradiction: {id}")
       return s!"Regenerated {fault}: Rejected {id}: {f.message}"
     for line in outputs do IO.println line

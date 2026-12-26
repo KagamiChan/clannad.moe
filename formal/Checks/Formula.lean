@@ -61,8 +61,10 @@ def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit 
   -- Binary condition cards without any formal predicate must be rejected by chapterHistory.
   let some afterCh := book.find? (·.sectionId == "after-story")
     | throw (IO.userError "missing after-story section")
-  let strippedAfter := { afterCh with nodes := afterCh.nodes.map fun n =>
-    if n.id == "after_story_1540" then { n with conditionFormula := none } else n }
+  -- Only this declaration is under test. Keep its outgoing edges and the full catalog.
+  let some target := afterCh.nodes.find? (·.id == "after_story_1540")
+    | throw (IO.userError "missing after_story_1540")
+  let strippedAfter := {afterCh with nodes := #[{target with conditionFormula := none}]}
   let histRows ← historyFindings program c #[strippedAfter] db {}
   unless histRows.any (fun r => r.id == "after_story_1540" && r.status == "ERROR") do
     throw (IO.userError "historyFindings failed to reject unmodeled binary condition after_story_1540")

@@ -78,10 +78,10 @@ private def TestSuite.weight : TestSuite → Nat
   | .auditCorpusFree => 55
   | .audit => 50
   | .savedSchool => 46
-  | .formula => 45
+  | .badges => 44
+  | .formula => 4
   | .skipCauses => 26
   | .reference => 15
-  | .badges => 13
   | .basketball => 7
   | .hidden => 5
   | .saveBindings => 5
@@ -312,7 +312,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
     let (heavy, rest) := (Array.range suites.size).partition fun i =>
       match suites[i]! with
       | .planner | .savedSchool | .audit | .auditCorpusFree | .worklistHistory | .basketball
-      | .formula | .skipCauses => true
+      | .badges | .formula | .skipCauses => true
       | _ => false
     runSuitesParallel actions (heavy ++ rest)
 
