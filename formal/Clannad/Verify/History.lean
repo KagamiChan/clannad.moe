@@ -405,19 +405,22 @@ def historyTasks (p : Program) (c : Catalog) (ch : Guide.Section) (n : Guide.Nod
     let .ok (opts,guards) := historyAnchors p c n | continue
     for skip in [false,true] do
       if skip && kind != "choiceRef" then continue
+      let saved := usesSchoolSave c n
+      let excluded := excludedOptions c n
       let check := fun (cert : Certificate) => Id.run do
         let all := cert.history ++ cert.actions
         let some a := all.getLast? | return false
         let last := {cert with history := all.dropLast, actions := [a]}
-        if usesSchoolSave c n then
-          let some (_,mem) := withHistory p {names := last.names} {} last.history | return false
-          unless allowsHistory (excludedOptions c n) mem do return false
+        if saved then
+          -- All option/guard pairs inspect the same loaded history. Only
+          -- a matching selection needs the full counterfactual replay.
+          let some (s,mem) := withHistory p {names := last.names} {} last.history | return false
+          unless allowsHistory excluded mem do return false
+          return guards.any fun g => opts.any fun o =>
+            savedVisitFrom p opts o g last.names s mem a last.target skip &&
+              (skip || (savedCounterpart p opts o g last).isSome)
         return guards.any fun g => opts.any fun o =>
-          if usesSchoolSave c n then
-            if skip then savedVisit p opts o g last true else (savedCounterpart p opts o g last).isSome
-          else choiceProof p opts o g last skip (excludedOptions c n) siblingLimit
-      let saved := usesSchoolSave c n
-      let excluded := excludedOptions c n
+          choiceProof p opts o g last skip excluded siblingLimit
       let eligible := fun (mem : Choices) => Id.run do
         let tracked := TrackedHistory.project opts excluded mem
         unless tracked.allowed do return false
