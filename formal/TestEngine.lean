@@ -767,6 +767,41 @@ private def formulaArmTests (c : Verify.Catalog) : Test Unit := do
       {s with stream := .flat (sc.code.set! pc {ins with op := .test e (dst+1)})}}
     expect (rejected redirect c c.nodes[id]!) s!"accepted redirected guard at {id}"
 
+private def formulaTruthTests (c : Verify.Catalog) : Test Unit := do
+  let certified := c.nodes.toList.filter fun (_,n) =>
+    n.conditionFormula.isSome && Verify.FormulaTruth.required c n
+  expect (certified.length == 38) s!"unexpected history formula coverage: {certified.length}"
+  let rejected := fun p (n : Guide.Node) =>
+    (Verify.formulaFindings p c n {}).any fun row => row.id == n.id &&
+      row.status == "ERROR" && row.message == "history formula is not certified at the VM arms"
+  let wrong := fun (n : Guide.Node) f => rejected program {n with conditionFormula := some f}
+  let both := c.nodes["apr18_0810"]!
+  let some (.all #[.picked r,b]) := both.conditionFormula | throw both.id
+  expect (wrong both (.any #[.picked r,b]) && wrong both (.all #[.picked r,b,.flag 1]) &&
+    wrong both (.all #[.picked {r with nodeId := "apr15_0310"},b]))
+    "accepted a disjunction, unrelated global, or swapped answer for F630/F631"
+  let either := c.nodes["apr17_0140"]!
+  let some (.any xs) := either.conditionFormula | throw either.id
+  expect (wrong either (.all xs) && wrong either (.any xs.pop)) "lost an alternative library visit"
+  let score := c.nodes["kotomi_0650"]!
+  let some (.atLeast k groups) := score.conditionFormula | throw score.id
+  expect (wrong score (.atLeast (k-1) groups) && wrong score (.atLeast (k+1) groups))
+    "accepted a shifted group threshold without any score observations"
+  let loop := c.nodes["nagisa_0390"]!
+  let some (.observed visit) := loop.conditionFormula | throw loop.id
+  expect (wrong loop (.not (.observed visit))) "inverted the previous visit at a repeated guard"
+  -- Rebuild the graph independently too. A stale instruction comparison
+  -- must not be the only reason that the wrong write or bypass fails.
+  for op in [Op.set ⟨.f,630⟩ (.lit 0), .go 901] do
+    let bad := {program with sceneTable := program.sceneList.map fun sc =>
+      if sc.id != 415 then sc else
+        {sc with stream := .flat (sc.code.set! 900 {sc.code[900]! with op})}}
+    let arms := [true,false].flatMap fun side =>
+      (Verify.formulaGuards c both side).toList.map (·,side)
+    let q := Verify.FormulaTruth.query c (.all #[.picked r,b]) arms
+    expect (rejected bad both && !Verify.FormulaTruth.check bad (Solver.buildGraph bad #[]) q)
+      "accepted a missing F630 grant"
+
 private def formulaDispatchTests (c : Verify.Catalog) : Test Unit := do
   let rejected := fun p (n : Guide.Node) =>
     (Verify.formulaFindings p c n {}).any (fun row => row.id == n.id && row.status == "ERROR") &&
@@ -1506,6 +1541,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   formulaForkTests c
   formulaArmTests c
   formulaDispatchTests c
+  formulaTruthTests c
   return (occurrences, physical)
 
 private def tagsCacheKeyTest : IO Unit := do
