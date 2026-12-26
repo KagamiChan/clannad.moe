@@ -579,6 +579,35 @@ private def formulaForkTests (c : Verify.Catalog) : Test Unit := do
   let redirect := flat (sc.code.set! 4326 {ins with op := .test e (dst+1)})
   expect (rejected redirect gate) "empty corpus hid a changed VM branch destination"
 
+private def hiddenDispatchTests (c : Verify.Catalog) (table : Guide.Menus) : Test Unit := do
+  let statuses := fun p menus =>
+    ((Verify.menuAvailabilityFindings p c menus {}).filter fun row =>
+      row.kind == "hiddenMenu" && row.id == "dispatch").map (·.status)
+  expect (statuses program table == #[]) "valid hidden dispatch required a witness"
+  let other := table.hidden.filter fun h => h.scene != "seen7500.ss"
+  expect (table.hidden.size == 16 && other.size == 6) "unexpected hidden menu inventory"
+  for h in other do
+    let key := h.scriptMenuId
+    let missing := table.hidden.filter (·.scriptMenuId != key)
+    expect (statuses program {table with hidden := missing} == #["ERROR"])
+      s!"empty corpus accepted missing hidden menu {key}"
+    for i in [0,1] do
+      let bad := {h with choices := h.choices.set! i {h.choices[i]! with index := 1-i}}
+      expect (statuses program {table with hidden := missing.push bad} == #["ERROR"])
+        s!"empty corpus accepted a duplicate answer at {key}/{i}"
+  -- Preserve prompt inventory. Attack the join, flag effects, gamebook
+  -- caller and the path from the other F26 writer back into the prompt.
+  for (sc,pc,op) in [(425,612,Op.set ⟨.f,843⟩ (.lit 0)), (425,656,.go 657),
+      (4418,265,.set ⟨.f,408⟩ (.lit 1)), (4418,273,.go 242),
+      (555,148,.go 146), (555,152,.returnmenu), (420,125,.call 555 0),
+      (6428,1390,.go 1398), (6428,1416,.set ⟨.f,26⟩ (.lit 0)),
+      (6428,1421,.jump 6429 1)] do
+    let some scene := program.findScene? sc | throw "missing hidden scene"
+    let code := scene.code.set! pc {scene.code[pc]! with op}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sc then {scene with stream := .flat code} else s}
+    expect (statuses mutant table == #["ERROR"]) s!"empty corpus accepted hidden mutant {sc}:{pc}"
+
 private def quizTests (c : Verify.Catalog) (table : Guide.Menus) : Test Unit := do
   let rows := fun p catalog menus =>
     (Verify.menuAvailabilityFindings p catalog menus {}).filter fun row =>
@@ -821,6 +850,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   eventGrantTests c
   graduationTests c sections
   quizTests c table
+  hiddenDispatchTests c table
   menuPartitionTests sections c table
   endingBindingTests c sections table
   endingReturnTests c sections table

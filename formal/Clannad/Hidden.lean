@@ -1,3 +1,4 @@
+import Clannad.HiddenDispatch
 import Clannad.Quiz
 import Clannad.Verify
 import Clannad.ReadFlow
@@ -180,6 +181,22 @@ def certifyQuiz (p : Program) (c : Catalog) (table : Guide.Menus) : R Unit := do
     unless (← atLine p 7500 line) == ⟨7500,pc⟩ && m.scriptMenuId == scriptKey 7500 line && exactOptions opts m.choices do
       throw s!"incorrect hidden quiz choices at {line}"
   unless Quiz.check p do throw "uncertified quiz dispatch or ending"
+
+/-- Match the remaining hidden prompts against the physical dispatch
+certificate. The quiz inventory is checked separately by certifyQuiz. -/
+def certifyHiddenDispatch (p : Program) (table : Guide.Menus) : R Unit := do
+  let hidden := table.hidden.filter fun m => (sceneId m.scene).toOption != some 7500
+  unless hidden.size == HiddenDispatch.routes.length do throw "wrong hidden continuation inventory"
+  for r in HiddenDispatch.routes do
+    let sc := r.start.scene
+    let some ⟨line,.menu _ opts⟩ := p.fetch r.start | throw s!"missing prompt at {repr r.start}"
+    let #[m] := hidden.filter fun h => (sceneId h.scene).toOption == some sc && h.menuLine == line
+      | throw s!"missing or repeated hidden menu {sc}:{line}"
+    unless (← atLine p sc line) == r.start && m.scriptMenuId == scriptKey sc line &&
+        exactOptions opts m.choices do throw s!"incorrect hidden choices at {sc}:{line}"
+  unless (← atLine p 555 20) == ⟨555,5⟩ && ((p.fetch ⟨555,5⟩).map Instr.op matches some (.menu ..)) &&
+      (p.fetch ⟨420,126⟩).map Instr.op == some (.call 555 0) do throw "invalid gamebook restart or caller"
+  unless HiddenDispatch.check p do throw "uncertified hidden menu dispatch or continuation"
 
 def checkMisaeShrinkingQuiz (p : Program) (c : Catalog) (table : Guide.Menus)
     (arms : Array Arm) : R Unit := do
