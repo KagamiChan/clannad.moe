@@ -133,6 +133,14 @@ structure Node where
   dest : Nat
   deriving Inhabited
 
+/-- A scene directory borrows the graph's existing PC arrays. Its size is
+bounded by the graph, even for programs with sparse scene numbers. -/
+private abbrev Directory (pcs : Std.HashMap Nat (Array Nat)) :=
+  {xs : Array (Array Nat) // ∀ i : Fin xs.size, xs[i] = pcs[i.val]?.getD #[]}
+
+private def directory (pcs : Std.HashMap Nat (Array Nat)) (size : Nat) : Directory pcs :=
+  ⟨Array.ofFn (fun i : Fin size => pcs[i.val]?.getD #[]), by intro i; simp⟩
+
 /-- The extra vertex is the end of the source stream, never an implicit return. -/
 structure Graph where
   nodes : Array Node
@@ -140,9 +148,26 @@ structure Graph where
   pred : Array (List Nat)
   returns : Array Nat
   slots : SlotTable := default
-  deriving Inhabited
+  private scenes : Directory pcs := directory pcs 0
+
+instance : Inhabited Graph := ⟨{nodes := #[], pcs := {}, pred := #[], returns := #[]}⟩
 
 def Graph.vertex (g : Graph) (c : Cursor) := ((g.pcs[c.scene]?).bind (·[c.pc]?)).getD g.nodes.size
+
+private def Graph.lookup (g : Graph) (c : Cursor) : Nat :=
+  let rows := if h : c.scene < g.scenes.val.size then g.scenes.val[c.scene]
+    else g.pcs[c.scene]?.getD #[]
+  rows[c.pc]?.getD g.nodes.size
+
+@[csimp] theorem Graph.vertex_eq_lookup : Graph.vertex = Graph.lookup := by
+  funext g c
+  unfold vertex lookup
+  split
+  · rename_i h
+    have eq : g.scenes.val[c.scene] = g.pcs[c.scene]?.getD #[] := g.scenes.property ⟨c.scene,h⟩
+    rw [eq]
+    cases g.pcs[c.scene]? <;> simp
+  · cases g.pcs[c.scene]? <;> simp
 
 private def pureCue : Op → Bool
   | .event _ | .nar _ => true
@@ -212,7 +237,7 @@ def buildGraph (p : Program) (anchors : Array Observation) : Graph := Id.run do
       if e < sink then pred := pred.modify e (i :: ·)
     if n.ins.op == .ret then returns := returns.push i
     nodes := nodes.set! i {n with next,dest}
-  return ⟨nodes,pcs,pred,returns,p.sceneTable.slotTable⟩
+  return ⟨nodes,pcs,pred,returns,p.sceneTable.slotTable,directory pcs sink⟩
 
 private def distances (g : Graph) (seeds : Array Nat) : Array Nat := Id.run do
   let inf := g.nodes.size+1
@@ -529,9 +554,8 @@ theorem project_compile (table : SlotTable) (regs : Store) (mask : RegMask) :
   induction regs with
   | nil => rfl
   | cons row _ ih =>
-    have bit : table.bitIndexOfCode (slotCode row.1) = table.bitIndex row.1 := by
-      simp [SlotTable.bitIndexOfCode, SlotTable.bitIndex, SlotTable.indexOf?, slotCode]
-      split <;> first | rfl | split <;> rfl
+    have bit : table.bitIndexOfCode (slotCode row.1) = table.bitIndex row.1 :=
+      SlotTable.bitIndexOfCode_eq table row.1
     simp only [List.map_cons, List.filter_cons, bit, ih, List.filterMap_cons]; split <;> rfl
 
 end SeedIndex

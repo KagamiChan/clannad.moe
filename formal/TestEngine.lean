@@ -1005,6 +1005,10 @@ private def blockTests : Test Unit := do
     ⟨6,.menu localKey #[⟨1,some 1⟩]⟩])
   let p := Program.mk [scene] #[] source #[] #[]
   let g := Solver.buildGraph p #[]
+  let sparse := Solver.buildGraph (Program.mk [{scene with id := 99999}] #[] source #[] #[]) #[]
+  expect (g.vertex ⟨0,0⟩ == g.nodes.size && g.vertex ⟨1,6⟩ == g.nodes.size &&
+      sparse.vertex ⟨99999,2⟩ == 2 && sparse.vertex ⟨1,2⟩ == sparse.nodes.size)
+    "scene directory aliased a gap, an invalid PC or a sparse scene"
   let needed := Solver.bitMask g.slots localKey
   let src := Solver.bitMask g.slots source
   let write := Solver.Effect.compile g.slots (.set localKey (.read source))
@@ -1107,6 +1111,10 @@ private def pageTests : Test Unit := do
   expect (left.toStore == seed.write (f 15) 9 && regs.toStore == seed &&
     right.toStore == (seed.write (f 16) 0).write (g 9) 7)
     "a stale dense index or a sibling update corrupted a register page"
+  let mixed := Expr.bin .and (.read (f 15)) (.bin .or (.read (f 16)) (.read (g 9)))
+  expect (right.eval mixed == 1 && (right.write (g 9) 0).eval mixed == 0 &&
+      (right.write (f 15) 0).eval mixed == 0)
+    "dense guard lost an overflow value or treated a cleared register as live"
   let cleared := (left.write (f 32) 0).write (f 0) 5
   expect (cleared.toStore == [(f 0,5),(f 15,9),(f 16,2)])
     "rank reconstruction revived a cleared row or lost an equal-value rewrite"
