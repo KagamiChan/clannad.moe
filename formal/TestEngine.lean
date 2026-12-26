@@ -329,6 +329,44 @@ private def achievementCardTests (c : Verify.Catalog) (d : Guide.SaveData) : Tes
       if s.id == sc then {scene with stream := .flat code} else s}
     expect (failures mutant c d == #[id]) s!"empty corpus accepted achievement redirect {sc}:{pc}"
 
+private def saveMetaTests (c : Verify.Catalog) (data : Guide.SaveData) : Test Unit := do
+  let status := fun p d id =>
+    ((Verify.saveBindingsFindings p c d {}).filter (·.id == id)).map (·.status)
+  let replayId := "replay/G43"
+  let spend := "spend/G32"
+  let target := "after_story_1860/G35"
+  let absent := "fujibayashi_0490/realLive/G16"
+  let rows := Verify.saveBindingsFindings program c data {}
+  for (id,want) in [("unlock","PASS"),(absent,"PASS"),(replayId,"EVIDENCE_GAP"),
+      (spend,"EVIDENCE_GAP"),(target,"EVIDENCE_GAP")] do
+    expect (rows.any fun r => r.id == id && r.status == want) s!"wrong empty-corpus result for {id}"
+  let clears := data.bindings.clears.map fun cl =>
+    if cl.flag == 1 then {cl with unlock := none}
+    else if cl.flag == 43 then {cl with endings := some #["after_story_1860"]} else cl
+  let wrong := {data with bindings := {data.bindings with clears}}
+  for id in ["unlock",replayId] do
+    expect (status program wrong id == #["ERROR"]) s!"accepted invalid {id} declaration"
+  -- Retain every positive flag conjunct but make the promotion impossible.
+  let promo := program.promotions[1]!
+  let disabled := {promo with guard := .bin .and promo.guard (.lit 0)}
+  let blocked := {program with promotions := program.promotions.set! 1 disabled}
+  expect (status blocked data "unlock" == #["ERROR"]) "accepted disabled title promotion"
+  let entry := {program with entries := program.entries.set! 1 {program.entries[1]! with guard := .lit 1}}
+  expect (status entry data "unlock" == #["ERROR"]) "accepted an unconditional After Story entry"
+  for (id,sc,pc,op) in [
+      (spend,6429,117,Op.go 118), (spend,6729,107,.go 108),
+      (spend,6429,151,.set ⟨.g,0⟩ (.lit 0)), (spend,6802,2157,.go 2160),
+      (spend,6802,2644,.set ⟨.g,0⟩ (.lit 1)),
+      (replayId,6803,25,.test (.bin .eq (.read ⟨.g,43⟩) (.lit 1)) 26),
+      (replayId,6803,26,.go 32), (replayId,6803,87,.go 88),
+      (absent,414,0,.set ⟨.g,16⟩ (.lit 1)), ("gunfight_0760/realLive/G17",414,0,.dialog ⟨.g,17⟩),
+      (target,6802,3677,.go 3678), ("gunfight_0760/steam",9999,57,.go 58)] do
+    let some scene := program.findScene? sc | throw "missing save scene"
+    let code := scene.code.set! pc {scene.code[pc]! with op}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sc then {scene with stream := .flat code} else s}
+    expect (status mutant data id == #["ERROR"]) s!"empty corpus accepted {id} mutant {sc}:{pc}"
+
 private def saveProgressTests (c : Verify.Catalog) (data : Guide.SaveData) : Test Unit := do
   let clears := data.bindings.clears
   let achs := data.achievements
@@ -1141,6 +1179,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   skillPanelTests c sections table
   endingReturnTests c sections table
   achievementCardTests c data
+  saveMetaTests c data
   saveProgressTests c data
   schoolArchiveTests c data
   skipCutTests sections c skipCauses

@@ -1,3 +1,4 @@
+import Clannad.SaveMeta
 import Clannad.ComboCounter
 import Clannad.RouteExclusion
 import Clannad.AchievementRoute
@@ -95,6 +96,16 @@ run_cmd do
     ``Clannad.Verify.refuteFormula_no_state,
     ``Clannad.Verify.refuteFormula_sound,
     ``Clannad.Verify.Progress.refutes_sound,
+    ``Clannad.Verify.SaveMeta.promotion_sound,
+    ``Clannad.Verify.SaveMeta.unlock_sound,
+    ``Clannad.Verify.SaveMeta.writers_sound,
+    ``Clannad.Verify.SaveMeta.write_sound,
+    ``Clannad.Verify.SaveMeta.absent_sound,
+    ``Clannad.Verify.SaveMeta.generated_absent,
+    ``Clannad.Verify.SaveMeta.wish_sound,
+    ``Clannad.Verify.SaveMeta.repeat_sound,
+    ``Clannad.Verify.SaveMeta.ending_sound,
+    ``Clannad.Verify.SaveMeta.target_sound,
     ``Clannad.Verify.SaveProgress.checkOrbs_sound,
     ``Clannad.Verify.SaveProgress.checkAggregate_sound,
     ``Clannad.Verify.AchievementCard.check_sound,
