@@ -1227,6 +1227,40 @@ private def deadlineTests (cat : Verify.Catalog) (book : Array Guide.Section) : 
     for key in keys do
       expect (rejected result key) s!"deadline bypass {sid}:{pc} {key}"
 
+private def promptAnchorTests (table : Guide.Menus) : Test Unit := do
+  let rows := Verify.promptFindings program table {}
+  expect (rows.size == 402 && rows.all (·.status == "EVIDENCE_GAP")) "prompt certificates still need visits"
+  let first : Guide.PromptSource := {scene := "seen0414.ss",line := 695,serial := "00002390"}
+  let earlier := {first with line := 694,serial := "00002380"}
+  let wrong := fun (c : Cursor) src =>
+    let row := Verify.promptFinding program {} "probe" {cursor := c} src
+    row.status == "ERROR" && row.message.startsWith "uncertified VM"
+  expect (wrong ⟨414,276⟩ earlier) "intervening numbered message"
+  expect (wrong ⟨414,288⟩ first && wrong ⟨415,214⟩ first) "wrong prompt menu or scene"
+  let some sil := (table.bindings.find? (·.scriptMenuId == "1426:196")).bind (·.promptSource)
+    | throw "missing trailing silence"
+  expect (wrong ⟨1426,76⟩ {sil with trailingSilence := some "04027950"} &&
+    wrong ⟨1426,76⟩ {sil with trailingSilence := none}) "wrong or missing trailing silence"
+  let scopeRow := Verify.promptFinding program {} "scope"
+    {cursor := ⟨422,322⟩,scope := some (.bin .eq (.read ⟨.f,128⟩) (.lit 1),true)}
+    {scene := "seen0422.ss",line := 518,serial := "00041360"}
+  expect (scopeRow.status == "ERROR") "incompatible April 22 prompt guard"
+  -- Last case preserves the entire forward path but injects an external entry.
+  for (id,sid,pc,op,msg) in [
+      ("0415:1500",415,586,Op.nar (some 999),"uncertified VM"),
+      ("0414:722",414,287,.go 330,"uncertified VM"),
+      ("1002:18",9070,0,.returnmenu,"uncertified VM"),
+      ("6428:774",6428,250,.go 899,"uncertified VM"),
+      ("6428:4457",6428,1397,.nar none,"uncertified alternate"),
+      ("0414:697",414,274,.go 276,"unexpected VM entry")] do
+    let some sc := program.findScene? sid | throw "missing prompt scene"
+    let code := sc.code.set! pc {sc.code[pc]! with op}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sid then {sc with stream := .flat code} else s}
+    let focus := {table with bindings := table.bindings.filter (·.scriptMenuId == id)}
+    expect ((Verify.promptFindings mutant focus {}).any fun r => r.status == "ERROR" && r.message.startsWith msg)
+      s!"prompt mutant {sid}:{pc}"
+
 private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
   expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"
   let mut refs := 0
@@ -1250,6 +1284,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   -- Catalog checks coverage at every physical cursor, including hidden menus and partner variants.
   let c ← Verify.catalog program sections table
   deadlineTests c sections
+  promptAnchorTests table
   castDispatchTests c table
   guidanceDispatchTests c sections table
   eventGrantTests c

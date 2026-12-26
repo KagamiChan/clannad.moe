@@ -26,6 +26,9 @@ import Checks.AxiomAudit
 
 run_cmd do
   let roots := [
+    ``Clannad.PromptAnchor.plan_sound,
+    ``Clannad.PromptAnchor.check_sound,
+    ``Clannad.PromptAnchor.reverse_sound,
     ``Clannad.Verify.RouteExclusion.check_sound,
     ``Clannad.Verify.RouteExclusion.certify_sound,
     ``Clannad.Verify.RouteExclusion.certify_disjoint,
