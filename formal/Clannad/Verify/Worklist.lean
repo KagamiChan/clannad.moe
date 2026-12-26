@@ -285,18 +285,27 @@ private def historyKey (history : Std.HashSet Cursor) : List Cursor :=
   else history.toList.mergeSort fun a b =>
     a.scene < b.scene || (a.scene == b.scene && a.pc ≤ b.pc)
 
+structure HistoryKey where
+  tracked : List Cursor
+  forbidden : List Cursor
+  deriving BEq, Hashable
+
+private def Task.monitor (task : Task) : HistoryKey :=
+  ⟨historyKey task.historySites, task.forbiddenMenus⟩
+
 structure SharedSuffixKey where
   goals : Array Observation
-  historySites : List Cursor
+  historySites : HistoryKey
   state : State
   deriving BEq, Hashable
 
 abbrev SharedSuffixCache := Std.HashMap SharedSuffixKey SuffixSearchReport
 
 /-- One plan and history monitor, partitioned by the title registers actually
-touched during a search. Match the budget as well, including partial rounds. -/
+touched during a search. A complete traversal is reusable at any budget
+covering both counters. Partial traversals require the exact original limit. -/
 abbrev SuffixClasses := Std.HashMap RegMask
-  (Std.HashMap (Nat × NameMode × Store) SuffixSearchReport)
+  (Std.HashMap (Option Nat × NameMode × Store) SuffixSearchReport)
 
 private def projectInputs (table : SlotTable) (mask : RegMask) (regs : Store) :
     {rows : Store // ∀ r, mask.testBit (table.bitIndex r) = true → rows.read r = regs.read r} :=
@@ -304,36 +313,39 @@ private def projectInputs (table : SlotTable) (mask : RegMask) (regs : Store) :
     intro r h
     simp only [Store.read, Store.lookupFilter regs (fun k => mask.testBit (table.bitIndex k)) r, h, ↓reduceIte]⟩
 
-private def classKey (table : SlotTable) (mask : RegMask) (budget : Nat) (state : State) :=
-  (budget, state.names, (projectInputs table mask state.regs).val)
-
 /-- A completion is a sequence of writes followed by the untouched input rows.
 A return to title also runs promotion rules, so retain exact caching there. -/
 def collectByClass (p : Program) (graph : Graph) (ret : Array Nat)
     (goals : Array Observation) (slices : Array Slice) (history : Std.HashSet Cursor)
-    (state : State) (budget : Nat) (classes : SuffixClasses) :
+    (state : State) (budget : Nat) (classes : SuffixClasses) (forbiddenMenus : List Cursor := []) :
     SuffixSearchReport × SuffixClasses := Id.run do
   let table := graph.slots
   if state.cursor.isNone then
     for (mask, cases) in classes do
-      if let some report := cases[classKey table mask budget state]? then
+      let inputs := (state.names, (projectInputs table mask state.regs).val)
+      let complete := cases[((none : Option Nat), inputs)]?.filter fun r =>
+        r.expanded ≤ budget && r.popped ≤ (budget + 1) * 64
+      if let some report := complete.orElse (fun _ => cases[(some budget, inputs)]?) then
         let completions := report.completions.map fun comp =>
           let inherited := fun (r : Slot) => r.bank == .g && !comp.written.testBit (table.bitIndex r)
           let writes := comp.endState.regs.filter fun (r,_) => !inherited r
           let regs := writes ++ state.regs.filter fun (r,_) => inherited r
           {comp with endState := {comp.endState with regs}}
         return ({report with completions}, classes)
-  let report := collectTitleSuffixes p graph ret goals slices state budget history
+  let report := collectTitleSuffixes p graph ret goals slices state budget history forbiddenMenus
   if state.cursor.isSome || report.completions.any (·.endState.cursor.isNone) then
     return (report, classes)
-  let key := classKey table report.footprint budget state
+  let limit := if report.exhausted then none else some budget
+  let key := (limit, state.names, (projectInputs table report.footprint state.regs).val)
   return (report, classes.alter report.footprint fun old => some ((old.getD {}).insert key report))
 
-private abbrev PlanClasses := Std.HashMap (Array Observation × List Cursor) SuffixClasses
+private abbrev PlanClasses := Std.HashMap (Array Observation × HistoryKey) SuffixClasses
 
 structure Pending where
   task : Task
   plans : Option (Array PreparedPlan) := none
+  /-- Plans with no second owner retain their own footprint classes. -/
+  owned : Option (Array SuffixClasses) := none
   /-- A plan was dropped because a goal cursor was absent from the graph. -/
   goalMissing : Bool := false
   goalMissingReason : Option String := none
@@ -348,6 +360,21 @@ structure Pending where
   searchedPrefixes : Std.HashSet (NameMode × Moves) := {}
   /-- Forward suffixes shared only across prefixes with the same canonical title state. -/
   suffixCache : Std.HashMap (Nat × State) SuffixSearchReport := {}
+
+/-- Ownership is stable because discovery only removes tasks. A private
+plan can search and consume its suffixes in a single worker. -/
+private def assignOwners (tasks : Array Task) : Array Pending := Id.run do
+  let mut seen := ({} : Std.HashSet (List Observation × HistoryKey))
+  let mut shared := ({} : Std.HashSet (List Observation × HistoryKey))
+  for task in tasks do
+    unless task.titleStateOnly do continue
+    for goals in task.plans do
+      let key := (goals, task.monitor)
+      if seen.contains key then shared := shared.insert key
+      else seen := seen.insert key
+  return tasks.map fun task =>
+    let unique := task.titleStateOnly && task.plans.all fun goals => !shared.contains (goals, task.monitor)
+    {task, owned := if unique then some (Array.mkArray task.plans.length {}) else none}
 
 private def prepareEntryPlans (graph : Graph) (ret : Array Nat) (sliceCache : SliceCache)
     (entry : Pending) : Pending × Array PreparedPlan :=
@@ -456,6 +483,11 @@ private def screenFrom (task : Task) :
   let mut remaining : Array Nat := Array.mkArray plans.size 192
   let mut diag := diag
   if points.isEmpty then return (none, remaining, diag)
+  -- Tagged memories may omit visits, but a recorded visit is conclusive.
+  -- A title seed starts a new run and clears its current history.
+  let eligible := fun (seed : Checkpoint) =>
+    task.forbiddenMenus.isEmpty || seed.path.state.cursor.isNone ||
+      !seed.memory.current.any fun (s, _) => s.cursor.any task.forbiddenMenus.contains
   -- Reject using the exact suffix only. Positive evidence still goes through
   -- the independent full certificate checker.
   let check := fun (root path : Path) (cut : Nat) =>
@@ -470,9 +502,9 @@ private def screenFrom (task : Task) :
     quick.getD true && accept path cut
   for planIdx in [:plans.size] do
     let plan := plans[planIdx]!
-    let starts := predecessorSeeds graph ret plan.slices[0]! plan.goals[0]! points #[] (·.path)
+    let starts := predecessorSeeds graph ret plan.slices[0]! plan.goals[0]! points #[] (·.path) eligible
     if starts.isEmpty then continue
-    let report := searchSlices p graph ret plan.goals plan.slices starts 192 check task.historySites
+    let report := searchSlices p graph ret plan.goals plan.slices starts 192 check task.historySites task.forbiddenMenus
     diag := diag.merge (SearchDiag.ofReport report starts.size 0 (checker := checker))
     match report.result with
     | .found path cut =>
@@ -503,7 +535,7 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
 
 @[noinline] private def solveStateOnlyTitles (p : Program) (graph : Graph) (ret : Array Nat)
     (entry : Pending) (plans : Array PreparedPlan) (dedupTitles : Array (State × Path))
-    (remaining : Array Nat) (sharedSuffixCache : SharedSuffixCache)
+    (remaining : Array Nat) (isolated : Bool) (sharedSuffixCache : SharedSuffixCache) (classes : PlanClasses)
     (accept : Path → Nat → Bool) (checker : Option String) (diag : SearchDiag) :
     Pending × Option (Path × Nat × Nat) × SearchDiag := Id.run do
   let mut entry := entry
@@ -511,15 +543,18 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
   let mut diag := diag
   let found := fun (path : Path) (cut : Nat) =>
     some (path,cut,path.moves.foldl (fun n x => n+x.2) 0)
-  let hKey := historyKey entry.task.historySites
+  let hKey := entry.task.monitor
   for (key, title) in dedupTitles do
+    if isolated && remaining.all (· == 0) then
+      return ({entry with hasDeferredTitles := true}, none, diag)
     let mut prefixMoveCount? : Option Nat := none
     let mut allRetired := true
     for planIdx in [:plans.size] do
       if entry.searchedPlanStates.contains (planIdx, key) then continue
       let plan := plans[planIdx]!
       let cacheKey : SharedSuffixKey := ⟨plan.goals, hKey, key⟩
-      let report? : Option (SuffixSearchReport × Bool) ← match sharedSuffixCache[cacheKey]? with
+      let cached := if isolated then none else sharedSuffixCache[cacheKey]?
+      let report? : Option (SuffixSearchReport × Bool) ← match cached with
         | some cached =>
           diag := diag.merge (SearchDiag.ofSuffixReport cached 1 (checker := checker))
           let rem := remaining[planIdx]!
@@ -532,7 +567,15 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
             allRetired := false
             pure none
           else
-            let r := collectTitleSuffixes p graph ret plan.goals plan.slices key rem entry.task.historySites
+            -- A partial search stays deferred, but another owner with
+            -- exactly this remaining budget can reuse its completions.
+            let prior := match entry.owned with
+              | some own => own[planIdx]!
+              | none => classes[(plan.goals, hKey)]?.getD {}
+            let (r, next) := collectByClass p graph ret plan.goals plan.slices entry.task.historySites
+              key rem prior entry.task.forbiddenMenus
+            if let some own := entry.owned then
+              entry := {entry with owned := some (own.set! planIdx next)}
             diag := diag.merge (SearchDiag.ofSuffixReport r 1 (checker := checker))
             let retired := r.exhausted || rem == 192
             let nextRem := if r.hitExpandedLimit || r.hitPoppedLimit then 0 else rem - r.expanded
@@ -613,7 +656,7 @@ private def solvePointsOnly (p : Program) (graph : Graph) (ret : Array Nat)
           allQualified := false
           pure none
         else
-          let r := collectTitleSuffixes p graph ret plan.goals plan.slices state rem entry.task.historySites
+          let r := collectTitleSuffixes p graph ret plan.goals plan.slices state rem entry.task.historySites entry.task.forbiddenMenus
           diag := diag.merge (SearchDiag.ofSuffixReport r 0 (checker := checker))
           let planQualified := r.exhausted || rem == 192
           if planQualified then
@@ -680,7 +723,7 @@ def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
     (sharedSuffixCache : SharedSuffixCache := {})
     (guardMask : TitleGuardMask := titleGuardMask p)
     (prePointsRemaining : Option (Array Nat) := none)
-    (preKeyedTitles : Option (Array (State × Path)) := none) :
+    (preKeyedTitles : Option (Array (State × Path)) := none) (classes : PlanClasses := {}) :
     Pending × Option (Path × Nat × Nat) × SearchDiag := Id.run do
   let checker := some entry.task.key.1
   let (entry, plans) := prepareEntryPlans graph ret sliceCache entry
@@ -718,7 +761,9 @@ def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
       | some rem => (none, rem, diag)
       | none => solveCheckpointSeeds p graph ret plans points accept entry.task sharedPrefixStarts checker diag
     if hit.isSome || dedupTitles.isEmpty then return (entry, hit, nextDiag)
-    return solveStateOnlyTitles p graph ret entry plans dedupTitles remaining sharedSuffixCache accept checker nextDiag
+    let isolated := entry.owned.isSome && prePointsRemaining.isNone
+    return solveStateOnlyTitles p graph ret entry plans dedupTitles remaining isolated
+      sharedSuffixCache classes accept checker nextDiag
   -- Remove roots already retired by this task. History-sensitive tasks keep every prefix.
   let eligible := titles.filter fun title => !entry.cached title stateKey
   if (points.isEmpty || prePointsRemaining.isSome) && eligible.isEmpty then return (entry,none,diag)
@@ -997,15 +1042,17 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
   -- Precompute unique uncached canonical suffix queries for active
   -- `titleStateOnly` tasks grouped by `(goals, historySites)` in parallel,
   -- capping each group strictly to 192 expansions per round.
-  let mut groupOrder : Array (Array Observation × List Cursor) := #[]
-  let mut groupData : Std.HashMap (Array Observation × List Cursor)
+  let mut groupOrder : Array (Array Observation × HistoryKey) := #[]
+  let mut groupData : Std.HashMap (Array Observation × HistoryKey)
       (Array Slice × Std.HashSet Cursor × Array (Pending × Nat)) := {}
   let mut readyUncovered : Array (Pending × Option (Array Nat)) := #[]
   for (entry, preRem) in postPoints do
-    if entry.task.titleStateOnly && !keyedStateRoots.isEmpty then
+    -- Checkpoint rounds precompute at full budget even if this owner's
+    -- checkpoint search left only a fraction of that budget.
+    if entry.task.titleStateOnly && (entry.owned.isNone || preRem.isSome) && !keyedStateRoots.isEmpty then
       let (entry, plans) := prepareEntryPlans graph ret sliceCache entry
       readyUncovered := readyUncovered.push (entry, preRem)
-      let hKey := historyKey entry.task.historySites
+      let hKey := entry.task.monitor
       -- Group the plans first. Each worker needs only the roots it reaches
       -- before its expansion budget runs out.
       for planIdx in [:plans.size] do
@@ -1039,7 +1086,7 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
                 entry.searchedPlanStates.contains (planIdx, key) || seen.contains key then continue
             if sharedSuffixCache.contains ⟨gKey.1, gKey.2, key⟩ then continue
             seen := seen.insert key
-            let (report, next) := collectByClass p graph ret gKey.1 slices hSites key rem cases
+            let (report, next) := collectByClass p graph ret gKey.1 slices hSites key rem cases gKey.2.forbidden
             cases := next
             if report.exhausted || rem == 192 then
               results := results.push (⟨gKey.1, gKey.2, key⟩, report)
@@ -1152,7 +1199,7 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
     let starts := if entry.task.titleStateOnly then #[] else roots
     let preKeyed := if entry.task.titleStateOnly then some keyedStateRoots else none
     workers := workers.push (← IO.asTask (IO.lazyPure fun _ =>
-      solvePending p graph ret entry points starts sliceCache edgeStarts sharedSuffixCache guardMask preRem preKeyed))
+      solvePending p graph ret entry points starts sliceCache edgeStarts sharedSuffixCache guardMask preRem preKeyed classes))
   let (result, retry, added) ← joinDiscoveryWorkers p idx afterPoints frontier.limited retry workers
   let solveEnd ← IO.monoNanosNow
   let solveNanos := if round > 1 then st.solveNanos + (solveEnd - solveStart) else st.solveNanos
@@ -1182,7 +1229,7 @@ def discover (p : Program) (graph : Graph) (tasks : Array Task) (idx : Tags) (in
   let replayed := if proved.isSome then initial.traces.size else 0
   let mut st : DiscoverState := {
     d := ⟨initial, proved.getD {}, diags, 0⟩
-    pending := tasks.map fun t => ({ task := t } : Pending) }
+    pending := assignOwners tasks }
   while !st.pending.isEmpty do
     let (nextSt, keepGoing) ← discoverRound p graph ret guardMask idx c book replayed st
     st := nextSt

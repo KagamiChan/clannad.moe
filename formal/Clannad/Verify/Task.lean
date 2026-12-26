@@ -20,6 +20,9 @@ structure Task where
   rejectsAtGuard : Option (Choices → Bool) := none
   extend : Bool := false
   historySites : Std.HashSet Cursor := {}
+  /-- Unconditional menus whose selection refutes a current-run absence claim.
+  Excluded alternatives and loaded histories are not absence claims. -/
+  forbiddenMenus : List Cursor := []
   indexed : Option (Corpus → Array Hit) := none
   /-- An entry clears all pre-title evidence read by this checker. -/
   titleStateOnly : Bool := false

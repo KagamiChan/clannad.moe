@@ -502,28 +502,27 @@ def endingEntry (s : State) (entry : Option State) (a : Action) : Option State :
 @[noinline] private def stepTraceStart (p : Program) (s : FastState) (mem : Choices)
     (entry : Option State) (inputs : List (Cursor × Action)) (a : Action) :
     Option (FastState × Choices × Option State × List (Cursor × Action)) :=
+  -- Capture history before consuming the state. Keeping it live across
+  -- execute would copy both dense arrays on each register write.
+  let entry' :=
+    if a matches .enter _ | .interrupt then none
+    else if s.cursor == some ⟨444,0⟩ then some s.toState
+    else entry
+  let (mem', inputs') : Choices × List (Cursor × Action) := match a, s.cursor with
+    | .enter _, _ => ({saved := mem.saved}, [])
+    | .choose i, some pos => ({mem with current := (s.toState, i) :: mem.current}, (pos, a) :: inputs)
+    | .answer _, some pos => (mem, (pos, a) :: inputs)
+    | .advance, some pos =>
+      let m :=
+        if schoolTransfer p pos true then {mem with saved := some mem.current}
+        else if schoolTransfer p pos false then {mem with loaded := mem.saved}
+        else mem
+      (m, inputs)
+    | _, _ => (mem, inputs)
   let next? := match s.cursor with
     | some pos => (p.fetch pos).bind fun ins => s.execute p pos ins.op a
     | none => match a with | .enter i => s.enter p i | _ => none
-  match next? with
-  | none => none
-  | some next =>
-    let entry' :=
-      if a matches .enter _ | .interrupt then none
-      else if s.cursor == some ⟨444,0⟩ then some s.toState
-      else entry
-    let (mem', inputs') := match a, s.cursor with
-      | .enter _, _ => ({saved := mem.saved}, [])
-      | .choose i, some pos => ({mem with current := (s.toState, i) :: mem.current}, (pos, a) :: inputs)
-      | .answer _, some pos => (mem, (pos, a) :: inputs)
-      | .advance, some pos =>
-        let m :=
-          if schoolTransfer p pos true then {mem with saved := some mem.current}
-          else if schoolTransfer p pos false then {mem with loaded := mem.saved}
-          else mem
-        (m, inputs)
-      | _, _ => (mem, inputs)
-    some (next, mem', entry', inputs')
+  next?.map fun next => (next, mem', entry', inputs')
 
 /-- Replay sorted prefix boundaries in one pass using `Solver.FastState`,
 materializing `State` only when recording requested prefix offsets,
