@@ -619,9 +619,53 @@ private def plannerDispatchTests : Test Unit := do
     if sc.id == pos.scene then changed else sc}
   expect (rejects (audit mutant good none)) "accepted a stale certificate after a VM guard change"
 
+open Clannad.Verify.Planner in
+private def plannerChainTests : Test Unit := do
+  -- One positive conjunction, three alternative reasons to skip the wish.
+  let pos : Cursor := ⟨6429,117⟩
+  let last : Cursor := ⟨6429,144⟩
+  let some (.test a _) := (program.fetch pos).map Instr.op | throw "missing wish prerequisites"
+  let some (.test b _) := (program.fetch last).map Instr.op | throw "missing wish counter"
+  let c : Verify.Catalog := {conditionTests := Std.HashMap.ofList [("wish",#[({cursor := pos},a)])]}
+  let c := (c.add "spend" {cursor := last,branch := some (b,true)}).add
+    "skip" {cursor := last,branch := some (b,false)}
+  let c := c.add "skip" {cursor := pos,branch := some (a,false)}
+  let flag := fun i v => (⟨"clear",none,none,none,some i,some v,none⟩ : Gate)
+  let orbs := fun n v => (⟨"progress",none,none,none,none,some v,
+    some {kind := "orbs",minimum := some n}⟩ : Gate)
+  let gates := #[flag 2 true,flag 32 false,orbs 1 true]
+  let skip := #[flag 2 false,flag 32 true,orbs 1 false]
+  let audit := fun p gs (neg : Array Gate) =>
+    let edges := (neg.map fun g => Edge.mk "skip" (some #[g]) none).push ⟨"spend",some gs,none⟩
+    let leaf := fun id => Node.mk id none #[] none none none
+    let nodes := Std.HashMap.ofList [("wish",{leaf "wish" with edges}),
+      ("spend",leaf "spend"),("skip",leaf "skip")]
+    auditProgressForks p c (Std.HashMap.ofList [("wish",#["skip","spend"])]) nodes {}
+  let rejects := fun (rows : Results) => rows["dispatch/wish"]?.any (·.status == "ERROR")
+  expect (audit program gates skip).isEmpty "rejected valid short-circuit dispatch"
+  for bad in #[gates.pop,gates.set! 1 (flag 32 true),gates.set! 2 (orbs 2 true),
+               gates.push (flag 43 false)] do
+    expect (rejects (audit program bad skip)) "accepted a forged wish prerequisite"
+  expect (rejects (audit program gates skip.pop)) "accepted missing zero-orb fallback"
+  let some scene := program.findScene? pos.scene | throw "missing wish scene"
+  -- Retain the packed narration so only the second guard changes.
+  let rec shift : Code → Nat → Code
+    | .flat rows, i => .flat (rows.set! i ⟨400,.test (.bin .gt (.read ⟨.g,0⟩) (.lit 1)) 169⟩)
+    | .branch n l r, i =>
+      if i < n then .branch n (shift l i) r else .branch n l (shift r (i-n))
+    | code, _ => code
+  let changed := {scene with stream := shift scene.stream last.pc}
+  let mutant := {program with sceneTable := program.sceneList.map fun sc =>
+    if sc.id == pos.scene then changed else sc}
+  let state : State := {cursor := some pos, regs := [(⟨.g,2⟩,1),(⟨.g,0⟩,1)]}
+  let run := fun p => (replay p state (List.replicate 28 .advance)).bind (·.cursor)
+  expect (run program == some ⟨6429,145⟩ && run mutant == some ⟨6429,169⟩ &&
+    rejects (audit mutant gates skip)) "missed changed second VM guard"
+
 def main (_args : List String) : IO Unit := do
   IO.ofExcept plannerEntryTests
   IO.ofExcept plannerDispatchTests
+  IO.ofExcept plannerChainTests
   IO.ofExcept forkMutants
   IO.ofExcept blockTests
   IO.ofExcept automaticMutants

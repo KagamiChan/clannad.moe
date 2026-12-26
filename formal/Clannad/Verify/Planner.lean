@@ -2017,19 +2017,41 @@ def auditAfterRoot (nodes : Nodes) (root : String) (out : Results) : Results :=
   else record out ("entry/" ++ root) false
     "AFTER STORY entry requires exactly the VM School Life clear gates"
 
-/-- Discover direct two-arm tests from the independent guide catalog, never
-from the candidate graph. Compound, staged and multi-site conditions still
-require observation replay. A certificate adds no evidence of reachability. -/
+/-- A single success site and two distinct failure sites encode a
+short-circuit conjunction. The catalog supplies the arm polarity and
+expressions independently of the exported graph. -/
+private def chainAudit (p : Program) (nodes : Nodes) (src yes no : String)
+    (first : Observation) (expr : Expr) (success failures : Array Observation) (out : Results) :
+    Results := Id.run do
+  let #[last] := success | return out
+  let some (second,true) := last.branch | return out
+  if first.cursor == last.cursor then return out
+  unless failures.any (fun o => o.cursor == first.cursor && o.branch == some (expr,false)) &&
+      failures.any (fun o => o.cursor == last.cursor && o.branch == some (second,false)) do return out
+  if checkChain p first.cursor last.cursor expr second nodes src yes no then return out
+  return record out ("dispatch/" ++ src) false
+    s!"uncertified progress chain at {first.cursor.scene}@{first.cursor.pc} and {last.cursor.pc}"
+
+/-- Discover progress tests from the guide catalog, never from the candidate
+graph. A certificate adds no evidence of reachability. -/
 def auditProgressForks (p : Program) (c : Catalog) (forks : Std.HashMap String (Array String))
     (nodes : Nodes) (out : Results) : Results := Id.run do
   let mut out := out
   for (src,arms) in forks do
     let #[a,b] := arms | continue
     let some #[(site,expr)] := c.conditionTests[src]? | continue
+    let some xs := c.goals[a]? | continue
+    let some ys := c.goals[b]? | continue
+    if xs.size == 1 && ys.size == 2 then
+      out := chainAudit p nodes src a b site expr xs ys out
+      continue
+    if ys.size == 1 && xs.size == 2 then
+      out := chainAudit p nodes src b a site expr ys xs out
+      continue
     let .bin op (.read ⟨.g,i⟩) (.lit k) := expr | continue
     unless i == 0 || GlobalInvariants.isMonotoneSlot ⟨.g,i⟩ do continue
-    let some #[left] := c.goals[a]? | continue
-    let some #[right] := c.goals[b]? | continue
+    let #[left] := xs | continue
+    let #[right] := ys | continue
     let some (e,x) := left.branch | continue
     let some (f,y) := right.branch | continue
     unless left.cursor == site.cursor && right.cursor == site.cursor &&

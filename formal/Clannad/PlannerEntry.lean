@@ -1,5 +1,6 @@
 import Clannad.Verify.PlannerHot
 import Clannad.GlobalInvariants
+import Clannad.EndingFlow
 
 namespace Clannad.Verify.Planner
 open GlobalInvariants
@@ -144,22 +145,23 @@ def enabled (nodes : Nodes) (s : Frame) (id : String) (events : EventFlags := {}
   | none => []
   | some n => (n.edges.toList.filterMap (destination nodes s events)).eraseDups
 
-/-- Restrict both edge and destination gates to the register the VM tests.
+/-- Restrict both edge and destination gates to the registers the VM tests.
 History, event aliases and unrelated progress cells cannot enter the quotient. -/
 private def localGate (i : Nat) (g : Gate) : Bool :=
   (g.kind == "clear" && g.flag == some i) ||
   (i == 0 && g.kind == "progress" && g.requirement.any (·.kind == "orbs"))
 
-private def localEdge (nodes : Nodes) (i : Nat) (e : Edge) :=
-  (e.gates.getD #[]).all (localGate i) &&
-    nodes[e.to]?.any (fun child => (child.gates.getD #[]).all (localGate i))
+private def localEdge (nodes : Nodes) (keys : List Nat) (e : Edge) :=
+  (e.gates.getD #[]).all (fun g => keys.any (localGate · g)) &&
+    nodes[e.to]?.any (fun child => (child.gates.getD #[]).all (fun g => keys.any (localGate · g)))
 
-private theorem local_all {gs : Array Gate} {i : Nat} (ok : gs.all (localGate i) = true)
-    {a b : Frame} (eq : a.g i = b.g i) (events : EventFlags) :
+private theorem local_all {gs : Array Gate} {keys : List Nat} (ok : gs.all (fun g => keys.any (localGate · g)) = true)
+    {a b : Frame} (eq : ∀ i ∈ keys, a.g i = b.g i) (events : EventFlags) :
     gs.all (permits a · events) = gs.all (permits b · {}) := by
   have agree (g : Gate) (m : g ∈ gs.toList) : permits a g events = permits b g {} := by
     rw [← Array.all_toList] at ok
-    have h := List.all_eq_true.mp ok g m
+    obtain ⟨i,mem,h⟩ := List.any_eq_true.mp (List.all_eq_true.mp ok g m)
+    specialize eq i mem
     simp [localGate] at h
     rcases h with ⟨kind,flag⟩ | ⟨⟨rfl,kind⟩,orb⟩
     · simp [permits,Id.run,kind,flag,eq]
@@ -181,9 +183,9 @@ private theorem filter_same {α β : Type} {es : List α} {f g : α → Option �
     simp only [List.forall_mem_cons] at same
     simp only [List.filterMap_cons,same.1,ih same.2]
 
-private theorem local_enabled {nodes : Nodes} {src : String} {i : Nat}
-    (ok : nodes[src]?.any (fun n => n.edges.toList.all (localEdge nodes i)) = true)
-    {a b : Frame} (eq : a.g i = b.g i) (events : EventFlags) :
+private theorem local_enabled {nodes : Nodes} {src : String} {keys : List Nat}
+    (ok : nodes[src]?.any (fun n => n.edges.toList.all (localEdge nodes keys)) = true)
+    {a b : Frame} (eq : ∀ i ∈ keys, a.g i = b.g i) (events : EventFlags) :
     enabled nodes a src events = enabled nodes b src := by
   unfold enabled
   cases h : nodes[src]? with
@@ -202,18 +204,74 @@ private theorem local_enabled {nodes : Nodes} {src : String} {i : Nat}
       simp only [destination, f, Option.bind_eq_bind, Option.some_bind,
         local_all gates eq events, local_all child eq events]
 
-private def sample (i n : Nat) : Frame := {regs := [(⟨.g,i⟩,n)]}
-
 private def width (i : Nat) := if i = 0 then 14 else 2
 
-/-- Check the actual exported dispatch, including missing destinations,
-unresolved edges and destination gates, against every abstract input. -/
+private def representatives : List Nat → List Store
+  | [] => [[]]
+  | i::is => (List.range (width i)).flatMap fun n =>
+      (representatives is).map fun r => r.write ⟨.g,i⟩ n
+
+private def bounded (i : Nat) := i == 0 || isMonotoneSlot ⟨.g,i⟩
+
+private theorem cover {names : NameMode} {s : State} (reach : Reachable Generated.program {names} s)
+    {keys : List Nat} (bounds : keys.all bounded = true) :
+    ∃ r ∈ representatives keys, ∀ i ∈ keys, s.regs.read ⟨.g,i⟩ = r.read ⟨.g,i⟩ := by
+  induction keys with
+  | nil => exact ⟨[],by simp [representatives],by simp⟩
+  | cons i is ih =>
+    obtain ⟨bound,tail⟩ := Bool.and_eq_true_iff.mp bounds
+    obtain ⟨r,m,agrees⟩ := ih tail
+    let n := (s.regs.read ⟨.g,i⟩).toNat
+    have valid : 0 ≤ s.regs.read ⟨.g,i⟩ ∧ n < width i := by
+      simp only [bounded,Bool.or_eq_true,beq_iff_eq] at bound
+      unfold n width
+      rcases bound with rfl | mono
+      · have lo := (lightOrbs_bounds reach).1
+        have hi := (lightOrbs_bounds reach).2.1
+        exact ⟨lo, by change (s.regs.read ⟨.g,0⟩).toNat < 14; omega⟩
+      · have := progress_binary reach mono
+        split <;> omega
+    refine ⟨r.write ⟨.g,i⟩ n,List.mem_flatMap.mpr ⟨n,List.mem_range.mpr valid.2,
+      List.mem_map.mpr ⟨r,m,rfl⟩⟩,?_⟩
+    intro j hj
+    by_cases h : j = i
+    · subst j; simp [Store.read_write,n,Int.toNat_of_nonneg valid.1]
+    · simp [Store.read_write,h,agrees j ((List.mem_cons.mp hj).resolve_left h)]
+
+private def allows (keys : List Nat) (k : Slot) := k.bank == .g && keys.contains k.index
+
+/-- Compare the actual dispatch on the finite product of all tested cells.
+The support checks exclude hidden dependencies on either side. -/
+private def partition (nodes : Nodes) (src yes no : String) (keys : List Nat) (expr : Expr) :=
+  keys.all bounded && Ending.readsOnly (allows keys) expr &&
+  nodes[src]?.any (fun n => (n.gates.getD #[]).isEmpty && n.edges.toList.all (localEdge nodes keys)) &&
+  (representatives keys).all fun r =>
+    enabled nodes {regs := r} src == [if expr.eval r != 0 then yes else no]
+
+private theorem partition_sound {nodes : Nodes} {src yes no : String}
+    {keys : List Nat} {expr : Expr} (ok : partition nodes src yes no keys expr = true)
+    {names : NameMode} {s : State} (reach : Reachable Generated.program {names} s)
+    (current school : History) (events : EventFlags) :
+    enabled nodes ⟨current,school,s.regs⟩ src events =
+      [if expr.eval s.regs != 0 then yes else no] := by
+  simp only [partition,Bool.and_eq_true] at ok
+  obtain ⟨⟨⟨bounds,reads⟩,loc⟩,table⟩ := ok
+  have localEdges : nodes[src]?.any (fun n => n.edges.toList.all (localEdge nodes keys)) = true := by
+    cases h : nodes[src]? <;> simp only [h,Option.any_none,Option.any_some] at loc ⊢
+    · contradiction
+    · exact (Bool.and_eq_true_iff.mp loc).2
+  obtain ⟨r,m,eq⟩ := cover reach bounds
+  have eval : expr.eval s.regs = expr.eval r := by
+    apply Ending.eval_eq_on_reads _ reads
+    rintro ⟨bank,i⟩ h
+    simp [allows] at h
+    rw [h.1]
+    exact eq i h.2
+  rw [local_enabled (a := ⟨current,school,s.regs⟩) (b := {regs := r}) localEdges eq events,eval,
+    eq_of_beq (List.all_eq_true.mp table r m)]
+
 def checkProgressFork (nodes : Nodes) (src yes no : String) (i : Nat) (op : Bin) (k : Int) :=
-  (i == 0 || isMonotoneSlot ⟨.g,i⟩) &&
-  nodes[src]?.any (fun n => (n.gates.getD #[]).isEmpty && n.edges.toList.all (localEdge nodes i)) &&
-  (List.range (width i)).all fun n =>
-    enabled nodes (sample i n) src ==
-      [if (Expr.bin op (.lit n) (.lit k)).eval [] != 0 then yes else no]
+  partition nodes src yes no [i] (.bin op (.read ⟨.g,i⟩) (.lit k))
 
 /-- The representative computation is exact for every reachable state,
 regardless of names, interrupt history, archived choices or event bindings. -/
@@ -222,28 +280,8 @@ theorem checkProgressFork_sound {nodes : Nodes} {src yes no : String}
     {names : NameMode} {s : State} (reach : Reachable Generated.program {names} s)
     (current school : History) (events : EventFlags) :
     enabled nodes ⟨current,school,s.regs⟩ src events =
-      [if (Expr.bin op (.read ⟨.g,i⟩) (.lit k)).eval s.regs != 0 then yes else no] := by
-  obtain ⟨⟨bound,loc⟩,table⟩ := Bool.and_eq_true_iff.mp ok |>.imp_left Bool.and_eq_true_iff.mp
-  have localEdges : nodes[src]?.any (fun n => n.edges.toList.all (localEdge nodes i)) = true := by
-    cases h : nodes[src]? <;> simp only [h,Option.any_none,Option.any_some] at loc ⊢
-    · contradiction
-    · exact (Bool.and_eq_true_iff.mp loc).2
-  let n := (s.regs.read ⟨.g,i⟩).toNat
-  have bounds : 0 ≤ s.regs.read ⟨.g,i⟩ ∧ n < width i := by
-    simp only [Bool.or_eq_true,beq_iff_eq] at bound
-    unfold n width
-    rcases bound with rfl | mono
-    · have lo := (lightOrbs_bounds reach).1
-      have hi := (lightOrbs_bounds reach).2.1
-      exact ⟨lo, by change (s.regs.read ⟨.g,0⟩).toNat < 14; omega⟩
-    · have := progress_binary reach mono
-      split <;> omega
-  have val : s.regs.read ⟨.g,i⟩ = (n : Int) := Int.toNat_of_nonneg bounds.1 |>.symm
-  have eq : (Frame.mk current school s.regs).g i = (sample i n).g i := by
-    simpa [sample,Frame.g,Store.read] using val
-  rw [local_enabled localEdges eq events, eq_of_beq (List.all_eq_true.mp table n
-    (List.mem_range.mpr bounds.2))]
-  simp only [Expr.eval,val]
+      [if (Expr.bin op (.read ⟨.g,i⟩) (.lit k)).eval s.regs != 0 then yes else no] :=
+  partition_sound ok reach current school events
 
 def checkDirectFork (p : Program) (pos : Cursor) (nodes : Nodes) (src yes no : String)
     (i : Nat) (op : Bin) (k : Int) : Bool :=
@@ -270,5 +308,72 @@ theorem checkDirectFork_sound {pos : Cursor} {nodes : Nodes} {src yes no : Strin
     obtain ⟨ne,rfl⟩ := test
     simp only [transition,atTest,f,Option.bind_eq_bind,Option.some_bind,h,execute,Option.pure_def]
     split <;> simp [ne]
+
+private def guardAt (p : Program) (pos : Cursor) (expr : Expr) (last : Nat) :=
+  (p.fetch pos).any fun ins => match ins.op with
+    | .test e dest => last + 1 < dest && e == expr
+    | _ => false
+
+private theorem guard_step {p : Program} {pos : Cursor} {e : Expr} {last : Nat}
+    (ok : guardAt p pos e last = true) {s : State} (cur : s.cursor = some pos) :
+    ∃ dest, last+1 < dest ∧ transition p s .advance =
+      some {s with cursor := some ⟨pos.scene, if e.eval s.regs != 0 then pos.pc+1 else dest⟩} := by
+  cases f : p.fetch pos with
+  | none => simp [guardAt,f] at ok
+  | some ins =>
+    cases h : ins.op <;> simp [guardAt,f,h] at ok
+    obtain ⟨lt,rfl⟩ := ok
+    refine ⟨_,lt,?_⟩
+    simp only [transition,cur,f,Option.bind_eq_bind,Option.some_bind,h,execute,Option.pure_def]
+    split <;> rfl
+
+/-- A short-circuit conjunction. Both failures jump past the whole chain.
+The intervening narration must preserve the complete store and stack. -/
+def checkChain (p : Program) (first last : Cursor) (a b : Expr)
+    (nodes : Nodes) (src yes no : String) : Bool :=
+  let expr := Expr.bin .and a b
+  let keys := ((Solver.readSlots expr).map (·.index)).eraseDups
+  first.scene == last.scene && first.pc < last.pc &&
+  guardAt p first a last.pc && guardAt p last b last.pc &&
+  last.pc - (first.pc+1) ≤ p.narrationRoom ⟨first.scene,first.pc+1⟩ &&
+  partition nodes src yes no keys expr
+
+/-- For every reachable state at the first test, replay through the first
+failed guard or the end of the chain. Exactly the enabled planner arm is
+selected, with no hypothesis on either history or the event table. -/
+theorem checkChain_sound {first last : Cursor} {a b : Expr} {nodes : Nodes} {src yes no : String}
+    (ok : checkChain Generated.program first last a b nodes src yes no = true)
+    {names : NameMode} {s : State} (reach : Reachable Generated.program {names} s)
+    (cur : s.cursor = some first) (current school : History) (events : EventFlags) :
+    ∃ t, replay Generated.program s
+        (List.replicate (if a.eval s.regs != 0 then last.pc - first.pc + 1 else 1) .advance) = some t ∧
+      enabled nodes ⟨current,school,s.regs⟩ src events =
+        [if t.cursor = some ⟨last.scene,last.pc+1⟩ then yes else no] := by
+  simp only [checkChain,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at ok
+  obtain ⟨⟨⟨⟨⟨scene,lt⟩,ha⟩,hb⟩,room⟩,table⟩ := ok
+  rw [partition_sound table reach current school events]
+  obtain ⟨d,hd,run⟩ := guard_step ha cur
+  by_cases passed : (a.eval s.regs != 0) = true
+  · rw [if_pos passed] at run ⊢
+    let u := {s with cursor := some ⟨first.scene,first.pc+1⟩}
+    let v := {s with cursor := some last}
+    have mid : replay Generated.program u (List.replicate (last.pc-(first.pc+1)) .advance) =
+        some v := by
+      rw [replay_narrations (s := u) rfl room]
+      simp [State.afterNarrations,u,v,scene,show first.pc+1+(last.pc-(first.pc+1)) = last.pc by omega]
+    obtain ⟨j,hj,finish⟩ := guard_step hb (s := v) rfl
+    refine ⟨{v with cursor := some ⟨last.scene,if b.eval v.regs != 0 then last.pc+1 else j⟩},?_,?_⟩
+    · rw [List.replicate_succ',replay_append,
+        show last.pc - first.pc = last.pc-(first.pc+1)+1 by omega,List.replicate_succ]
+      simp only [replay,run,Option.bind_eq_bind,Option.some_bind]
+      change (replay Generated.program u _).bind _ = _
+      rw [mid]
+      simp [finish]
+    · by_cases h : b.eval s.regs = 0 <;>
+        simp [Expr.eval,truth,show a.eval s.regs ≠ 0 by simpa using passed,v,h,
+          show j ≠ last.pc+1 by omega]
+  · rw [if_neg passed] at run ⊢
+    refine ⟨{s with cursor := some ⟨first.scene,d⟩},by simp [replay,run],?_⟩
+    simp [Expr.eval,truth,show a.eval s.regs = 0 by simpa using passed,show d ≠ last.pc+1 by omega]
 
 end Clannad.Verify.Planner
