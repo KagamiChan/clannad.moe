@@ -281,6 +281,45 @@ private def saveProgressTests (c : Verify.Catalog) (data : Guide.SaveData) : Tes
   expect (rejected (redirect (sc.code.set! 90 ⟨0,.go 94⟩)) data)
     "empty corpus hid a jump into both award blocks"
 
+private def skipArmTests (book : Array Guide.Section) (c : Verify.Catalog)
+    (causes : Guide.SkipCauses) : Test Unit := do
+  let covered := causes.entries.filter fun (id,_) =>
+    Verify.SkipCut.requiresArm (Verify.sitesFor c id).toList
+  let errors := fun p catalog data =>
+    (Verify.skipCausesFindings p catalog book book data {}).filter fun row =>
+      row.kind == "skipCause" && row.status == "ERROR"
+  expect (covered.size == 26 && (errors program c causes).isEmpty) "condition cut baseline"
+  let mut goals := c.goals
+  for (_,cause) in covered do
+    for e in cause.entrances do
+      let id := e.ref.nodeId
+      let some sites := c.goals[id]? | throw "missing skip guard"
+      goals := goals.insert id (sites.map fun o =>
+        {o with branch := o.branch.map fun (expr,b) => (expr,!b)})
+  let inverted := errors program {c with goals} causes
+  expect (covered.all fun (id,_) => inverted.any (·.id == id)) "empty corpus hid inverted skip arms"
+
+  let id := "apr19_0230"
+  let some pair := causes.causes[id]? | throw "missing disjunction"
+  let #[x,y] := pair.entrances | throw "expected two observed arms"
+  for e in [x,y] do
+    let single := {causes with causes := causes.causes.insert id {pair with entrances := #[e]}}
+    expect ((errors program c single).any (·.id == id)) "accepted an incomplete disjunction"
+    expect (!(Verify.skipCausesTasks program c book single {}).any fun task =>
+      task.key == ("skipEntranceWitness", id ++ "/" ++ e.ref.nodeId))
+      "scheduled an entrance witness after static rejection"
+
+  -- The original test and both destinations survive. A new predecessor
+  -- skips the test and jumps directly into the guarded menu.
+  let some sc := program.findScene? 418 | throw "missing compound skip scene"
+  let flat := fun (code : Array Instr) =>
+    {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sc.id then {sc with stream := .flat code} else s}
+  let mutant := flat (sc.code.set! 249 {sc.code[249]! with op := .go 262})
+  let some reached := replay mutant {cursor := some ⟨418,249⟩} [.advance] | throw "invalid bypass"
+  expect ((errors (flat sc.code) c causes).isEmpty && reached.cursor == some ⟨418,262⟩ &&
+    (errors mutant c causes).any (·.id == "apr18_0860")) "empty corpus hid a path around the test"
+
 private def skipCutTests (book : Array Guide.Section) (c : Verify.Catalog)
     (causes : Guide.SkipCauses) : Test Unit := do
   let id := "after_story_0110"
@@ -464,6 +503,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   menuPartitionTests sections c table
   saveProgressTests c data
   skipCutTests sections c skipCauses
+  skipArmTests sections c skipCauses
   persistentAwardTests c sections
   formulaForkTests c
   return (occurrences, physical)

@@ -5,7 +5,7 @@ import Clannad.Verify
 namespace Clannad.Verify.SkipCut
 
 /-! A backward cut for a physical menu. Between title entries, if the
-declared choice has not occurred, no scoped execution may enter the cut.
+declared entrance has not occurred, no scoped execution may enter the cut.
 During answer dispatch we allow specific *other* answers to remain live.
 All incoming edges, including calls and suspended continuations, are
 checked against the supplied VM. No guide IDs enter the certificate. -/
@@ -49,11 +49,22 @@ private def branch (c : Cursor) (e : Expr) (j : Nat) (r : Store) :=
 private def narration (c : Cursor) (g : CardSite) :=
   g.site == ({cursor := c} : Observation) && g.prior.isNone && g.excludedChoices.isEmpty
 
+private def arm (q : Scope) (c : Cursor) (e : Expr) (b : Bool) (g : CardSite) :=
+  g.site == ({cursor := c, branch := some (e,b), scope := q, stage := g.site.stage} : Observation) &&
+    g.prior.isNone && g.excludedChoices.isEmpty
+
+/-- Short-circuit disjunction: the second observation is scoped by
+the failure of the first. Both are necessary to cover the true edge. -/
+private def splitArm (cards : List CardSite) (c : Cursor) : Expr → Bool
+  | .bin .or x y => cards.any (arm none c x true) && cards.any (arm (some (x,false)) c y true)
+  | _ => false
+
 private def checkOp (d : Cut) (q : Scope) (cards : List CardSite) (c : Cursor) (op : Op) : Bool :=
   let next := { c with pc := c.pc+1 }
   match op with
   | .test e j =>
-    (plain d c next && plain d c ⟨c.scene,j⟩) ||
+    ((plain d c next || cards.any (arm q c e true) || splitArm cards c e) &&
+     (plain d c ⟨c.scene,j⟩ || cards.any (arm q c e false))) ||
     (inside d c && Ending.readsOnly (· == answer) e &&
       (live d c).all fun v => allows d (branch c e j [(answer,v)]) v)
   | .go j => plain d c ⟨c.scene,j⟩
@@ -61,7 +72,7 @@ private def checkOp (d : Cut) (q : Scope) (cards : List CardSite) (c : Cursor) (
   | .call sc j => (!inside d next || (q.isNone && core d c)) && plain d c ⟨sc,j⟩
   | .nar _ => plain d c next || cards.any (narration c)
   | .ret | .returnmenu => true
-  | .menu k os => !inside d next || (k == answer && preserves q k &&
+  | .menu k os => !inside d next || (core d c && preserves q k) || (k == answer && preserves q k &&
       (List.range os.size).all fun i => allows d next i || cards.any (pick q c i))
   | .set k _ | .dialog k | .nameCheck k .. =>
     !inside d next || (core d c && preserves q k)
@@ -106,29 +117,68 @@ private theorem write {k : Slot} {v : Int} (safe : Safe d q c r)
   simp only [Bool.or_eq_true,Bool.not_eq_true',Bool.and_eq_true] at h
   exact h.elim free fun b on => (blocked b.1 safe (by rwa [preserved b.2] at on)).elim
 
-private theorem test {e : Expr} {j : Nat} (safe : Safe d q c r)
-    (h : checkOp d q cards c (.test e j) = true) :
-    Safe d q (branch c e j r) r := by
-  simp only [checkOp,Bool.or_eq_true,Bool.and_eq_true,List.all_eq_true] at h
-  rcases h with h | ⟨⟨zone,reads⟩,pass⟩
-  · unfold branch
-    split <;> first | exact move safe h.1 | exact move safe h.2
-  intro on
-  have mem : r.read answer ∈ live d c := by simpa [allows,zone] using safe on
-  have eq := Ending.eval_eq_on_reads (s := r) (t := [(answer,r.read answer)]) (by simp [Store.read]) reads
-  simpa only [branch,← eq] using pass _ mem
-
 private def Miss (cards : List CardSite) (s : State) (a : Action) :=
   ∃ m, ∀ card ∈ cards, card.matches s a m = false
 
+private theorem excluded {e : Expr} {b : Bool} (src : s.cursor = some c)
+    (miss : Miss cards s .advance)
+    (value : (e.eval s.regs != 0) = b)
+    (h : cards.any (arm q c e b) = true) : active q s.regs ≠ true := by
+  obtain ⟨g,m,hit⟩ := List.any_eq_true.mp h
+  obtain ⟨mem,no⟩ := miss
+  specialize no g m
+  simp [arm] at hit
+  intro on
+  rw [CardSite.matches,hit.2,hit.1.2,hit.1.1] at no
+  simp [Observation.matches,src,allowsHistory,value] at no
+  exact Bool.noConfusion (on.symm.trans no)
+
+private theorem excluded_split {e : Expr} (src : s.cursor = some c)
+    (miss : Miss cards s .advance) (value : (e.eval s.regs != 0) = true)
+    (ok : splitArm cards c e = true) : False := by
+  unfold splitArm at ok
+  split at ok <;> try contradiction
+  rename_i x y
+  obtain ⟨left,right⟩ := Bool.and_eq_true_iff.mp ok
+  cases hx : (x.eval s.regs != 0)
+  · have hy : (y.eval s.regs != 0) = true := by simpa [Expr.eval,hx,truth] using value
+    exact excluded src miss hy right (by simp [active,hx])
+  exact excluded src miss hx left rfl
+
+private theorem arm_move {e : Expr} {b : Bool} (src : s.cursor = some c)
+    (miss : Miss cards s .advance) (safe : Safe d q c s.regs)
+    (value : (e.eval s.regs != 0) = b)
+    (ok : (plain d c t || cards.any (arm q c e b)) = true) : Safe d q t s.regs :=
+  (Bool.or_eq_true_iff.mp ok).elim (move safe) fun h on => (excluded src miss value h on).elim
+
+private theorem test {e : Expr} {j : Nat} (src : s.cursor = some c)
+    (miss : Miss cards s .advance) (safe : Safe d q c s.regs)
+    (h : checkOp d q cards c (.test e j) = true) :
+    Safe d q (branch c e j s.regs) s.regs := by
+  rcases Bool.or_eq_true_iff.mp h with h | h
+  · unfold branch
+    obtain ⟨yes,no⟩ := Bool.and_eq_true_iff.mp h
+    cases value : (e.eval s.regs != 0)
+    · exact arm_move src miss safe value no
+    · rcases Bool.or_eq_true_iff.mp yes with h | h
+      · exact arm_move src miss safe value h
+      exact (excluded_split src miss value h).elim
+  simp only [Bool.and_eq_true,List.all_eq_true] at h
+  obtain ⟨⟨zone,reads⟩,pass⟩ := h
+  intro on
+  have mem : s.regs.read answer ∈ live d c := by simpa [allows,zone] using safe on
+  have eq := Ending.eval_eq_on_reads (s := s.regs) (t := [(answer,s.regs.read answer)]) (by simp [Store.read]) reads
+  simpa only [branch,← eq] using pass _ mem
+
 private theorem choose {k : Slot} {os : Array Choice} {i : Nat}
-    (src : s.cursor = some c) (miss : Miss cards s (.choose i)) (valid : i < os.size)
+    (src : s.cursor = some c) (miss : Miss cards s (.choose i)) (safe : Safe d q c s.regs)
+    (valid : i < os.size)
     (h : checkOp d q cards c (.menu k os) = true) :
     Safe d q {c with pc := c.pc+1} (s.regs.write k i) := by
   simp only [checkOp,Bool.or_eq_true,Bool.not_eq_true',Bool.and_eq_true,
     List.all_eq_true,List.any_eq_true,beq_iff_eq] at h
   rcases h with out | ⟨⟨rfl,keep⟩,all⟩
-  · exact free out
+  · exact write safe (by simpa only [Bool.or_eq_true,Bool.not_eq_true',Bool.and_eq_true] using out)
   intro on
   rw [preserved keep] at on
   rcases all i (List.mem_range.mpr valid) with ok | ⟨card,m,hit⟩
@@ -157,7 +207,7 @@ private theorem step {o : Op} (src : s.cursor = some c)
   all_goals simp [Inv,title,pre.2]
   all_goals try exact ⟨write safe passed,pre.2⟩
   all_goals try exact ⟨move safe passed,pre.2⟩
-  · have h := test safe passed
+  · have h := test src absent safe passed
     split <;> simp_all [branch,pre.2]
   · simp [checkOp] at passed
     refine ⟨move safe passed.2,?_,pre.2⟩
@@ -167,7 +217,7 @@ private theorem step {o : Op} (src : s.cursor = some c)
   · have stack := pre.2
     cases hs : s.stack <;> simp [hs] at stack ⊢
     exact ⟨free stack.1,stack.2⟩
-  · exact ⟨choose src absent (by assumption) passed,pre.2⟩
+  · exact ⟨choose src absent safe (by assumption) passed,pre.2⟩
   · simp only [checkOp,Bool.or_eq_true,List.any_eq_true] at passed
     rcases passed with ok | ⟨g,m,h⟩
     · exact ⟨move safe ok,pre.2⟩
@@ -257,23 +307,104 @@ private def isChoice (p : Program) (card : CardSite) : Bool :=
   | some (.choose i), some ⟨_,.menu _ opts⟩ => i < opts.size
   | _, _ => false
 
-def checkSites (p : Program) (cards targets : List CardSite) : Bool :=
-  !targets.isEmpty && !cards.isEmpty && cards.all (isChoice p) && targets.all fun target =>
+private def covered (index : List (Cursor × Cut)) (p : Program) (cards targets : List CardSite) : Bool :=
+  targets.all fun target =>
     ((p.fetch target.site.cursor).any fun i => i.op matches .menu ..) &&
-      (cuts.lookup target.site.cursor).any fun cut => check p cut cards target
+      (index.lookup target.site.cursor).any fun cut => check p cut cards target
 
-theorem checkSites_sound {targets : List CardSite} (ok : checkSites p cards targets = true)
+private theorem covered_sound {index : List (Cursor × Cut)} {targets : List CardSite} (ok : covered index p cards targets = true)
     (idle : s.cursor = none) (path : Avoid p cards s u) (act : Action) (mem : Choices) :
     ∀ target ∈ targets, target.matches u act mem = false := by
   intro target m
-  have pass := List.all_eq_true.mp (Bool.and_eq_true_iff.mp ok).2 target m
+  have pass := List.all_eq_true.mp ok target m
   have cert := (Bool.and_eq_true_iff.mp pass).2
-  cases f : cuts.lookup target.site.cursor <;> simp [f] at cert
+  cases f : index.lookup target.site.cursor <;> simp [f] at cert
   exact check_sound cert idle path act mem
+
+def checkSites (p : Program) (cards targets : List CardSite) : Bool :=
+  !targets.isEmpty && !cards.isEmpty && cards.all (isChoice p) && covered cuts p cards targets
+
+theorem checkSites_sound {targets : List CardSite} (ok : checkSites p cards targets = true)
+    (idle : s.cursor = none) (path : Avoid p cards s u) (act : Action) (mem : Choices) :
+    ∀ target ∈ targets, target.matches u act mem = false :=
+  covered_sound (Bool.and_eq_true_iff.mp ok).2 idle path act mem
 
 /-- A changed declaration must not opt an already certified physical
 menu out of the check by changing its kind or adding extra alternatives. -/
 def required (targets : List CardSite) :=
   targets.any fun t => (cuts.lookup t.site.cursor).isSome
+
+/-- Backward slices up to the incoming true/false test edges. A slice
+can include multiple callers, nested menus and suspended continuations. -/
+private def armCuts : List (Cursor × Cut) := [
+  (⟨415,696⟩, ⟨[(415,692,696)], []⟩),
+  (⟨416,135⟩, ⟨[(416,123,135)], []⟩),
+  (⟨418,262⟩, ⟨[(418,251,262)], []⟩),
+  (⟨419,123⟩, ⟨[(419,122,123)], []⟩),
+  (⟨423,270⟩, ⟨[(423,265,270)], []⟩),
+  (⟨428,416⟩, ⟨[(428,318,416)], []⟩),
+  (⟨1002,0⟩, ⟨[(422,216,217),(1002,0,0),(1422,0,27),(6422,970,973)], []⟩),
+  (⟨1003,26⟩, ⟨[(1003,26,26)], []⟩),
+  (⟨1004,107⟩, ⟨[(1004,4,107)], []⟩),
+  (⟨1428,1092⟩, ⟨[(1428,1092,1092)], []⟩),
+  (⟨2418,55⟩, ⟨[(418,96,96),(2418,0,55)], []⟩),
+  (⟨2418,245⟩, ⟨[(418,236,236),(418,246,247),(2418,234,245)], []⟩),
+  (⟨2421,12⟩, ⟨[(2421,12,12)], []⟩),
+  (⟨2421,137⟩, ⟨[(421,108,108),(2421,78,137)], []⟩),
+  (⟨2422,113⟩, ⟨[(422,22,22),(2422,0,113)], []⟩),
+  (⟨2423,625⟩, ⟨[(2423,623,625)], []⟩),
+  (⟨3416,207⟩, ⟨[(416,9,9),(3416,0,207)], []⟩),
+  (⟨3422,288⟩, ⟨[(3422,288,288)], []⟩),
+  (⟨3423,110⟩, ⟨[(423,45,45),(3423,0,110)], []⟩),
+  (⟨3424,541⟩, ⟨[(424,311,311),(3424,27,541)], []⟩),
+  (⟨5422,15⟩, ⟨[(422,104,104),(5422,0,15)], []⟩),
+  (⟨6421,49⟩, ⟨[(421,8,8),(6421,0,49)], []⟩),
+  (⟨6423,416⟩, ⟨[(6423,411,416)], []⟩),
+  (⟨6424,20⟩, ⟨[(6424,16,20)], []⟩),
+  (⟨6424,249⟩, ⟨[(6424,248,249)], []⟩),
+  (⟨6426,679⟩, ⟨[(6426,494,679)], []⟩),
+  (⟨7500,232⟩, ⟨[(420,52,52),(7500,0,232)], []⟩)]
+
+def requiresArm (targets : List CardSite) :=
+  targets.any fun t => (armCuts.lookup t.site.cursor).isSome
+
+/-- A condition has a physical branch and may additionally cite a
+historical answer. The cut proves the branch necessary even without
+assuming a consistent choice history. Replay still checks the citation. -/
+private def physical (o : Observation) : CardSite := {id := "",site := o}
+
+def checkArms (p : Program) (guards : List Observation) (targets : List CardSite) :=
+  !targets.isEmpty && !guards.isEmpty &&
+  (guards.all fun o => o.branch.isSome && o.action.isNone &&
+    (p.fetch o.cursor).map Instr.op == (Generated.program.fetch o.cursor).map Instr.op) &&
+  covered armCuts p (guards.map physical) targets
+
+/-- A successful menu hit requires a strictly earlier scoped branch
+observation in the same VM replay. This does not assume anything about
+the historical choice references attached to those observations. -/
+theorem checkArms_sound {guards : List Observation} {targets : List CardSite}
+    (ok : checkArms p guards targets = true) {actions : List Action}
+    (idle : s.cursor = none) (path : replay p s actions = some u)
+    {target : CardSite} (member : target ∈ targets) {act : Action} {mem : Choices}
+    (hit : target.matches u act mem = true) :
+    ∃ before a after v, actions = before ++ a :: after ∧ replay p s before = some v ∧
+      ∃ o ∈ guards, o.matches v a = true := by
+  apply Classical.byContradiction
+  intro absent
+  suffices h : Avoid p (guards.map physical) s u from
+    Bool.noConfusion (hit.symm.trans
+      (covered_sound (Bool.and_eq_true_iff.mp ok).2 idle h act mem target member))
+  clear idle
+  induction actions generalizing s
+  case nil => cases Option.some.inj path; exact .refl _
+  case cons a rest ih =>
+    cases run : transition p s a <;> simp [replay,run] at path
+    refine .cons run ⟨{},?_⟩ (ih path ?_)
+    · intro card m
+      obtain ⟨o,mo,rfl⟩ := List.mem_map.mp m
+      have no : o.matches s a ≠ true := fun h => absent ⟨[],a,rest,s,rfl,rfl,o,mo,h⟩
+      simp [physical,CardSite.matches,Bool.eq_false_iff.mpr no]
+    rintro ⟨before,b,after,v,eq,start,obs⟩
+    exact absent ⟨a::before,b,after,v,by simp [eq],by simp [replay,run,start],obs⟩
 
 end Clannad.Verify.SkipCut
