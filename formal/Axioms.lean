@@ -31,6 +31,8 @@ run_cmd do
     ``Clannad.Solver.resolveSlot_exact,
     ``Clannad.Solver.FastStore.writeHint_eq,
     ``Clannad.Solver.testEdge_exact,
+    ``Clannad.Solver.SeedIndex.project_compile,
+    ``Clannad.Solver.foldReads_exact,
     ``Clannad.Solver.FastStore.read_write,
     ``Clannad.AutoDag.automatic_total_or_stuck,
     ``Clannad.KleeneLoop.MenuCycles.cycle_header,

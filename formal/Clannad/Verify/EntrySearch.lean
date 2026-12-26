@@ -357,12 +357,31 @@ theorem testEdge_exact (p : Program) (s : FastState) (pos : Cursor) (e : Expr) (
     edge = (if next.cursor == some {pos with pc := pos.pc+1} then 0 else 1) := by
   simp [testEdge, FastState.execute]
 
+-- Bundle the read-only graph views once per chunk. Only the heap
+-- cutoff, current goal and carried projection vary between blocks.
+private structure Gate where
+  graph : Graph
+  calls : CallGraph
+  history : Std.HashSet Cursor
+  skip : Bool
+
+@[noinline] private def Gate.step (ctx : Gate) (goal : Cursor) (mask : RegMask)
+    (sl : Phase) (bound : Option Nat) (acc : Nat × Bool) (id : Nat) : Option (Nat × Bool) := do
+  let node := ctx.graph.nodes[id]!
+  guard (node.pos != goal && !(ctx.skip && ctx.history.contains node.pos))
+  let [j] ← some ctx.calls.succ[acc.1]! | none
+  guard (sl.reprs[j]! != 0)
+  -- Every new order is later than the entire pending heap.
+  guard (bound.all (sl.distance[j]! < ·))
+  return (j, acc.2 && !regsChangedForMask ctx.graph.slots node.ins.op false mask)
+
 private def searchChunk (p : Program) (blocks : BigStep.Table p) (g : Graph) (cg : CallGraph)
     (phases : Array Phase) (goals : Array Observation)
     (history : Std.HashSet Cursor) (skip : Bool) (accept : Path → Nat → Bool)
     (pending : Array SearchItem) (nextOrder : Nat)
     (seen : Std.HashSet EntryKey)
     (fuel : Nat) (current : Option SearchItem) (chunkLimit : Nat) : ChunkResult := Id.run do
+  let ctx : Gate := ⟨g,cg,history,skip⟩
   let mut pending := pending
   let mut nextOrder := nextOrder
   let mut seen := seen
@@ -398,14 +417,7 @@ private def searchChunk (p : Program) (blocks : BigStep.Table p) (g : Graph) (cg
       -- The heap root and goal stay fixed until the next dispatch.
       let bound := pending[0]?.bind fun top => distanceBound remaining top.remaining top.dist
       let mask := projMask
-      let gate := fun (acc : Nat × Bool) id => do
-        let node := g.nodes[id]!
-        guard (node.pos != goal.cursor && !(skip && history.contains node.pos))
-        let [j] ← some cg.succ[acc.1]! | none
-        guard (sl.reprs[j]! != 0)
-        -- Every new order is later than the entire pending heap.
-        guard (bound.all (sl.distance[j]! < ·))
-        return (j, acc.2 && !regsChangedForMask g.slots node.ins.op false mask)
+      let gate := ctx.step goal.cursor mask sl bound
       let left := min fuel (chunkLimit + 1 - popped)
       let ⟨⟨_,stack,regs,on,names⟩,moves⟩ := path
       let out := BigStep.runWith gate (fun acc _ _ _ => acc) block regs (i,validProj) 0 left on
