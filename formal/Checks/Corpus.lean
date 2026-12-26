@@ -234,7 +234,7 @@ def checkSavedSuccessor (p : Program) (book : Array Guide.Section) (table : Guid
 /-- A duplicate edge ID inside one chapter must never share a proved witness.
 `graphTasks` drops every colliding edge, and `graphFindings` reports each one as
 an explicit error before consulting the proof cache. Distinct IDs keep the real
-forward witness and leave the unwitnessed reverse direction as a gap. -/
+forward witness and reject the impossible reverse direction statically. -/
 def checkGraphDuplicateEdgeId (p : Program) (book : Array Guide.Section)
     (table : Guide.Menus) : IO Unit := do
   let some chapter := book.find? (·.sectionId == "public/apr-14")
@@ -273,8 +273,9 @@ def checkGraphDuplicateEdgeId (p : Program) (book : Array Guide.Section)
   let reverseRow := distinctRows.find? fun row => row.kind == "edge" && row.id == reverseKey
   unless forwardRow.any (fun row => row.status == "PASS" && row.steps == some 310) do
     throw (IO.userError "the witnessed forward edge did not pass with distinct IDs")
-  unless reverseRow.any (fun row => row.status == "EVIDENCE_GAP") do
-    throw (IO.userError "the unwitnessed reverse edge did not remain a gap")
+  unless reverseRow.any (fun row => row.status == "ERROR" &&
+      row.message.startsWith "no certified direct VM interval") do
+    throw (IO.userError "the impossible reverse edge escaped static rejection")
   let (_,unchangedRows) ← run chapter
   unless unchangedRows.any (fun row => row.kind == "edge" && row.id == key.2 &&
       row.status == "PASS" && row.steps == some 310) &&

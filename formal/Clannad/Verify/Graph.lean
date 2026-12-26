@@ -1,3 +1,4 @@
+import Clannad.EdgeFlow
 import Clannad.Verify.Corpus
 import Clannad.Verify.Task
 
@@ -170,8 +171,49 @@ def edgeEvidence (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corp
   validateEndingFrom p c e cert (fun _ => some start)
   return ⟨cert.history.length+cert.actions.length⟩
 
+private def feasible (p : Program) (c : Catalog) (idx : CardIndex) (cs : Thunk EdgeFlow.Callers)
+    (src dst : String) (jump : Bool) (accept : EdgeFlow.Segment → Bool) :=
+  (sitesFor c src).any fun x => (sitesFor c dst).any fun y =>
+    EdgeFlow.search p cs idx x y jump accept
+
+private def cueOK (p : Program) (c : Catalog) (e : Guide.Edge) (w : EdgeFlow.Segment) : Bool := Id.run do
+  let mut entry := none
+  -- Some cards are already inside the common presentation. Reconstruct
+  -- the entry and require an actual automatic prefix to the local source.
+  if needsEntry c e && w.start.cursor.any (·.scene == 444) then
+    let initial := {w.start with cursor := some ⟨444,0⟩}
+    let mut s := initial
+    for _ in [:77] do
+      if s == w.start then break
+      let some t := transition p s .advance | return false
+      s := t
+    unless s == w.start do return false
+    entry := some initial
+  let cert : Certificate := ⟨w.start.names,[],w.acts,w.stop⟩
+  return (validateEndingFrom p c e cert (fun _ => some ⟨w.start,w.mem,entry,[]⟩)).isOk
+
+/-- A complete frontier must close at every physical binding. On a
+residual node we still report every concrete counterexample. -/
+private def missingStatic (p : Program) (c : Catalog) (ch : Guide.Section) (idx : CardIndex)
+    (declared : Std.HashSet (String × String)) (observed : Array Finding) : Array Finding := Id.run do
+  let mut rows := observed
+  for n in ch.nodes do
+    if n.kind == "quit" || n.terminal == some true || n.dateRole == some "exit" then continue
+    let roots := (sitesFor c n.id).toList.map (·.site.cursor)
+    let some ds := roots.mapM (EdgeFlow.frontier p idx n.id) | continue
+    for dst in ds.flatten.eraseDups do
+      if declared.contains (n.id,dst) || n.jumps.any (fun j => j.kind == .menuReturn &&
+          j.target.sectionId == ch.sectionId && j.target.nodeId == dst) then continue
+      let key := n.id ++ " → " ++ dst
+      unless observed.any (·.id == key) do
+        rows := rows.push (finding "missingSuccessor" key "ERROR"
+          "the declared successors do not cover the direct VM frontier" none)
+  return rows.qsort (·.id < ·.id)
+
 def graphFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
     (proved : Proved) (cache : TracePrefixCache := #[]) : Array Finding := Id.run do
+  let idx := sectionIndex c ch
+  let cs := Thunk.mk fun _ => EdgeFlow.callers p
   let mut rows := mappingFindings c ch
   let declared := Std.HashSet.ofList (ch.edges.toList.map fun e => (e.fromId,e.to))
   for (src,dst) in c.menuPairs do
@@ -192,11 +234,15 @@ def graphFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Cor
         s!"duplicate edge id {e.id} in {ch.sectionId}: {e.fromId} → {e.to} conflicts with {detail}" none)
       continue
     let evidence := edgeEvidence p c ch corpus proved e cache
-    rows := rows.push (result "edge" key (evidence.map (·.steps)))
-  return rows ++ missingObserved p c #[ch] corpus cache
+    if feasible p c idx cs e.fromId e.to false (cueOK p c e) then
+      rows := rows.push (result "edge" key (evidence.map (·.steps)))
+    else
+      rows := rows.push (finding "edge" key "ERROR"
+        s!"no certified direct VM interval for {e.fromId} → {e.to}" none)
+  return rows ++ missingStatic p c ch idx declared (missingObserved p c #[ch] corpus cache)
 
-/-- Lightweight graph gap scan: identical to `graphFindings` for `EVIDENCE_GAP`
-rows and passed edges, but skips `missingObserved` (which only emits `ERROR`). -/
+/-- Search only for replay gaps here. The final report independently checks
+static intervals and omitted successors, which cannot be fixed by more tapes. -/
 def graphOpenGaps (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
     (proved : Proved) : Array (String × String) × Array String := Id.run do
   let mut gaps := (mappingFindings c ch).map fun f => (f.kind, f.id)
@@ -302,6 +348,8 @@ def jumpClaim (p : Program) (c : Catalog) (db : Corpus)
 
 def jumpFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
     (proved : Proved) : Array Finding := Id.run do
+  let idx := sectionIndex c ch
+  let cs := Thunk.mk fun _ => EdgeFlow.callers p
   let mut rows := #[]
   for n in ch.nodes do
     for (index,j) in n.jumps.toList.enum do
@@ -314,7 +362,11 @@ def jumpFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corp
         unless c.goals.contains n.id do throw s!"missing jump source {n.id}"
         unless c.goals.contains j.target.nodeId do throw s!"missing jump target {j.target.nodeId}"
         jumpClaim p c corpus ch n j
-      rows := rows.push (result "jump" key (evidence.map (·.steps)))
+      if (checkRefSection c j.target).isOk &&
+          feasible p c idx cs n.id j.target.nodeId (j.kind == .transition) (fun _ => true) then
+        rows := rows.push (result "jump" key (evidence.map (·.steps)))
+      else
+        rows := rows.push (finding "jump" key "ERROR" "no certified VM jump interval" none)
   return rows
 
 /-- Interval-start variant of `checkEndpoints` when `(s, m)` is already the
