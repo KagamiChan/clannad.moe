@@ -22,6 +22,8 @@ run_cmd do
     ``Clannad.KleeneLoop.Scene1503.collapse,
     ``Clannad.KleeneLoop.Scene1503.repeatable,
     ``Clannad.Verify.checkFormulaWitness_sound,
+    ``Clannad.Verify.refuteFormula_no_state,
+    ``Clannad.Verify.refuteFormula_sound,
     ``Clannad.Verify.checkSkippedOnlyWitness_sound,
     ``Clannad.Verify.checkSkipBypassWitness_sound,
     ``Clannad.Verify.checkSkipEntranceWitness_sound,
