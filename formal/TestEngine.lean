@@ -495,6 +495,38 @@ private def persistentAwardTests (c : Verify.Catalog) (book : Array Guide.Sectio
   expect (rejected mutant c (← Verify.persistentClaims mutant book c))
     "empty corpus admitted a gain changed to a spend"
 
+private def comboTests (c : Verify.Catalog) (data : Guide.SaveData) : Test Unit := do
+  let counter := "64HIT/counter/G1010"
+  let bonus := "64HIT/bonus"
+  let status := fun p d id =>
+    ((Verify.saveBindingsFindings p c d {}).filter (·.id == id)).map (·.status)
+  let change := fun (f : Guide.SaveCounter → Guide.SaveCounter) =>
+    let events := data.bindings.events.map fun ev =>
+      if ev.key == "64HIT" then {ev with counter := ev.counter.map f} else ev
+    {data with bindings := {data.bindings with events}}
+  expect (status program data bonus == #["EVIDENCE_GAP"]) "combo still needs sibling witnesses"
+  for (id,d) in [(bonus,change fun r => {r with bonus := 7}),
+      (counter,change fun r => {r with minimum := 63}),
+      ("64HIT/counter/G1011",change fun r => {r with flag := 1011}),
+      (bonus,change fun r => {r with recordChoice := "apr18_0100"})] do
+    expect (status program d id == #["ERROR"]) s!"empty corpus accepted bad binding {id}"
+  -- Keep the score source and achievement write intact. Redirect the
+  -- threshold or max test, bypass a gate, or alter only a sibling.
+  let inc := Op.set ComboCounter.score (.bin .add (.read ComboCounter.score) (.lit 2))
+  for (id,sc,pc,op) in [
+      (counter,9071,84,Op.test (.bin .le (.lit 64) (.read ComboCounter.score)) 85),
+      (counter,9071,99,.test (.bin .lt (.read ComboCounter.best) (.read ComboCounter.score)) 100),
+      (bonus,9071,34,inc),
+      (bonus,2511,407,.test (.bin .eq (.read ⟨.f,220⟩) (.lit 1)) 431),
+      (bonus,2511,274,.go 303),
+      (bonus,2418,203,.call 9071 30),
+      (bonus,2511,441,.call 9071 30)] do
+    let some scene := program.findScene? sc | throw "missing combo scene"
+    let code := scene.code.set! pc {scene.code[pc]! with op}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sc then {scene with stream := .flat code} else s}
+    expect (status mutant data id == #["ERROR"]) s!"empty corpus accepted combo mutant {sc}:{pc}"
+
 private def rapTests (c : Verify.Catalog) (data : Guide.SaveData) : Test Unit := do
   let gate := c.nodes["apr14_0050"]!
   let status := fun p n => (Verify.formulaFindings p c n {}).map (·.status)
@@ -917,6 +949,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   skipCutTests sections c skipCauses
   skipArmTests sections c skipCauses
   persistentAwardTests c sections
+  comboTests c data
   rapTests c data
   formulaForkTests c
   formulaArmTests c
