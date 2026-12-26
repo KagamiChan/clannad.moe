@@ -1292,6 +1292,50 @@ private def deadlineTests (cat : Verify.Catalog) (book : Array Guide.Section) : 
     for key in keys do
       expect (rejected result key) s!"deadline bypass {sid}:{pc} {key}"
 
+open Clannad.Verify.Planner in
+private def plannerTargetTests (cat : Verify.Catalog) (book : Array Guide.Section)
+    (table : Guide.Menus) : Test Unit := do
+  -- No exported graph or corpus is needed. Use a minimal route whose
+  -- required save is missing, so replay cannot detect these faults.
+  let prep := preparePure program cat book table {}
+  let nodes := prep.picks.toArray.map fun (id,pick) => Node.mk id none #[] (some pick) none none
+  let hist := fun (id : String) (yes : Bool) =>
+    let (key,value) := prep.picks[id]!
+    Gate.mk "history" (some key) (some (if yes then #[some value] else #[none])) none none none none
+  let clear := fun flag => Gate.mk "clear" none none none (some flag) (some true) none
+  let combo := "tomoyo_0520"
+  let required := #["tomoyo_0400","apr18_0350","apr17_0550","apr18_0560","apr15_0270","tomoyo_0080"]
+  let route := #[clear 15] ++ required.map (hist · true)
+  let rows := fun (p : Program) gates flag =>
+    let target : Target := {id := combo,kind := "event",eventKey := some "64HIT",routes := some #[gates]}
+    let graph : Export := {(default : Export) with nodes,targets := #[target],events := #[⟨"64HIT",combo,flag⟩]}
+    evaluatePure {prep with program := p} graph (.target (some combo))
+  let verdict := fun rs status => rs == #["event/","target/"].map fun k => (k ++ combo,status)
+  let check := fun p gates flag status =>
+    verdict ((rows p gates flag).map fun r => (r.id,r.status)) status
+  expect (check program route 23 "EVIDENCE_GAP") "combo requires a checked title save"
+  expect (check program (route.set! 0 (clear 14)) 23 "ERROR" &&
+    check program (route.push (clear 14)) 23 "ERROR" && check program route.pop 23 "ERROR" &&
+    check program route 22 "ERROR") "accepted wrong clear, missing group or swapped unlock flag"
+  for (pc,op) in [(407,Op.test (.lit 1) 431),(435,.go 436),(436,.set ⟨.g,23⟩ (.lit 0))] do
+    let some sc := program.findScene? 2511 | throw "missing combo scene"
+    let code := sc.code.set! pc {sc.code[pc]! with op}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sc.id then {s with stream := .flat code} else s}
+    expect (check mutant route 23 "ERROR") s!"accepted combo bypass at {pc}"
+  let jet : Target := {id := "apr22_0870",kind := "achievement",flag := some 121}
+  let some (.choices groups none pair (some bans)) := cat.nodes[jet.id]?.bind (·.targetRule)
+    | throw "missing Jet rule"
+  let pos := #["apr16_0210","apr17_0130","apr22_0520","apr21_0200","apr17_0070"].map (hist · true)
+  let path := pos ++ #["apr17_0100","apr22_0620","apr21_0070"].map (hist · false)
+  let cfg := Solver.buildGraph program #[]
+  let index := Std.HashMap.ofList (nodes.toList.map fun n => (n.id,n))
+  let valid := fun gs xorIds excludes gates =>
+    staticTarget prep cfg index jet #[gates] (.choices gs none xorIds (some excludes)) 121 none
+  expect (valid groups pair bans path && !valid groups pair bans.pop path &&
+    !valid groups pair bans path.pop && !valid groups none bans path &&
+    !valid groups.pop pair bans path) "Jet exclusion, exact-one or required group drift"
+
 private def promptAnchorTests (table : Guide.Menus) : Test Unit := do
   let rows := Verify.promptFindings program table {}
   expect (rows.size == 402 && rows.all (·.status == "EVIDENCE_GAP")) "prompt certificates still need visits"
@@ -1403,6 +1447,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   -- Catalog checks coverage at every physical cursor, including hidden menus and partner variants.
   let c ← Verify.catalog program sections table
   deadlineTests c sections
+  plannerTargetTests c sections table
   promptAnchorTests table
   exitTests c sections
   edgeFlowTests c

@@ -1,3 +1,5 @@
+import Clannad.PlannerTarget
+import Clannad.RouteExclusion
 import Clannad.RouteDeadline
 import Clannad.Verify.Corpus
 import Clannad.PlannerEntry
@@ -1516,6 +1518,78 @@ private def buildTargetIndex (g : Export) (nodes : Nodes) : TargetIndex :=
   ⟨g.roots.school, nodes, reverseAdjEdges g, buildKeyDescendants g nodes,
     descendantsOfMany nodes #[g.roots.school], eventFlagMap g⟩
 
+private def forcesGroup (nodes : Nodes) (hist : Std.HashMap String (Array (Option String)))
+    (group : Array String) :=
+  group.any fun cid =>
+    match nodes[cid]?.bind (·.pick) with
+    | some (mk, _) =>
+      match hist[mk]? with
+      | some acc => !acc.isEmpty && !acc.contains none && acc.all fun opt =>
+        group.any fun gcid => nodes[gcid]?.bind (·.pick) == some (mk, opt.getD "")
+      | none => false
+    | none => false
+
+/- Bind obligations to physical answers, independently of guide IDs and
+route ordering. Counterfactual replay still checks sufficiency and that
+the alternatives are actually reachable. -/
+open PlannerTarget in
+def staticTarget (prep : PreparedCorpus) (cfg : Solver.Graph) (nodes : Nodes)
+    (t : Target) (routes : Array (Array Gate)) (rule : Guide.TargetRule)
+    (flag : Nat) (event : Option (String × Nat)) : Bool := Id.run do
+  let p := prep.program
+  let c := prep.catalog
+  let some a := [Award.combo,.master,.jet].find? (·.flag == flag) | return false
+  unless t.eventKey == a.event && event == a.event.map (·,flag) &&
+      t.flag == (if a.event.isSome then none else some flag) && bound p c t.id a do return false
+  let answers := fun (ids : Array String) => ids.toList.filterMap (answer p c ·)
+  let mut excluded := #[]
+  let mut required := #[]
+  let mut xorPair := none
+  match rule with
+  | .skills condition afterRoom excl =>
+    unless a == .master && masterCondition p c condition &&
+        c.sectionsByNode[afterRoom.nodeId]? == some afterRoom.sectionId &&
+        answer p c afterRoom.nodeId == some (⟨5418,218⟩,0) do return false
+    excluded := excl.getD #[]
+    -- All skill plans share these answers. Other histories realize
+    -- different skill combinations and are still checked by replay.
+    for pick in (groups a).flatMap Prod.fst ++ skills do
+      let ids := nodes.toList.filterMap fun (id,n) =>
+        if n.pick.isSome && answer p c id == some pick then some id else none
+      let [id] := ids | return false
+      required := required.push #[id]
+  | .choices gs clear exactly excl =>
+    unless a != .master && clear == (if a == .combo then some 15 else none) do return false
+    let resolved := gs.toList.map answers
+    unless gs.all (fun ids => (answers ids).length == ids.size) &&
+        resolved.length == (groups a).length &&
+        (groups a).all (fun (ps,_) => resolved.any (fun xs => decide (xs.Perm ps))) do return false
+    required := gs
+    excluded := excl.getD #[]
+    xorPair := exactly
+    match exactly with
+    | none => if a == .jet then return false
+    | some (x,y) => unless a == .jet && decide ((answers #[x,y]).Perm pair) do return false
+  let referenced := required.flatten ++ excluded ++ xorPair.toArray.flatMap (fun (x,y) => #[x,y])
+  unless referenced.all (fun id => prep.picks.contains id &&
+      (nodes[id]?.bind (·.pick)) == prep.picks[id]?) do return false
+  let bans := blocked a
+  unless bans.all (fun pick => excluded.any fun id => answer p c id true == some pick) do return false
+  for id in excluded do
+    let some pick := answer p c id true | return false
+    unless bans.contains pick || RouteExclusion.certify p cfg c id #[t.id] do return false
+  for route in routes do
+    let hist := routeHistoryMap route
+    let clears := route.filter (·.kind == "clear")
+    unless (if a == .combo then clears.size == 1 && routeHasClearGate route 15 else clears.isEmpty) &&
+        required.all (forcesGroup nodes hist) &&
+        excluded.all (fun id => (nodes[id]?.bind (·.pick)).isSome && !routePermitsChoice nodes hist id) do
+      return false
+    if let some (x,y) := xorPair then
+      unless routePermitsChoice nodes hist x != routePermitsChoice nodes hist y &&
+          (forcesGroup nodes hist #[x] || forcesGroup nodes hist #[y]) do return false
+  return certify p cfg a
+
 private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Option String := none)
     (index : TargetIndex := buildTargetIndex g (buildNodes g)) : Results := Id.run do
   let mut out : Results := {}
@@ -1638,12 +1712,23 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
         break
       witnessedRoutes := witnessedRoutes + 1
       witnessedChoices := witnessedChoices.push (title, choices, res.taken)
-    if allOk && gapMsg.isSome then
+    -- A witnessed contradiction has priority over a certificate failure.
+    -- Missing witnesses must never suppress the independent VM check.
+    let certified := allOk && match targetRules[id]?, unlockFlag with
+      | some rule, some flag => staticTarget prep targetCfg nodes t routes rule flag validEventTargets[id]?
+      -- A plain reachability target has no unlock or gate claim.
+      | none, none => t.eventKey.isNone && !eventsByTarget.contains id && routes.all (·.isEmpty)
+      | _, _ => false
+    let rejection := "uncertified VM target rule, unlock write or gate"
+    if allOk && gapMsg.isSome && certified then
       let msg := gapMsg.getD "missing title state"
       out := recordGap out fid msg
       if validEventTargets.contains id then
         out := recordGap out ("event/" ++ id) msg
       continue
+    if allOk && gapMsg.isSome then
+      allOk := false
+      errMsg := rejection
     -- Omitted-constraint check (independent of targetRule):
     -- For every menu in the target's reachable backward cone, any alternative option
     -- permitted by a compiled route that still has a planner-valid path to `id`
@@ -1832,14 +1917,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
                 -- Structural check: every route must constrain this group.
                 for (rIdx, route) in routes.toList.enum do
                   let rHist := routeHistoryMap route
-                  let constrained := group.any fun cid =>
-                    match nodes[cid]?.bind (·.pick) with
-                    | some (mk, _) =>
-                      match rHist[mk]? with
-                      | some acc => !acc.contains none && acc.all fun opt =>
-                        group.any fun gcid => nodes[gcid]?.bind (·.pick) == some (mk, opt.getD "")
-                      | none => false
-                    | none => false
+                  let constrained := forcesGroup nodes rHist group
                   if !constrained then
                     allOk := false
                     errMsg := s!"route #{rIdx} omits required group {reprStr group}"
@@ -1994,6 +2072,9 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
                     | _, _ =>
                       if gapMsg.isNone then
                         gapMsg := some s!"unestablished exactlyOne ({aId}, {bId}): missing menu pick"
+    if allOk && !certified then
+      allOk := false
+      errMsg := rejection
     if !allOk then
       out := record out fid false errMsg
       if let some (_, _) := validEventTargets[id]? then
