@@ -206,14 +206,14 @@ private theorem local_enabled {nodes : Nodes} {src : String} {keys : List Nat}
 
 private def width (i : Nat) := if i = 0 then 14 else 2
 
-private def representatives : List Nat → List Store
+def representatives : List Nat → List Store
   | [] => [[]]
   | i::is => (List.range (width i)).flatMap fun n =>
       (representatives is).map fun r => r.write ⟨.g,i⟩ n
 
-private def bounded (i : Nat) := i == 0 || isMonotoneSlot ⟨.g,i⟩
+def bounded (i : Nat) := i == 0 || isMonotoneSlot ⟨.g,i⟩
 
-private theorem cover {names : NameMode} {s : State} (reach : Reachable Generated.program {names} s)
+theorem cover {names : NameMode} {s : State} (reach : Reachable Generated.program {names} s)
     {keys : List Nat} (bounds : keys.all bounded = true) :
     ∃ r ∈ representatives keys, ∀ i ∈ keys, s.regs.read ⟨.g,i⟩ = r.read ⟨.g,i⟩ := by
   induction keys with
@@ -238,7 +238,7 @@ private theorem cover {names : NameMode} {s : State} (reach : Reachable Generate
     · subst j; simp [Store.read_write,n,Int.toNat_of_nonneg valid.1]
     · simp [Store.read_write,h,agrees j ((List.mem_cons.mp hj).resolve_left h)]
 
-private def allows (keys : List Nat) (k : Slot) := k.bank == .g && keys.contains k.index
+def allows (keys : List Nat) (k : Slot) := k.bank == .g && keys.contains k.index
 
 /-- Compare the actual dispatch on the finite product of all tested cells.
 The support checks exclude hidden dependencies on either side. -/
@@ -309,12 +309,12 @@ theorem checkDirectFork_sound {pos : Cursor} {nodes : Nodes} {src yes no : Strin
     simp only [transition,atTest,f,Option.bind_eq_bind,Option.some_bind,h,execute,Option.pure_def]
     split <;> simp [ne]
 
-private def guardAt (p : Program) (pos : Cursor) (expr : Expr) (last : Nat) :=
+def guardAt (p : Program) (pos : Cursor) (expr : Expr) (last : Nat) :=
   (p.fetch pos).any fun ins => match ins.op with
     | .test e dest => last + 1 < dest && e == expr
     | _ => false
 
-private theorem guard_step {p : Program} {pos : Cursor} {e : Expr} {last : Nat}
+theorem guard_step {p : Program} {pos : Cursor} {e : Expr} {last : Nat}
     (ok : guardAt p pos e last = true) {s : State} (cur : s.cursor = some pos) :
     ∃ dest, last+1 < dest ∧ transition p s .advance =
       some {s with cursor := some ⟨pos.scene, if e.eval s.regs != 0 then pos.pc+1 else dest⟩} := by
@@ -329,14 +329,47 @@ private theorem guard_step {p : Program} {pos : Cursor} {e : Expr} {last : Nat}
 
 /-- A short-circuit conjunction. Both failures jump past the whole chain.
 The intervening narration must preserve the complete store and stack. -/
+def guardChain (p : Program) (first last : Cursor) (a b : Expr) : Bool :=
+  first.scene == last.scene && first.pc < last.pc &&
+  guardAt p first a last.pc && guardAt p last b last.pc &&
+  last.pc - (first.pc+1) ≤ p.narrationRoom ⟨first.scene,first.pc+1⟩
+
+theorem guardChain_sound {p : Program} {first last : Cursor} {a b : Expr}
+    (ok : guardChain p first last a b = true) {s : State} (cur : s.cursor = some first) :
+    ∃ t, replay p s
+        (List.replicate (if a.eval s.regs != 0 then last.pc - first.pc + 1 else 1) .advance) = some t ∧
+      ((Expr.bin .and a b).eval s.regs != 0) = (t.cursor == some ⟨last.scene,last.pc+1⟩) := by
+  simp only [guardChain,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at ok
+  obtain ⟨⟨⟨⟨scene,lt⟩,ha⟩,hb⟩,room⟩ := ok
+  obtain ⟨d,hd,run⟩ := guard_step ha cur
+  by_cases passed : (a.eval s.regs != 0) = true
+  · rw [if_pos passed] at run ⊢
+    let u := {s with cursor := some ⟨first.scene,first.pc+1⟩}
+    let v := {s with cursor := some last}
+    have mid : replay p u (List.replicate (last.pc-(first.pc+1)) .advance) =
+        some v := by
+      rw [replay_narrations (s := u) rfl room]
+      simp [State.afterNarrations,u,v,scene,show first.pc+1+(last.pc-(first.pc+1)) = last.pc by omega]
+    obtain ⟨j,hj,finish⟩ := guard_step hb (s := v) rfl
+    refine ⟨{v with cursor := some ⟨last.scene,if b.eval v.regs != 0 then last.pc+1 else j⟩},?_,?_⟩
+    · rw [List.replicate_succ',replay_append,
+        show last.pc - first.pc = last.pc-(first.pc+1)+1 by omega,List.replicate_succ]
+      simp only [replay,run,Option.bind_eq_bind,Option.some_bind]
+      change (replay p u _).bind _ = _
+      rw [mid]
+      simp [finish]
+    · by_cases h : b.eval s.regs = 0 <;>
+        simp [Expr.eval,truth,show a.eval s.regs ≠ 0 by simpa using passed,v,h,
+          show j ≠ last.pc+1 by omega]
+  · rw [if_neg passed] at run ⊢
+    refine ⟨{s with cursor := some ⟨first.scene,d⟩},by simp [replay,run],?_⟩
+    simp [Expr.eval,truth,show a.eval s.regs = 0 by simpa using passed,show d ≠ last.pc+1 by omega]
+
 def checkChain (p : Program) (first last : Cursor) (a b : Expr)
     (nodes : Nodes) (src yes no : String) : Bool :=
   let expr := Expr.bin .and a b
   let keys := ((Solver.readSlots expr).map (·.index)).eraseDups
-  first.scene == last.scene && first.pc < last.pc &&
-  guardAt p first a last.pc && guardAt p last b last.pc &&
-  last.pc - (first.pc+1) ≤ p.narrationRoom ⟨first.scene,first.pc+1⟩ &&
-  partition nodes src yes no keys expr
+  guardChain p first last a b && partition nodes src yes no keys expr
 
 /-- For every reachable state at the first test, replay through the first
 failed guard or the end of the chain. Exactly the enabled planner arm is
@@ -349,31 +382,7 @@ theorem checkChain_sound {first last : Cursor} {a b : Expr} {nodes : Nodes} {src
         (List.replicate (if a.eval s.regs != 0 then last.pc - first.pc + 1 else 1) .advance) = some t ∧
       enabled nodes ⟨current,school,s.regs⟩ src events =
         [if t.cursor = some ⟨last.scene,last.pc+1⟩ then yes else no] := by
-  simp only [checkChain,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at ok
-  obtain ⟨⟨⟨⟨⟨scene,lt⟩,ha⟩,hb⟩,room⟩,table⟩ := ok
-  rw [partition_sound table reach current school events]
-  obtain ⟨d,hd,run⟩ := guard_step ha cur
-  by_cases passed : (a.eval s.regs != 0) = true
-  · rw [if_pos passed] at run ⊢
-    let u := {s with cursor := some ⟨first.scene,first.pc+1⟩}
-    let v := {s with cursor := some last}
-    have mid : replay Generated.program u (List.replicate (last.pc-(first.pc+1)) .advance) =
-        some v := by
-      rw [replay_narrations (s := u) rfl room]
-      simp [State.afterNarrations,u,v,scene,show first.pc+1+(last.pc-(first.pc+1)) = last.pc by omega]
-    obtain ⟨j,hj,finish⟩ := guard_step hb (s := v) rfl
-    refine ⟨{v with cursor := some ⟨last.scene,if b.eval v.regs != 0 then last.pc+1 else j⟩},?_,?_⟩
-    · rw [List.replicate_succ',replay_append,
-        show last.pc - first.pc = last.pc-(first.pc+1)+1 by omega,List.replicate_succ]
-      simp only [replay,run,Option.bind_eq_bind,Option.some_bind]
-      change (replay Generated.program u _).bind _ = _
-      rw [mid]
-      simp [finish]
-    · by_cases h : b.eval s.regs = 0 <;>
-        simp [Expr.eval,truth,show a.eval s.regs ≠ 0 by simpa using passed,v,h,
-          show j ≠ last.pc+1 by omega]
-  · rw [if_neg passed] at run ⊢
-    refine ⟨{s with cursor := some ⟨first.scene,d⟩},by simp [replay,run],?_⟩
-    simp [Expr.eval,truth,show a.eval s.regs = 0 by simpa using passed,show d ≠ last.pc+1 by omega]
-
+  obtain ⟨path,table⟩ := Bool.and_eq_true_iff.mp ok
+  obtain ⟨t,run,hit⟩ := guardChain_sound path cur
+  exact ⟨t,run,by rw [partition_sound table reach current school events,hit]; simp⟩
 end Clannad.Verify.Planner

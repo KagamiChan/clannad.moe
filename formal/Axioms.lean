@@ -48,6 +48,8 @@ run_cmd do
     ``Clannad.Verify.SaveProgress.checkAggregate_sound,
     ``Clannad.Verify.Planner.checkAfterGates_iff,
     ``Clannad.Verify.Planner.checkDirectFork_sound,
+    ``Clannad.Verify.Planner.guardChain_sound,
+    ``Clannad.Verify.FormulaFork.check_sound,
     ``Clannad.Verify.Planner.checkChain_sound,
     ``Clannad.Verify.Planner.checkGrant_sound,
     ``Clannad.Verify.Planner.checkLight_first,

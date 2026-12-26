@@ -341,6 +341,35 @@ private def persistentAwardTests (c : Verify.Catalog) (book : Array Guide.Sectio
   expect (rejected mutant c (← Verify.persistentClaims mutant book c))
     "empty corpus admitted a gain changed to a spend"
 
+private def formulaForkTests (c : Verify.Catalog) : Test Unit := do
+  let rejected := fun p n =>
+    (Verify.formulaFindings p c n {}).any (·.status == "ERROR") &&
+      (Verify.formulaTasks p c n).isEmpty
+  let gate := c.nodes["after_story_0460"]!
+  -- Both outcomes remain possible at 12. Refuting an impossible witness
+  -- alone cannot detect the single disagreeing cell at 11.
+  expect (rejected program {gate with conditionFormula := some (.orbs (some 12) none none)})
+    "empty corpus hid a shifted light threshold"
+  let wish := c.nodes["nagisa_1270"]!
+  let some (.all items) := wish.conditionFormula | throw "missing wish conjunction"
+  expect (rejected program {wish with conditionFormula := some (.all (items.pop))})
+    "accepted a wish without the final counter guard"
+  let projected := c.nodes["yukine_0581"]!
+  expect (rejected program {projected with conditionFormula := some (.not (.flag 6))})
+    "substituted the enclosing test for the projected predicate"
+
+  let some sc := program.findScene? 6800 | throw "missing threshold scene"
+  let flat := fun (code : Array Instr) =>
+    {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sc.id then {sc with stream := .flat code} else s}
+  expect ((Verify.formulaTasks (flat sc.code) c gate).size == 2 &&
+    (Verify.formulaFindings program c gate {}).any (·.status == "EVIDENCE_GAP"))
+    "static agreement replaced the two reachability witnesses"
+  let ins := sc.code[4326]!
+  let .test e dst := ins.op | throw "missing light guard"
+  let redirect := flat (sc.code.set! 4326 {ins with op := .test e (dst+1)})
+  expect (rejected redirect gate) "empty corpus hid a changed VM branch destination"
+
 private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
   expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"
   let mut refs := 0
@@ -366,6 +395,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   saveProgressTests c data
   skipCutTests sections c skipCauses
   persistentAwardTests c sections
+  formulaForkTests c
   return (occurrences, physical)
 
 private def tagsCacheKeyTest : IO Unit := do
