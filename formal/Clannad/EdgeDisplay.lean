@@ -1,0 +1,241 @@
+import Clannad.SkipBypass
+
+namespace Clannad.EdgeDisplay
+open Verify SkipBypass EventNecessity Solver
+
+/-- A single run with the real current-run choice history. The other
+history banks are unrestricted. -/
+def Prefix (p : Program) (s : State) (m : Choices) :=
+  ∃ e ∈ p.entries, ∃ (r : Store) (names : NameMode),
+    Run p {names,cursor := some ⟨e.scene,0⟩,regs := r.filter (·.1.bank == .g)} m.current s
+
+theorem Prefix.step {p s m a t} (h : Prefix p s m) (inside : s.cursor.isSome)
+    (step : transition p s a = some t) (stay : t.cursor.isSome) :
+    Prefix p t (recordChoice p m s a) := by
+  obtain ⟨e,he,r,n,h⟩ := h
+  refine ⟨e,he,r,n,?_⟩
+  have run := Run.snoc h inside step stay
+  cases pos : s.cursor <;> simp [pos] at inside
+  cases a <;> simp only [recordChoice,pos] <;> try exact run
+  · split <;> first | exact run | split <;> exact run
+  · simp [transition,pos,Option.bind_eq_some] at step
+    obtain ⟨i,_,h⟩ := step
+    cases op : i.op <;> simp [op,execute] at h
+
+private def checkpoint (g : Graph) (x : Point) : Bool :=
+  (g.pred[x.pc]?.getD []).length > 1
+
+/-- Collect projections at one vertex. A repeated prefix can be dropped only
+after all of its successors have been scheduled. -/
+private def walk (g : Graph) (q : Spec) (live : Array Bool) (goal : Nat) :
+    Nat → List Point → Table → List Point → Option (List Point)
+  | 0, _, _, _ => none
+  | _+1, [], _, out => some out
+  | n+1, x::xs, seen, out =>
+    if !active g live x || (checkpoint g x && seen.contains x) then walk g q live goal n xs seen out
+    else if !safe g q x then none
+    else walk g q live goal n (expand g q x ++ xs) (if checkpoint g x then seen.insert x else seen)
+      (if x.pc == goal then x::out else out)
+
+private theorem closed {g q live goal n todo seen out rows}
+    (ok : walk g q live goal n todo seen out = some rows) :
+    (∀ x ∈ out, x ∈ rows) ∧ ∃ P : Point → Prop, (∀ x ∈ todo, P x) ∧
+      ∀ x, P x → x ∈ seen ∨ active g live x = false ∨
+        (safe g q x = true ∧ (x.pc = goal → x ∈ rows) ∧ ∀ y ∈ expand g q x, P y) := by
+  induction n generalizing todo seen out with
+  | zero => contradiction
+  | succ n ih =>
+    cases todo with
+    | nil => cases ok; exact ⟨by simp,fun _ => False,by simp,by simp⟩
+    | cons x xs =>
+      rw [walk] at ok
+      split at ok
+      · rename_i skip
+        obtain ⟨sub,P,base,step⟩ := ih ok
+        refine ⟨sub,fun y => y = x ∨ P y,fun y hy => (List.mem_cons.mp hy).imp_right (base y),?_⟩
+        rintro y (rfl|h)
+        · simp [← Std.HashSet.mem_iff_contains] at skip
+          exact skip.elim (fun a => .inr (.inl a)) (fun h => .inl h.2)
+        · exact (step y h).imp_right fun r => r.imp_right fun d =>
+            ⟨d.1,d.2.1,fun z hz => .inr (d.2.2 z hz)⟩
+      split at ok <;> try contradiction
+      rename_i good
+      obtain ⟨sub,P,base,step⟩ := ih ok
+      simp only [List.mem_append] at base
+      refine ⟨fun y hy => sub y (by split <;> simp [hy]),fun y => y = x ∨ P y,
+        fun y hy => (List.mem_cons.mp hy).imp_right (fun a => base y (.inr a)),?_⟩
+      have here := And.intro (show safe g q x = true by simpa using good)
+        (And.intro (show x.pc = goal → x ∈ rows from fun h => sub x (by simp [h]))
+          (show ∀ y ∈ expand g q x, y = x ∨ P y from fun y hy => .inr (base y (.inl hy))))
+      rintro y (rfl|h)
+      · exact .inr (.inr here)
+      obtain mem|rest := step y h
+      · split at mem
+        case isFalse => exact .inl mem
+        rcases Std.HashSet.mem_insert.mp mem with eq|old
+        · cases eq_of_beq eq; exact .inr (.inr here)
+        exact .inl old
+      exact .inr (rest.imp_right fun d => ⟨d.1,d.2.1,fun z hz => .inr (d.2.2 z hz)⟩)
+
+def collect (p : Program) (g : Graph) (q : Spec) (c : Cursor) : Option (List Point) := do
+  let goals := #[g.vertex c]
+  let live := predecessors g goals
+  guard (q.watch.all (shape p) && mask g goals live)
+  walk g q live (g.vertex c) (if q.watch.length > 6 then 400000 else 42000) (roots g p q) {} []
+
+theorem collect_sound {p g q c rows s m} (vm : layout p g)
+    (ok : collect p g q c = some rows) (pre : Prefix p s m) (pos : s.cursor = some c) :
+    ∃ x ∈ rows, RouteExclusion.Agree x.vs s.regs ∧ HistoryOK q x.history m.current := by
+  obtain ⟨e,he,r,n,h⟩ := pre
+  simp only [collect,Option.bind_eq_bind,Option.bind_eq_some,replay_guard,Bool.and_eq_true] at ok
+  obtain ⟨_,⟨sh,maskOK⟩,w⟩ := ok
+  obtain ⟨_,P,base,cl⟩ := closed w
+  let live := predecessors g #[g.vertex c]
+  have inv : (∃ x, P x ∧ Models g q x s m.current x.seen) ∨ Dead g live s := by
+    clear pos
+    generalize m.current = xs at h ⊢
+    induction h with
+    | nil => exact .inl ⟨_,base _ (List.mem_map.mpr ⟨e,by simpa using he,rfl⟩),
+        rfl,rfl,RouteExclusion.initial q.keys r,fun _ _ _ _ => rfl,rfl⟩
+    | snoc _ inside step stay ih =>
+      have dead := fun d => dead_step vm maskOK d inside step
+      rcases ih with ⟨x,px,mx⟩|d
+      · rcases cl x px with no|off|⟨safe,_,next⟩
+        · simp at no
+        · exact .inr (dead (inactive mx off))
+        obtain ⟨y,hy,my⟩ := move vm sh mx safe inside step stay
+        exact .inl ⟨y,hy.elim (fun eq => eq.symm ▸ px) (next y),my.1,my.2.1,my.2.2.1,my.2.2.2.1,rfl⟩
+      exact .inr (dead d)
+  have hot := fun d => onGoal maskOK (by simp : g.vertex c ∈ #[g.vertex c]) d pos
+  rcases inv with ⟨x,px,mx⟩|d
+  · rcases cl x px with no|off|good
+    · simp at no
+    · exact (hot (inactive mx off)).elim
+    exact ⟨x,good.2.1 (by simpa [pos] using mx.1),mx.2.2.1,mx.2.2.2.1⟩
+  exact (hot d).elim
+
+/-- Last-answer queries include both the positive prior and every
+exclusion. Only the current history bank can be projected. -/
+private def asks (z : CardSite) :=
+  (z.prior.toList.map (·,z.skipped)) ++ z.excludedChoices.toList.map (·,false)
+
+private def watchAt (c : Cursor) (a : Array Observation × Bool) : CardSite :=
+  {id := "",site := {cursor := c,action := some .interrupt},prior := some a.1,skipped := a.2}
+
+private def unique {α} [DecidableEq α] (xs : List α) : List α :=
+  xs.foldr (fun a ys => if ys.contains a then ys else a::ys) []
+
+private theorem unique_mem {α} [DecidableEq α] {x : α} {xs : List α} :
+    x ∈ unique xs ↔ x ∈ xs := by
+  induction xs with
+  | nil => simp [unique]
+  | cons y ys ih =>
+    change x ∈ (if (unique ys).contains y then unique ys else y :: unique ys) ↔ _
+    split
+    · rename_i h
+      have h := List.contains_iff_mem.mp h
+      simp only [List.mem_cons,← ih]
+      exact ⟨Or.inr,fun e => e.elim (fun eq => eq.symm ▸ h) id⟩
+    · simp [ih]
+
+/-- F9/F11 select the April path, F20 and F128 control entry to Fuko's
+route, and F145 latches the result of the final test. The preceding
+menus distinguish the F136 paths before writing F146 or F147. -/
+def extra : Cursor → List Nat
+  | ⟨1517,74⟩ => [145,128,11,9,20]
+  | ⟨1516,347⟩ | ⟨1516,423⟩ => [136,145,146,147]
+  | _ => []
+
+def query (c : Cursor) (xs : List CardSite) : Spec :=
+  let qs := unique (xs.flatMap asks)
+  let prior := (qs.flatMap fun a => a.1.toList.flatMap keysFor).eraseDups
+  {menu := "",causes := {},targets := [],watch := qs.map (watchAt c),
+   keys := (extra c ++ prior ++ xs.flatMap fun z => keysFor z.site).eraseDups,priorKeys := prior}
+
+private theorem matches_eq {c xs z s x a m} (hz : z ∈ xs) (pos : s.cursor = some c)
+    (agr : RouteExclusion.Agree x.vs s.regs) (hist : HistoryOK (query c xs) x.history m.current)
+    (exactSite : known c x z.site && !z.fromSave) :
+    z.matches (view c x) a {current := x.history} = z.matches s a m := by
+  have same : ∀ os b, (os,b) ∈ asks z → answer os b x.history = answer os b m.current := by
+    intro os b h
+    exact hist (watchAt c (os,b)) (List.mem_map.mpr ⟨(os,b),by
+      simpa [unique_mem] using List.mem_flatMap.mpr (show ∃ y ∈ xs, (os,b) ∈ asks y from ⟨z,hz,h⟩),rfl⟩) _ rfl
+  have ex : allowsHistory z.excludedChoices {current := x.history} = allowsHistory z.excludedChoices m := by
+    apply Bool.eq_iff_iff.mpr; simp only [allowsHistory,Array.all_eq_true]
+    apply forall_congr'
+    intro i
+    apply forall_congr'
+    intro hi
+    have eq := same z.excludedChoices[i] false (by simp [asks,Array.getElem_mem hi])
+    unfold answer at eq
+    cases l : lastVisit z.excludedChoices[i] x.history <;>
+      cases r : lastVisit z.excludedChoices[i] m.current <;> simp [l,r] at eq ⊢ <;> try simp [eq]
+    have iff := congrArg (· == false) eq
+    simpa using fun (_ : z.excludedChoices[i] ≠ #[]) => Bool.eq_iff_iff.mp iff
+  simp at exactSite
+  unfold CardSite.matches
+  rw [exactObs pos agr exactSite.1,ex,exactSite.2]
+  cases h : z.prior
+  · rfl
+  · rename_i os
+    have eq := same os z.skipped (by simp [asks,h])
+    exact congrArg (fun b => z.site.matches s a && allowsHistory z.excludedChoices m && b) eq
+
+abbrev Rows := List (Store × MenuVisits)
+
+def samples (p : Program) (g : Graph) (idx : CardIndex) (c : Cursor) : Option Rows := do
+  let xs := (← idx[c]?).toList
+  let rows ← collect p g (query c xs) c
+  guard (rows.all fun x => xs.all fun z => known c x z.site && !z.fromSave)
+  return rows.map fun x => (x.vs,x.history)
+
+theorem samples_sound {p g idx c rows s m} (vm : layout p g)
+    (ok : samples p g idx c = some rows) (pre : Prefix p s m) (pos : s.cursor = some c) (a : Action) :
+    ∃ r ∈ rows, RouteExclusion.Agree r.1 s.regs ∧
+      layers idx {cursor := some c,regs := r.1} a {current := r.2} = layers idx s a m := by
+  simp only [samples,Option.bind_eq_bind,Option.bind_eq_some,replay_guard,Option.pure_def,Option.some.injEq] at ok
+  obtain ⟨xs,h,ys,all,_,ready,rfl⟩ := ok
+  obtain ⟨x,hx,agr,hist⟩ := collect_sound vm all pre pos
+  refine ⟨(x.vs,x.history),by simp; exact ⟨x,hx,rfl,rfl⟩,agr,?_⟩
+  have eq : xs.toList.filter (·.matches (view c x) a {current := x.history}) =
+      xs.toList.filter (·.matches s a m) :=
+    List.filter_congr fun z hz => matches_eq hz pos agr hist (List.all_eq_true.mp (List.all_eq_true.mp ready x hx) z hz)
+  simp only [layers,pos,h,view] at eq ⊢
+  simp [eq]
+
+private def showRows (idx : CardIndex) (c : Cursor) (rs : Rows) (a : Action) :=
+  rs.map fun (vs,xs) => (vs,layers idx {cursor := some c,regs := vs} a {current := xs})
+
+private def cache (idx : CardIndex) (c : Cursor) (rs : Rows) :=
+  let forward := showRows idx c rs .advance
+  fun a => if a == .advance then forward else showRows idx c rs a
+
+abbrev Display (p : Program) (idx : CardIndex) (c : Cursor) := {rows : Action → List (Store × List (List String)) //
+  ∀ {s m}, Prefix p s m → s.cursor = some c → ∀ a,
+    ∃ vs, (vs,layers idx s a m) ∈ rows a ∧ RouteExclusion.Agree vs s.regs}
+
+abbrev Index (p : Program) (idx : CardIndex) := Std.DHashMap Cursor (Display p idx)
+
+private def checkedIndex (p : Program) (g : Graph) (idx : CardIndex) (vm : layout p g) : Index p idx := Id.run do
+  let mut out : Index p idx := ∅
+  for (c,xs) in idx do
+    unless !(extra c).isEmpty || xs.any (fun z => z.prior.isSome || z.site.scope.isSome || z.excludedChoices.size > 0) do continue
+    if ok : (samples p g idx c).isSome then
+      out := out.insert c ⟨cache idx c ((samples p g idx c).get ok),by
+        intro s m pre pos a
+        obtain ⟨⟨vs,h⟩,mem,agr,eq⟩ := samples_sound vm (Option.some_get ok).symm pre pos a
+        refine ⟨vs,?_,agr⟩
+        have e : cache idx c ((samples p g idx c).get ok) a = showRows idx c ((samples p g idx c).get ok) a := by
+          cases a <;> rfl
+        rw [e]
+        exact List.mem_map.mpr ⟨(vs,h),mem,by simp [eq]⟩⟩
+  return out
+
+/-- Reuse a packed graph only after validating it against the supplied VM.
+A bytecode mutation may require a fresh layout. -/
+def build (p : Program) (g : Graph) (idx : CardIndex) : Index p idx :=
+  if h : layout p g then checkedIndex p g idx h else
+    let fresh := buildGraph p #[]
+    if h : layout p fresh then checkedIndex p fresh idx h else ∅
+
+end Clannad.EdgeDisplay

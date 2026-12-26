@@ -35,6 +35,8 @@ run_cmd do
     ``Clannad.Verify.RouteExclusion.certifyExits_sound,
     ``Clannad.EdgeFlow.direct_sound,
     ``Clannad.EdgeFlow.cross_sound,
+    ``Clannad.EdgeDisplay.collect_sound,
+    ``Clannad.EdgeDisplay.samples_sound,
     ``Clannad.EdgeFlow.frontier_sound,
     ``Clannad.EdgeFlow.covered_sound,
     ``Clannad.Verify.EventNecessity.monitor_sound,

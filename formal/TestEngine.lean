@@ -1539,12 +1539,30 @@ private def edgeFlowTests (c : Verify.Catalog) : Test Unit := do
     !gaps.any (fun r => r.status == "ERROR" && (r.kind == "missingSuccessor" || r.id == key)))
     "partial chapter treated as a complete frontier"
   for (sectionId,x,y) in [("after-story","after_story_0630","after_story_0640"),
-      ("fuuko","fuuko_1070","fuuko_1080"),("public/apr-23","apr23_0030","apr23_0050")] do
+      ("fuuko","fuuko_1070","fuuko_1080"),
+      ("public/apr-16","apr16_0330","apr16_0350"),
+      ("public/apr-21","apr21_0373","apr21_0420"),
+      ("public/apr-23","apr23_0030","apr23_0050")] do
     let some sectionData := c.chapters[sectionId]? | throw "missing frontier chapter"
     let edges := sectionData.edges.filter fun e => e.fromId != x || e.to != y
     expect (edges.size < sectionData.edges.size &&
       check program {sectionData with edges} "missingSuccessor" (x ++ " → " ++ y) "ERROR")
       s!"lost return, shared cursor or scoped successor from {x}"
+  -- Remove one simultaneous arm at the 44-site display and one ending
+  -- reached only after the latch test. Neither has a replay witness here.
+  let some star := c.chapters["fuuko"]? | throw "missing star chapter"
+  let dropped := star.edges.filter fun e =>
+    ![("fuuko_1660","fuuko_1670"),("fuuko_1740","fuuko_1870")].contains (e.fromId,e.to)
+  let missing := Verify.graphFindings program c {star with edges := dropped} {} {}
+  for key in ["fuuko_1660 → fuuko_1670","fuuko_1740 → fuuko_1870"] do
+    expect (missing.any fun r => r.kind == "missingSuccessor" && r.id == key &&
+      r.status == "ERROR" && r.steps.isNone) s!"missed projected successor {key}"
+  let some endScene := program.findScene? 1517 | throw "missing ending latch"
+  let bad := endScene.code.set! 76 {endScene.code[76]! with op := .go 89}
+  let diverted := {program with sceneTable := program.sceneList.map fun s =>
+    if s.id == 1517 then {endScene with stream := .flat bad} else s}
+  expect (check diverted star "missingSuccessor" "fuuko_1740 → fuuko_1850" "ERROR")
+    "ignored a forced loss after the shared display"
   -- Scene 7000 returns to the instruction immediately after this call.
   let some story := c.chapters["after-story"]? | throw "missing AFTER STORY"
   let some caller := program.findScene? 6800 | throw "missing caller"

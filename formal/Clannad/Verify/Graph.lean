@@ -192,16 +192,19 @@ private def cueOK (p : Program) (c : Catalog) (e : Guide.Edge) (w : EdgeFlow.Seg
   let cert : Certificate := ⟨w.start.names,[],w.acts,w.stop⟩
   return (validateEndingFrom p c e cert (fun _ => some ⟨w.start,w.mem,entry,[]⟩)).isOk
 
+private def displayGraph := Solver.buildGraph Generated.program #[]
+
 /-- A complete frontier must close at every physical binding. On a
 residual node we still report every concrete counterexample. -/
 private def missingStatic (p : Program) (c : Catalog) (ch : Guide.Section) (idx : CardIndex)
     (cs : Thunk EdgeFlow.Callers) (declared : Std.HashSet (String × String)) (observed : Array Finding) : Array Finding := Id.run do
   let some checked := EdgeFlow.returns p cs.get | return observed
+  let tab := EdgeDisplay.build p displayGraph idx
   let mut rows := observed
   for n in ch.nodes do
     if n.kind == "quit" || n.terminal == some true || n.dateRole == some "exit" then continue
     let roots := (sitesFor c n.id).toList.map (·.site.cursor)
-    let some cuts := roots.eraseDups.mapM (EdgeFlow.frontier p checked idx n.id) | continue
+    let some cuts := roots.eraseDups.mapM (EdgeFlow.frontier p checked idx tab n.id) | continue
     let listed := fun dst => declared.contains (n.id,dst) || n.jumps.any (fun j =>
       j.kind == .menuReturn && j.target.sectionId == ch.sectionId && j.target.nodeId == dst)
     if EdgeFlow.covered cuts listed then continue
