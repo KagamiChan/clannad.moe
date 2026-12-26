@@ -477,6 +477,7 @@ private def forkMutants : Test Unit := do
   let (cScan,_,_) := scanInputs cp (buildGraph cp #[]) {} {start := {path := cStart}, tape := {}} {} false
   expect (cFork.state.regs.read (f 1) == 128 && cScan.path.state.regs.read (f 1) == 128)
     "counter-incrementing menu loop did not hit the bounded visit cap"
+
 private def blockTests : Test Unit := do
   let localKey : Slot := ⟨.f,1⟩
   let source : Slot := ⟨.g,2⟩
@@ -503,6 +504,43 @@ private def blockTests : Test Unit := do
   let some prefixBlock := cut[0]?.join | throw "missing prefix before the observed guard"
   let out := BigStep.run log prefixBlock.2 (.empty) [] 0 g.nodes.size
   expect (out.pos == ⟨1,1⟩ && out.steps == 1 && out.log.isEmpty) "summary crossed an observation"
+  let gated := BigStep.compile p g (fun n => n.ins.op matches .go _) true
+  let some start := gated[0]?.join | throw "missing gated entry"
+  let regs := Solver.FastStore.ofStore [(source,1)] g.slots
+  let stopped := BigStep.runWith (fun xs i => if i == 2 then none else some xs) log start.2 regs [] 0 3
+  expect (stopped.pos == ⟨1,2⟩ && stopped.left == 1 && stopped.log == [⟨1,1⟩] &&
+    stopped.regs.read localKey == 1) "dense summary crossed a dynamic search boundary"
+  let helper := Scene.mk 2 #[] (.flat #[⟨1,.call 2 2⟩,⟨2,.call 1 0⟩,⟨3,.ret⟩,
+    ⟨4,.call 2 4⟩,⟨5,.set localKey (.read source)⟩,⟨6,.ret⟩])
+  let cp := Program.mk [scene,helper] #[] source #[] #[]
+  expect ((BigStep.leaf? cp ⟨2,0⟩ ⟨2,2⟩).isSome &&
+    (BigStep.leaf? cp ⟨2,1⟩ ⟨2,2⟩).isNone && (BigStep.leaf? cp ⟨2,1⟩ ⟨1,0⟩).isNone)
+    "leaf summary accepted a wrong destination or skipped a write"
+  for (pc, target, count) in [(0,2,2),(3,4,3)] do
+    let path : Solver.Path := {state := {cursor := some ⟨2,pc⟩, stack := [⟨1,2⟩], regs := [(source,1)]}}
+    let some leaf := BigStep.leaf? cp ⟨2,pc⟩ ⟨2,target⟩
+      | throw "missing call summary"
+    expect (leaf.steps == count) "wrong leaf cost"
+    for steps in [1:count+1] do
+      let result := Solver.continueFork cp path (some steps)
+      expect (Solver.actionCount result.moves == steps &&
+        replay cp path.state (List.replicate steps .advance) == some result.state)
+        "leaf summary lost the caller or crossed a partial replay limit"
+
+private def entryBlockTests : IO Unit := do
+  let slot : Slot := ⟨.f,0⟩
+  let code := Code.flat #[⟨1,.set slot (.lit 1)⟩,⟨2,.set slot (.lit 2)⟩,
+    ⟨3,.set slot (.lit 3)⟩,⟨4,.set slot (.lit 4)⟩]
+  let p : Program := ⟨[Scene.mk 1 #[] code], #[⟨1,1,.lit 1⟩], g 0, #[], #[]⟩
+  let goal : Observation := ⟨⟨1,2⟩, some .advance, none, none, 0⟩
+  let graph := Solver.buildGraph p #[goal]
+  let blocks := BigStep.compile p graph (fun n => n.ins.op matches .test ..) true
+  let search ← Solver.newEntrySearch p graph (Solver.callGraph p graph) [goal] #[{}] #[] {} false
+    (fun _ cut => cut == 3) (blocks := blocks)
+  if (← search 1).isSome || (← search 2).isSome then throw (IO.userError "block exceeded entry budget")
+  let some path ← search 3 | throw (IO.userError "failed to resume inside a block")
+  unless path.state.regs.read slot == 3 && path.state.cursor == some ⟨1,3⟩ do
+    throw (IO.userError "entry block crossed a goal")
 
 private def automaticMutants : Test Unit := do
   let some scene := program.findScene? 1003 | throw "missing loop scene"
@@ -590,6 +628,7 @@ def main (_args : List String) : IO Unit := do
   IO.ofExcept plannerEntryTests
   IO.ofExcept forkMutants
   IO.ofExcept blockTests
+  entryBlockTests
   IO.ofExcept automaticMutants
   IO.ofExcept retrySummaries
   IO.ofExcept counterLoop
