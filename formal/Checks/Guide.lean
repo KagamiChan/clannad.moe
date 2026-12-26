@@ -27,20 +27,21 @@ set_option compiler.extract_closed false in
 def testHidden (sections : Array Guide.Section) (table : Guide.Menus) (db : Corpus) : IO Unit := do
   let c ← IO.ofExcept (catalog program sections table)
   let idx := watchLight program (tags program sections c)
-  let (_,_,items) ← downstream program (idx.graph program) c sections table idx db false true true
+  let graph := idx.graph program
+  let (_,_,items) ← downstream program graph c sections table idx db false true true
   for item in items do
     unless item.status == "PASS" do throw (IO.userError s!"{item.id}: {item.message}")
   let some misaeNode := c.nodes["misae_0020"]? | throw (IO.userError "missing misae_0020")
   let some quiz := misaeNode.shrinkingQuiz | throw (IO.userError "missing misae_0020 shrinkingQuiz")
   let badQuiz := { quiz with winningChoices := quiz.winningChoices.set! 0 "misae_0040" }
   let badCatalog := { c with nodes := c.nodes.insert "misae_0020" { misaeNode with shrinkingQuiz := some badQuiz } }
-  let (_,_,badQuizRows) ← downstream program (idx.graph program) badCatalog sections table idx db false true false
+  let (_,_,badQuizRows) ← downstream program graph badCatalog sections table idx db false true false
   unless badQuizRows.any (fun r => r.kind == "hiddenMenu" && r.status != "PASS" &&
       (r.message.splitOn "shrinkingQuiz winning choice mismatch").length > 1) do
     throw (IO.userError "mutated misae_0020 shrinkingQuiz winningChoices passed misaeArmsAt")
   let swappedEndings := { quiz with goodEnding := quiz.badEnding, badEnding := quiz.goodEnding }
   let swappedCatalog := { c with nodes := c.nodes.insert "misae_0020" { misaeNode with shrinkingQuiz := some swappedEndings } }
-  let (_,_,swappedRows) ← downstream program (idx.graph program) swappedCatalog sections table idx db false true false
+  let (_,_,swappedRows) ← downstream program graph swappedCatalog sections table idx db false true false
   unless swappedRows.any (fun r => r.kind == "hiddenMenu" && r.status != "PASS" &&
       (r.message.splitOn "shrinkingQuiz goodEnding").length > 1) do
     throw (IO.userError "swapped misae_0020 shrinkingQuiz endings passed misaeArmsAt")
@@ -48,7 +49,7 @@ def testHidden (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
     let changed := {c with goals := c.goals.erase id}
     let missing := sections.map fun ch => {ch with edges := ch.edges.filter (·.to != id)}
     let check := fun catalog book => do
-      let (_,_,rows) ← downstream program (idx.graph program) catalog book table idx db false false true
+      let (_,_,rows) ← downstream program graph catalog book table idx db false false true
       return rows.any (fun r => r.id == s!"{sc}/light/true/meeting/true" && r.status == "ERROR")
     unless (← check changed sections) && (← check c missing) do
       throw (IO.userError s!"{id}: missing mapped light outcome or incoming edge passed")
@@ -254,9 +255,8 @@ on-path F307 write, while the genuine skip trace bypasses the menu and reaches
 the opposite scope-matched guard. The narrow proof is accepted; wrong writer,
 unrelated arm, wrong guard, positive-only, skip-only and out-of-scope traces
 are not. -/
-private def p60ScopedTest (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
+private def p60ScopedTest (sections : Array Guide.Section) (c : Catalog) : IO Unit := do
   let p := program
-  let c ← IO.ofExcept (catalog p sections table)
   let idx := tags p sections c
   let json ← IO.ofExcept (Json.parse (← IO.FS.readFile "Checks/fixtures/p60-scoped.json"))
   let traces ← IO.ofExcept (fromJson? (α := Array Trace) json)
@@ -265,22 +265,17 @@ private def p60ScopedTest (sections : Array Guide.Section) (table : Guide.Menus)
   let skip := traces[1]!
   let out := traces[2]!
   let chapter := c.chapters["gunfight"]!
-  let rowsOf := fun (ts : Array Trace) => do
-    let db ← Corpus.indexTapes p idx ts
-    return (← historyFindings p c #[chapter] db {}).toList
-  let row := fun (rows : List Finding) (id kind : String) =>
-    rows.find? fun f => f.kind == kind && f.id == id
-  for ts in [#[positive,skip], #[out,positive,skip]] do
-    let rows ← rowsOf ts
-    for (kind,id) in [("choiceRef","gunfight_0440"),("conditionRef","gunfight_0430")] do
-      unless (row rows id kind).any (fun f => f.status == "PASS") do
-        throw (IO.userError s!"p60 scoped row {kind} {id} rejected a complete in-scope witness")
-  for ts in [#[positive], #[skip], #[out], #[positive,out], #[skip,out]] do
-    let rows ← rowsOf ts
-    for (kind,id) in [("choiceRef","gunfight_0440"),("conditionRef","gunfight_0430")] do
-      unless (row rows id kind).any (fun f => f.status != "PASS") do
-        throw (IO.userError s!"p60 scoped row {kind} {id} passed without both positive and in-scope skip evidence")
   let db ← Corpus.indexTapes p idx #[positive,skip]
+  let check (sample : Corpus) (complete : Bool) := do
+    let rows ← historyFindings p c #[chapter] sample {}
+    for (kind,id) in [("choiceRef","gunfight_0440"),("conditionRef","gunfight_0430")] do
+      let row := rows.find? fun f => f.kind == kind && f.id == id
+      unless row.any (fun f => (f.status == "PASS") == complete) do
+        throw (IO.userError s!"p60 scoped row {kind} {id} disagrees with complete={complete}")
+  check db true
+  check (← Corpus.indexTapes p idx #[out,positive,skip]) true
+  for ts in [#[positive], #[skip], #[out], #[positive,out], #[skip,out]] do
+    check (← Corpus.indexTapes p idx ts) false
   let node := c.nodes["gunfight_0440"]!
   let (opts,guards) ← IO.ofExcept (historyAnchors p c node)
   let some chosen := opts.find? (fun o => o.action == some (.choose 1))
@@ -322,24 +317,8 @@ private def p60ScopeCutTest : IO Unit := do
   if scopeClosed (programWith .returnmenu) (state [⟨10,0⟩]) g then
     throw (IO.userError "stack-reachable scope writer was accepted")
 
-/-- Another menu arm can write the same slot at a different site and reach the
-same in-scope positive guard; the unrelated skipped negative must not make the
-selected writer exclusive. This is a report-level negative through
-`historyFindings`. -/
-private def p60OtherArmReportTest : IO Unit := do
-  let slot : Slot := ⟨.f,0⟩
-  let flag : Slot := ⟨.f,1⟩
-  let menu : Cursor := ⟨60,0⟩
-  let guard : Cursor := ⟨60,6⟩
-  let e : Expr := .bin .eq (.read flag) (.lit 1)
-  let scene := Scene.mk 60 #[] (.flat #[
-    ⟨1,.menu slot #[⟨1,some 1⟩,⟨2,some 2⟩]⟩,
-    ⟨2,.test (.bin .eq (.read slot) (.lit 1)) 4⟩,
-    ⟨3,.set flag (.lit 1)⟩, ⟨4,.jump 60 6⟩,
-    ⟨5,.set flag (.lit 1)⟩, ⟨6,.jump 60 6⟩,
-    ⟨7,.test e 9⟩, ⟨8,.returnmenu⟩, ⟨9,.returnmenu⟩])
-  let bypass := Scene.mk 61 #[] (.flat #[⟨1,.jump 60 6⟩])
-  let p := Program.mk [scene,bypass] #[⟨1,60,.lit 1⟩,⟨2,61,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+private def checkCompetingArm (p : Program) (menu guard : Cursor) (e : Expr)
+    (other : List Action) (alternateFlag : Option Slot) (failure : String) : IO Unit := do
   let bare : String → String → Guide.Node := fun id kind =>
     ({id,kind,jumps := #[],routeBadges := #[]} : Guide.Node)
   let card : Guide.Node := {bare "card" "selection" with choiceRef := some ⟨"test","opt1"⟩}
@@ -361,18 +340,46 @@ private def p60OtherArmReportTest : IO Unit := do
     nodes, sectionsByNode := sections, goals }
   let pathOf := fun (moves : List Action) => do
     let some state := replay p {names := .steamDefault} moves
-      | throw (IO.userError "p60 other-arm fixture lost a replay path")
+      | throw (IO.userError "p60 competing-arm fixture lost a replay path")
     return (⟨state,moves.foldl (fun ms a => push ms a) []⟩ : Path)
   let selected ← pathOf [.enter 0,.choose 1,.advance,.advance,.advance]
-  let other ← pathOf [.enter 0,.choose 0,.advance,.advance,.advance]
   let skipped ← pathOf [.enter 1,.advance]
-  let points := #[selected,other,skipped].map fun path =>
+  let counterexample ← pathOf other
+  -- The alternate menu must be explored without a recorded answer.
+  let paths ← match alternateFlag with
+    | none => pure #[selected,counterexample,skipped]
+    | some flag => do
+      unless counterexample.state.cursor == some guard && counterexample.state.regs.read flag == 1 do
+        throw (IO.userError "alternate-only menu counterexample no longer reaches the guard")
+      pure #[selected,skipped]
+  let points := paths.map fun path =>
     ({path := path,memory := ({} : Choices),hit := default,origins := []} : Checkpoint)
   let db : Corpus := {pool := ({} : Std.HashMap Cursor (Array Checkpoint)).insert guard points}
   let rows := (← historyFindings p c #[ch] db {}).toList
   unless (rows.find? fun f => f.kind == "choiceRef" && f.id == "card").any
       (fun f => f.status != "PASS") do
-    throw (IO.userError "another arm reaching the same positive guard was accepted")
+    throw (IO.userError failure)
+
+/-- Another menu arm can write the same slot at a different site and reach the
+same in-scope positive guard; the unrelated skipped negative must not make the
+selected writer exclusive. This is a report-level negative through
+`historyFindings`. -/
+private def p60OtherArmReportTest : IO Unit := do
+  let slot : Slot := ⟨.f,0⟩
+  let flag : Slot := ⟨.f,1⟩
+  let menu : Cursor := ⟨60,0⟩
+  let guard : Cursor := ⟨60,6⟩
+  let e : Expr := .bin .eq (.read flag) (.lit 1)
+  let scene := Scene.mk 60 #[] (.flat #[
+    ⟨1,.menu slot #[⟨1,some 1⟩,⟨2,some 2⟩]⟩,
+    ⟨2,.test (.bin .eq (.read slot) (.lit 1)) 4⟩,
+    ⟨3,.set flag (.lit 1)⟩, ⟨4,.jump 60 6⟩,
+    ⟨5,.set flag (.lit 1)⟩, ⟨6,.jump 60 6⟩,
+    ⟨7,.test e 9⟩, ⟨8,.returnmenu⟩, ⟨9,.returnmenu⟩])
+  let bypass := Scene.mk 61 #[] (.flat #[⟨1,.jump 60 6⟩])
+  let p := Program.mk [scene,bypass] #[⟨1,60,.lit 1⟩,⟨2,61,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  checkCompetingArm p menu guard e [.enter 0,.choose 0,.advance,.advance,.advance] none
+    "another arm reaching the same positive guard was accepted"
 
 /-- Arm 0 reaches an alternate-only menu that is absent from the selected run's
 tape; choosing 1 there writes the flag and reaches the same positive guard. An
@@ -393,41 +400,8 @@ private def p60AlternateMenuReportTest : IO Unit := do
     ⟨9,.test e 10⟩, ⟨10,.returnmenu⟩, ⟨11,.returnmenu⟩])
   let bypass := Scene.mk 61 #[] (.flat #[⟨1,.jump 60 8⟩])
   let p := Program.mk [scene,bypass] #[⟨1,60,.lit 1⟩,⟨2,61,.lit 1⟩] ⟨.g,0⟩ #[] #[]
-  let bare : String → String → Guide.Node := fun id kind =>
-    ({id,kind,jumps := #[],routeBadges := #[]} : Guide.Node)
-  let card : Guide.Node := {bare "card" "selection" with choiceRef := some ⟨"test","opt1"⟩}
-  let nodes : Std.HashMap String Guide.Node :=
-    ({} : Std.HashMap String Guide.Node).insert "card" card
-      |>.insert "opt0" (bare "opt0" "option") |>.insert "opt1" (bare "opt1" "option")
-  let sections : Std.HashMap String String :=
-    (["card","opt0","opt1"].foldl (fun m id => m.insert id "test") ({} : Std.HashMap String String))
-  let choose := fun i => (⟨menu,some (.choose i),none,none,0⟩ : Observation)
-  let goals : Std.HashMap String (Array Observation) :=
-    ({} : Std.HashMap String (Array Observation))
-      |>.insert "opt0" #[choose 0] |>.insert "opt1" #[choose 1]
-      |>.insert "card" #[⟨guard,none,some (e,true),none,0⟩]
-  let ch : Guide.Section := {
-    sectionId := "test", route := ""
-    subgraphs := #[], nodes := #[card], edges := #[]}
-  let c : Catalog := {
-    chapters := ({} : Std.HashMap String Guide.Section).insert "test" ch
-    nodes, sectionsByNode := sections, goals }
-  let pathOf := fun (moves : List Action) => do
-    let some state := replay p {names := .steamDefault} moves
-      | throw (IO.userError "p60 alternate-menu fixture lost a replay path")
-    return (⟨state,moves.foldl (fun ms a => push ms a) []⟩ : Path)
-  let selected ← pathOf [.enter 0,.choose 1,.advance,.advance,.advance]
-  let skipped ← pathOf [.enter 1,.advance]
-  let counterexample ← pathOf [.enter 0,.choose 0,.advance,.choose 1,.advance,.advance,.advance]
-  unless counterexample.state.cursor == some guard && counterexample.state.regs.read flag == 1 do
-    throw (IO.userError "alternate-only menu counterexample no longer reaches the guard")
-  let points := #[selected,skipped].map fun path =>
-    ({path := path,memory := ({} : Choices),hit := default,origins := []} : Checkpoint)
-  let db : Corpus := {pool := ({} : Std.HashMap Cursor (Array Checkpoint)).insert guard points}
-  let rows := (← historyFindings p c #[ch] db {}).toList
-  unless (rows.find? fun f => f.kind == "choiceRef" && f.id == "card").any
-      (fun f => f.status != "PASS") do
-    throw (IO.userError "alternate-only menu input was not explored")
+  checkCompetingArm p menu guard e [.enter 0,.choose 0,.advance,.choose 1,.advance,.advance,.advance]
+    (some flag) "alternate-only menu input was not explored"
 
 /-- The narrow writer proof rejects a second on-path write to the tested slot;
 the same shape with one write is accepted. -/
@@ -481,7 +455,7 @@ def referenceTests (sections : Array Guide.Section) (table : Guide.Menus) (db : 
   let c ← IO.ofExcept (catalog p sections table)
   skipOwnerTest p c
   aprilHistoryTest p c (base := some programBaseGraph)
-  p60ScopedTest sections table
+  p60ScopedTest sections c
   p60ScopeCutTest
   p60OtherArmReportTest
   p60AlternateMenuReportTest
@@ -625,11 +599,7 @@ def savedSchoolTest (sections : Array Guide.Section) (table : Guide.Menus)
   for res in overwriteResults do
     IO.println (← IO.ofExcept res)
   let lookup := db.atSite
-  let mut savedNodes : Array Guide.Node := #[]
-  for ch in sections do
-    for n in ch.nodes do
-      if usesSchoolSave c n then
-        savedNodes := savedNodes.push n
+  let savedNodes := sections.flatMap fun ch => ch.nodes.filter (usesSchoolSave c)
   let results ← runIndexed savedNodes.size (Array.range savedNodes.size) 4 fun i => do
     let n := savedNodes[i]!
     pure (n.id, precedingChoice p c n false lookup)
@@ -640,11 +610,7 @@ def savedSchoolTest (sections : Array Guide.Section) (table : Guide.Menus)
     | .error why => failed := failed.push id; IO.println s!"{id}: {why}"
   unless failed.isEmpty do throw (IO.userError s!"missing school evidence: {failed}")
   let chapters := sections.filter (·.sectionId == "after-story")
-  let mut choiceNodes : Array Guide.Node := #[]
-  for ch in chapters do
-    for n in ch.nodes do
-      if n.choiceRef.isSome then
-        choiceNodes := choiceNodes.push n
+  let choiceNodes := chapters.flatMap fun ch => ch.nodes.filter (·.choiceRef.isSome)
   let skipLogs ← runIndexed choiceNodes.size (Array.range choiceNodes.size) 4 fun i => do
     let n := choiceNodes[i]!
     let (opts,gs) ← IO.ofExcept (historyAnchors p c n)
@@ -666,7 +632,7 @@ def savedSchoolTest (sections : Array Guide.Section) (table : Guide.Menus)
   for log in skipLogs do
     if let some line := log then
       IO.println line
-  let chapter := (chapters.find? (·.sectionId == "after-story")).get!
+  let chapter := chapters[0]!
   let repeatEdges : Array (String × String) := #[
     ("after_story_0610","after_story_0621"),("after_story_0621","after_story_0623"),
     ("after_story_0623","after_story_0640"),("after_story_1750","after_story_1751"),
