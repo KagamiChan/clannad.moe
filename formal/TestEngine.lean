@@ -1183,6 +1183,50 @@ private def guidanceDispatchTests (c : Verify.Catalog) (sections : Array Guide.S
     expect (row.status == "ERROR" && row.message.startsWith "automatic dispatch failed")
       s!"{id} mutant {sid}:{pc} returned {row.status} {row.message}"
 
+open Clannad.Verify.Planner in
+private def deadlineTests (cat : Verify.Catalog) (book : Array Guide.Section) : Test Unit := do
+  -- Give the planner a valid cut even for the bypass mutants. Only the
+  -- independent VM check can contradict it with an empty corpus.
+  let root := "apr16_0420"
+  let misses := #["apr18_0570","apr18_0590","apr19_0240","apr19_0250","apr19_0310"]
+  let node := fun (id : String) (dst : Array String) (pick : Option (String × String)) =>
+    (id, Node.mk id none (dst.map fun d => ⟨d,none,none⟩) pick none none)
+  let nodes : Nodes := Std.HashMap.ofList ([
+    node root misses (some ("apr16_0410",root)),
+    node "apr18_0580" #["apr18_0590","apr18_0600"] none,
+    node "apr18_0600" #[] (some ("apr18_0580","apr18_0600")),
+    node "apr19_0300" #["apr19_0310","apr19_0320"] none,
+    node "apr19_0320" #[] (some ("apr19_0300","apr19_0320")),
+    node "yukine_0620" #[] none] ++ misses.toList.map fun id => node id #[] none)
+  let rows := fun p b => deadlineFindings p cat b nodes {} root
+  let library := "deadline/apr15_0050/0:apr15_0060:kotomi"
+  let later := "deadline/apr18_0550/0:apr18_0560:yukine"
+  let early := "deadline/apr18_0550/1:apr18_0560:yukine"
+  let last := "deadline/apr19_0230/0:apr19_0260:yukine"
+  let baseline := rows program book
+  let broken := book.map fun ch => {ch with nodes := ch.nodes.map fun n =>
+    {n with routeDeadlines := n.routeDeadlines.map fun ds => ds.map fun d =>
+      if d.kind == "lastChance" then {d with «when» := none}
+      else {d with laterMenu := none}}}
+  let rejected := fun (rs : Results) (key : String) => rs[key]?.any fun r =>
+    r.status == "ERROR" && r.message.startsWith "uncertified VM"
+  let invalid := rows program broken
+  for key in [library,later,early,last] do
+    expect (baseline[key]?.any fun r => if key == early || key == last then
+      r.status == "EVIDENCE_GAP" else r.message.startsWith "expected later entry path") s!"deadline baseline {key}"
+    expect (rejected invalid key) s!"missing deadline context or later menu {key}"
+  for (sid,pc,op,keys) in [
+      (415,265,Op.jump 4800 104,[library]), (415,424,.jump 4800 104,[library]),
+      (418,224,.jump 5430 2670,[later,early]), (419,125,.jump 5430 2670,[last]),
+      (5418,142,.jump 5430 2670,[later,early,last])] do
+    let some sc := program.findScene? sid | throw "missing deadline scene"
+    let code := sc.code.set! pc {sc.code[pc]! with op}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sid then {sc with stream := .flat code} else s}
+    let result := rows mutant book
+    for key in keys do
+      expect (rejected result key) s!"deadline bypass {sid}:{pc} {key}"
+
 private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
   expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"
   let mut refs := 0
@@ -1205,6 +1249,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   expect (physical == 309) s!"expected 309 physical script menus, found {physical}"
   -- Catalog checks coverage at every physical cursor, including hidden menus and partner variants.
   let c ← Verify.catalog program sections table
+  deadlineTests c sections
   castDispatchTests c table
   guidanceDispatchTests c sections table
   eventGrantTests c

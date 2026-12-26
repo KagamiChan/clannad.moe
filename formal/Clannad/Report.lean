@@ -601,7 +601,7 @@ def refreshOpenGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters :
     | _, _, _ => pure none
   let plannerTargetTask ← match planner, opts.only, opts.targetId with
     | some g, some .deadlines, _ =>
-      some <$> IO.asTask (Planner.compareDeadlinesIO g book d.db)
+      some <$> IO.asTask (Planner.compareDeadlinesIO p c g book d.db)
     | some g, _, some targetId =>
       some <$> IO.asTask (Planner.compareTargetIO p c g book table d.db targetId (some baseTags))
     | _, _, _ => pure none
