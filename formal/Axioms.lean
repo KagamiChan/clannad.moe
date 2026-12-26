@@ -8,6 +8,7 @@ import Clannad
 import Clannad.Report
 import Clannad.Certificate
 import Clannad.SaveProgress
+import Clannad.SkipCut
 import Clannad.AfterStory
 import Kanon.Catalog
 import Air.Catalog
@@ -58,6 +59,8 @@ run_cmd do
     ``Clannad.Verify.refuteSavedChoice_sound,
     ``Clannad.Verify.refuteReachableFormula_sound,
     ``Clannad.Verify.refuteSkippedOnly_sound,
+    ``Clannad.Verify.SkipCut.check_sound,
+    ``Clannad.Verify.SkipCut.checkSites_sound,
     ``Clannad.Verify.checkSkippedOnlyWitness_sound,
     ``Clannad.Verify.checkSkipBypassWitness_sound,
     ``Clannad.Verify.checkSkipEntranceWitness_sound,

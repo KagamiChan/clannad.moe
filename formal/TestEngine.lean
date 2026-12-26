@@ -1,4 +1,5 @@
 import Clannad.Verify.Planner
+import Clannad.Verify.SkipCauses
 import Clannad.BigStep
 import Clannad.AutoDag
 import Clannad.CounterLoop
@@ -279,6 +280,34 @@ private def saveProgressTests (c : Verify.Catalog) (data : Guide.SaveData) : Tes
   expect (rejected (redirect (sc.code.set! 90 ⟨0,.go 94⟩)) data)
     "empty corpus hid a jump into both award blocks"
 
+private def skipCutTests (book : Array Guide.Section) (c : Verify.Catalog)
+    (causes : Guide.SkipCauses) : Test Unit := do
+  let id := "after_story_0110"
+  let some cause := causes.causes[id]? | throw "missing skip declaration"
+  let #[entry] := cause.entrances | throw "expected one entrance"
+  let rejected := fun p data =>
+    (Verify.skipCausesFindings p c book book data {}).any fun row =>
+      row.kind == "skipCause" && row.id == id && row.status == "ERROR"
+  let wrong := { entry with ref := {entry.ref with nodeId := "after_story_0090"} }
+  let inverted := { causes with causes := causes.causes.insert id {cause with entrances := #[wrong]} }
+  expect (rejected program inverted) "empty corpus hid an inverted skip entrance"
+  expect (!(Verify.skipCausesTasks program c book inverted {}).any fun task =>
+      task.key == ("skipEntranceWitness", id ++ "/" ++ wrong.ref.nodeId))
+    "scheduled witness search for a failed static entrance"
+
+  -- A redirect after choosing the other answer reaches the target even
+  -- though the original positive witness still exists.
+  let some sc := program.findScene? 6800 | throw "missing entrance scene"
+  let replace := fun (code : Array Instr) =>
+    { program with sceneTable := program.sceneList.map fun s =>
+        if s.id == sc.id then { sc with stream := .flat code } else s }
+  expect (!rejected (replace sc.code) causes) "rejected the unchanged flat dispatch"
+  let mutant := replace (sc.code.set! 1725 ⟨0,.go 1757⟩)
+  let some reached := replay mutant {cursor := some ⟨6800,1724⟩} [.choose 0,.advance]
+    | throw "invalid entrance bypass mutant"
+  expect (reached.cursor == some ⟨6800,1757⟩ && rejected mutant causes)
+    "empty corpus hid a VM path around the declared entrance"
+
 private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
   expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"
   let mut refs := 0
@@ -302,6 +331,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   -- Catalog checks coverage at every physical cursor, including hidden menus and partner variants.
   let c ← Verify.catalog program sections table
   saveProgressTests c data
+  skipCutTests sections c skipCauses
   return (occurrences, physical)
 
 private def tagsCacheKeyTest : IO Unit := do
