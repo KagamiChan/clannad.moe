@@ -1,4 +1,5 @@
 import Clannad.AutoDag
+import Clannad.SaveProgress
 import Clannad.Verify.Task
 
 namespace Clannad.Verify
@@ -1124,6 +1125,15 @@ save-binding declarations (`data/save-bindings.json`: targets, events, counters,
 and clears metadata) directly against the compiled Siglus VM and verified corpus. -/
 def saveBindingsFindings (p : Program) (c : Catalog) (saveData : Guide.SaveData)
     (db : Corpus) : Array Finding := Id.run do
+  -- Check the complete declarations before indexing witnesses. A
+  -- certificate failure must survive even if a matching trace exists.
+  let mut errors := #[]
+  unless SaveProgress.checkOrbs p saveData.bindings.clears do
+    errors := errors.push (finding "saveClear" "orb-conservation" "ERROR"
+      "cannot certify the VM orb balance, source flags and wish dependencies" none)
+  unless SaveProgress.checkAggregate p saveData.achievements do
+    errors := errors.push (finding "steamAchievement" "aggregate-conservation" "ERROR"
+      "cannot certify the VM achievement counter and complete set of contributing flags" none)
   let mut watchedCards : Std.HashSet String := {}
   let mut watchedOneFlags : Std.HashSet Nat := {}
   let mut watchedCounters : Std.HashSet Nat := {}
@@ -1166,6 +1176,6 @@ def saveBindingsFindings (p : Program) (c : Catalog) (saveData : Guide.SaveData)
   let targetRows := verifySaveTargets writes c saveData scan
   let eventRows := verifySaveEvents writes p c saveData db scan
   let clearRows := verifySaveClears writes p c saveData db scan
-  return achRows ++ targetRows ++ eventRows ++ clearRows
+  return errors ++ achRows ++ targetRows ++ eventRows ++ clearRows
 
 end Clannad.Verify
