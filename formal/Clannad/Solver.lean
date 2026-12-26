@@ -344,6 +344,7 @@ structure SuffixCompletion where
   moves : Moves
   cut : Nat
   endState : State
+  written : RegMask
   deriving Inhabited
 
 /-- Outcome of one state-only bounded forward suffix search from a single
@@ -351,6 +352,8 @@ canonical title state. VM transitions from a title root depend only on the
 starting machine state, never on prior `Moves`, so one collection can be cached
 and grafted onto every prefix sharing that title state. -/
 structure SuffixSearchReport where
+  /-- Title slots touched on any explored branch, including rejected paths. -/
+  footprint : RegMask := {}
   completions : Array SuffixCompletion := #[]
   exhausted : Bool := false
   hitExpandedLimit : Bool := false
@@ -522,7 +525,7 @@ def populateSliceCache (g : Graph) (ret : Array Nat) (cache : SliceCache)
 def prepare (g : Graph) (ret : Array Nat) (goals : Array Observation) : Array Slice :=
   (prepareChecked g ret goals).1
 private abbrev SearchNode := FastPath × Nat × Nat × Bool × Nat × List (Cursor × Nat)
-private abbrev SuffixNode := FastPath × Nat × Nat × Bool × List (Cursor × Nat)
+private abbrev SuffixNode := FastPath × Nat × Nat × Bool × List (Cursor × Nat) × RegMask
 
 @[noinline] private def pushSearchEntries (p : Program) (g : Graph) (sl : Slice)
     (path : FastPath) (stage cut root : Nat) (visits : List (Cursor × Nat))
@@ -638,13 +641,13 @@ def searchSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Obse
     if sl.distance[id]! > g.nodes.size then continue
     if let some state := path.state.enter p i then
       let next : FastPath := ⟨state, push path.moves (.enter i)⟩
-      acc := (next, stage, cut, false, visits) :: acc
+      acc := (next, stage, cut, false, visits, RegMask.empty) :: acc
   return acc
 
 @[inline] private def stepSuffixChild (p : Program) (g : Graph) (ret : Array Nat)
     (sl : Slice) (n : Node) (goal : Observation) (historySites : Std.HashSet Cursor)
     (stage cut : Nat) (visits : List (Cursor × Nat))
-    (path : FastPath) (a : Action) : Option (Nat × SuffixNode) := do
+    (written : RegMask) (path : FastPath) (a : Action) : Option (Nat × SuffixNode) := do
   let hit := path.state.matches goal a
   let state ← path.state.execute p n.pos n.ins.op a
   let next : FastPath := ⟨state, push path.moves a⟩
@@ -655,13 +658,13 @@ def searchSlices (p : Program) (g : Graph) (ret : Array Nat) (goals : Array Obse
     | .choose i => if historySites.contains n.pos then
         (n.pos, i) :: visits.filter (·.1 != n.pos) else visits
     | _ => visits
-  return (rank, (next, (if hit then stage + 1 else stage), cut', false, visits'))
+  return (rank, (next, (if hit then stage + 1 else stage), cut', false, visits', written))
 
 @[noinline] private def expandSuffixBranch (p : Program) (g : Graph) (ret : Array Nat)
     (sl : Slice) (n : Node) (goal : Observation) (historySites : Std.HashSet Cursor)
     (stage cut : Nat) (visits : List (Cursor × Nat))
-    (path : FastPath) (actions : List Action) (pending : List SuffixNode) : List SuffixNode :=
-  let children := actions.filterMap (stepSuffixChild p g ret sl n goal historySites stage cut visits path)
+    (written : RegMask) (path : FastPath) (actions : List Action) (pending : List SuffixNode) : List SuffixNode :=
+  let children := actions.filterMap (stepSuffixChild p g ret sl n goal historySites stage cut visits written path)
   (children.mergeSort (·.1 ≤ ·.1)).map (·.2) ++ pending
 
 /-- State-only forward suffix collector for a single canonical title root
@@ -674,18 +677,22 @@ def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Ar
     (historySites : Std.HashSet Cursor := {}) : SuffixSearchReport := Id.run do
   if slices.size != goals.size then
     return { missingGoal := true, goalCount := goals.size }
-  let mut pending : List SuffixNode := [(FastPath.ofPath {state := titleState} g.slots, 0, 0, true, ([] : List (Cursor × Nat)))]
+  let mut pending : List SuffixNode := [(FastPath.ofPath {state := titleState} g.slots, 0, 0, true, ([] : List (Cursor × Nat)), RegMask.empty)]
   let mut seen : Std.HashSet Key := {}
   let mut completions : Array SuffixCompletion := #[]
+  let mut footprint := (titleGuardMask p).bits
+  for goal in goals do
+    for (e,_) in goal.branch.toList ++ goal.scope.toList do
+      footprint := footprint.or (readsMask g.slots e)
   let mut expanded := 0
   let mut popped := 0
   let mut furthest := 0
   while !pending.isEmpty do
-    let (path, stage, cut, initial, visits) := pending.head!
+    let (path, stage, cut, initial, visits, written) := pending.head!
     popped := popped + 1
     if popped > (budget + 1) * 64 then
       return {
-        completions
+        footprint, completions
         exhausted := false
         hitPoppedLimit := true
         goalCount := goals.size
@@ -695,7 +702,7 @@ def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Ar
     pending := pending.tail!
     furthest := max furthest stage
     if stage == goals.size then
-      completions := completions.push ⟨path.moves, cut, path.state.toState⟩
+      completions := completions.push ⟨path.moves, cut, path.state.toState, written⟩
       continue
     if path.state.cursor.isNone then
       if initial then
@@ -721,21 +728,33 @@ def collectTitleSuffixes (p : Program) (g : Graph) (ret : Array Nat) (goals : Ar
       expanded := expanded + 1
       if expanded > budget then
         return {
-          completions
+          footprint, completions
           exhausted := false
           hitExpandedLimit := true
           goalCount := goals.size
           furthest
           expanded
         }
+    -- Every untouched global is constant across the entire search tree, so
+    -- it cannot distinguish two visited keys at the same node and stage.
+    -- Count writes too, including clears that leave no row in the result.
+    match n.ins.op with
+    | .test e _ | .set _ e => footprint := footprint.or (readsMask g.slots e)
+    | _ => pure ()
+    let mut written := written
+    if let some dst := n.ins.op.destination then
+      if dst.bank == .g then
+        let bit := g.slots.bitIndex dst
+        written := written.setBit bit
+        footprint := footprint.setBit bit
     match actions with
     | [a] =>
-      if let some (_, next) := stepSuffixChild p g ret sl n goal historySites stage cut visits path a then
+      if let some (_, next) := stepSuffixChild p g ret sl n goal historySites stage cut visits written path a then
         pending := next :: pending
     | _ =>
-      pending := expandSuffixBranch p g ret sl n goal historySites stage cut visits path actions pending
+      pending := expandSuffixBranch p g ret sl n goal historySites stage cut visits written path actions pending
   return {
-    completions
+    footprint, completions
     exhausted := true
     goalCount := goals.size
     furthest

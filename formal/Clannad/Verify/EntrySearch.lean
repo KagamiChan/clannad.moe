@@ -2,8 +2,21 @@ import Clannad.Solver
 
 namespace Clannad.Solver
 
-/-- Contexts pair an instruction vertex with its actual return addresses.
-The depth bound limits discovery when the script contains recursive calls. -/
+/-- Intern a repeated return port at its earlier activation. The analysis
+stack is a simple path of graph vertices. The VM keeps the concrete stack. -/
+private def pushPort (port : Nat) (stack : List Nat) :
+    {next : List Nat // stack.Nodup → next.Nodup} :=
+  if h : port ∈ stack then
+    ⟨stack.dropWhile (· != port), List.Nodup.sublist (List.dropWhile_sublist _)⟩
+  else
+    ⟨port :: stack, fun simple => List.nodup_cons.mpr ⟨h,simple⟩⟩
+
+private def ports (g : Graph) (stack : List Cursor) : {s : List Nat // s.Nodup} :=
+  stack.foldr (fun c acc =>
+    let next := pushPort (g.vertex c) acc.val
+    ⟨next.val, next.property acc.property⟩) ⟨[],List.nodup_nil⟩
+
+/-- Return edges include every caller of a folded activation. -/
 structure CallGraph where
   keys : Array (Nat × List Nat)
   succ : Array (List Nat)
@@ -17,6 +30,8 @@ def callGraph (p : Program) (g : Graph) : CallGraph := Id.run do
   let mut keys := starts
   let mut ids := Std.HashMap.ofList (starts.toList.enum.map fun (i,k) => (k,i))
   let mut succ := #[]
+  let mut callers : Std.HashMap (List Nat) (List Nat) := {}
+  let mut returns := #[]
   let mut i := 0
   while i < keys.size do
     let (id,stack) := keys[i]!
@@ -25,7 +40,10 @@ def callGraph (p : Program) (g : Graph) : CallGraph := Id.run do
       let next := match n.ins.op with
         | .test .. => [(n.next,stack),(n.dest,stack)]
         | .go .. | .jump .. => [(n.dest,stack)]
-        | .call .. => if stack.length < 32 then [(n.dest,n.next::stack)] else []
+        | .call .. =>
+          let callee := (pushPort n.next stack).val
+          if callee == n.next :: stack then [(n.dest,callee)]
+          else [(n.dest,callee),(n.next,stack)]
         | .ret => stack.head?.toList.map (·,stack.tail)
         | .returnmenu => []
         | _ => [(n.next,stack)]
@@ -35,8 +53,19 @@ def callGraph (p : Program) (g : Graph) : CallGraph := Id.run do
           edges := keys.size::edges
           ids := ids.insert key keys.size
           keys := keys.push key
+      -- A repeated port has an additional continuation. Intern it now
+      -- and wire it to every matching return after all callers are known.
+      if let .call .. := n.ins.op then
+        if let [continuation,callee] := edges then
+          let context := keys[callee]!.2
+          callers := callers.alter context fun old => some (continuation :: old.getD [])
+          edges := [callee]
+      if let .ret := n.ins.op then returns := returns.push i
     succ := succ.push edges.reverse
     i := i+1
+  for k in returns do
+    if let some extra := callers[keys[k]!.2]? then
+      succ := succ.modify k (· ++ extra)
   let entries := Array.range starts.size
   let mut todo := entries.toList.map (·,false)
   let mut seen := Array.mkArray keys.size false
@@ -99,6 +128,8 @@ private def phase (g : Graph) (cg : CallGraph) (goal : Observation) (later : Opt
         if edges.any (fun j => reps[j]! != first) then
           label := i+1
           mask := mask.or (readsMask table e)
+      if n.ins.op == .ret && edges.any (fun j => reps[j]! != first) then
+        label := i+1
       if label == 0 then continue
       if let some slot := n.ins.op.destination then
         let idx := table.bitIndex slot
@@ -269,10 +300,14 @@ private def heapPop? (heap : Array SearchItem) : Option (SearchItem × Array Sea
   else
     none
 
+-- Fold only the analysis stack. Recursive activations with different
+-- concrete continuations must not merge during witness construction.
+private abbrev EntryKey := Nat × Nat × List Cursor × List (Nat × Int) × List (Cursor × Nat)
+
 private structure EntryFrontier where
   pending : Array SearchItem
   nextOrder : Nat
-  seen : Std.HashSet (Nat × Nat × List (Nat × Int) × List (Cursor × Nat)) := {}
+  seen : Std.HashSet EntryKey := {}
   -- A single successor can bypass the heap, even on the last unit of fuel.
   current : Option SearchItem := none
 
@@ -286,7 +321,7 @@ private def searchChunk (p : Program) (g : Graph) (cg : CallGraph)
     (phases : Array Phase) (goals : Array Observation)
     (history : Std.HashSet Cursor) (skip : Bool) (accept : Path → Nat → Bool)
     (pending : Array SearchItem) (nextOrder : Nat)
-    (seen : Std.HashSet (Nat × Nat × List (Nat × Int) × List (Cursor × Nat)))
+    (seen : Std.HashSet EntryKey)
     (fuel : Nat) (current : Option SearchItem) (chunkLimit : Nat) : ChunkResult := Id.run do
   let mut pending := pending
   let mut nextOrder := nextOrder
@@ -344,7 +379,7 @@ private def searchChunk (p : Program) (g : Graph) (cg : CallGraph)
       curProjValid := true
       curProjMask := mask
       curProj := proj
-      let key := (i,stage,proj,visits)
+      let key := (i,stage,path.state.stack,proj,visits)
       if seen.contains key then continue
       seen := seen.insert key
     let edges := cg.succ[i]!
@@ -363,7 +398,11 @@ private def searchChunk (p : Program) (g : Graph) (cg : CallGraph)
       let branch := match n.ins.op with
         | .test e _ => if path.state.regs.eval e != 0 then 0 else 1
         | _ => 0
-      let some j := edges[branch]? | continue
+      let nextNode := if n.ins.op == .ret && edges.length > 1 then do
+          let pos ← state.cursor
+          cg.ids[(g.vertex pos, (ports g state.stack).val)]?
+        else edges[branch]?
+      let some j := nextNode | continue
       let nextStage := if hit then stage+1 else stage
       let nextSl := phases[nextStage]!
       if nextSl.reprs[j]! == 0 then continue
@@ -407,16 +446,16 @@ private def seedEntry (p : Program) (g : Graph) (cg : CallGraph) (goalsArr : Arr
     (phases : Array Phase) (titles checkpoints : Array Path) : EntryFrontier := Id.run do
   let mut pending : Array SearchItem := #[]
   let mut nextOrder := 0
-  let mut distinct : Std.HashSet (Nat × List (Nat × Int)) := {}
+  let mut distinct : Std.HashSet (Nat × List Cursor × List (Nat × Int)) := {}
   for start in checkpoints do
     let some pos := start.state.cursor | continue
     let id := g.vertex pos
-    let some i := cg.ids[(id,start.state.stack.map g.vertex)]? | continue
+    let some i := cg.ids[(id,(ports g start.state.stack).val)]? | continue
     if phases[0]!.reprs[i]! != i+1 then continue
     let path := FastPath.ofPath start g.slots
     let mask := phases[0]!.live[i]!
     let proj := if mask.isZero then [] else path.state.regs.projectMask mask
-    let key := (i,proj)
+    let key := (i,start.state.stack,proj)
     if distinct.contains key then continue
     distinct := distinct.insert key
     pending := heapPush pending ⟨goalsArr.size, phases[0]!.distance[i]!, nextOrder, i, path, 0, 0, [], true, mask, proj⟩
@@ -472,15 +511,5 @@ def newEntrySearch (p : Program) (g : Graph) (cg : CallGraph) (goals : List Obse
     | .paused frontier _ =>
       progress.set (.paused phases frontier (max spent budget))
       return none
-
-/-- Find a legal single-entry continuation through an ordered declaration.
-Each candidate is submitted to the original certificate checker. -/
-def searchEntry (p : Program) (g : Graph) (cg : CallGraph) (goals : List Observation)
-    (titles checkpoints : Array Path) (history : Std.HashSet Cursor) (skip : Bool)
-    (accept : Path → Nat → Bool) (budget := 250000) (phaseCache : PhaseCache := {})
-    (cancel : Option PlanPriority := none) :
-    IO (Option Path) := do
-  let search ← newEntrySearch p g cg goals titles checkpoints history skip accept phaseCache cancel
-  search budget
 
 end Clannad.Solver

@@ -298,6 +298,44 @@ structure SharedSuffixKey where
 
 abbrev SharedSuffixCache := Std.HashMap SharedSuffixKey SuffixSearchReport
 
+/-- One plan and history monitor, partitioned by the title registers actually
+touched during a search. Match the budget as well, including partial rounds. -/
+abbrev SuffixClasses := Std.HashMap RegMask
+  (Std.HashMap (Nat × NameMode × Store) SuffixSearchReport)
+
+private def projectInputs (table : SlotTable) (mask : RegMask) (regs : Store) :
+    {rows : Store // ∀ r, mask.testBit (table.bitIndex r) = true → rows.read r = regs.read r} :=
+  ⟨regs.filter fun row => mask.testBit (table.bitIndex row.1), by
+    intro r h
+    simp only [Store.read, Store.lookupFilter regs (fun k => mask.testBit (table.bitIndex k)) r, h, ↓reduceIte]⟩
+
+private def classKey (table : SlotTable) (mask : RegMask) (budget : Nat) (state : State) :=
+  (budget, state.names, (projectInputs table mask state.regs).val)
+
+/-- A completion is a sequence of writes followed by the untouched input rows.
+A return to title also runs promotion rules, so retain exact caching there. -/
+def collectByClass (p : Program) (graph : Graph) (ret : Array Nat)
+    (goals : Array Observation) (slices : Array Slice) (history : Std.HashSet Cursor)
+    (state : State) (budget : Nat) (classes : SuffixClasses) :
+    SuffixSearchReport × SuffixClasses := Id.run do
+  let table := graph.slots
+  if state.cursor.isNone then
+    for (mask, cases) in classes do
+      if let some report := cases[classKey table mask budget state]? then
+        let completions := report.completions.map fun comp =>
+          let inherited := fun (r : Slot) => r.bank == .g && !comp.written.testBit (table.bitIndex r)
+          let writes := comp.endState.regs.filter fun (r,_) => !inherited r
+          let regs := writes ++ state.regs.filter fun (r,_) => inherited r
+          {comp with endState := {comp.endState with regs}}
+        return ({report with completions}, classes)
+  let report := collectTitleSuffixes p graph ret goals slices state budget history
+  if state.cursor.isSome || report.completions.any (·.endState.cursor.isNone) then
+    return (report, classes)
+  let key := classKey table report.footprint budget state
+  return (report, classes.alter report.footprint fun old => some ((old.getD {}).insert key report))
+
+private abbrev PlanClasses := Std.HashMap (Array Observation × List Cursor) SuffixClasses
+
 structure Pending where
   task : Task
   plans : Option (Array PreparedPlan) := none
@@ -966,12 +1004,15 @@ private structure DiscoverState where
   edgeStarts : Std.HashMap (NameMode × Moves) (Option EdgeStart) := {}
   deferredTitles : Array (State × Path) := #[]
   sharedSuffixCache : SharedSuffixCache := {}
+  classes : PlanClasses := {}
 
 private abbrev AfterPoints := Pending × Option (Array Nat)
 
 @[noinline] private def prepareSharedSuffixes (p : Program) (graph : Graph) (ret : Array Nat)
     (sliceCache : SliceCache) (keyedStateRoots : Array (State × Path)) (postPoints : Array AfterPoints)
-    (sharedSuffixCache : SharedSuffixCache) : IO (Array AfterPoints × SharedSuffixCache) := do
+    (sharedSuffixCache : SharedSuffixCache) (classes : PlanClasses) :
+    IO (Array AfterPoints × SharedSuffixCache × PlanClasses) := do
+  let mut classes := classes
   let mut sharedSuffixCache := sharedSuffixCache
   -- Precompute unique uncached canonical suffix queries for active
   -- `titleStateOnly` tasks grouped by `(goals, historySites)` in parallel,
@@ -1003,7 +1044,9 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
   if !groupOrder.isEmpty then
     let suffixJobs ← groupOrder.mapM fun gKey =>
       let (slices, hSites, owners) := groupData[gKey]!
+      let prior := classes[gKey]?.getD {}
       IO.asTask (IO.lazyPure fun _ => Id.run do
+        let mut cases := prior
         let mut results : Array (SharedSuffixKey × SuffixSearchReport) := #[]
         let mut seen : Std.HashSet State := {}
         let mut rem := 192
@@ -1011,24 +1054,26 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
         -- still need a search for another owner in the same group.
         for (entry, planIdx) in owners do
           for (key, _) in keyedStateRoots do
-            if rem == 0 then return results
+            if rem == 0 then return (results, gKey, cases)
             if entry.searchedStates.contains key ||
                 entry.searchedPlanStates.contains (planIdx, key) || seen.contains key then continue
             if sharedSuffixCache.contains ⟨gKey.1, gKey.2, key⟩ then continue
             seen := seen.insert key
-            let report := collectTitleSuffixes p graph ret gKey.1 slices key rem hSites
+            let (report, next) := collectByClass p graph ret gKey.1 slices hSites key rem cases
+            cases := next
             if report.exhausted || rem == 192 then
               results := results.push (⟨gKey.1, gKey.2, key⟩, report)
             if report.hitExpandedLimit || report.hitPoppedLimit || report.expanded >= rem then
               rem := 0
             else
               rem := rem - report.expanded
-        return results)
+        return (results, gKey, cases))
     for job in suffixJobs do
-      let results ← IO.wait job >>= IO.ofExcept
+      let (results, gKey, cases) ← IO.wait job >>= IO.ofExcept
+      classes := classes.insert gKey cases
       for (cacheKey, report) in results do
         sharedSuffixCache := sharedSuffixCache.insert cacheKey report
-  return (readyUncovered, sharedSuffixCache)
+  return (readyUncovered, sharedSuffixCache, classes)
 
 @[noinline] private def runPointJobs (p : Program) (graph : Graph) (ret : Array Nat)
     (idx : Tags) (d : Discovery) (points : Std.HashMap Cursor (Array Checkpoint))
@@ -1117,8 +1162,8 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
     sliceCache ← populateSliceCache graph ret sliceCache plansToPrepare
   let (afterPoints, retry, postPoints, pointAdded) ←
     runPointJobs p graph ret idx partitioned points sliceCache uncovered retry frontier.limited keyedStateRoots.isEmpty
-  let (readyUncovered, sharedSuffixCache) ←
-    prepareSharedSuffixes p graph ret sliceCache keyedStateRoots postPoints st.sharedSuffixCache
+  let (readyUncovered, sharedSuffixCache, classes) ←
+    prepareSharedSuffixes p graph ret sliceCache keyedStateRoots postPoints st.sharedSuffixCache st.classes
   let mut edgeStarts := st.edgeStarts
   if readyUncovered.any (fun (e, _) => !e.task.titleStateOnly && e.task.acceptsFrom.isSome) then
     edgeStarts ← ensureEdgeStarts p frontier.parents edgeStarts roots
@@ -1143,7 +1188,7 @@ private abbrev AfterPoints := Pending × Option (Array Nat)
   let keepGoing := pointAdded || added || !deferredTitles.isEmpty || (frontier.head < frontier.queue.size)
   let nextSt : DiscoverState := {
     d := result, pending := retry, pointOffset, titleOffset, frontier, checkedSize,
-    round, dispatched, advanceNanos, solveNanos, sliceCache, edgeStarts, deferredTitles, sharedSuffixCache }
+    round, dispatched, advanceNanos, solveNanos, sliceCache, edgeStarts, deferredTitles, sharedSuffixCache, classes }
   return (nextSt, keepGoing)
 
 /-- Each round reads one snapshot. Unresolved plans keep their slices and

@@ -251,17 +251,18 @@ private def slicedHistoryTest : IO Unit := do
     throw (IO.userError "slice merged a relevant choice before its guard")
 
   let contexts := callGraph p graph
-  unless (← searchEntry p graph contexts [goal] #[{}] #[] relevant false accept).isSome do
+  let fresh := fun skip => newEntrySearch p graph contexts [goal] #[{}] #[] relevant skip accept
+  unless (← (← fresh false) 100).isSome do
     throw (IO.userError "context search lost the earlier choice at a merged state")
-  if (← searchEntry p graph contexts [goal] #[{}] #[] relevant true accept).isSome then
+  if (← (← fresh true) 100).isSome then
     throw (IO.userError "context search crossed an excluded menu")
 
   -- Stop after each expansion, including a direct successor outside the
   -- heap and the first rejected history. The limit is cumulative.
-  let resume ← newEntrySearch p graph contexts [goal] #[{}] #[] relevant false accept
+  let resume ← fresh false
   let mut found := false
   for budget in [1:7] do
-    let expected ← searchEntry p graph contexts [goal] #[{}] #[] relevant false accept budget
+    let expected ← (← fresh false) budget
     let actual ← resume budget
     unless expected.map (·.moves) == actual.map (·.moves) do
       throw (IO.userError s!"resumed search changed the witness at budget {budget}")
@@ -276,9 +277,10 @@ private def slicedHistoryTest : IO Unit := do
   -- Force reverse completion without relying on worker timing.
   let firstWon ← IO.mkRef false
   let secondWon ← IO.mkRef false
-  let runPlan := fun (i : Nat) (priority : PlanPriority) =>
-    searchEntry p graph contexts [{goal with action := some (.choose i)}] #[{}] #[] relevant false
-      (fun path _ => checkWitness p ⟨{},expand path.moves,path.state⟩) 100 {} (some priority)
+  let runPlan := fun (i : Nat) (priority : PlanPriority) => do
+    let search ← newEntrySearch p graph contexts [{goal with action := some (.choose i)}] #[{}] #[] relevant false
+      (fun path _ => checkWitness p ⟨{},expand path.moves,path.state⟩) {} (some priority)
+    search 100
   let runLater := fun flag => runPlan 1 ⟨#[firstWon],flag⟩
   let later ← IO.asTask (runLater secondWon)
   unless (← IO.wait later >>= IO.ofExcept).isSome && (← secondWon.get) && !(← firstWon.get) do
@@ -752,10 +754,61 @@ def checkTitleStatePerPlanRetirement : IO Unit := do
   unless entry2.cached title (titleKeyState p) && entry2.searchedPlanStates.isEmpty do
     throw (IO.userError "state was not promoted to searchedStates after all plans retired")
 
+/-- The same return site is active at every recursive level. A second
+caller below it must regain control after all recursive returns. -/
+private def checkReturnPorts : IO Unit := do
+  let counter : Slot := ⟨.f,0⟩
+  let root := Scene.mk 1 #[] (.flat #[
+    ⟨1,.set counter (.lit 40)⟩, ⟨2,.call 2 0⟩, ⟨3,.returnmenu⟩])
+  let helper := Scene.mk 2 #[] (.flat #[
+    ⟨1,.test (.read counter) 3⟩, ⟨2,.set counter (.bin .sub (.read counter) (.lit 1))⟩,
+    ⟨3,.call 2 0⟩, ⟨4,.ret⟩])
+  let p := Program.mk [root,helper] #[⟨1,1,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  let goal : Observation := ⟨⟨1,2⟩,some .advance,none,none,0⟩
+  let g := buildGraph p #[goal]
+  let cg := callGraph p g
+  unless cg.keys.size < 20 do throw (IO.userError "recursive activations were unrolled")
+  let search ← newEntrySearch p g cg [goal] #[{}] #[] {} false fun path _ =>
+    checkWitness p ⟨{},expand path.moves,path.state⟩
+  let some result ← search 200 | throw (IO.userError "lost the outer continuation")
+  unless result.moves == [(.advance, 165), (.enter 0, 1)] do
+    throw (IO.userError "a recursive return took a different caller's continuation")
+
+private def checkSuffixClasses : IO Unit := do
+  let guardSlot : Slot := ⟨.g,1⟩
+  let untouched : Slot := ⟨.g,2⟩
+  let erased : Slot := ⟨.g,3⟩
+  let scene := Scene.mk 1 #[] (.flat #[
+    ⟨1,.test (.read guardSlot) 3⟩, ⟨2,.set erased (.lit 0)⟩,
+    ⟨3,.set ⟨.f,0⟩ (.lit 4)⟩, ⟨4,.returnmenu⟩])
+  let p := Program.mk [scene] #[⟨1,1,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  let goal : Observation := ⟨⟨1,2⟩,some .advance,none,none,0⟩
+  let g := buildGraph p #[goal]
+  let ret := g.returnDistances
+  let slices := prepare g ret #[goal]
+  let collect := collectByClass p g ret #[goal] slices {}
+  let start : State := {regs := [(erased,5)]}
+  let (miss, cache) := collect start 10 {}
+  let enabled := {start with regs := (guardSlot,1) :: start.regs}
+  let (hit, cache) := collect enabled 10 cache
+  unless miss.completions.isEmpty && hit.completions.size == 1 do
+    throw (IO.userError "a cached miss masked a guard-changing input")
+  let changed := {enabled with regs := (untouched,7) :: enabled.regs}
+  let (shared, next) := collect changed 10 cache
+  let count := fun (cs : SuffixClasses) => cs.fold (fun n _ cases => n + cases.size) 0
+  unless count next == count cache && shared.completions.size == 1 do
+    throw (IO.userError "an untouched register split the suffix class")
+  let comp := shared.completions[0]!
+  unless replay p changed (expand comp.moves) == some comp.endState &&
+      comp.endState.regs == [(⟨.f,0⟩,4),(untouched,7),(guardSlot,1)] do
+    throw (IO.userError "rebasing lost an input row or restored a cleared register")
+
 /-- Cross-task suffix sharing via `SharedSuffixCache`: two `titleStateOnly` tasks
 with identical `(goals, historySites)` share one precomputed `SuffixSearchReport`,
 evaluate their distinct checkers accurately with `graftMoves`, and retire the state. -/
 def checkSharedSuffixCacheAcrossTasks : IO Unit := do
+  checkReturnPorts
+  checkSuffixClasses
   let code := Code.flat #[
     ⟨10, .menu ⟨.f, 0⟩ #[⟨1, some 1⟩, ⟨2, some 2⟩]⟩,
     ⟨11, .set ⟨.g, 1⟩ (.lit 1)⟩,
