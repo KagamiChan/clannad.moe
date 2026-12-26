@@ -33,7 +33,11 @@ test('verify-lean.yml trigger patterns and scope step stay in sync with classify
 
   assert.deepEqual(jobNeeds(jobs['clannad-tests-corpus-free']), new Set(['scope', 'build-proofs']))
   assert.deepEqual(jobNeeds(jobs['clannad-tests']), new Set(['scope', 'build-proofs', 'clannad-strict-gaps']))
-  assert.equal(jobs['clannad-tests']?.strategy?.matrix?.shard, undefined, 'clannad-tests must run as a single unsharded job')
+  assert.equal(
+    jobs['clannad-tests']?.strategy?.matrix?.shard,
+    undefined,
+    'clannad-tests must run as a single unsharded job',
+  )
   assert.ok(
     (jobs['clannad-tests']?.steps ?? []).some(
       (step) => step.run?.includes('--corpus-only') && !step.run?.includes('--shard'),
