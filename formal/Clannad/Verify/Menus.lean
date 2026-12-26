@@ -975,6 +975,9 @@ def menuLoopFindings (p : Program) (c : Catalog) (book : Array Guide.Section) (t
   -- menus that directLoopSites cannot see. Keep independent retry evidence below.
   let regions := KleeneLoop.MenuCycles.regions
   if regions.any (fun r => (p.findScene? r.site.scene).isSome) then
+    unless KleeneLoop.MenuCycles.globalCheck p && AutoDag.check p AutoDag.certificate do
+      rows := rows.push (finding "menuLoop" "condensation" "ERROR"
+        "VM control flow violates the global menu component order" none)
     for r in regions do
       if sectionId.isSome && !menus.any (·.cursor == r.site) then continue
       unless KleeneLoop.MenuCycles.certify p r do

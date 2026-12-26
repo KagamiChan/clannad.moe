@@ -565,7 +565,21 @@ private def automaticMutants : Test Unit := do
     (mutate 34 (.set (f 100) (.bin .add (.read (f 100)) (.lit 1)))) region)
     "accepted an unbounded write in a stuttering loop"
 
+  -- A single edit outside the local certificate returns via the exit at 36.
   let menu := Cursor.mk 1003 31
+  let excursion := mutate 36 (.go 31)
+  let here : State := { cursor := some menu }
+  let some outside := replay excursion here [.choose 0,.advance,.advance]
+    | throw "invalid excursion prefix"
+  let some back := transition excursion outside .advance | throw "invalid excursion return"
+  expect (outside.cursor == some ⟨1003,36⟩ && back.cursor == here.cursor &&
+      back.stack == here.stack) "excursion did not exit and return"
+  expect (KleeneLoop.MenuCycles.globalCheck flat && KleeneLoop.MenuCycles.certify excursion region)
+    "invalid excursion control"
+  expect (!KleeneLoop.MenuCycles.globalCheck excursion) "accepted a level-raising return"
+  let findings := Verify.menuLoopFindings excursion {} #[] {} {} none #[]
+  expect (findings.any fun row => row.id == "condensation" && row.status == "ERROR")
+    "accepted a returning excursion through an unchecked instruction"
   let start : State := { cursor := some ⟨1003,30⟩ }
   match Verify.advanceUntil program start menu with
   | .ok s => expect (s.cursor == some menu) "lost the final boundary after return"
@@ -615,6 +629,17 @@ private def counterLoop : Test Unit := do
       if sc.id == scene.id then changed else sc }
   expect (accepts 3) "rejected the original counter guard"
   expect (!(accepts 5)) "accepted a guard distinguishing overflow values"
+
+  -- The two retries share phase labels, but not their back edges.
+  let some region := KleeneLoop.MenuCycles.regions.find? (·.site == ⟨1503,420⟩)
+    | throw "missing second retry component"
+  let redirect := fun j =>
+    let changed := { scene with stream := Code.flat (scene.code.set! 452 ⟨0,.go j⟩) }
+    { program with sceneTable := program.sceneList.map fun sc =>
+      if sc.id == scene.id then changed else sc }
+  expect (KleeneLoop.MenuCycles.certify (redirect 419) region &&
+      !KleeneLoop.MenuCycles.certify (redirect 409) region)
+    "accepted a retry jumping to another region's base"
 
   -- A negative threshold allows arbitrarily many retries from zero.
   -- Replay the first forbidden return and require the production diagnostic.
