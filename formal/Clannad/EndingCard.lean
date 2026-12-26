@@ -83,13 +83,13 @@ theorem render_sound {p : Program} {code : Code} {sc : Nat} {s : State} {pc : Na
       case test e alt =>
         split at ok <;> try contradiction
         rename_i read
-        by_cases z : e.eval model = 0
-        · let u : State := {s with cursor := some ⟨sc,alt⟩}
-          have step : transition p s .advance = some u := by simp [stepEq,execute,observed_eval h read,z,u]
-          simpa [visible,op] using Presentation.showStep cur game step (ih (s := u) rfl h (by simpa [z] using ok))
-        · let u : State := {s with cursor := some ⟨sc,pc+1⟩}
-          have step : transition p s .advance = some u := by simp [stepEq,execute,observed_eval h read,z,u]
-          simpa [visible,op] using Presentation.showStep cur game step (ih (s := u) rfl h (by simpa [z] using ok))
+        let dest := if e.eval model != 0 then pc+1 else alt
+        let u : State := {s with cursor := some ⟨sc,dest⟩}
+        have step : transition p s .advance = some u := by
+          rw [stepEq]
+          simp only [execute, observed_eval h read, u, dest]
+          split <;> rfl
+        simpa [visible,op] using Presentation.showStep cur game step (ih (s := u) rfl h (by simpa [dest] using ok))
       case go target =>
         let u : State := {s with cursor := some ⟨sc,target⟩}
         simpa [visible,op] using Presentation.showStep cur game stepEq (ih (s := u) rfl h ok)

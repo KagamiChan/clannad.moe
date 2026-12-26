@@ -159,49 +159,38 @@ private theorem dispatch_sound {p : Program} {s t : State} {slot : Slot} {v : In
     (val : s.regs.read slot = v) (h : dispatchNext slot v c op = some dest)
     (step : execute p s c op a = some t) (active : t.cursor = some d) :
     d = dest ∧ t.stack = s.stack ∧ t.regs.read slot = v := by
+  have move {x : Cursor} (edge : some x = some dest) (act : some x = some d) :
+      d = dest ∧ s.stack = s.stack ∧ s.regs.read slot = v :=
+    ⟨Option.some.inj (act.symm.trans edge), rfl, val⟩
+  have reject {α : Prop} (bad : none = some dest) : α := nomatch bad
   refine execute_cases (motive := fun op _ t =>
       dispatchNext slot v c op = some dest → t.cursor = some d →
       d = dest ∧ t.stack = s.stack ∧ t.regs.read slot = v) step
-    (set := fun _ _ h _ => by simp only [dispatchNext] at h; contradiction)
+    (set := fun _ _ => reject)
     (test := fun e alt h act => by
       simp only [dispatchNext] at h
       cases spec : ReadFlow.specialize slot v e with
       | lit lit =>
-        simp only [spec, Option.pure_def, Option.some.injEq] at h
+        simp only [spec, Option.pure_def] at h
         have eqn := ReadFlow.specialize_eval val e
         rw [spec] at eqn
         simp only [Expr.eval] at eqn
         rw [← eqn] at act ⊢
-        by_cases hne : (lit != 0) = true
-        · rw [if_pos hne] at h act ⊢
-          exact ⟨(Option.some.inj act).symm.trans h, rfl, val⟩
-        · rw [if_neg hne] at h act ⊢
-          exact ⟨(Option.some.inj act).symm.trans h, rfl, val⟩
-      | read _ => simp only [spec] at h; contradiction
-      | bin _ _ _ => simp only [spec] at h; contradiction)
-    (go := fun _ h act => by
-      simp only [dispatchNext, Option.some.injEq] at h
-      exact ⟨(Option.some.inj act).symm.trans h, rfl, val⟩)
-    (jump := fun _ _ h act => by
-      simp only [dispatchNext, Option.some.injEq] at h
-      exact ⟨(Option.some.inj act).symm.trans h, rfl, val⟩)
-    (call := fun _ _ h _ => by simp only [dispatchNext] at h; contradiction)
-    (ret := fun h _ => by simp only [dispatchNext] at h; contradiction)
-    (returnmenu := fun h _ => by simp only [dispatchNext] at h; contradiction)
-    (narInterrupt := fun _ _ _ act => by simp only [title] at act; contradiction)
-    (menuInterrupt := fun _ _ _ h _ => by simp only [dispatchNext] at h; contradiction)
-    (menuChoose := fun _ _ _ _ h _ => by simp only [dispatchNext] at h; contradiction)
-    (syscom := fun _ h act => by
-      simp only [dispatchNext, Option.some.injEq] at h
-      exact ⟨(Option.some.inj act).symm.trans h, rfl, val⟩)
-    (narAdvance := fun _ h act => by
-      simp only [dispatchNext, Option.some.injEq] at h
-      exact ⟨(Option.some.inj act).symm.trans h, rfl, val⟩)
-    (event := fun _ h act => by
-      simp only [dispatchNext, Option.some.injEq] at h
-      exact ⟨(Option.some.inj act).symm.trans h, rfl, val⟩)
-    (dialog := fun _ _ h _ => by simp only [dispatchNext] at h; contradiction)
-    (nameCheck := fun _ _ _ _ _ h _ => by simp only [dispatchNext] at h; contradiction)
+        cases cond : (lit != 0) <;> rw [cond] at act h <;> exact move h act
+      | read _ | bin _ _ _ => simp only [spec] at h; contradiction)
+    (go := fun _ => move)
+    (jump := fun _ _ => move)
+    (call := fun _ _ => reject)
+    (ret := reject)
+    (returnmenu := reject)
+    (narInterrupt := fun _ _ _ act => nomatch act)
+    (menuInterrupt := fun _ _ _ => reject)
+    (menuChoose := fun _ _ _ _ => reject)
+    (syscom := fun _ => move)
+    (narAdvance := fun _ => move)
+    (event := fun _ => move)
+    (dialog := fun _ _ => reject)
+    (nameCheck := fun _ _ _ _ _ => reject)
     h active
 
 private def height := AutoDag.weight AutoDag.certificate
@@ -240,7 +229,8 @@ private theorem exits_sound {m w : Cursor} {p : Program} {s : State} {slot : Slo
   induction path generalizing c with
   | hit pos =>
     cases Option.some.inj (cur.symm.trans pos)
-    simp [exits,outside,bound] at ok
+    rw [exits, if_neg (by simp [outside,bound]), if_pos (beq_self_eq_true _)] at ok
+    contradiction
   | @step s a i act t atC diff ins step tail ih =>
     cases Option.some.inj (cur.symm.trans atC)
     unfold exits at ok
@@ -290,11 +280,16 @@ theorem excludes_sound {p m w start arm} (h : excludes p m w start arm = true) :
   cases f : p.fetch m with
   | none => simp [f] at h
   | some i =>
-    cases op : i.op <;> simp [f,op] at h
-    case menu slot opts =>
+    rw [f, Option.any_some] at h
+    split at h
+    · rename_i slot opts op
+      obtain ⟨bound, checked⟩ := Bool.and_eq_true_iff.mp h
       let next := {start with cursor := some ⟨m.scene,m.pc+1⟩, regs := start.regs.write slot arm}
-      refine ⟨next,?_,check_sound (s := next) h.2 rfl ?_ rfl⟩
-      · simp [transition,cur,f,op,execute,h.1,guard,next]
-      · simp [next,Store.read_write]
+      refine ⟨next,?_,check_sound (s := next) checked rfl ?_ rfl⟩
+      · simp only [transition, cur, f, Option.bind_eq_bind, Option.some_bind, op, execute,
+          guard, of_decide_eq_true bound, ↓reduceIte]
+        rfl
+      · exact (Store.read_write _ _ _ _).trans (if_pos rfl)
+    · contradiction
 
 end Clannad.ArmExclusion

@@ -42,25 +42,12 @@ def VisitQuery.selected (q : VisitQuery) :=
 private theorem VisitQuery.step_project {p : Program} (opts : Array Observation) (m : Choices)
     (s : State) (a : Action) :
     (project opts m).step s a = project opts (recordChoice p m s a) := by
-  cases a with
-  | advance =>
-    cases cur : s.cursor with
-    | none => simp only [step, project, recordChoice, cur]
-    | some pos =>
-      simp only [step, project, recordChoice, cur]
-      split
-      · rfl
-      · split <;> rfl
-  | interrupt => simp only [step, project, recordChoice]
-  | enter i => simp only [step, project, recordChoice, lastVisit, List.find?_nil]
-  | choose i =>
-    cases cur : s.cursor with
-    | none => simp only [step, project, recordChoice, cur]
-    | some pos =>
-      simp only [step, project, recordChoice, cur, lastVisit, List.find?_cons]
-      cases h : opts.any fun o => ({o with action := none} : Observation).matches s (.choose i) <;>
-        simp only [h, Bool.false_eq_true, ↓reduceIte]
-  | answer b => simp only [step, project, recordChoice]
+  cases a <;> cases cur : s.cursor <;>
+    simp only [step, project, recordChoice, cur, lastVisit, List.find?_nil, List.find?_cons]
+  case choose.some i _ =>
+    cases opts.any (fun o => ({o with action := none} : Observation).matches s (.choose i)) <;> rfl
+  all_goals repeat' split
+  all_goals rfl
 
 structure TrackedHistory where
   prior : VisitQuery
@@ -170,12 +157,7 @@ theorem guardFrame_sound {p g s a t update}
     simp only [GuardHistory.project, TrackedHistory.step_project (p := p),
       TrackedHistory.allowed_project]
     simp only [TrackedHistory.project, VisitQuery.project]
-    cases hg : g.matches s a
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      cases hc : (s.cursor.isNone || u.cursor.isNone)
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-      · simp only [↓reduceIte, Option.none_bind]
-    · simp only [↓reduceIte, Option.some_bind]
+    split <;> first | rfl | (split <;> rfl)
 
 /-- Replay a continuation once from a common VM state, updating each incoming
 history with the same guard event at every step. -/
@@ -209,12 +191,9 @@ theorem GuardHistory.run_sound (p g opts excluded s logs acts) :
   | cons a rest ih =>
     cases frame : guardFrame p g s a with
     | none =>
-      cases st : transition p s a with
-      | none =>
-        simp only [run, frame, fullRun, st, Option.bind_eq_bind, Option.none_bind, Option.map_none']
-      | some u =>
-        simp only [guardFrame, st, Option.bind_eq_bind, Option.some_bind, Option.pure_def] at frame
-        contradiction
+      have st : transition p s a = none := by
+        cases ht : transition p s a <;> simp [guardFrame, ht] at frame ⊢
+      simp only [run, frame, fullRun, st, Option.bind_eq_bind, Option.none_bind, Option.map_none']
     | some pair =>
       obtain ⟨t,update⟩ := pair
       have step := (guardFrame_sound frame opts excluded {} none).1
@@ -266,20 +245,16 @@ private def packedGuardRun (p : Program) (g : Observation) :=
       obtain ⟨htinv, hteq⟩ := ht
       simp only [Option.bind_eq_bind, Option.some_bind, Option.pure_def, Option.map_some', hteq]
       refine ⟨htinv, ?_⟩
-      congr 2
+      apply congrArg (fun records => some (t.toState, records))
       apply List.map_congr_left
       intro h _
       simp [Observation.matchesArr_eq g hinv a, TrackedHistory.stepArr_eq hinv, ArrState.toState]
   apply PackedReplay.runArr_eq (step := guardStep p g) (empty := fun s hs => some (s, hs))
     (last := guardStep p g) (run p g) (fun _ _ => rfl)
   · intro u records a
-    cases frame : guardFrame p g u a
-    · simp only [run, guardStep, frame, Option.bind_eq_bind, Option.none_bind, Option.map_none']
-    · simp only [run, guardStep, frame, Option.bind_eq_bind, Option.some_bind, Option.map_some']
+    cases frame : guardFrame p g u a <;> simp [run, guardStep, frame]
   · intro u records a b tail
-    cases frame : guardFrame p g u a
-    · simp only [run, guardStep, frame, Option.bind_eq_bind, Option.none_bind, Option.map_none']
-    · simp only [run, guardStep, frame, Option.bind_eq_bind, Option.some_bind, Option.map_some']
+    cases frame : guardFrame p g u a <;> simp [run, guardStep, frame]
   · intro _ _ _; rfl
   · intro as records a hinv
     have hs := hstep as records a hinv
@@ -287,10 +262,7 @@ private def packedGuardRun (p : Program) (g : Observation) :=
     | none => rw [hga] at hs; simp [hs]
     | some pair => rw [hga] at hs; simp [hs.2]
   · intro as m a hinv
-    have hs := hstep as m a hinv
-    cases hga : guardStepArr p g as m a with
-    | none => rw [hga] at hs; exact hs
-    | some pair => rw [hga] at hs; exact hs
+    cases hga : guardStepArr p g as m a <;> simpa only [hga] using hstep as m a hinv
   · intro u records pos i bound tail _
     have ne : (⟨pos.scene,pos.pc+i⟩ : Cursor) ≠ g.cursor := PackedReplay.before_ne bound
     have move := PackedReplay.advance p u (Nat.lt_of_lt_of_le bound PackedReplay.before_le)
@@ -324,14 +296,14 @@ theorem checkChoiceGuardHistory_sound (opts excluded m last chosen includesSkipp
   cases last with
   | none => rfl
   | some log =>
-    cases allow : allowsHistory excluded log <;> cases empty : opts.isEmpty <;>
-      cases visit : lastVisit opts log.current <;>
-      simp only [checkChoiceGuardHistory, GuardHistory.project, GuardVisit.supports, allow, empty,
-        visit, Option.some_bind, Option.any_some, Option.filter, Option.isSome_none,
-        Bool.not_true, Bool.not_false, Bool.and_true, Bool.and_false, Bool.false_and,
-        Bool.true_and, Bool.false_or, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-    · cases includesSkipped <;> rfl
-    · cases chosen.matches _ _ <;> rfl
+    simp only [checkChoiceGuardHistory, GuardHistory.project, Option.some_bind, Option.any_some]
+    split
+    · rename_i allowed
+      rw [allowed, Bool.true_and]
+      cases lastVisit opts log.current <;> simp [GuardVisit.supports, Option.filter] <;>
+        split <;> simp_all
+    · rename_i blocked
+      simp [blocked]
 
 private def runPacked (p : Program) :=
   PackedReplay.trackArr p (fun _ _ room => room) TrackedHistory.stepArr
