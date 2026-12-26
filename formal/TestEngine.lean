@@ -1034,7 +1034,9 @@ private def routeEntryTests (c : Verify.Catalog) (book : Array Guide.Section) : 
     else n}
   expect (error program c flipped "apr18_0410") "empty corpus accepted a route-excluding answer"
   let missing := {c with goals := c.goals.erase "kotomi_0950"}
-  expect (error program missing ch id) "empty corpus accepted a missing route target"
+  expect ((rows program missing #[ch]).any fun row =>
+      row.id == s!"{id}:enter:kotomi" && row.status == "EVIDENCE_GAP")
+    "missing route target mapping must remain an evidence gap"
   let pos := c.goals[id]![0]!.cursor
   let broken := {program with sceneTable := program.sceneList.map fun sc =>
     if sc.id != pos.scene then sc else

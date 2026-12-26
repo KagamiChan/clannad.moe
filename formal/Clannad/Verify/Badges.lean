@@ -360,14 +360,12 @@ def exitExclusionFindings (p : Program) (g : Solver.Graph) (c : Catalog)
   return rows
 
 /-- Check for a kernel-proved same-run exclusion contradicting an `enter` badge
-when no witness has proved it. Only an independent impossibility proof (missing
-target mapping or `RouteExclusion.certifyExits`) emits `ERROR`; an unwitnessed
-badge without an exclusion proof remains an `EVIDENCE_GAP`. -/
+when no witness has proved it. Only an independent VM impossibility proof
+(`RouteExclusion.certifyExits`) emits `ERROR`; an unwitnessed badge without
+an exclusion proof (including an unmapped target) remains an `EVIDENCE_GAP`. -/
 private def enterContradicted (p : Program) (g : Solver.Graph) (c : Catalog)
     (id route : String) : Bool :=
-  let targets := routeTargets route
-  targets.all (fun t => (sitesFor c t).isEmpty) ||
-    RouteExclusion.certifyExits p g c [id] targets (exitSlice route)
+  RouteExclusion.certifyExits p g c [id] (routeTargets route) (exitSlice route)
 
 /-- Production passes `(p, graph, catalog)` to reject provably unreachable
 `enter` badges even without a corpus. The two-argument form is the replay-only
