@@ -459,7 +459,7 @@ open Verify.EventNecessity (eval eval_sound)
 until the next observation. An unknown write kills just its destination. -/
 private def update (vs : Store) (op : Op) (a : Action) :=
   match op,a with
-  | .set k e,_ => put vs k (if (vs.lookup k).isSome || vs.length < 5 then eval vs.lookup e else none)
+  | .set k e,_ => put vs k (if (vs.lookup k).isSome || vs.length < 12 then eval vs.lookup e else none)
   | .menu k _,.choose i => put vs k (some i)
   | .dialog k,_ | .nameCheck k ..,_ => put vs k none
   | _,_ => vs
@@ -510,15 +510,20 @@ private def scopeAt (src : Option String) (xs : List CardSite) : Fact :=
     (x.site.scope matches some (.bin .eq (.read _) (.lit _),_))
   (label.orElse fun _ => xs.head?).bind (·.site.scope)
 
+/-- A card can ask about a later test than the one at its cursor.
+Split the displayed predicate when the current VM test cannot decide it. -/
+private def splitBranch (q br : Fact) := if (fixed q br).isSome then q else none
+
 private def views (src : Option String) (q known : Fact) (idx : CardIndex) (c : Cursor) (a : Action) :=
   if fixed known q == some false then [] else
   match idx[c]? with
   | none => [(known,[])]
   | some xs =>
     let gs := alternatives known (scopeAt src xs.toList)
+    let br := xs.toList.findSome? (·.site.branch)
     gs.flatMap fun g =>
-      (alternatives q (xs.toList.findSome? (·.site.branch))).flatMap fun b =>
-        (masks b g a xs.toList).map fun hits => (g,groupHits hits)
+      (alternatives (splitBranch q br) br).flatMap fun b =>
+        (masks b g a xs.toList).map fun hits => (g.orElse fun _ => b,groupHits hits)
 
 private theorem view_mem {src : Option String} {idx : CardIndex} {c : Cursor} {s : State} (m : Choices) {a : Action}
     (ok : small idx c) (pos : s.cursor = some c) (live : a ≠ .interrupt)
@@ -536,8 +541,12 @@ private theorem view_mem {src : Option String} {idx : CardIndex} {c : Cursor} {s
     simp only [small,hc,Option.getD,Bool.and_eq_true,List.all_eq_true,beq_iff_eq] at ok
     simp only [views,hc,Option.getD,beq_iff_eq,compat,↓reduceIte]
     obtain ⟨g,mem,gate⟩ := alternatives_mem scope (scopeAt src xs.toList)
-    refine ⟨g,List.mem_flatMap.mpr ⟨g,mem,?_⟩,gate⟩
-    obtain ⟨b,hb,valid⟩ := alternatives_mem bound (xs.toList.findSome? (·.site.branch))
+    let br := xs.toList.findSome? (·.site.branch)
+    have hbnd : Holds s (splitBranch q br) := by
+      unfold splitBranch
+      split <;> first | exact bound | simp [Holds]
+    obtain ⟨b,hb,valid⟩ := alternatives_mem hbnd br
+    refine ⟨g.orElse (fun _ => b),List.mem_flatMap.mpr ⟨g,mem,?_⟩,by cases g <;> first | exact valid | exact gate⟩
     refine List.mem_flatMap.mpr ⟨b,hb,?_⟩
     exact List.mem_map.mpr ⟨_,masks_mem xs.toList s m a live pos ok.2 valid gate,by simp [layers,pos,hc,groupHits]; rfl⟩
 
@@ -582,7 +591,7 @@ private def needed (c : Cursor) (k : Slot) :=
   if c == ⟨1517,74⟩ then [136,145,146].contains k.index else k.index != 1089
 
 -- Keep route selectors across long intervals even after widening.
-private def selector (k : Slot) := [11,410,838,839].contains k.index
+private def selector (k : Slot) := [9,11,213,410,610,636,838,839].contains k.index
 
 private def wideStore (vs : Store) := vs.filter (selector ·.1)
 
@@ -601,7 +610,7 @@ private theorem retain_ok {vs s c} (h : Agree vs s) : Agree (retain c vs) s := b
   split at hv <;> first | contradiction | exact h _ _ hv
 
 private def display {p idx} (tab : Index p idx) (src : Option String) (q known : Fact)
-    (vs : Store) (c : Cursor) (a : Action) (top : Option Cursor) : List ((Fact × Store) × List (List String)) :=
+    (vs : Store) (c : Cursor) (a : Action) (top : List Cursor) : List ((Fact × Store) × List (List String)) :=
   if !compatible vs q then [] else
   match tab.get? c with
   | none => ((views src q known idx c a).filter fun r => compatible vs r.1).map fun (g,ls) => ((g,vs),ls)
@@ -621,7 +630,7 @@ def Admitted {p idx} (tab : Index p idx) (s : State) (m : Choices) :=
   (∀ c, tab.get? c = none) ∨ Prefix p s m
 
 private theorem display_mem {p idx} {tab : Index p idx} {src c s a m q known vs top}
-    (caller : src.isSome → (tab.get? c).isSome → top = s.stack.head?)
+    (caller : src.isSome → (tab.get? c).isSome → top = s.stack.take 2)
     (pre : Admitted tab s m) (ok : allowed tab c) (pos : s.cursor = some c)
     (live : a ≠ .interrupt) (bound : Holds s q) (scope : Holds s known) (reg : Agree vs s.regs) :
     ∃ g r, ((g,r),layers idx s a m) ∈ display tab src q known vs c a top ∧ Holds s g ∧ Agree r s.regs := by
@@ -653,7 +662,7 @@ private def scan (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p
   let mut ids := []
   let mut fs := []
   for (a,d) in moves cs.val f i.op do
-    for ((g,r),ls) in display tab src (fact p f.pc d) z.2.1 z.2.2 f.pc a f.stack.head? do
+    for ((g,r),ls) in display tab src (fact p f.pc d) z.2.1 z.2.2 f.pc a f.stack do
       ids := (match src with
         | some x => after x ls
         | none => ls.head?.getD []) ++ ids
@@ -666,7 +675,7 @@ private def closed (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index
   let f := z.1
   allowed tab f.pc && (p.fetch f.pc).all fun i =>
     (moves cs.val f i.op).all fun (a,d) =>
-      (display tab src (fact p f.pc d) z.2.1 z.2.2 f.pc a f.stack.head?).all fun ((g,r),ls) =>
+      (display tab src (fact p f.pc d) z.2.1 z.2.2 f.pc a f.stack).all fun ((g,r),ls) =>
         let more := d.all (fun next => fs.contains (next,carry i.op g,update r i.op a) ||
           fs.contains (next,carry i.op g,wideStore (update r i.op a)))
         match src with
@@ -753,11 +762,21 @@ def cone (p : Program) (cs : Returns p) (idx : CardIndex) (g : Solver.Graph) : C
       exact checkCone_sound h run hit (cold stack pos 4 no)⟩
   else ⟨fun _ => true,by intros; rfl⟩
 
-/-- Correlate projected source histories with their actual return site.
-The unprojected root still accepts an arbitrary stack suffix. -/
+theorem stackPrefix_sound {cs c xs} (h : StackOK cs (some c) xs) (n : Nat) :
+    xs.take n ∈ stacks cs n c.scene := by
+  induction n generalizing xs c with
+  | zero => simp [stacks]
+  | succ n ih =>
+    cases xs with
+    | nil => simp [stacks]
+    | cons d ds =>
+      exact List.mem_cons_of_mem _ (List.mem_flatMap.mpr ⟨d,h.1,List.mem_map.mpr ⟨_,ih h.2,rfl⟩⟩)
+
+/-- A shared submenu can return through another shared helper. Enumerate
+two frames at projected sources, leaving the deeper suffix arbitrary. -/
 private def rootsAt {p idx} (cs : Returns p) (tab : Index p idx) (c : Cursor) : List Point :=
-  ({pc := c},none,[]) :: (if (tab.get? c).isSome then
-    (cs.val[c.scene]?.getD []).map fun d => ({pc := c,stack := [d]},none,[]) else [])
+  let callers := if (tab.get? c).isSome then stacks cs.val 2 c.scene else [[]]
+  callers.map fun stack => ({pc := c,stack},none,[])
 
 private def check (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx) (cone : Cone p cs idx) (x : String) (c : Cursor) (ds : List String) (fs : Table) :=
   (rootsAt cs tab c).all (closed p cs idx tab ds fs (some x)) &&
@@ -796,7 +815,7 @@ def frontier (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx
   return (ds,fs.isEmpty)
 
 private theorem step_closed {p cs idx tab ds fs src z} {s t : State} {a : Action}
-    (caller : src.isSome → (tab.get? z.1.pc).isSome → z.1.stack.head? = s.stack.head?)
+    (caller : src.isSome → (tab.get? z.1.pc).isSome → z.1.stack = s.stack.take 2)
     (ok : closed p cs idx tab ds fs src z) (m : Choices) (pre : Admitted tab s m) (model : Point.matchesState z s)
     (stack : StackOK cs.val s.cursor s.stack)
     (live : a ≠ .interrupt) (step : transition p s a = some t) :
@@ -900,18 +919,16 @@ theorem frontier_sound {p cs idx tab cone x c ds immediate} {s t : State} {m : C
   have stack := reach.invariant (P := fun u => StackOK cs.val u.cursor u.stack)
     (fun _ _ => stack_step cs) (by change StackOK cs.val initial.cursor initial.stack; rw [empty]; cases initial.cursor <;> trivial)
   have start : ∃ z ∈ rootsAt cs tab c, Point.matchesState z s ∧
-      ((tab.get? z.1.pc).isSome → z.1.stack.head? = s.stack.head?) := by
+      ((tab.get? z.1.pc).isSome → z.1.stack = s.stack.take 2) := by
     by_cases h : (tab.get? c).isSome
-    · cases e : s.stack with
-      | nil => exact ⟨({pc := c},none,[]),by simp [rootsAt],by simp [Point.matchesState,Frame.models,pos,e,Holds,Agree]⟩
-      | cons d ds =>
-        change StackOK cs.val s.cursor s.stack at stack
-        rw [pos,e] at stack
-        refine ⟨({pc := c,stack := [d]},none,[]),?_,?_⟩
-        · simp only [rootsAt,h,if_true,List.mem_cons]
-          exact .inr (List.mem_map.mpr ⟨d,stack.1,rfl⟩)
-        · simp [Point.matchesState,Frame.models,pos,e,Holds,Agree]
-    exact ⟨({pc := c},none,[]),by simp [rootsAt],by simp [Point.matchesState,Frame.models,pos,h,Holds,Agree]⟩
+    · change StackOK cs.val s.cursor s.stack at stack
+      rw [pos] at stack
+      refine ⟨({pc := c,stack := s.stack.take 2},none,[]),?_,?_⟩
+      · simp only [rootsAt,h,if_true]
+        exact List.mem_map.mpr ⟨_,stackPrefix_sound stack 2,rfl⟩
+      · exact ⟨⟨⟨pos,⟨s.stack.drop 2,(List.take_append_drop 2 s.stack).symm⟩,by simp⟩,
+          by simp [Holds],by simp [Agree]⟩,fun _ => rfl⟩
+    exact ⟨({pc := c},none,[]),by simp [rootsAt,h],by simp [Point.matchesState,Frame.models,pos,h,Holds,Agree]⟩
   obtain ⟨z,hz,root,top⟩ := start
   cases acts with
   | nil => contradiction
