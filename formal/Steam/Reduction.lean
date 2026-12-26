@@ -231,11 +231,16 @@ private def Ranks.rank (r : Ranks) (q : Key) : Nat × Nat :=
 including prepaid return frames. Reject any non-descending dependency. -/
 private def solve (ranks : Ranks) (q : Key) :
     StateM (Memo p rows post) (Result p rows post q) := do
-  if let some r := (← get).states.get? q then return r
+  -- Cache decisions. A deterministic prefix has just one continuation.
+  let decision := match (p.program.fetch q.1).map Instr.op with
+    | some (.menu ..) | some (.test ..) => true
+    | _ => false
+  if decision then
+    if let some r := (← get).states.get? q then return r
   let r ← calculate p rows post (fun k =>
     if _h : Prod.Lex (· < ·) (· < ·) (ranks.rank k) (ranks.rank q) then solve ranks k
     else pure Formula.reject) q
-  modify fun m => {m with states := m.states.insert q r}
+  if decision then modify fun m => {m with states := m.states.insert q r}
   return r
 termination_by ranks.rank q
 decreasing_by exact _h

@@ -255,31 +255,43 @@ def parents (rows : Array Row) : Parents := Id.run do
       back := back.modify child (·.push (i,j))
   return back
 
+-- Each intermediate array is the result of a legal sequence of relaxations.
+-- Erase that sequence instead of allocating it and replaying every update.
+private abbrev ReachableMasks (rows : Array Row) (goal : String) (l : Lanes) :=
+  { a : Array Nat // ∃ order, replayMasks rows goal l order = a }
+
+private def update {rows goal l} (a : ReachableMasks rows goal l) (e : Nat × Nat) :
+    ReachableMasks rows goal l :=
+  ⟨relax rows l a.val e, by
+    obtain ⟨order, eq⟩ := a.property
+    refine ⟨order.push e, ?_⟩
+    simp only [← eq, replayMasks, ← Array.foldl_toList, Array.push_toList,
+      List.foldl_append, List.foldl_cons, List.foldl_nil]⟩
+
 private def schedule (rows : Array Row) (back : Parents) (goal : String) (l : Lanes) :
-    Array (Nat × Nat) := Id.run do
-  let mut a := seed rows goal l
+    ReachableMasks rows goal l := Id.run do
+  let mut a : ReachableMasks rows goal l := ⟨seed rows goal l, ⟨#[],rfl⟩⟩
   let mut todo := #[]
-  for h : i in [:a.size] do
-    if a[i] != 0 then todo := todo.push i
-  let mut order := #[]
+  for h : i in [:a.val.size] do
+    if a.val[i] != 0 then todo := todo.push i
   let mut head := 0
   while head < todo.size do
     let child := todo[head]!
     head := head + 1
     for e in back[child]?.getD #[] do
-      let old := bits a e.1
-      a := relax rows l a e
-      if bits a e.1 != old then
-        order := order.push e
+      let old := bits a.val e.1
+      if (old ||| bits a.val child) == old then continue
+      a := update a e
+      if bits a.val e.1 != old then
         todo := todo.push e.1
-  return order
+  return a
 
 /-- One certified result for all picks at a fixed exit. A missing path to
 the exit rejects the batch even if all avoidance bits are clear. -/
 def batch (rows : Array Row) (back : Parents) (start : Nat) (goal : String)
     (labels mandatory : Array Pick) : Bool :=
   let l := lanes labels
-  let a := replayMasks rows goal l (schedule rows back goal l)
+  let a := (schedule rows back goal l).val
   let atRoot := bits a start
   closed rows goal l a && atRoot.testBit 0 &&
     labels.all fun p => l.lane p != 0 && atRoot.testBit (l.lane p) != mandatory.contains p
@@ -290,7 +302,8 @@ theorem batch_sound {rows back start goal labels mandatory}
       (mandatory.contains p = false ↔ Avoids rows goal p start) := by
   simp only [batch, Bool.and_eq_true, Array.all_eq_true_iff_forall_mem, bne_iff_ne] at ok
   let l := lanes labels
-  let order := schedule rows back goal l
+  obtain ⟨order,eq⟩ := (schedule rows back goal l).property
+  rw [← eq] at ok
   refine ⟨(meet_paths l.ordinary order ok.1.1 start).mp ok.1.2, ?_⟩
   intro p hp
   obtain ⟨present,eq⟩ := ok.2 p hp

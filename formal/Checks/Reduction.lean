@@ -51,3 +51,17 @@ private def guardedMenu (initial expected : Nat) :=
 #guard guardedMenu 7 7
 #guard !guardedMenu 6 7
 #guard !guardedMenu 7 8
+
+-- Both the digest and the support bit collide. The two tests must still
+-- refer to different registers when rewritten through the same cache.
+private def collision : Bool := Id.run do
+  let test := fun k => Reduction.Formula.fork 0 (some (.read (slot k))) (.lit true) (.lit false)
+  let (a, cache) := (Reduction.Formula.rewrite (slot 1) (.lit 1) (test 1)).run {}
+  let b := (Reduction.Formula.rewrite (slot 1) (.lit 1) (test 63)).run' cache
+  return a.val.eval [] && !b.val.eval [] && b.val.eval [(slot 63,1)]
+
+#guard collision
+
+-- Projected zeros have to discharge the obligation even when no later
+-- substitution touches the eliminated register.
+#guard Reduction.Formula.project (fun _ => false) (Reduction.flag 9 0) == .lit true
