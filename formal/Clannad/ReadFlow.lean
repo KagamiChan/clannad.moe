@@ -102,48 +102,28 @@ inductive Exposed (f : Cursor → Flow Cursor) : List Cursor → Prop where
 theorem no_exposure {f tab} {stk : List Cursor} (closed : ∀ c, within (effect tab (f c)) (tab c))
     (initial : safeStack tab stk) : ¬ Exposed f stk := by
   have bound {c op} (atPC : f c = op) : within (effect tab op) (tab c) := atPC ▸ closed c
+  -- Safety pulls back along the componentwise may-effect order.
+  have safe {c : Cursor} {stk : List Cursor} {a : Summary}
+      (h : within a (tab c)) (hs : safeStack tab (c :: stk)) :
+      a.hazard = false ∧ (a.returns → safeStack tab stk) :=
+    ⟨Bool.eq_false_iff.mpr (fun bad => Bool.noConfusion ((h.1 bad).symm.trans hs.1)),
+     fun ret => hs.2 (h.2 ret)⟩
   intro path
   induction path with
-  | hazard src =>
-    have h := (bound src).1 rfl
-    exact Bool.noConfusion (h.symm.trans initial.1)
-  | ret src _ ih =>
-    apply ih (initial.2 _)
-    exact (bound src).2 rfl
-  | @go c a stk src _ ih =>
-    have h := bound src
-    simp only [effect] at h
-    apply ih ⟨?_,fun ret => initial.2 (h.2 ret)⟩
-    cases bad : (tab a).hazard
-    · rfl
-    · exact Bool.noConfusion ((h.1 bad).symm.trans initial.1)
-  | @left c a b stk src _ ih =>
-    have h := bound src
-    simp only [effect] at h
-    apply ih ⟨?_,fun r => initial.2 (h.2 (by simp only [r, Bool.true_or]))⟩
-    cases bad : (tab a).hazard
-    · rfl
-    · exact Bool.noConfusion ((h.1 (by simp only [bad, Bool.true_or])).symm.trans initial.1)
-  | @right c a b stk src _ ih =>
-    have h := bound src
-    simp only [effect] at h
-    apply ih ⟨?_,fun r => initial.2 (h.2 (by simp only [r, Bool.or_true]))⟩
-    cases bad : (tab b).hazard
-    · rfl
-    · exact Bool.noConfusion ((h.1 (by simp only [bad, Bool.or_true])).symm.trans initial.1)
-  | @call c a b stk src _ ih =>
-    have h := bound src
-    simp only [effect] at h
-    apply ih
-    constructor
-    · cases bad : (tab a).hazard
-      · rfl
-      · exact Bool.noConfusion ((h.1 (by simp only [bad, Bool.true_or])).symm.trans initial.1)
-    · intro r
-      refine ⟨?_, fun t => initial.2 (h.2 (by simp only [r, t, Bool.and_self]))⟩
-      cases bad : (tab b).hazard
-      · rfl
-      · exact Bool.noConfusion ((h.1 (by simp only [r, bad, Bool.and_self, Bool.or_true])).symm.trans initial.1)
+  | hazard src => exact Bool.noConfusion (safe (bound src) initial).1
+  | ret src _ ih => exact ih ((safe (bound src) initial).2 rfl)
+  | go src _ ih => exact ih (safe (bound src) initial)
+  | left src _ ih =>
+    have h := safe (bound src) initial
+    exact ih ⟨(Bool.or_eq_false_iff.mp h.1).1, fun r => h.2 (Bool.or_eq_true_iff.mpr (.inl r))⟩
+  | right src _ ih =>
+    have h := safe (bound src) initial
+    exact ih ⟨(Bool.or_eq_false_iff.mp h.1).2, fun r => h.2 (Bool.or_eq_true_iff.mpr (.inr r))⟩
+  | call src _ ih =>
+    have h := safe (bound src) initial
+    have hz := Bool.or_eq_false_iff.mp h.1
+    refine ih ⟨hz.1, fun r => ⟨?_, fun t => h.2 (Bool.and_eq_true_iff.mpr ⟨r,t⟩)⟩⟩
+    simpa only [r, Bool.true_and] using hz.2
 
 def limit : Code → Nat
   | .flat xs => xs.size

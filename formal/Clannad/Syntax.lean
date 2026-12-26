@@ -94,155 +94,31 @@ def Code.isDense : Code → Bool
   | .narration _ _ _ => true
   | .branch split l r => l.isDense && l.extent == split && r.isDense
 
-private def Code.pushNarration (lines serials count : Nat) (acc : Array Instr) : Array Instr :=
-  let rec go (i : Nat) (a : Array Instr) : Array Instr :=
-    if i < count then
-      go (i + 1) (a.push ⟨(lines >>> (32 * i)) % 2 ^ 32, .nar (some ((serials >>> (32 * i)) % 2 ^ 32))⟩)
-    else a
-  termination_by count - i
-  go 0 acc
-
-private theorem Code.pushNarration_go_size (lines serials count i : Nat) (a : Array Instr) (hi : i ≤ count) :
-    (Code.pushNarration.go lines serials count i a).size = a.size + (count - i) := by
-  unfold Code.pushNarration.go
-  split
-  · rename_i hlt
-    rw [Code.pushNarration_go_size lines serials count (i + 1) _ (by omega), Array.size_push]
-    omega
-  · omega
-termination_by count - i
-
-private theorem Code.pushNarration_go_getElem? (lines serials count i : Nat) (a : Array Instr)
-    (hi : i ≤ count) (k : Nat) :
-    (Code.pushNarration.go lines serials count i a)[k]? =
-      if k < a.size then a[k]?
-      else if k - a.size < count - i then
-        let idx := i + (k - a.size)
-        some ⟨(lines >>> (32 * idx)) % 2 ^ 32, .nar (some ((serials >>> (32 * idx)) % 2 ^ 32))⟩
-      else none := by
-  unfold Code.pushNarration.go
-  split
-  · rename_i hlt
-    rw [Code.pushNarration_go_getElem? lines serials count (i + 1) _ (by omega) k, Array.size_push]
-    by_cases hk : k < a.size
-    · have hk1 : k < a.size + 1 := by omega
-      have hne : k ≠ a.size := by omega
-      simp only [hk, hk1, ↓reduceIte, Array.getElem?_push, hne]
-    · by_cases hkeq : k = a.size
-      · subst hkeq
-        have hk1 : a.size < a.size + 1 := by omega
-        have hzero : 0 < count - i := by omega
-        simp only [hk, hk1, hzero, ↓reduceIte, Array.getElem?_push, Nat.lt_irrefl,
-          Nat.sub_self, Nat.add_zero]
-      · have hk1 : ¬ (k < a.size + 1) := by omega
-        have hsub : k - (a.size + 1) < count - (i + 1) ↔ k - a.size < count - i := by omega
-        have hidx : i + 1 + (k - (a.size + 1)) = i + (k - a.size) := by omega
-        simp only [hk, hk1, ↓reduceIte, hsub, hidx]
-  · have hge : count - i = 0 := by omega
-    by_cases hk : k < a.size
-    · simp only [hk, ↓reduceIte]
-    · simp only [hk, hge, Nat.not_lt_zero, ↓reduceIte]
-      exact Array.getElem?_eq_none (by omega)
-termination_by count - i
+-- Both dense columns append a generated block directly to the existing
+-- array. The prefix law reduces their lookup proofs to Array.ofFn.
+private theorem append_ofFn {α : Type} {n : Nat} (f : Fin n → α) (a : Array α) :
+    Array.ofFn.go f 0 a = a ++ Array.ofFn f := by
+  let rec go (i : Nat) (b : Array α) :
+      Array.ofFn.go f i (a ++ b) = a ++ Array.ofFn.go f i b := by
+    unfold Array.ofFn.go
+    split
+    · rw [show ∀ x, (a ++ b).push x = a ++ b.push x by
+        intro x; apply Array.toList_inj.mp; simp [List.append_assoc]]
+      exact go (i+1) _
+    · rfl
+  termination_by n - i
+  simpa only [Array.ofFn, Array.mkEmpty_eq, Array.append_empty] using go 0 #[]
 
 def Code.collectFlat (acc : Array Instr) : Code → Array Instr
   | .flat rows => acc ++ rows
-  | .narration count lines serials => Code.pushNarration lines serials count acc
+  | .narration count lines serials =>
+    Array.ofFn.go (fun i : Fin count =>
+      ⟨(lines >>> (32*i.val)) % 2^32, .nar (some ((serials >>> (32*i.val)) % 2^32))⟩) 0 acc
   | .branch _ l r => r.collectFlat (l.collectFlat acc)
-
-private theorem Code.collectFlat_size (code : Code) (hd : code.isDense = true) (acc : Array Instr) :
-    (code.collectFlat acc).size = acc.size + code.extent := by
-  induction code generalizing acc with
-  | flat rows => simp [Code.collectFlat, Code.extent, Array.size_append]
-  | narration count lines serials =>
-    simpa [Code.collectFlat, Code.pushNarration, Code.extent] using
-      Code.pushNarration_go_size lines serials count 0 acc (Nat.zero_le _)
-  | branch split l r il ir =>
-    simp only [Code.isDense, Bool.and_eq_true, beq_iff_eq] at hd
-    obtain ⟨⟨hl, hsp⟩, hr⟩ := hd
-    simp only [Code.collectFlat, Code.extent]
-    rw [ir hr, il hl, hsp, Nat.add_assoc]
-
-private theorem Code.collectFlat_getElem? (code : Code) (hd : code.isDense = true)
-    (acc : Array Instr) (k : Nat) :
-    (code.collectFlat acc)[k]? =
-      if k < acc.size then acc[k]? else code.fetch (k - acc.size) := by
-  induction code generalizing acc k with
-  | flat rows =>
-    simp only [Code.collectFlat, Code.fetch, Array.getElem?_append]
-  | narration count lines serials =>
-    have h := Code.pushNarration_go_getElem? lines serials count 0 acc (Nat.zero_le _) k
-    simpa [Code.collectFlat, Code.pushNarration, Code.fetch] using h
-  | branch split l r il ir =>
-    simp only [Code.isDense, Bool.and_eq_true, beq_iff_eq] at hd
-    obtain ⟨⟨hl, hsp⟩, hr⟩ := hd
-    simp only [Code.collectFlat]
-    rw [ir hr, Code.collectFlat_size l hl acc, hsp]
-    by_cases hk : k < acc.size
-    · have hk2 : k < acc.size + split := by omega
-      rw [if_pos hk2, il hl, if_pos hk, if_pos hk]
-    · rw [if_neg hk]
-      simp only [Code.fetch]
-      by_cases hlt : k - acc.size < split
-      · have hk2 : k < acc.size + split := by omega
-        rw [if_pos hk2, if_pos hlt, il hl, if_neg hk]
-      · have hk2 : ¬ (k < acc.size + split) := by omega
-        rw [if_neg hk2, if_neg hlt]
-        congr 1
-        omega
-
-theorem Code.collectFlat_fetch_eq (code : Code) (hd : code.isDense = true) (pc : Nat) :
-    (code.collectFlat #[])[pc]? = code.fetch pc := by
-  rw [Code.collectFlat_getElem? code hd #[] pc]
-  simp
-
-private def Code.pushNarCounts (count : Nat) (acc : Array Nat) : Array Nat :=
-  let rec go (i : Nat) (a : Array Nat) : Array Nat :=
-    if i < count then go (i + 1) (a.push (count - i)) else a
-  termination_by count - i
-  go 0 acc
-
-private theorem Code.pushNarCounts_go_size (count i : Nat) (a : Array Nat) (hi : i ≤ count) :
-    (Code.pushNarCounts.go count i a).size = a.size + (count - i) := by
-  unfold Code.pushNarCounts.go
-  split
-  · rw [Code.pushNarCounts_go_size count (i + 1) _ (by omega), Array.size_push]
-    omega
-  · omega
-termination_by count - i
-
-private theorem Code.pushNarCounts_go_getElem? (count i : Nat) (a : Array Nat) (hi : i ≤ count) (k : Nat) :
-    (Code.pushNarCounts.go count i a)[k]? =
-      if k < a.size then a[k]?
-      else if k - a.size < count - i then some (count - (i + (k - a.size)))
-      else none := by
-  unfold Code.pushNarCounts.go
-  split
-  · rw [Code.pushNarCounts_go_getElem? count (i + 1) _ (by omega) k, Array.size_push]
-    by_cases hk : k < a.size
-    · have hk1 : k < a.size + 1 := by omega
-      have hne : k ≠ a.size := by omega
-      simp only [hk, hk1, ↓reduceIte, Array.getElem?_push, hne]
-    · by_cases hkeq : k = a.size
-      · subst hkeq
-        have hk1 : a.size < a.size + 1 := by omega
-        have hzero : 0 < count - i := by omega
-        simp only [hk, hk1, hzero, ↓reduceIte, Array.getElem?_push, Nat.lt_irrefl,
-          Nat.sub_self, Nat.add_zero]
-      · have hk1 : ¬ (k < a.size + 1) := by omega
-        have hsub : k - (a.size + 1) < count - (i + 1) ↔ k - a.size < count - i := by omega
-        have hidx : i + 1 + (k - (a.size + 1)) = i + (k - a.size) := by omega
-        simp only [hk, hk1, ↓reduceIte, hsub, hidx]
-  · have hge : count - i = 0 := by omega
-    by_cases hk : k < a.size
-    · simp only [hk, ↓reduceIte]
-    · simp only [hk, hge, Nat.not_lt_zero, ↓reduceIte]
-      exact Array.getElem?_eq_none (by omega)
-termination_by count - i
 
 def Code.collectNarrations (acc : Array Nat) : Code → Array Nat
   | .flat rows => acc ++ Array.mkArray rows.size 0
-  | .narration count _ _ => Code.pushNarCounts count acc
+  | .narration count _ _ => Array.ofFn.go (fun i : Fin count => count - i.val) 0 acc
   | .branch _ l r => r.collectNarrations (l.collectNarrations acc)
 
 private theorem Code.narrations_le_extent (code : Code) (pc : Nat) :
@@ -256,63 +132,66 @@ private theorem Code.narrations_le_extent (code : Code) (pc : Nat) :
     · omega
     · have := ir (pc - split); omega
 
-private theorem Code.collectNarrations_size (code : Code) (hd : code.isDense = true) (acc : Array Nat) :
-    (code.collectNarrations acc).size = acc.size + code.extent := by
-  induction code generalizing acc with
-  | flat rows => simp [Code.collectNarrations, Code.extent, Array.size_append, Array.size_mkArray]
-  | narration count _ _ =>
-    simpa [Code.collectNarrations, Code.pushNarCounts, Code.extent] using
-      Code.pushNarCounts_go_size count 0 acc (Nat.zero_le _)
-  | branch split l r il ir =>
-    simp only [Code.isDense, Bool.and_eq_true, beq_iff_eq] at hd
-    obtain ⟨⟨hl, hsp⟩, hr⟩ := hd
-    simp only [Code.collectNarrations, Code.extent]
-    rw [ir hr, il hl, hsp, Nat.add_assoc]
+-- A column records both the physical extent and the logical value at
+-- every offset, including the caller's out-of-bounds convention.
+private def Column {α β : Type} (read : Option α → β) (acc out : Array α)
+    (size : Nat) (value : Nat → β) : Prop :=
+  out.size = acc.size + size ∧ ∀ k, read out[k]? =
+    if k < acc.size then read acc[k]? else value (k - acc.size)
 
-private theorem Code.collectNarrations_getElem? (code : Code) (hd : code.isDense = true)
-    (acc : Array Nat) (k : Nat) :
-    ((code.collectNarrations acc)[k]?).getD 0 =
-      if k < acc.size then (acc[k]?).getD 0 else code.narrations (k - acc.size) := by
-  induction code generalizing acc k with
+private theorem Column.append {α β : Type} {read : Option α → β} {acc mid out : Array α}
+    {n m : Nat} {left right : Nat → β} (l : Column read acc mid n left)
+    (r : Column read mid out m right) :
+    Column read acc out (n + m) (fun i => if i < n then left i else right (i - n)) := by
+  refine ⟨by rw [r.1, l.1, Nat.add_assoc], fun k => ?_⟩
+  rw [r.2, l.1, l.2, ← Nat.sub_sub]
+  dsimp only
+  repeat' split
+  all_goals first | rfl | omega
+
+private theorem Code.flat_spec (code : Code) (hd : code.isDense = true) (acc : Array Instr) :
+    Column id acc (code.collectFlat acc) code.extent code.fetch := by
+  induction code generalizing acc with
+  | flat rows => exact ⟨Array.size_append acc rows, fun _ => Array.getElem?_append⟩
+  | narration count lines serials =>
+    simp only [Column, collectFlat, append_ofFn, Array.size_append, Array.size_ofFn,
+      extent, Array.getElem?_append, Array.getElem?_ofFn, id_eq, fetch]
+    exact ⟨trivial, fun _ => by split <;> simp_all⟩
+  | branch split l r il ir =>
+    simp only [isDense, Bool.and_eq_true, beq_iff_eq] at hd
+    obtain ⟨⟨hl,rfl⟩,hr⟩ := hd
+    exact (il hl acc).append (ir hr _)
+
+theorem Code.collectFlat_fetch_eq (code : Code) (hd : code.isDense = true) (pc : Nat) :
+    (code.collectFlat #[])[pc]? = code.fetch pc := by
+  simpa using (code.flat_spec hd #[]).2 pc
+
+private theorem Code.narration_spec (code : Code) (hd : code.isDense = true) (acc : Array Nat) :
+    Column (·.getD 0) acc (code.collectNarrations acc) code.extent code.narrations := by
+  induction code generalizing acc with
   | flat rows =>
-    simp only [Code.collectNarrations, Code.narrations, Array.getElem?_append]
-    split
-    · rfl
-    · by_cases hlt : k - acc.size < rows.size
-      · simp [Array.getElem?_mkArray, hlt]
-      · simp [Array.getElem?_mkArray, hlt]
-  | narration count _ _ =>
-    have h := Code.pushNarCounts_go_getElem? count 0 acc (Nat.zero_le _) k
-    simp only [Code.collectNarrations, Code.pushNarCounts, h, Code.narrations]
+    refine ⟨by simp [collectNarrations, extent], fun k => ?_⟩
+    simp only [collectNarrations, Array.getElem?_append, Array.getElem?_mkArray, narrations]
+    split <;> simp_all
+    split <;> rfl
+  | narration count lines serials =>
+    refine ⟨by simp [collectNarrations, extent], fun k => ?_⟩
+    simp only [collectNarrations, append_ofFn, Array.getElem?_append, Array.getElem?_ofFn, narrations]
     split
     · rfl
     · split
-      · simp
+      · rfl
       · simp only [Option.getD_none]; omega
   | branch split l r il ir =>
-    simp only [Code.isDense, Bool.and_eq_true, beq_iff_eq] at hd
-    obtain ⟨⟨hl, hsp⟩, hr⟩ := hd
-    simp only [Code.collectNarrations]
-    rw [ir hr, Code.collectNarrations_size l hl acc, hsp]
-    by_cases hk : k < acc.size
-    · have hk2 : k < acc.size + split := by omega
-      rw [if_pos hk2, il hl, if_pos hk, if_pos hk]
-    · rw [if_neg hk]
-      simp only [Code.narrations]
-      by_cases hlt : k - acc.size < split
-      · have hk2 : k < acc.size + split := by omega
-        rw [if_pos hk2, if_pos hlt, il hl, if_neg hk]
-        have hle := Code.narrations_le_extent l (k - acc.size)
-        omega
-      · have hk2 : ¬ (k < acc.size + split) := by omega
-        rw [if_neg hk2, if_neg hlt]
-        congr 1
-        omega
+    simp only [isDense, Bool.and_eq_true, beq_iff_eq] at hd
+    obtain ⟨⟨hl,rfl⟩,hr⟩ := hd
+    have spec := (il hl acc).append (ir hr _)
+    refine ⟨spec.1, fun k => ?_⟩
+    simpa only [collectNarrations, narrations, Nat.min_eq_right (narrations_le_extent l _)] using spec.2 k
 
 theorem Code.collectNarrations_eq (code : Code) (hd : code.isDense = true) (pc : Nat) :
     ((code.collectNarrations #[])[pc]?).getD 0 = code.narrations pc := by
-  rw [Code.collectNarrations_getElem? code hd #[] pc]
-  simp
+  simpa using (code.narration_spec hd #[]).2 pc
 
 def Code.collect (acc : Array Instr) : Code → Array Instr
   | .flat rows => acc ++ rows
@@ -393,54 +272,29 @@ instance : Hashable RegMask where
 @[inline] private def u64ClearBit (w : UInt64) (k : Nat) : UInt64 :=
   w &&& (~~~((1 : UInt64) <<< k.toUInt64))
 
+private theorem shift_mod (k : Nat) (hk : k < 64) : k.toUInt64.toNat % 64 = k := by
+  simp only [Nat.toUInt64, UInt64.toNat_ofNat]
+  rw [Nat.mod_eq_of_lt (show k < 2 ^ 64 by omega), Nat.mod_eq_of_lt hk]
+
 private theorem u64TestBit_eq (w : UInt64) (k : Nat) (hk : k < 64) :
     u64TestBit w k = w.toBitVec.getLsbD k := by
-  unfold u64TestBit
-  have hkMod : k.toUInt64.toNat % 64 = k := by
-    simp only [Nat.toUInt64, UInt64.toNat_ofNat]
-    have hlt : k < 2 ^ 64 := by omega
-    rw [Nat.mod_eq_of_lt hlt, Nat.mod_eq_of_lt hk]
-  have hsr : (w >>> k.toUInt64).toNat = w.toNat >>> k := by
-    rw [UInt64.toNat_shiftRight, hkMod]
-  have hand : ((w >>> k.toUInt64) &&& 1).toNat = (w.toNat >>> k) &&& 1 := by
-    rw [UInt64.toNat_and, hsr]
-    rfl
-  have h1 : (((w >>> k.toUInt64) &&& 1) != 0) = (((w >>> k.toUInt64) &&& 1).toNat != 0) := by
-    cases h : ((w >>> k.toUInt64) &&& 1 == 0)
-    · have hne : ((w >>> k.toUInt64) &&& 1) ≠ 0 := fun heq => by simp [heq] at h
-      have hneNat : ((w >>> k.toUInt64) &&& 1).toNat ≠ 0 := fun hz =>
-        hne (UInt64.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq (by simpa using hz)))
-      simp only [bne, h, Bool.not_false, beq_eq_false_iff_ne.mpr hneNat]
-    · have heq : ((w >>> k.toUInt64) &&& 1) = 0 := eq_of_beq h
-      simp [bne, heq]
-  rw [h1, hand, Nat.and_comm]
+  have ne (x : UInt64) : (x != 0) = (x.toNat != (0 : UInt64).toNat) := by
+    apply Bool.eq_iff_iff.mpr
+    rw [bne_iff_ne, bne_iff_ne, Ne, Ne, UInt64.toNat_inj]
+  rw [u64TestBit, ne, UInt64.toNat_and, UInt64.toNat_shiftRight, shift_mod k hk, Nat.and_comm]
   rfl
 
 private theorem u64_one_shl_getLsbD (i j : Nat) (hi : i < 64) (hj : j < 64) :
     (((1 : UInt64) <<< i.toUInt64).toBitVec).getLsbD j = (i == j) := by
-  have hkMod : i.toUInt64.toNat % 64 = i := by
-    simp only [Nat.toUInt64, UInt64.toNat_ofNat]
-    have hlt : i < 2 ^ 64 := by omega
-    rw [Nat.mod_eq_of_lt hlt, Nat.mod_eq_of_lt hi]
-  have hbv : ((1 : UInt64) <<< i.toUInt64).toBitVec = (1#64) <<< i := by
+  have sh : ((1 : UInt64) <<< i.toUInt64).toBitVec = (1#64) <<< i := by
     apply BitVec.eq_of_toNat_eq
     change ((1 : UInt64) <<< i.toUInt64).toNat = ((1#64) <<< i).toNat
-    rw [UInt64.toNat_shiftLeft, hkMod]
+    rw [UInt64.toNat_shiftLeft, shift_mod i hi]
     simp [BitVec.toNat_shiftLeft]
-  rw [hbv, BitVec.getLsbD_shiftLeft]
-  simp only [hj, decide_true, Bool.true_and]
-  by_cases hji : j < i
-  · have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-    simp [hji, hne]
-  · simp only [hji, Bool.not_false, Bool.true_and, BitVec.getLsbD_one]
-    cases h : (i == j)
-    · have : j - i ≠ 0 := by
-        have hne : i ≠ j := fun e => by simp [e] at h
-        omega
-      simp [this]
-    · have : i = j := eq_of_beq h
-      subst this
-      simp
+  rw [sh, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_one]
+  apply Bool.eq_iff_iff.mpr
+  simp [hj]
+  omega
 
 private theorem u64TestBit_zero (k : Nat) (hk : k < 64) :
     u64TestBit 0 k = false := by
@@ -451,9 +305,7 @@ private theorem u64TestBit_setBit (w : UInt64) (i j : Nat) (hi : i < 64) (hj : j
     u64TestBit (u64SetBit w i) j = (i == j || u64TestBit w j) := by
   rw [u64TestBit_eq _ j hj, u64TestBit_eq w j hj]
   unfold u64SetBit
-  have hor : (w ||| ((1 : UInt64) <<< i.toUInt64)).toBitVec =
-      w.toBitVec ||| ((1 : UInt64) <<< i.toUInt64).toBitVec := rfl
-  rw [hor, BitVec.getLsbD_or, u64_one_shl_getLsbD i j hi hj, Bool.or_comm]
+  rw [UInt64.toBitVec_or, BitVec.getLsbD_or, u64_one_shl_getLsbD i j hi hj, Bool.or_comm]
 
 private theorem u64TestBit_clearBit (w : UInt64) (i j : Nat) (hi : i < 64) (hj : j < 64) :
     u64TestBit (u64ClearBit w i) j = (i != j && u64TestBit w j) := by
@@ -467,8 +319,7 @@ private theorem u64TestBit_clearBit (w : UInt64) (i j : Nat) (hi : i < 64) (hj :
 private theorem u64TestBit_and (a b : UInt64) (j : Nat) (hj : j < 64) :
     u64TestBit (a &&& b) j = (u64TestBit a j && u64TestBit b j) := by
   rw [u64TestBit_eq _ j hj, u64TestBit_eq a j hj, u64TestBit_eq b j hj]
-  have hand : (a &&& b).toBitVec = a.toBitVec &&& b.toBitVec := rfl
-  rw [hand, BitVec.getLsbD_and]
+  rw [UInt64.toBitVec_and, BitVec.getLsbD_and]
 
 namespace RegMask
 
@@ -601,9 +452,9 @@ namespace RegMask
   return acc
 
 theorem testBit_empty (i : Nat) : empty.testBit i = false := by
-  unfold empty testBit
+  unfold testBit
   repeat (split; · exact u64TestBit_zero _ (by omega))
-  simp
+  simp [empty]
 
 private theorem testBit_extra (n k : Nat) : (n != 0 && n.testBit k) = n.testBit k := by
   by_cases h : n = 0 <;> simp [h]
@@ -685,9 +536,9 @@ theorem testBit_clearBit (m : RegMask) (i j : Nat) :
 
 theorem testBit_and (a b : RegMask) (j : Nat) :
     (a.and b).testBit j = (a.testBit j && b.testBit j) := by
-  unfold RegMask.and testBit
+  unfold testBit
   repeat (split; · exact u64TestBit_and _ _ _ (by omega))
-  simp only [testBit_extra]
+  simp only [RegMask.and, testBit_extra]
   split
   · rename_i h
     rcases Bool.or_eq_true_iff.mp h with h | h <;> simp [eq_of_beq h]
@@ -721,42 +572,26 @@ private def dedupSortedSlots : List Slot → List Slot
 private theorem dedupSortedSlots_pairwise (xs : List Slot)
     (h : xs.Pairwise (fun a b => slotCode a ≤ slotCode b)) :
     (dedupSortedSlots xs).Pairwise (fun a b => slotCode a < slotCode b) := by
-  match xs with
-  | [] => simp [dedupSortedSlots]
-  | [_] => simp [dedupSortedSlots]
-  | x :: y :: rest =>
-    simp only [dedupSortedSlots]
-    obtain ⟨hxy, htail⟩ := List.pairwise_cons.mp h
-    split
-    · exact dedupSortedSlots_pairwise (y :: rest) htail
-    · rename_i hne
-      have hne' : slotCode x ≠ slotCode y := fun e => hne (beq_iff_eq.mpr e)
-      have hsub : ∀ z ∈ dedupSortedSlots (y :: rest), z ∈ y :: rest := by
-        clear h hxy htail hne hne'
-        induction (y :: rest) with
-        | nil => intro _ hz; exact hz
-        | cons a tl ih =>
-          cases tl with
-          | nil => intro _ hz; exact hz
-          | cons b tl' =>
-            intro z hz
-            simp only [dedupSortedSlots] at hz
-            split at hz
-            · exact List.mem_cons_of_mem a (ih z hz)
-            · cases List.mem_cons.mp hz with
-              | inl heq => subst heq; exact List.mem_cons_self ..
-              | inr hmem => exact List.mem_cons_of_mem a (ih z hmem)
-      apply List.pairwise_cons.mpr
-      refine ⟨?_, dedupSortedSlots_pairwise (y :: rest) htail⟩
-      intro z hz
-      have hzm := hsub z hz
-      have hle := hxy z hzm
-      cases List.mem_cons.mp hzm with
-      | inl heq => subst heq; omega
-      | inr hrest =>
-        have hyz := (List.pairwise_cons.mp htail).1 z hrest
-        have hxy0 := hxy y (List.mem_cons_self ..)
-        omega
+  suffices (dedupSortedSlots xs).Pairwise (fun a b => slotCode a < slotCode b) ∧
+      ∀ z ∈ dedupSortedSlots xs, z ∈ xs from this.1
+  induction xs with
+  | nil => simp [dedupSortedSlots]
+  | cons x xs ih =>
+    cases xs with
+    | nil => simp [dedupSortedSlots]
+    | cons y tail =>
+      obtain ⟨hx, sorted⟩ := List.pairwise_cons.mp h
+      obtain ⟨strict, sub⟩ := ih sorted
+      rw [dedupSortedSlots]
+      split
+      · exact ⟨strict, fun z hz => List.mem_cons_of_mem _ (sub z hz)⟩
+      · rename_i ne
+        have lt := Nat.lt_of_le_of_ne (hx y (by simp)) (fun e => ne (beq_iff_eq.mpr e))
+        refine ⟨List.pairwise_cons.mpr ⟨?_,strict⟩, List.cons_subset_cons _ sub⟩
+        intro z hz
+        rcases List.mem_cons.mp (sub z hz) with rfl | rest
+        · exact lt
+        · exact Nat.lt_of_lt_of_le lt ((List.pairwise_cons.mp sorted).1 z rest)
 
 private def buildSlotCodeMap (xs : List (Nat × Slot)) : Std.HashMap Nat Nat :=
   xs.foldr (fun (idx, slot) m => m.insert (slotCode slot) idx) ∅
@@ -785,30 +620,15 @@ private theorem buildPersistentMask_go_testBit (slots : Array Slot) (i : Nat) (m
       if j < i then m.testBit j else (slots[j].bank == .g || m.testBit j) := by
   unfold buildPersistentMask.go
   split
-  · rename_i hlt
-    rw [buildPersistentMask_go_testBit slots (i + 1) _ j (by omega) hj]
-    by_cases hji : j < i
-    · have hji1 : j < i + 1 := by omega
-      have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-      simp only [hji, hji1, ↓reduceIte]
-      split
-      · rw [RegMask.testBit_setBit, hne, Bool.false_or]
-      · rfl
-    · by_cases hjeq : j = i
-      · subst hjeq
-        have hji1 : j < j + 1 := by omega
-        simp only [hji, hji1, ↓reduceIte]
-        cases hb : slots[j].bank == .g
-        · simp only [hb, Bool.false_eq_true, ↓reduceIte, Bool.false_or]
-        · simp only [hb, ↓reduceIte, RegMask.testBit_setBit, beq_self_eq_true, Bool.true_or]
-      · have hji1 : ¬ (j < i + 1) := by omega
-        have hne : (i == j) = false := beq_eq_false_iff_ne.mpr (by omega)
-        simp only [hji, hji1, ↓reduceIte]
-        split
-        · rw [RegMask.testBit_setBit, hne, Bool.false_or]
-        · rfl
-  · have hji : j < i := by omega
-    simp [hji]
+  · rw [buildPersistentMask_go_testBit slots (i + 1) _ j (by omega) hj]
+    rcases Nat.lt_trichotomy j i with lt | rfl | gt
+    · simp only [lt, Nat.lt_succ_of_lt lt, ↓reduceIte]
+      split <;> simp [RegMask.testBit_setBit, Nat.ne_of_gt lt]
+    · cases e : slots[j].bank == .g <;> simp only [e, ↓reduceIte, Nat.lt_succ_self,
+        Nat.lt_irrefl, RegMask.testBit_setBit, beq_self_eq_true, Bool.true_or, Bool.false_or, Bool.false_eq_true]
+    · simp only [Nat.not_lt.mpr (show i+1 ≤ j from gt), Nat.not_lt.mpr (Nat.le_of_lt gt), ↓reduceIte]
+      split <;> simp [RegMask.testBit_setBit, beq_eq_false_iff_ne.mpr (Nat.ne_of_lt gt)]
+  · rw [if_pos (by omega)]
 termination_by slots.size - i
 
 private theorem buildPersistentMask_testBit (slots : Array Slot) (i : Fin slots.size) :
@@ -878,26 +698,11 @@ def SlotTable.bitIndexOfCode (t : SlotTable) (code : Nat) : Nat :=
 private theorem enum_find?_eq_some {xs : List Slot}
     (hstrict : xs.Pairwise (fun a b => slotCode a < slotCode b)) (k : Nat) (hk : k < xs.length) :
     xs.enum.find? (fun p => slotCode p.2 == slotCode xs[k]) = some (k, xs[k]) := by
-  have go : ∀ (n : Nat) (l : List Slot), l.Pairwise (fun a b => slotCode a < slotCode b) →
-      ∀ (j : Nat) (hj : j < l.length),
-      (l.enumFrom n).find? (fun p => slotCode p.2 == slotCode l[j]) = some (n + j, l[j]) := by
-    intro n l
-    induction l generalizing n with
-    | nil => intro _ j hj; simp at hj
-    | cons a tl ih =>
-      intro hp j hj
-      obtain ⟨ha, htl⟩ := List.pairwise_cons.mp hp
-      cases j with
-      | zero =>
-        simp [List.enumFrom, List.find?]
-      | succ j' =>
-        have hj' : j' < tl.length := by simp at hj; omega
-        have hmem : tl[j'] ∈ tl := List.getElem_mem hj'
-        have hlt := ha tl[j'] hmem
-        have hne : (slotCode a == slotCode tl[j']) = false := beq_eq_false_iff_ne.mpr (by omega)
-        simp only [List.enumFrom, List.find?, List.getElem_cons_succ, hne]
-        simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using ih (n + 1) htl j' hj'
-  simpa [List.enum] using go 0 xs hstrict k hk
+  refine List.find?_eq_some_iff_getElem.mpr ⟨by simp, k, by simpa using hk,
+    List.getElem_enum .., ?_⟩
+  intro j hj
+  have lt := List.pairwise_iff_getElem.mp hstrict j k (Nat.lt_trans hj hk) hk hj
+  simp [List.getElem_enum, Nat.ne_of_lt lt]
 
 private theorem enum_find?_sound {xs : List Slot} {code idx : Nat}
     (h : (xs.enum.find? (fun p => slotCode p.2 == code)).map (·.1) = some idx) :
