@@ -175,7 +175,7 @@ def BindingGoal.matches (c : Catalog) (b : PersistentBinding) (g : BindingGoal)
     (sitesFor c b.card).any fun site => site.site == b.site && site.matches s a mem
   else g.observation.matches s a
 
-private def advanceSpan (p : Program) (s : State) (mem : Choices) (goals : List Observation) :
+def advanceSpan (p : Program) (s : State) (mem : Choices) (goals : List Observation) :
     Nat → Option (State × Choices × List Observation)
   | 0 => some (s, mem, goals)
   | n + 1 => do

@@ -72,18 +72,18 @@ private theorem advance {p : Program} {scene pc stop : Nat} {s : State}
 private theorem traverse {p : Program} {scene start stop : Nat}
     (ok : corridor p scene start stop = true) {pc : Nat} {s : State}
     (cur : s.cursor = some ⟨scene,pc⟩) (lo : start ≤ pc) (hi : pc ≤ stop) :
-    ∃ n t, replay p s (List.replicate n .advance) = some t ∧ t.cursor = some ⟨scene,stop⟩ ∧
+    ∃ n t, replay p s (List.replicate n .advance) = some t ∧ t.cursor = some ⟨scene,stop⟩ ∧ n ≤ stop-pc ∧
       ∀ i ≤ 45, t.regs.read ⟨.g,i⟩ = s.regs.read ⟨.g,i⟩ := by
   by_cases eq : pc = stop
-  · exact ⟨0,s,rfl,eq ▸ cur,fun _ _ => rfl⟩
+  · exact ⟨0,s,rfl,eq ▸ cur,Nat.zero_le _,fun _ _ => rfl⟩
   have mem : pc ∈ List.range' start (stop-start) := by simp; omega
   obtain ⟨u,j,step,pos,lt,le,frame⟩ := advance cur (by omega) (List.all_eq_true.mp ok pc mem)
-  obtain ⟨n,t,run,dst,same⟩ := traverse ok pos (by omega) le
-  exact ⟨n+1,t,by simp [List.replicate_succ,replay,step,run],dst,
+  obtain ⟨n,t,run,dst,bound,same⟩ := traverse ok pos (by omega) le
+  exact ⟨n+1,t,by simp [List.replicate_succ,replay,step,run],dst,by omega,
     fun i h => (same i h).trans (frame i h)⟩
 termination_by stop-pc
 
-private def change (delta : Int) : Expr :=
+def lightValue (delta : Int) : Expr :=
   .bin (if delta = 1 then .add else .sub) (.read ⟨.g,0⟩) (.lit 1)
 
 def checkLight (p : Program) (b : LightBlock) :=
@@ -95,7 +95,7 @@ def checkLight (p : Program) (b : LightBlock) :=
     opAt p b.gate (.test (.bin .eq (.read flag) (.lit 0)) b.bypass) &&
     opAt p ⟨sc,pc+1⟩ (.set flag (.lit 1)) &&
     corridor p sc (pc+2) b.finish &&
-    opAt p ⟨sc,b.finish⟩ (.set ⟨.g,0⟩ (change b.effect.orbs))
+    opAt p ⟨sc,b.finish⟩ (.set ⟨.g,0⟩ (lightValue b.effect.orbs))
 
 /-- The first visit sets the flag and applies exactly the exported signed
 delta. Repeats jump over the entire block with the original store. -/
@@ -107,42 +107,52 @@ def Applies (b : LightBlock) (s t : State) : Prop :=
       if i = b.effect.flag then 1 else s.regs.read ⟨.g,i⟩
   else t.cursor = some ⟨b.gate.scene,b.bypass⟩ ∧ t.regs = s.regs
 
+/-- Keep both physical writes and the path length for the persistent card checker. -/
+theorem checkLight_first {p : Program} {b : LightBlock} {s : State}
+    (ok : checkLight p b = true) (cur : s.cursor = some b.gate)
+    (zero : s.regs.read ⟨.g,b.effect.flag⟩ = 0) :
+    ∃ u v n t result, transition p s .advance = some u ∧
+      u.cursor = some ⟨b.gate.scene,b.gate.pc+1⟩ ∧ u.regs = s.regs ∧
+      transition p u .advance = some v ∧ replay p v (List.replicate n .advance) = some t ∧
+      n+2 ≤ b.finish-b.gate.pc ∧ t.cursor = some ⟨b.gate.scene,b.finish⟩ ∧
+      transition p t .advance = some result ∧ Applies b s result := by
+  simp only [checkLight,Bool.and_eq_true,Bool.or_eq_true,beq_iff_eq,decide_eq_true_eq] at ok
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨pos,_⟩,sign⟩,le⟩,_⟩,test⟩,grant⟩,path⟩,last⟩ := ok
+  let u := {s with cursor := some ⟨b.gate.scene,b.gate.pc+1⟩}
+  let v := {s with
+    cursor := some ⟨b.gate.scene,b.gate.pc+2⟩
+    regs := s.regs.write ⟨.g,b.effect.flag⟩ 1}
+  have one : transition p s .advance = some u := by
+    rw [runAt cur test]
+    simp [execute,Expr.eval,truth,zero,u]
+  have two : transition p u .advance = some v := by
+    rw [runAt (s := u) rfl grant]
+    rfl
+  obtain ⟨n,t,run,dst,bound,same⟩ := traverse path (s := v) rfl (Nat.le_refl _) le
+  let result := {t with
+    cursor := some ⟨b.gate.scene,b.finish+1⟩
+    regs := t.regs.write ⟨.g,0⟩ ((lightValue b.effect.orbs).eval t.regs)}
+  have finish : transition p t .advance = some result := by
+    rw [runAt dst last]
+    rfl
+  simp only [Applies,zero,if_true]
+  refine ⟨u,v,n,t,result,one,rfl,rfl,two,run,by omega,dst,finish,rfl,?_,?_⟩
+  · have kept : t.regs.read ⟨.g,0⟩ = s.regs.read ⟨.g,0⟩ := by
+      simpa [v,Store.read_write,Nat.ne_of_lt pos] using same 0 (by decide)
+    rcases sign with h | h <;> simp [result,Store.read_write,lightValue,h,Expr.eval,kept] <;> omega
+  · intro i hi upper
+    simp [result,Store.read_write,Ne.symm (Nat.ne_of_lt hi),same i upper,v]
 theorem checkLight_sound {p : Program} {b : LightBlock} {s : State}
     (ok : checkLight p b = true) (cur : s.cursor = some b.gate) :
     ∃ n t, replay p s (List.replicate n .advance) = some t ∧ Applies b s t := by
-  simp only [checkLight,Bool.and_eq_true,Bool.or_eq_true,beq_iff_eq,decide_eq_true_eq] at ok
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨pos,_⟩,sign⟩,le⟩,_⟩,test⟩,grant⟩,path⟩,last⟩ := ok
-  unfold Applies
-  split
-  · rename_i zero
-    let u := {s with cursor := some ⟨b.gate.scene,b.gate.pc+1⟩}
-    let v := {s with
-      cursor := some ⟨b.gate.scene,b.gate.pc+2⟩
-      regs := s.regs.write ⟨.g,b.effect.flag⟩ 1}
-    have one : transition p s .advance = some u := by
-      rw [runAt cur test]
-      simp [execute,Expr.eval,truth,zero,u]
-    have two : transition p u .advance = some v := by
-      rw [runAt (s := u) rfl grant]
-      rfl
-    obtain ⟨n,t,run,dst,same⟩ := traverse path (s := v) rfl (Nat.le_refl _) le
-    let result := {t with
-      cursor := some ⟨b.gate.scene,b.finish+1⟩
-      regs := t.regs.write ⟨.g,0⟩ ((change b.effect.orbs).eval t.regs)}
-    have finish : transition p t .advance = some result := by
-      rw [runAt dst last]
-      rfl
-    refine ⟨n+1+2,result,?_,rfl,?_,?_⟩
-    · rw [List.replicate_succ,List.replicate_succ,List.replicate_succ']
-      simp [replay,one,two,replay_append,run,finish]
-    · have kept : t.regs.read ⟨.g,0⟩ = s.regs.read ⟨.g,0⟩ := by
-        simpa [v,Store.read_write,Nat.ne_of_lt pos] using same 0 (by decide)
-      rcases sign with h | h <;> simp [result,Store.read_write,change,h,Expr.eval,kept] <;> omega
-    · intro i hi upper
-      simp [result,Store.read_write,Ne.symm (Nat.ne_of_lt hi),same i upper,v]
-  · rename_i repeatVisit
-    refine ⟨1,{s with cursor := some ⟨b.gate.scene,b.bypass⟩},?_,rfl,rfl⟩
-    simp [replay,runAt cur test,execute,Expr.eval,truth,repeatVisit]
+  by_cases zero : s.regs.read ⟨.g,b.effect.flag⟩ = 0
+  · obtain ⟨u,v,n,t,result,one,_,_,two,run,_,_,finish,effect⟩ := checkLight_first ok cur zero
+    refine ⟨n+1+2,result,?_,effect⟩
+    rw [List.replicate_succ,List.replicate_succ,List.replicate_succ']
+    simp [replay,one,two,replay_append,run,finish]
+  simp only [checkLight,Bool.and_eq_true] at ok
+  refine ⟨1,{s with cursor := some ⟨b.gate.scene,b.bypass⟩},?_,by simp [Applies,zero]⟩
+  simp [replay,runAt cur ok.1.1.1.2,execute,Expr.eval,truth,zero]
 
 /-- All fourteen gains and both spends satisfy the same law in the shipped VM. -/
 theorem lightBlocks_sound {b : LightBlock} (mem : b ∈ lightBlocks) {s : State}

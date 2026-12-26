@@ -1,4 +1,4 @@
-import Clannad.Persistent
+import Clannad.PersistentAward
 import Clannad.Verify.Graph
 import Clannad.Verify.Task
 
@@ -53,13 +53,31 @@ def persistentEvidence (p : Program) (c : Catalog) (db : Corpus) (claim : Persis
   throw (appendLastError s!"persistent register changed without a checked matching guide card ({summary})"
     lastError)
 
+/-- A section may omit an entire award, but never just one of its writes.
+Check the global no-regrant invariant once for the whole inventory. -/
+private def invalidAwards (p : Program) (c : Catalog) (claims : Array PersistentClaim) :
+    Std.HashSet Cursor := Id.run do
+  let mut invalid := {}
+  let vm := GlobalInvariants.checkLightOrbs p
+  for block in Planner.lightBlocks do
+    let first := PersistentAward.grant block
+    let last := PersistentAward.counter block
+    match claims.find? (·.change.cursor == first), claims.find? (·.change.cursor == last) with
+    | none, none => continue
+    | some a, some d =>
+      if vm && PersistentAward.check p c block a d then continue
+    | _, _ => pure ()
+    invalid := (invalid.insert first).insert last
+  return invalid
+
 /-- Persistent outcome tasks: one search per claim whose sparse bindings are known. -/
 def persistentTasks (p : Program) (c : Catalog) (_book : Array Guide.Section)
     (outcomes : Array PersistentClaim) (scope : VerifyOptions) : Array Task := Id.run do
+  if !scope.includes .persistent then return #[]
+  let invalid := invalidAwards p c outcomes
   let mut work := #[]
   for claim in outcomes do
-    unless scope.includes .persistent do break
-    if claim.bindings.isEmpty then continue
+    if claim.bindings.isEmpty || invalid.contains claim.change.cursor then continue
     let histories := claim.bindings.toList.flatMap fun b =>
       (nodeHistorySites c (c.nodes[b.card]!)).toList
     let fastCheck := claim.bindings.all fun b => b.write.isSome || b.span == 1
@@ -91,11 +109,16 @@ def persistentTasks (p : Program) (c : Catalog) (_book : Array Guide.Section)
 
 def persistentFindings (p : Program) (c : Catalog) (outcomes : Array PersistentClaim) (corpus : Corpus)
     (proved : Proved) : Array Finding :=
+  let invalid := invalidAwards p c outcomes
   outcomes.map fun claim =>
-    let evidence : R Evidence := match proved[("persistentOutcome",claim.key)]? with
-      | some hit => .ok ⟨hit.stop⟩
-      | none => persistentEvidence p c corpus claim
-    result "persistentOutcome" claim.key (evidence.map (·.steps))
-      "replayed the changing register and its mapped guide card"
+    if invalid.contains claim.change.cursor then
+      finding "persistentOutcome" claim.key "ERROR"
+        "first-clear flag and signed light change must share one unconditional, non-repeatable award" none
+    else
+      let evidence : R Evidence := match proved[("persistentOutcome",claim.key)]? with
+        | some hit => .ok ⟨hit.stop⟩
+        | none => persistentEvidence p c corpus claim
+      result "persistentOutcome" claim.key (evidence.map (·.steps))
+        "replayed the changing register and its mapped guide card"
 
 end Clannad.Verify

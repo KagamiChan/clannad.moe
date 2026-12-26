@@ -50,6 +50,7 @@ run_cmd do
     ``Clannad.Verify.Planner.checkDirectFork_sound,
     ``Clannad.Verify.Planner.checkChain_sound,
     ``Clannad.Verify.Planner.checkGrant_sound,
+    ``Clannad.Verify.Planner.checkLight_first,
     ``Clannad.Verify.Planner.checkLight_sound,
     ``Clannad.Verify.Planner.lightBlocks_sound,
     ``Clannad.Verify.Planner.schoolGates_all,
@@ -134,5 +135,7 @@ run_cmd do
     ``Clannad.EntryBound.route_bound,
     ``Clannad.EntryBound.afterStory_minimum,
     ``Clannad.EntryBound.trueEnd_title_minimum,
+    ``Clannad.Verify.PersistentAward.check_sound,
+    ``Clannad.Verify.PersistentAward.no_regrant,
     ``Clannad.Verify.checkPersistent_sound]
   AxiomAudit.run [`Clannad, `Kanon, `Air, `Steam] roots
