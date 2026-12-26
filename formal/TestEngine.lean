@@ -248,7 +248,38 @@ private def guideReloadTest : IO Unit := IO.FS.withTempDir fun dir => do
   if (← (loadGuide dir).toBaseIO).isOk then
     throw (IO.userError "guide loader accepted reordered event marks")
 
-private def guideTests (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
+private def saveProgressTests (c : Verify.Catalog) (data : Guide.SaveData) : Test Unit := do
+  let clears := data.bindings.clears
+  let achs := data.achievements
+  expect (Verify.SaveProgress.checkOrbs program clears.reverse &&
+    Verify.SaveProgress.checkAggregate program achs.reverse) "save totals depend on declaration order"
+
+  -- Omit a source with no ending or unlock metadata, and duplicate a
+  -- contributor without changing the number of achievement entries.
+  let bad := { data with
+    bindings := { data.bindings with clears := clears.filter (·.flag != 8) }
+    achievements := achs.map fun a => if a.flag == 105 then {a with flag := 106} else a }
+  let rejected := fun (p : Program) (d : Guide.SaveData) =>
+    let rows := Verify.saveBindingsFindings p c d {}
+    ["orb-conservation","aggregate-conservation"].all fun id =>
+      rows.any fun row => row.id == id && row.status == "ERROR"
+  expect (rejected program bad) "empty corpus hid invalid save totals"
+  let partialWish := clears.map fun b =>
+    if b.kind == .spend then { b with enables := some #[33] } else b
+  expect (!Verify.SaveProgress.checkOrbs program partialWish) "accepted a missing wish dependency"
+
+  -- Jump past both first-award guards without editing either write site.
+  let some sc := program.findScene? 4800 | throw "missing joint award scene"
+  let redirect := fun (code : Array Instr) =>
+    { program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sc.id then {sc with stream := .flat code} else s }
+  let flat := redirect sc.code
+  expect (Verify.SaveProgress.checkOrbs flat clears &&
+    Verify.SaveProgress.checkAggregate flat achs) "rejected unchanged flat award scene"
+  expect (rejected (redirect (sc.code.set! 90 ⟨0,.go 94⟩)) data)
+    "empty corpus hid a jump into both award blocks"
+
+private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) (table : Guide.Menus) (skipCauses : Guide.SkipCauses) : Test (Nat × Nat) := do
   expect (sections.size == 24 && table.hidden.size == 16 && table.bindings.size == 401 && skipCauses.causes.size == 49 && program.scenes.size == 212) "input inventory"
   let mut refs := 0
   for chapter in sections do
@@ -269,7 +300,8 @@ private def guideTests (sections : Array Guide.Section) (table : Guide.Menus) (s
   let physical := (Verify.gameMenus program).size
   expect (physical == 309) s!"expected 309 physical script menus, found {physical}"
   -- Catalog checks coverage at every physical cursor, including hidden menus and partner variants.
-  let _ ← Verify.catalog program sections table
+  let c ← Verify.catalog program sections table
+  saveProgressTests c data
   return (occurrences, physical)
 
 private def tagsCacheKeyTest : IO Unit := do
@@ -780,7 +812,7 @@ def main (_args : List String) : IO Unit := do
     controlTests
     nameTests
     endingTests
-    let inventory ← guideTests sections table skipCauses
+    let inventory ← guideTests saveData sections table skipCauses
     Checks.checkControlFlow program
     return inventory
   IO.println <| "Passed title, playdata, syscom, calls, names, ending traces and guide mapping. " ++

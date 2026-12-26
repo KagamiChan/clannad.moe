@@ -6,6 +6,7 @@ import Steam.Diagram
 import Clannad
 import Clannad.Report
 import Clannad.Certificate
+import Clannad.SaveProgress
 import Clannad.AfterStory
 import Kanon.Catalog
 import Air.Catalog
@@ -33,6 +34,8 @@ run_cmd do
     ``Clannad.Verify.refuteFormula_no_state,
     ``Clannad.Verify.refuteFormula_sound,
     ``Clannad.Verify.Progress.refutes_sound,
+    ``Clannad.Verify.SaveProgress.checkOrbs_sound,
+    ``Clannad.Verify.SaveProgress.checkAggregate_sound,
     ``Clannad.Verify.Planner.checkAfterGates_iff,
     ``Clannad.Verify.Planner.checkDirectFork_sound,
     ``Clannad.Verify.Planner.checkChain_sound,
