@@ -555,7 +555,10 @@ private def checkCompletion (p : Program) (task : Task) (title : Path) (base : O
   let mut remaining := remaining
   let mut diag := diag
   let hKey := entry.task.monitor
+  -- Filter lazily: an exhausted private plan need only find the first
+  -- deferred root, not hash the entire unvisited tail on every round.
   for (key, title) in dedupTitles do
+    if entry.searchedStates.contains key then continue
     if isolated && remaining.all (· == 0) then
       return ({entry with hasDeferredTitles := true}, none, diag)
     let prefixLength := Thunk.mk fun _ => actionCount title.moves
@@ -736,14 +739,13 @@ def solvePending (p : Program) (graph : Graph) (ret : Array Nat)
     let keyed := match preKeyedTitles with
       | some keyed => keyed
       | none => dedupStateRoots stateKey titles #[]
-    let dedupTitles := keyed.filter fun (key, _) => !entry.searchedStates.contains key
-    if (points.isEmpty || prePointsRemaining.isSome) && dedupTitles.isEmpty then return (entry,none,diag)
+    if (points.isEmpty || prePointsRemaining.isSome) && keyed.isEmpty then return (entry,none,diag)
     let (hit, remaining, nextDiag) := match prePointsRemaining with
       | some rem => (none, rem, diag)
       | none => solveCheckpointSeeds p blocks graph ret plans points accept entry.task sharedPrefixStarts checker diag
-    if hit.isSome || dedupTitles.isEmpty then return (entry, hit, nextDiag)
+    if hit.isSome || keyed.isEmpty then return (entry, hit, nextDiag)
     let isolated := entry.owned.isSome && prePointsRemaining.isNone
-    return solveStateOnlyTitles p blocks graph ret entry plans dedupTitles remaining isolated
+    return solveStateOnlyTitles p blocks graph ret entry plans keyed remaining isolated
       sharedSuffixCache classes accept checker nextDiag
   -- Remove roots already retired by this task. History-sensitive tasks keep every prefix.
   let (stateOrder, groups) := groupTitlesByState entry stateKey titles
@@ -1317,6 +1319,7 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
       phaseRequests := phaseRequests.push (plan, sites)
   let passCache ← phaseCache.precomputeIO graph cg phaseRequests
   let blocks := BigStep.compile p graph (fun n => n.ins.op matches .test ..) true
+  let origins := entryOrigins p graph cg db.titles
   let planWaves := openCount < 8
   let searches ← (prepared.zip transferred).mapM fun ((task, plans, accept), path?) => do
     if path?.isSome then return #[]
@@ -1326,7 +1329,7 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
     let flags ← if planWaves then plans.mapM fun _ => IO.mkRef false else pure #[]
     plans.zipWithIndex.mapM fun (plan, i) =>
       let priority := flags[i]?.map fun won => ⟨flags.extract 0 i, won⟩
-      newEntrySearch p graph cg plan db.titles points sites skip accept passCache priority blocks
+      newEntrySearch p graph cg plan db.titles points sites skip accept passCache priority blocks origins
   let foundPaths : Array (Option Path) ←
     if planWaves then
       let mut winners := transferred

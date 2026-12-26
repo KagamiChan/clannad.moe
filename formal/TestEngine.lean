@@ -507,7 +507,7 @@ private def blockTests : Test Unit := do
   let gated := BigStep.compile p g (fun n => n.ins.op matches .go _) true
   let some start := gated[0]?.join | throw "missing gated entry"
   let regs := Solver.FastStore.ofStore [(source,1)] g.slots
-  let stopped := BigStep.runWith (fun xs i => if i == 2 then none else some xs) log start.2 regs [] 0 3
+  let stopped := BigStep.runWith (fun xs i => if i == 2 then none else some xs) log start.2 regs [] 0 3 true
   expect (stopped.pos == ⟨1,2⟩ && stopped.left == 1 && stopped.log == [⟨1,1⟩] &&
     stopped.regs.read localKey == 1) "dense summary crossed a dynamic search boundary"
   let helper := Scene.mk 2 #[] (.flat #[⟨1,.call 2 2⟩,⟨2,.call 1 0⟩,⟨3,.ret⟩,
@@ -526,6 +526,42 @@ private def blockTests : Test Unit := do
       expect (Solver.actionCount result.moves == steps &&
         replay cp path.state (List.replicate steps .advance) == some result.state)
         "leaf summary lost the caller or crossed a partial replay limit"
+
+private def helperTests : Test Unit := do
+  let x := g 1
+  let y := f 2
+  let main := Scene.mk 1 #[] (.flat #[⟨1,.call 2 0⟩,⟨2,.set (f 3) (.read y)⟩,⟨3,.menu y #[]⟩])
+  let outer := Scene.mk 2 #[] (.flat #[⟨1,.syscom false⟩,⟨2,.set y (.read x)⟩,⟨3,.call 3 0⟩,
+    ⟨4,.syscom true⟩,⟨5,.ret⟩])
+  let inner := Scene.mk 3 #[] (.flat #[⟨1,.test (.read y) 3⟩,⟨2,.set y (.lit 7)⟩,
+    ⟨3,.ret⟩,⟨4,.set y (.lit 9)⟩,⟨5,.ret⟩])
+  let p : Program := ⟨[inner,main,outer], #[⟨1,1,.read y⟩], g 0, #[], #[]⟩
+  let graph := Solver.buildGraph p #[]
+  let table := BigStep.compile p graph (fun _ => false) true
+  let some start := table[graph.vertex ⟨1,0⟩]?.join | throw "missing nested call"
+  expect ((BigStep.checked p graph table ⟨2,2⟩ (.call 3 2)).isNone &&
+    (BigStep.checked p graph table ⟨3,1⟩ .ret).isNone &&
+    (BigStep.checked p graph table ⟨2,0⟩ (.syscom true)).isNone) "accepted a forged helper edge"
+  for v in [0,1] do
+    let s : State := {cursor := some start.1, stack := [⟨1,2⟩], regs := [(x,v)]}
+    for ticks in [:12] do
+      let out := BigStep.runWith (fun a _ => some a) (fun a _ _ _ => a)
+        start.2 (.ofStore s.regs graph.slots) () 0 ticks s.syscomEnabled
+      let endState := {s with
+        cursor := some out.pos, regs := out.regs.toStore,
+        stack := out.frames ++ s.stack, syscomEnabled := out.enabled}
+      expect (out.steps == min ticks 10 && replay p s (List.replicate out.steps .advance) == some endState)
+        "a cut lost an inner return port, caller frame, write or syscom effect"
+  let denied := graph.vertex ⟨3,4⟩
+  let cut := BigStep.runWith (fun a i => if i == denied then none else some a)
+    (fun a _ _ _ => a) start.2 (.empty) () 0 10 true
+  expect (cut.pos == ⟨3,4⟩ && cut.frames == [⟨2,3⟩,⟨1,1⟩] && cut.left == 4)
+    "a blocked return consumed a caller frame"
+  let titles : Array Solver.Path := #[{}, {state := {regs := [(y,1)]}},
+    {state := {regs := [(y,2)]}}, {state := {regs := [(y,1),(x,3)]}}]
+  let seeds := Solver.entryOrigins p graph (Solver.callGraph p graph) titles
+  expect (seeds.size == 2 && seeds[1]!.2.state.regs.read x == 3)
+    "entry quotient ignored a guard or merged distinct persistent stores"
 
 private def entryBlockTests : IO Unit := do
   let slot : Slot := ⟨.f,0⟩
@@ -706,6 +742,7 @@ def main (_args : List String) : IO Unit := do
   IO.ofExcept plannerChainTests
   IO.ofExcept forkMutants
   IO.ofExcept blockTests
+  IO.ofExcept helperTests
   entryBlockTests
   IO.ofExcept automaticMutants
   IO.ofExcept retrySummaries
