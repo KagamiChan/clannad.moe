@@ -1,4 +1,5 @@
 import Clannad.SaveMeta
+import Clannad.MenuAvailability
 import Clannad.ComboCounter
 import Clannad.RouteExclusion
 import Clannad.AchievementRoute
@@ -100,6 +101,10 @@ run_cmd do
     ``Clannad.KleeneLoop.Scene1503.collapse,
     ``Clannad.KleeneLoop.Scene1503.repeatable,
     ``Clannad.Verify.checkFormulaObservation_sound,
+    ``Clannad.Verify.MenuAvailability.check_sound,
+    ``Clannad.Verify.MenuAvailability.localIndex_play,
+    ``Clannad.Verify.MenuAvailability.certify_sound,
+    ``Clannad.Verify.MenuAvailability.exclusive_sound,
     ``Clannad.Verify.refuteFormula_no_state,
     ``Clannad.Verify.refuteFormula_sound,
     ``Clannad.Verify.Progress.refutes_sound,
