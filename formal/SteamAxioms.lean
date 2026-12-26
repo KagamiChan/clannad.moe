@@ -19,6 +19,8 @@ run_cmd do
     ``Steam.Reduction.Formula.support_write,
     ``Steam.Reduction.Formula.project_eval,
     ``Steam.Reduction.check_sound,
+    ``Steam.Event.reachable_iff,
+    ``Steam.Event.vm_iff,
     ``Steam.Reduction.batch_sound,
     ``Steam.Catalog.checkReduction_sound,
     ``Steam.Catalog.batch_sound,

@@ -34,7 +34,7 @@ def eventEligibility (c : Catalog) (rows : Rows) (roots bundle : Json) : Except 
   let heard : Array Nat ← fromJson? (← bundle.getObjVal? "listened")
   return fun scene h root event =>
     let direct := scene == "seen163"
-    (!direct || bird.contains (event.visit.getD event.trigger.1)) &&
+    if direct && !bird.contains (event.visit.getD event.trigger.1) then some false else
       event.reachable rows (if direct then dream else root) fun i => do
         guard ((← rows[i]?).site == "seen241+415282")
         let flag := heard.contains i
