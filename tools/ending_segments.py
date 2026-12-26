@@ -144,8 +144,7 @@ def generate(path, goals, target):
         shard_lines += [part_def,
                         exit_def,
                         f"private def {name}Input : Store := {inputs}",
-                        f"private theorem {name}Proof : walk (Part.run {name}Input) ({parts_name}) (initial {name}Input) = some {name}Exit := by decide +kernel",
-                        f"def {name} : Certified program := .ofParts {name}Input {name}Exit ({parts_name}) {name}Proof",
+                        f"def {name} : Certified program := .ofPlan {name}Input {name}Exit ({parts_name}) (by decide +kernel)",
                         "end Clannad.Generated.EndingSegments"]
         shard_files[f"{mod}.lean"] = "\n".join(shard_lines) + "\n"
         if isinstance(mask, int):

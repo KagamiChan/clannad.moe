@@ -10,6 +10,5 @@ def displayExit : Snapshot := ⟨{cursor := some ⟨7600,3114⟩, stack := [], s
 def epilogueParts : List (Part program) := (attachViews [view7600,view9600,view7600,view9999,view7600,view9600,view7600,view9079,view7600] EndingSegmentsData.epilogueTail).get rfl
 def epilogueExit : Snapshot := ⟨{cursor := none, stack := [], syscomEnabled := true, regs := [(⟨.g,1007⟩,1),(⟨.g,1006⟩,2),(⟨.g,1005⟩,1),(⟨.g,1004⟩,1),(⟨.g,123⟩,3),(⟨.g,114⟩,1),(⟨.g,0⟩,1),(⟨.g,111⟩,1),(⟨.g,12⟩,1),(⟨.g,41⟩,1),(⟨.g,1601⟩,1),(⟨.g,20⟩,1),(⟨.g,101⟩,1)]},[⟨.g,1007⟩,⟨.g,1006⟩,⟨.g,1005⟩,⟨.g,1004⟩,⟨.g,114⟩,⟨.g,0⟩,⟨.g,111⟩,⟨.g,12⟩,⟨.g,41⟩,⟨.g,1601⟩,⟨.g,20⟩,⟨.g,123⟩,⟨.g,101⟩]⟩
 private def epilogueInput : Store := [(⟨.g,101⟩,0),(⟨.g,123⟩,0),(⟨.g,20⟩,0),(⟨.g,12⟩,0),(⟨.g,111⟩,0),(⟨.g,0⟩,0),(⟨.g,114⟩,0),(⟨.g,1007⟩,0),(⟨.g,1⟩,0),(⟨.g,2⟩,0),(⟨.g,3⟩,0),(⟨.g,4⟩,0),(⟨.g,5⟩,0),(⟨.g,6⟩,0),(⟨.g,9⟩,0),(⟨.g,13⟩,0),(⟨.g,15⟩,0),(⟨.g,30⟩,0),(⟨.g,31⟩,0),(⟨.g,45⟩,0)]
-private theorem epilogueProof : walk (Part.run epilogueInput) (displayParts ++ epilogueParts) (initial epilogueInput) = some epilogueExit := by decide +kernel
-def epilogue : Certified program := .ofParts epilogueInput epilogueExit (displayParts ++ epilogueParts) epilogueProof
+def epilogue : Certified program := .ofPlan epilogueInput epilogueExit (displayParts ++ epilogueParts) (by decide +kernel)
 end Clannad.Generated.EndingSegments

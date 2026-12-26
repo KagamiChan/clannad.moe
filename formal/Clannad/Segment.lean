@@ -520,4 +520,109 @@ theorem title_start (base input : Store) :
   · simp only [initial, covered, localSlot, persistent_read, beq_eq_false_iff_ne.mpr g,
       Bool.false_eq_true, ↓reduceIte, ite_self]
 
+/- Segment plans keep the exact final action sequence so an interrupt
+or a mid-scene stop is checked by the original local replay theorem. -/
+namespace Plan
+open LinearReplay
+noncomputable section
+
+private def exec (p : Program) (input : Store) (x : Snapshot) (c : Cursor) (o : Op)
+    (b : Nat) : Option Snapshot :=
+  bif permitted input x o then
+    match LinearReplay.step p x.state c o b with
+    | none => none
+    | some t => bif t.cursor.isNone then redraw input p x else some ⟨t, afterWrites x.writes o⟩
+  else none
+
+private theorem exec_eq (p : Program) (input : Store) (x : Snapshot) (c : Cursor) (o : Op)
+    (b : Nat) : exec p input x c o b = instruction input p x c o (action o b) := by
+  unfold exec instruction
+  rw [step_eq]
+  cases permitted input x o
+  · rfl
+  simp [guard]
+  cases execute p x.state c o (action o b) with
+  | none => rfl
+  | some t => simp
+
+private def machine (p : Program) (input : Store) : Machine Snapshot :=
+  ⟨fun x => x.state.cursor, fun x c => {x with state := {x.state with cursor := some c}}, exec p input⟩
+
+private theorem valid {p : Program} {base input : Store} (a : Accepts input base) :
+    Valid p (machine p input) (Lifts p base) where
+  idle _ s h := ⟨s,.refl _,h⟩
+  trans := Lifts.trans
+  move _ _ := rfl
+  op := by
+    intro x y c i b cur loc ex s h
+    change exec p input x c i.op b = some y at ex
+    rw [exec_eq] at ex
+    obtain ⟨t,one,ht⟩ := instruction_sound a h cur loc (act := action i.op b) ex
+    exact ⟨t,.cons one (.refl _),ht⟩
+  skip := by
+    intro x id basePC n cur loc s h
+    have pos : s.cursor = some ⟨id,basePC⟩ := (congrArg State.cursor h.1).trans cur
+    exact ⟨_, replay_sound (narration pos loc),
+      congrArg (fun z => z.afterNarrations ⟨id,basePC⟩ n) h.1,h.2⟩
+
+-- Only input digits affect straight-line execution. As in EntryReplay,
+-- each menu or dialog consumes one base-16 digit. These are hints: a
+-- successful certificate always checks the exact snapshot, including writes.
+private def bits {p : Program} : List (Part p) → Nat :=
+  List.rec (motive := fun _ => Nat) 0 fun part _ rest =>
+    match part with
+    | .enter _ => rest
+    | .scene _ bs =>
+      List.rec (motive := fun _ => Nat) rest (fun a _ t =>
+        match a with
+        | .act (.choose j) => Nat.add j (Nat.mul 16 t)
+        | .act (.answer y) => Nat.add (if y then 1 else 0) (Nat.mul 16 t)
+        | _ => t) bs
+
+private def visits {p : Program} (parts : List (Part p)) : List (SceneView p) :=
+  parts.dropLast.filterMap fun
+    | .scene v _ => some v
+    | .enter _ => none
+
+private def checkFrom {p : Program} (input : Store) (exit : Snapshot) (i : Nat)
+    (parts : List (Part p)) : Bool :=
+  let vs := visits parts
+  (vs.all fun v => LinearReplay.dense v.code) &&
+    match enter input p (initial input) i with
+    | none => false
+    | some x =>
+      let y := (run (machine p input) vs x (bits parts.dropLast)).1
+      decide (walk (Part.run input) parts.getLast?.toList y = some exit)
+
+def check {p : Program} (input : Store) (exit : Snapshot) : List (Part p) → Bool
+  | .enter i :: parts => checkFrom input exit i parts
+  | _ => false
+
+theorem sound {p : Program} {input base : Store} {exit : Snapshot} {parts : List (Part p)}
+    (ok : check input exit parts = true) (a : Accepts input base) :
+    Lifts p base (initial input) exit := by
+  match parts with
+  | [] | .scene .. :: _ => contradiction
+  | .enter i :: parts =>
+    simp only [check, checkFrom, Bool.and_eq_true] at ok
+    cases e : enter input p (initial input) i with
+    | none => simp [e] at ok
+    | some x =>
+      have start : Lifts p base (initial input) x := by
+        intro s h
+        obtain ⟨t,one,ht⟩ := enter_sound a h e
+        exact ⟨t,.cons one (.refl _),ht⟩
+      have mid := run_safe (valid (p := p) a) _ ok.1 x (bits parts.dropLast)
+      exact start.trans (mid.trans (checked a (parts := parts.getLast?.toList)
+        (by simpa [e] using ok.2)))
+
+end
+end Plan
+
+/-- Certify reachability from every accepted store. The prefix supplies
+scene and input hints, not a claim about the length of a particular trace. -/
+def Certified.ofPlan {p : Program} (input : Store) (exit : Snapshot) (parts : List (Part p))
+    (ok : Plan.check input exit parts = true) : Certified p :=
+  ⟨input,exit,parts,fun _ => Plan.sound ok⟩
+
 end Clannad.Segment
