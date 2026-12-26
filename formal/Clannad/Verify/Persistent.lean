@@ -53,12 +53,6 @@ def persistentEvidence (p : Program) (c : Catalog) (db : Corpus) (claim : Persis
   throw (appendLastError s!"persistent register changed without a checked matching guide card ({summary})"
     lastError)
 
-private def poolHits (db : Corpus) (cursors : List Cursor) : Array Hit := Id.run do
-  let mut hits := #[]
-  for cursor in cursors do
-    for point in db.pool[cursor]?.getD #[] do hits := hits.push point.hit
-  return hits
-
 /-- Persistent outcome tasks: one search per claim whose sparse bindings are known. -/
 def persistentTasks (p : Program) (c : Catalog) (_book : Array Guide.Section)
     (outcomes : Array PersistentClaim) (scope : VerifyOptions) : Array Task := Id.run do
@@ -76,12 +70,9 @@ def persistentTasks (p : Program) (c : Catalog) (_book : Array Guide.Section)
             if b.write.isSome then
               checkOrderedRunFrom p c b b.goals start.state start.choices actions target
             else
-              match actions.getLast? with
-              | some .advance =>
-                match withHistory p start.state start.choices actions.dropLast with
-                | some (s,m) => checkPersistentSpan p c b s m 0 target
-                | none => false
-              | _ => false
+              actions.getLast? == some .advance &&
+                (withHistory p start.state start.choices actions.dropLast).any fun (s,m) =>
+                  checkPersistentSpan p c b s m 0 target
       else none
     work := work.push {
       key := ("persistentOutcome",claim.key)
@@ -91,20 +82,20 @@ def persistentTasks (p : Program) (c : Catalog) (_book : Array Guide.Section)
       acceptsFrom := acceptsFrom
       extend := true
       historySites := Std.HashSet.ofList histories
-      indexed := some fun db => (db.mappedWrites[claim.change.cursor]?.toList.map (·.2)).toArray ++
-        poolHits db (claim.bindings.toList.map (·.site.cursor))
+      indexed := some fun db =>
+        let mapped := (db.mappedWrites[claim.change.cursor]?.map (·.2)).toArray
+        claim.bindings.foldl (fun hits b =>
+          (db.pool[b.site.cursor]?.getD #[]).foldl (fun acc point => acc.push point.hit) hits) mapped
       titleStateOnly := claim.bindings.all (fun b => !(sitesFor c b.card).any (·.fromSave)) }
   return work
 
 def persistentFindings (p : Program) (c : Catalog) (outcomes : Array PersistentClaim) (corpus : Corpus)
-    (proved : Proved) : Array Finding := Id.run do
-  let mut rows := #[]
-  for claim in outcomes do
+    (proved : Proved) : Array Finding :=
+  outcomes.map fun claim =>
     let evidence : R Evidence := match proved[("persistentOutcome",claim.key)]? with
       | some hit => .ok ⟨hit.stop⟩
       | none => persistentEvidence p c corpus claim
-    rows := rows.push (result "persistentOutcome" claim.key (evidence.map (·.steps))
-      "replayed the changing register and its mapped guide card")
-  return rows
+    result "persistentOutcome" claim.key (evidence.map (·.steps))
+      "replayed the changing register and its mapped guide card"
 
 end Clannad.Verify
