@@ -2552,6 +2552,70 @@ private def plannerPrefixTests (book : Array Guide.Section) (table : Guide.Menus
   let broken := table.bindings.map fun k =>
     if k.parentId != menu then k else {k with choices := k.choices.map fun opt => {opt with index := 0}}
   fork {prep with table := {table with bindings := broken}} f "ERROR"
+  -- No trace supplies a frame. Check both target gates and a disjunction
+  -- compiled into two parallel edges plus its complementary conjunction.
+  let gate := fun (key : String) (xs : Array (Option String)) =>
+    Gate.mk "history" (some key) (some xs) none none none none
+  let checkDispatch := fun (p : Program) (src : Node) (a b : Node) (id status : String) => do
+    let pair := src.id ++ "/" ++ a.id
+    let ctx := {prep with
+      program := p, forks := Std.HashMap.ofList [(src.id,#[a.id,b.id])],
+      baseExpected := expect {} pair}
+    let rows := evaluatePure ctx {(default : Export) with nodes := #[src,a,b]} .observation
+    unless rows.any (fun r => r.id == id && r.status == status) &&
+        (status == "ERROR" || !rows.any (fun r => r.status == "ERROR" &&
+          (r.id.startsWith "gate/" || r.id.startsWith "pick/" || r.id == "dispatch/" ++ src.id))) do
+      throw (IO.userError s!"missing {status} for compiled history {id}")
+  let h := gate "apr15_0140" #[some "apr15_0160"]
+  let a : Node := ⟨"apr15_0240",some #[h],#[],none,none,none⟩
+  let b : Node := ⟨"apr15_0250",some #[gate "apr15_0140" #[some "apr15_0150",none]],#[],none,none,none⟩
+  let src : Node := ⟨"apr15_0230",none,#[⟨a.id,none,none⟩,⟨b.id,none,none⟩],none,none,none⟩
+  checkDispatch program src a b "apr15_0230/apr15_0240" "EVIDENCE_GAP"
+  -- Route the false arm through an extra jump. The VM still tests the
+  -- same expression, but its instruction differs from the shipped code.
+  let reroute := fun (rewrite : Expr → Nat → Op) =>
+    {program with sceneTable := program.sceneList.map fun sc => Id.run do
+      if sc.id != 415 then return sc
+      let ins := sc.code[691]!
+      let .test e dst := ins.op | return sc
+      let code := sc.code.set! 691 {ins with op := rewrite e sc.code.size}
+      return {sc with stream := .flat (code.push ⟨0,.go dst⟩)}}
+  checkDispatch (reroute Op.test) src a b "apr15_0230/apr15_0240" "EVIDENCE_GAP"
+  checkDispatch (reroute fun _ dst => .test (.lit 1) dst) src a b "dispatch/apr15_0230" "ERROR"
+  checkDispatch (reroute fun e _ => .test e 692) src a b "dispatch/apr15_0230" "ERROR"
+  for gs in [none,some #[{h with school := some true}],some #[{h with key := some "apr15_0050"}],
+      some #[{h with accepts := some #[none]}]] do
+    checkDispatch program src {a with gates := gs} b ("gate/" ++ a.id) "ERROR"
+  for pick in [none,some ("apr15_0140","apr15_0150")] do
+    let option := {src with id := "apr15_0160",pick,edges := #[]}
+    checkDispatch program option a b "pick/apr15_0160" "ERROR"
+  let a := {a with id := "apr17_0150",gates := none}
+  let b := {b with id := "apr17_0160",gates := none}
+  let edges : Array Edge := #[
+    ⟨a.id,some #[gate "apr15_0050" #[some "apr15_0060"]],none⟩,
+    ⟨a.id,some #[gate "apr16_0260" #[some "apr16_0270"]],none⟩,
+    ⟨b.id,some #[gate "apr15_0050" #[some "apr15_0070",none],
+      gate "apr16_0260" #[some "apr16_0280",none]],none⟩]
+  let src := {src with id := "apr17_0140",edges}
+  checkDispatch program src a b "apr17_0140/apr17_0150" "EVIDENCE_GAP"
+  checkDispatch program {src with edges := edges.eraseIdx! 0} a b "dispatch/apr17_0140" "ERROR"
+  let redirect := {program with sceneTable := program.sceneList.map fun sc =>
+    if sc.id != 417 then sc else
+    {sc with stream := .flat (sc.code.set! 449 {sc.code[449]! with op := .go 501})}}
+  checkDispatch redirect src a b "dispatch/apr17_0140" "ERROR"
+  let gains := #[{a with id := "tomoyo_0930"}, {a with id := "nagisa_1330"}]
+  let missing := evaluatePure {prep with book} {(default : Export) with nodes := gains} .observation
+  for gain in gains do
+    unless missing.any (fun r => r.id == "gate/" ++ gain.id && r.status == "ERROR") do
+      throw (IO.userError s!"accepted missing light gate at {gain.id}")
+  -- Neither a room retry nor a physical menu variant belongs to prep.forks.
+  for (id,children) in [("nagisa_0320", #["nagisa_0300","nagisa_0340"]),
+      ("apr18_0290", #["apr18_0300","apr18_0310","apr18_0320"])] do
+    let root := {src with id,edges := #[⟨children[0]!,none,none⟩],pick := prep.picks[id]?}
+    let nodes := #[root] ++ children.map fun key => {a with id := key,pick := prep.picks[key]?}
+    let rows := evaluatePure prep {(default : Export) with nodes} .observation
+    unless rows.any (fun r => r.id == "dispatch/" ++ id && r.status == "ERROR") do
+      throw (IO.userError s!"accepted missing menu arms at {id}")
 
 def main (_args : List String) : IO Unit := do
   choiceHistoryTests

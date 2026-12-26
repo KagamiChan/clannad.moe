@@ -1,3 +1,4 @@
+import Clannad.PlannerDispatch
 import Clannad.ChoiceHistory
 import Clannad.SaveMeta
 import Clannad.MenuAvailability
@@ -54,6 +55,13 @@ run_cmd do
     ``Clannad.FlagBits.binary,
     ``Clannad.Verify.GuidanceDispatch.check_sound,
     ``Clannad.Verify.RunMonitor.check_sound,
+    ``Clannad.Verify.Planner.guard_step,
+    ``Clannad.Verify.Planner.checkProgressFork_sound,
+    ``Clannad.Verify.Planner.Dispatch.light_sound,
+    ``Clannad.Verify.Planner.Dispatch.pick_sound,
+    ``Clannad.Verify.Planner.Dispatch.node_sound,
+    ``Clannad.Verify.Planner.Dispatch.table_sound,
+    ``Clannad.Verify.Planner.Dispatch.dispatch_sound,
     ``Clannad.Verify.PlannerResume.excludes_sound,
     ``Clannad.Verify.PlannerTarget.grant_sound,
     ``Clannad.Verify.PlannerTarget.unique_grant,

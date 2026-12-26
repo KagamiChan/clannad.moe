@@ -134,7 +134,7 @@ theorem schoolGates_all (nodes : Array Node) (test : Gate → Bool) :
     cases g.school == some true <;> cases test g <;> decide
   simp only [schoolGates, List.all_filter, eq, List.all_flatMap, List.all_append, Array.all_toList]
 
-private def destination (nodes : Nodes) (s : Frame) (events : EventFlags) (e : Edge) :
+def destination (nodes : Nodes) (s : Frame) (events : EventFlags) (e : Edge) :
     Option String := do
   guard (e.unresolved != some true && (e.gates.getD #[]).all (permits s · events))
   let child ← nodes[e.to]?
