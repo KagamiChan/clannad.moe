@@ -118,7 +118,7 @@ private def calculate (p : Compiled) (rows : Rows) (post : Post)
           let kids := rows[i].children
           let r ← choices k kids.size (fun j => Matches p rows post (next,stack,kids[j]))
             (fun j => recall (next,stack,kids[j])) (List.finRange kids.size)
-          let out ← Formula.liftF (Formula.join none (post i rows[i].site) r.val)
+          let out ← Formula.liftF (Formula.guardedJoin (post i rows[i].site) r.val)
           return ⟨out.val, by
             intro s pass
             simp only [out.property, Formula.combine, Bool.and_eq_true] at pass

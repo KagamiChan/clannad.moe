@@ -43,6 +43,7 @@ run_cmd do
     ``Steam.Required.batch_sound,
     ``Steam.checkPlanWith_requirements,
     ``Steam.checkPlan_shortest,
+    ``Steam.Reduction.Formula.guarded_write,
     ``Steam.Reduction.check_sound,
     ``Steam.Reduction.batch_sound,
     ``Steam.Catalog.checkReduction_sound,

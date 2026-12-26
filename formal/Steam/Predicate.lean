@@ -115,14 +115,28 @@ where
   match f with
   | .lit b => return ⟨.lit b, fun _ => rfl⟩
   | .fork d t l r =>
-    let a ← rewrite k v l
-    let b ← rewrite k v r
-    let out ← join (t.map (subst k v)) a.val b.val
-    let result : Changed (.fork d t l r,k,v) := ⟨out.val, by
-      intro s
-      simp only [out.property, a.property, b.property, eval]
-      cases t <;> simp [combine, subst_eval]⟩
-    return result
+    -- Substitution can decide the test. Only the selected child matters.
+    match h : t.map (subst k v) with
+    | some (.lit n) =>
+      if hn : n != 0 then
+        let a ← rewrite k v l
+        return ⟨a.val, by
+          intro s
+          cases t <;> simp_all [eval, combine, a.property, ← subst_eval, Expr.eval]⟩
+      else
+        let b ← rewrite k v r
+        return ⟨b.val, by
+          intro s
+          cases t <;> simp_all [eval, combine, b.property, ← subst_eval, Expr.eval]⟩
+    | test =>
+      let a ← rewrite k v l
+      let b ← rewrite k v r
+      let out ← join test a.val b.val
+      let result : Changed (.fork d t l r,k,v) := ⟨out.val, by
+        intro s
+        simp only [out.property, ← h, a.property, b.property, eval]
+        cases t <;> simp [combine, subst_eval]⟩
+      return result
 
 private abbrev Value (s : Store) (f : Formula) := {b : Bool // eval s f = b}
 
@@ -175,6 +189,31 @@ theorem eval_congr {x y : Store} (e : ∀ r, x.read r = y.read r) (f : Formula) 
   | lit => rfl
   | fork _ test l r ih il =>
     cases test <;> simp [eval, combine, ih, il, ev]
+
+/-- A checked register equality allows the continuation to be specialized
+at that value. The guard itself remains mandatory. -/
+theorem guarded_write (s : Store) (k : Slot) (v : Int) (yes rest : Formula) (d : UInt64) :
+    let guard := fork d (some (.bin .eq (.read k) (.lit v))) yes (.lit false)
+    (guard.eval s && rest.eval (s.write k v)) = (guard.eval s && rest.eval s) := by
+  by_cases h : s.read k = v
+  · rw [eval_congr (x := s.write k v) (y := s) _ rest]
+    intro r
+    simp [Store.read_write, ← h]
+    exact fun e => e ▸ rfl
+  · simp [eval, combine, Expr.eval, truth, h]
+
+/-- Discharge downstream score tests at the decision where the score is checked. -/
+def guardedJoin (guard rest : Formula) :
+    StateM Cache (Certified fun s => guard.eval s && rest.eval s) := do
+  match guard with
+  | .fork d (some (.bin .eq (.read k) (.lit v))) yes (.lit false) =>
+    let specialized ← rewrite k (.lit v) rest
+    let out ← join none (.fork d (some (.bin .eq (.read k) (.lit v))) yes (.lit false)) specialized.val
+    return ⟨out.val, by
+      intro s
+      simp only [out.property, combine, specialized.property, Expr.eval]
+      exact guarded_write s k v yes rest d⟩
+  | other => join none other rest
 
 private def projectExpr (keep : Slot → Bool) : Expr → Expr
   | .lit n => .lit n
