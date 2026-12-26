@@ -459,7 +459,7 @@ open Verify.EventNecessity (eval eval_sound)
 until the next observation. An unknown write kills just its destination. -/
 private def update (vs : Store) (op : Op) (a : Action) :=
   match op,a with
-  | .set k e,_ => put vs k (if (vs.lookup k).isSome || vs.length < 3 then eval vs.lookup e else none)
+  | .set k e,_ => put vs k (if (vs.lookup k).isSome || vs.length < 5 then eval vs.lookup e else none)
   | .menu k _,.choose i => put vs k (some i)
   | .dialog k,_ | .nameCheck k ..,_ => put vs k none
   | _,_ => vs
@@ -581,6 +581,17 @@ ending selectors are needed. Drop the April prefix and old menu index. -/
 private def needed (c : Cursor) (k : Slot) :=
   if c == ⟨1517,74⟩ then [136,145,146].contains k.index else k.index != 1089
 
+-- Keep route selectors across long intervals even after widening.
+private def selector (k : Slot) := [11,410,838,839].contains k.index
+
+private def wideStore (vs : Store) := vs.filter (selector ·.1)
+
+private theorem wide_ok {vs s} (h : Agree vs s) : Agree (wideStore vs) s := by
+  intro k v hv
+  unfold wideStore at hv
+  rw [Store.lookupFilter vs selector] at hv
+  split at hv <;> first | contradiction | exact h _ _ hv
+
 private def retain (c : Cursor) (r : Store) := r.filter (fun k => needed c k.1)
 
 private theorem retain_ok {vs s c} (h : Agree vs s) : Agree (retain c vs) s := by
@@ -590,13 +601,13 @@ private theorem retain_ok {vs s c} (h : Agree vs s) : Agree (retain c vs) s := b
   split at hv <;> first | contradiction | exact h _ _ hv
 
 private def display {p idx} (tab : Index p idx) (src : Option String) (q known : Fact)
-    (vs : Store) (c : Cursor) (a : Action) : List ((Fact × Store) × List (List String)) :=
+    (vs : Store) (c : Cursor) (a : Action) (top : Option Cursor) : List ((Fact × Store) × List (List String)) :=
   if !compatible vs q then [] else
   match tab.get? c with
   | none => ((views src q known idx c a).filter fun r => compatible vs r.1).map fun (g,ls) => ((g,vs),ls)
   | some rows =>
     let split := alternatives known (scopeAt src (idx[c]?.getD #[]).toList)
-    (rows.val a).flatMap fun (r,ls) =>
+    (rows.val a (if src.isSome then some top else none)).flatMap fun (r,ls) =>
       if compatible r q && vs.all (fun (k,_) => (r.lookup k).all (fun v => (vs.lookup k).all (· == v))) then
         (split.filter (fun g => compatible r g && compatible vs g)).map fun g =>
           ((g,if src.isSome then retain c r else vs),ls)
@@ -609,10 +620,11 @@ private def allowed {p idx} (tab : Index p idx) (c : Cursor) :=
 def Admitted {p idx} (tab : Index p idx) (s : State) (m : Choices) :=
   (∀ c, tab.get? c = none) ∨ Prefix p s m
 
-private theorem display_mem {p idx} {tab : Index p idx} {src c s a m q known vs}
+private theorem display_mem {p idx} {tab : Index p idx} {src c s a m q known vs top}
+    (caller : src.isSome → (tab.get? c).isSome → top = s.stack.head?)
     (pre : Admitted tab s m) (ok : allowed tab c) (pos : s.cursor = some c)
     (live : a ≠ .interrupt) (bound : Holds s q) (scope : Holds s known) (reg : Agree vs s.regs) :
-    ∃ g r, ((g,r),layers idx s a m) ∈ display tab src q known vs c a ∧ Holds s g ∧ Agree r s.regs := by
+    ∃ g r, ((g,r),layers idx s a m) ∈ display tab src q known vs c a top ∧ Holds s g ∧ Agree r s.regs := by
   simp only [display,compatible_ok reg bound,Bool.not_true,Bool.false_eq_true,↓reduceIte]
   cases h : tab.get? c with
   | none =>
@@ -620,7 +632,8 @@ private theorem display_mem {p idx} {tab : Index p idx} {src c s a m q known vs}
     exact ⟨g,vs,List.mem_map.mpr ⟨_,List.mem_filter.mpr ⟨hg,compatible_ok reg gate⟩,rfl⟩,gate,reg⟩
   | some rows =>
     have entry := pre.resolve_left (fun no => by simp [no] at h)
-    obtain ⟨r,mem,agr⟩ := rows.property entry pos a
+    obtain ⟨r,mem,agr⟩ := rows.property entry pos a (if src.isSome then some top else none) (by
+      split <;> simp_all [Option.all])
     obtain ⟨g,hg,gate⟩ := alternatives_mem scope (scopeAt src (idx[c]?.getD #[]).toList)
     have agree : vs.all (fun (k,_) => (r.lookup k).all (fun v => (vs.lookup k).all (· == v))) := by
       apply List.all_eq_true.mpr
@@ -640,7 +653,7 @@ private def scan (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p
   let mut ids := []
   let mut fs := []
   for (a,d) in moves cs.val f i.op do
-    for ((g,r),ls) in display tab src (fact p f.pc d) z.2.1 z.2.2 f.pc a do
+    for ((g,r),ls) in display tab src (fact p f.pc d) z.2.1 z.2.2 f.pc a f.stack.head? do
       ids := (match src with
         | some x => after x ls
         | none => ls.head?.getD []) ++ ids
@@ -653,21 +666,110 @@ private def closed (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index
   let f := z.1
   allowed tab f.pc && (p.fetch f.pc).all fun i =>
     (moves cs.val f i.op).all fun (a,d) =>
-      (display tab src (fact p f.pc d) z.2.1 z.2.2 f.pc a).all fun ((g,r),ls) =>
+      (display tab src (fact p f.pc d) z.2.1 z.2.2 f.pc a f.stack.head?).all fun ((g,r),ls) =>
         let more := d.all (fun next => fs.contains (next,carry i.op g,update r i.op a) ||
-          fs.contains (next,carry i.op g,[]))
+          fs.contains (next,carry i.op g,wideStore (update r i.op a)))
         match src with
         | some x => (after x ls).all (ds.contains ·) && (ls.getLast? != some [x] || more)
         | none => (ls.head?.getD []).all (ds.contains ·) && (!ls.isEmpty || more)
 
-private def check (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx) (x : String) (c : Cursor) (ds : List String) (fs : Table) :=
-  closed p cs idx tab ds fs (some x) ({pc := c},none,[]) && fs.toList.all (closed p cs idx tab ds fs none)
+/-- A title state cannot produce another observation without a new entry. -/
+private theorem active {p idx y s m acts t} (run : Epoch.sameRun.permits acts)
+    (hit : nextMapped p idx y s m acts = some t) : s.cursor ≠ none := by
+  intro h
+  cases acts with
+  | nil => contradiction
+  | cons a rest => cases rest <;> cases a <;>
+      simp [nextMapped,layers,h,transition,enterTitle,Epoch.permits] at hit run
+
+open Verify.EventNecessity (hot predecessors checkLive Dead dead_step)
+
+/-- A return matters only if its continuation, or a deeper caller, can
+lead back to this chapter. Unknown deeper stacks remain live. -/
+private def useful (g : Solver.Graph) (live : Array Bool) (cs : Callers) : Nat → Cursor → Bool
+  | 0, _ => true
+  | n+1, c => hot live (g.vertex c) || (cs[c.scene]?.getD []).any (useful g live cs n)
+
+private theorem cold {g live cs c} {s : State} (stack : StackOK cs s.cursor s.stack)
+    (pos : s.cursor = some c) (n : Nat) (off : useful g live cs n c = false) :
+    Dead g live s := by
+  have all : ∀ (k : Nat) (pc : Cursor) (xs : List Cursor), StackOK cs (some pc) xs →
+      useful g live cs k pc = false → ∀ d ∈ xs, hot live (g.vertex d) = false := by
+    intro k
+    induction k with
+    | zero => intros; contradiction
+    | succ k ih =>
+      intro pc xs valid h
+      cases xs with
+      | nil => simp
+      | cons r rs =>
+        simp [useful] at h
+        have hr := h.2 r valid.1
+        rw [List.forall_mem_cons]
+        refine ⟨?_,ih r rs valid.2 hr⟩
+        cases k with
+        | zero => contradiction
+        | succ => simp [useful] at hr; exact hr.1
+  refine ⟨?_,all n c s.stack (pos ▸ stack) off⟩
+  cases n with
+  | zero => contradiction
+  | succ => simp [useful] at off; simpa [pos] using off.1
+
+def Cone (p : Program) (cs : Returns p) (idx : CardIndex) := {needed : Cursor → Bool //
+  ∀ {s t m acts y c}, StackOK cs.val s.cursor s.stack → s.cursor = some c →
+    Epoch.sameRun.permits acts → nextMapped p idx y s m acts = some t → needed c = true}
+
+def goals (g : Solver.Graph) (idx : CardIndex) := idx.keys.toArray.map g.vertex
+
+theorem checkCone_sound {p idx g live} (ok : checkLive p g (goals g idx) live)
+    {s t : State} {m acts y} (run : Epoch.sameRun.permits acts)
+    (hit : nextMapped p idx y s m acts = some t) : ¬Dead g live s := by
+  intro off
+  induction acts generalizing s m with
+  | nil => contradiction
+  | cons a rest ih =>
+    obtain ⟨c,pos⟩ := Option.ne_none_iff_exists'.mp (active run hit)
+    cases rest with
+    | nil =>
+      have mem : c ∈ idx.keys := by
+        rw [Std.HashMap.mem_keys]
+        apply Classical.byContradiction; intro miss
+        have no : idx[c]? = none := Std.HashMap.getElem?_eq_none miss
+        simp [nextMapped,layers,pos,no,Id.run] at hit
+      have h := Array.all_eq_true_iff_forall_mem.mp (Bool.and_eq_true_iff.mp ok).1
+        (g.vertex c) (Array.mem_map.mpr ⟨c,by simpa using mem,rfl⟩)
+      simp [off.1 c pos] at h
+    | cons b more =>
+      simp only [nextMapped,Option.bind_eq_bind,Option.bind_eq_some,replay_guard] at hit
+      obtain ⟨_,_,u,step,tail⟩ := hit
+      have sub : Epoch.sameRun.permits (b::more) := by simp [Epoch.permits] at run ⊢; exact run.2
+      exact ih sub tail (dead_step ok off (by simp [pos]) step)
+
+def cone (p : Program) (cs : Returns p) (idx : CardIndex) (g : Solver.Graph) : Cone p cs idx :=
+  let live := predecessors g (goals g idx)
+  if h : checkLive p g (goals g idx) live then
+    ⟨useful g live cs.val 4,fun stack pos run hit => by
+      apply Classical.byContradiction; intro no; simp at no
+      exact checkCone_sound h run hit (cold stack pos 4 no)⟩
+  else ⟨fun _ => true,by intros; rfl⟩
+
+/-- Correlate projected source histories with their actual return site.
+The unprojected root still accepts an arbitrary stack suffix. -/
+private def rootsAt {p idx} (cs : Returns p) (tab : Index p idx) (c : Cursor) : List Point :=
+  ({pc := c},none,[]) :: (if (tab.get? c).isSome then
+    (cs.val[c.scene]?.getD []).map fun d => ({pc := c,stack := [d]},none,[]) else [])
+
+private def check (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx) (cone : Cone p cs idx) (x : String) (c : Cursor) (ds : List String) (fs : Table) :=
+  (rootsAt cs tab c).all (closed p cs idx tab ds fs (some x)) &&
+    fs.toList.all fun z => !cone.val z.1.pc || closed p cs idx tab ds fs none z
 
 /-- Compute a candidate frontier independently of the declared successors.
 Refuse to certify a partial traversal, including on exhaustion. -/
-private def candidate (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx) (x : String) (c : Cursor) :
+private def candidate (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx) (cone : Cone p cs idx) (x : String) (c : Cursor) :
     Option (List String × Table) := do
-  let (ids,starts) ← scan p cs idx tab (some x) ({pc := c},none,[])
+  let batches ← (rootsAt cs tab c).mapM (scan p cs idx tab (some x))
+  let ids := batches.flatMap Prod.fst
+  let starts := batches.flatMap Prod.snd
   let limit := if !(EdgeDisplay.extra c).isEmpty then 3800 else 500
   let mut todo := starts
   let mut ds := ids
@@ -675,24 +777,26 @@ private def candidate (p : Program) (cs : Returns p) (idx : CardIndex) (tab : In
   while !todo.isEmpty do
     let f::rest := todo | break
     todo := rest
-    -- Widen long intervals by dropping register facts. Closure independently
+    -- Widen long intervals by dropping non-selector facts. Closure independently
     -- checks every transition into the coarser table.
-    let f := if fs.size > limit then (f.1,f.2.1,[]) else f
+    let f := if fs.size > limit then (f.1,f.2.1,wideStore f.2.2) else f
     if fs.contains f then continue
-    guard (fs.size ≤ 4000)
+    guard (fs.size ≤ 25000)
     fs := fs.insert f
+    if !cone.val f.1.pc then continue
     let (ys,more) ← scan p cs idx tab none f
     ds := ys ++ ds
     todo := more ++ todo
   return (ds.eraseDups,fs)
 
 /-- This is an upper bound, not evidence that each destination is reachable. -/
-def frontier (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx) (x : String) (c : Cursor) : Option (List String × Bool) := do
-  let (ds,fs) ← candidate p cs idx tab x c
-  guard (check p cs idx tab x c ds fs)
+def frontier (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx) (cone : Cone p cs idx) (x : String) (c : Cursor) : Option (List String × Bool) := do
+  let (ds,fs) ← candidate p cs idx tab cone x c
+  guard (check p cs idx tab cone x c ds fs)
   return (ds,fs.isEmpty)
 
 private theorem step_closed {p cs idx tab ds fs src z} {s t : State} {a : Action}
+    (caller : src.isSome → (tab.get? z.1.pc).isSome → z.1.stack.head? = s.stack.head?)
     (ok : closed p cs idx tab ds fs src z) (m : Choices) (pre : Admitted tab s m) (model : Point.matchesState z s)
     (stack : StackOK cs.val s.cursor s.stack)
     (live : a ≠ .interrupt) (step : transition p s a = some t) :
@@ -708,10 +812,10 @@ private theorem step_closed {p cs idx tab ds fs src z} {s t : State} {a : Action
   have exec : execute p s z.1.pc i.op a = some t := by
     simpa [transition,model.1.1,fetch] using step
   obtain ⟨d,move,stop,agrees⟩ := moves_sound stack model.1 exec live
-  obtain ⟨g,r,view,gate,reg⟩ := display_mem (src := src) pre small' model.1.1 live (fact_sound model.1.1 step agrees) model.2.1 model.2.2
+  obtain ⟨g,r,view,gate,reg⟩ := display_mem (src := src) caller pre small' model.1.1 live (fact_sound model.1.1 step agrees) model.2.1 model.2.2
   have pass := List.all_eq_true.mp (List.all_eq_true.mp all _ move) _ view
   have go : d.all (fun next => fs.contains (next,carry i.op g,update r i.op a) ||
-          fs.contains (next,carry i.op g,[])) →
+          fs.contains (next,carry i.op g,wideStore (update r i.op a))) →
       t.cursor ≠ none → ∃ k ∈ fs, Point.matchesState k t := by
     intro h inside
     cases d with
@@ -719,7 +823,7 @@ private theorem step_closed {p cs idx tab ds fs src z} {s t : State} {a : Action
     | some f =>
       rcases Bool.or_eq_true_iff.mp h with exactRow|wide
       · exact ⟨_,exactRow,agrees f rfl,carry_sound exec gate live inside,update_sound exec reg live inside⟩
-      · exact ⟨_,wide,agrees f rfl,carry_sound exec gate live inside,by simp [Agree]⟩
+      · exact ⟨_,wide,agrees f rfl,carry_sound exec gate live inside,wide_ok (update_sound exec reg live inside)⟩
   cases src <;> simp [List.all_eq_true,-Prod.exists] at pass ⊢
   · exact ⟨pass.1,fun h => go (pass.2.resolve_left (by simp [h]))⟩
   · exact ⟨pass.1,fun h => go (pass.2.resolve_left (by simp [h]))⟩
@@ -739,17 +843,8 @@ private theorem live_hit {idx : CardIndex} {s : State} {m : Choices} {a : Action
         simp [List.filter_eq_nil_iff,CardSite.matches,Observation.matches]
       simp [h,empty,List.eraseDups,List.eraseDups.loop,List.mergeSort]; rfl
 
-/-- A title state cannot produce another observation without a new entry. -/
-private theorem active {p idx y s m acts t} (run : Epoch.sameRun.permits acts)
-    (hit : nextMapped p idx y s m acts = some t) : s.cursor ≠ none := by
-  intro h
-  cases acts with
-  | nil => contradiction
-  | cons a rest => cases rest <;> cases a <;>
-      simp [nextMapped,layers,h,transition,enterTitle,Epoch.permits] at hit run
-
-private theorem next_closed {p cs idx tab ds fs} {s t : State} {m : Choices} {acts : List Action} {y : String}
-    (ok : ∀ f ∈ fs, closed p cs idx tab ds fs none f)
+private theorem next_closed {p cs idx tab ds fs} {cone : Cone p cs idx} {s t : State} {m : Choices} {acts : List Action} {y : String}
+    (ok : ∀ f ∈ fs, (!cone.val f.1.pc || closed p cs idx tab ds fs none f) = true)
     (valid : Admitted tab s m) (pre : ∃ f ∈ fs, Point.matchesState f s)
     (stack : StackOK cs.val s.cursor s.stack)
     (run : Epoch.sameRun.permits acts)
@@ -758,6 +853,8 @@ private theorem next_closed {p cs idx tab ds fs} {s t : State} {m : Choices} {ac
   | nil => contradiction
   | cons a rest ih =>
     obtain ⟨f,hf,model⟩ := pre
+    have need := cone.property stack model.1.1 run hit
+    have checked := (Bool.or_eq_true_iff.mp (ok f hf)).resolve_left (by simp [need])
     cases rest with
     | nil =>
       simp only [nextMapped] at hit
@@ -765,7 +862,7 @@ private theorem next_closed {p cs idx tab ds fs} {s t : State} {m : Choices} {ac
       · rename_i head
         have eq := beq_iff_eq.mp head
         have live := live_hit (idx := idx) (s := s) (a := a) (m := m) (by intro e; simp [e] at eq)
-        have pass := step_closed (ok f hf) m valid model stack live hit
+        have pass := step_closed (by simp) checked m valid model stack live hit
         exact pass.1 y (by simp [eq])
       · contradiction
     | cons b more =>
@@ -781,7 +878,7 @@ private theorem next_closed {p cs idx tab ds fs} {s t : State} {m : Choices} {ac
             cases op : i.op <;> cases sys : s.syscomEnabled <;> simp [op,execute,sys,guard,failure] at e <;> exact e.symm
         subst u
         cases more <;> cases b <;> simp [nextMapped,layers,title,transition,enterTitle,Epoch.permits] at tail run
-      have pass := step_closed (ok f hf) m valid model stack live step
+      have pass := step_closed (by simp) checked m valid model stack live step
       have sub : Epoch.sameRun.permits (b::more) := by simp [Epoch.permits] at run ⊢; exact run.2
       have morePre : Admitted tab u (recordChoice p m s a) :=
         valid.imp_right fun r => r.step (by simp [model.1.1]) step
@@ -790,8 +887,8 @@ private theorem next_closed {p cs idx tab ds fs} {s t : State} {m : Choices} {ac
 
 /-- Every same-run direct observation at this physical source is in the
 computed frontier, for any entry prefix admitted by the display index. -/
-theorem frontier_sound {p cs idx tab x c ds immediate} {s t : State} {m : Choices} {acts : List Action} {y : String}
-    (ok : frontier p cs idx tab x c = some (ds,immediate)) (pos : s.cursor = some c)
+theorem frontier_sound {p cs idx tab cone x c ds immediate} {s t : State} {m : Choices} {acts : List Action} {y : String}
+    (ok : frontier p cs idx tab cone x c = some (ds,immediate)) (pos : s.cursor = some c)
     {initial : State} (empty : initial.stack = []) (reach : Reachable p initial s)
     (valid : Admitted tab s m) (run : Epoch.sameRun.permits acts)
     (hit : mappedSegment p idx x y s m acts = some t) : y ∈ ds := by
@@ -800,10 +897,22 @@ theorem frontier_sound {p cs idx tab x c ds immediate} {s t : State} {m : Choice
   obtain ⟨ys,fs,_,_,cert,eq⟩ := ok
   cases eq
   simp only [check,Bool.and_eq_true,List.all_eq_true,Std.HashSet.mem_toList] at cert
-  have root : Point.matchesState ({pc := c},none,[]) s :=
-    ⟨⟨pos,⟨s.stack,rfl⟩,by simp⟩,by simp [Holds],by simp [Agree]⟩
   have stack := reach.invariant (P := fun u => StackOK cs.val u.cursor u.stack)
     (fun _ _ => stack_step cs) (by change StackOK cs.val initial.cursor initial.stack; rw [empty]; cases initial.cursor <;> trivial)
+  have start : ∃ z ∈ rootsAt cs tab c, Point.matchesState z s ∧
+      ((tab.get? z.1.pc).isSome → z.1.stack.head? = s.stack.head?) := by
+    by_cases h : (tab.get? c).isSome
+    · cases e : s.stack with
+      | nil => exact ⟨({pc := c},none,[]),by simp [rootsAt],by simp [Point.matchesState,Frame.models,pos,e,Holds,Agree]⟩
+      | cons d ds =>
+        change StackOK cs.val s.cursor s.stack at stack
+        rw [pos,e] at stack
+        refine ⟨({pc := c,stack := [d]},none,[]),?_,?_⟩
+        · simp only [rootsAt,h,if_true,List.mem_cons]
+          exact .inr (List.mem_map.mpr ⟨d,stack.1,rfl⟩)
+        · simp [Point.matchesState,Frame.models,pos,e,Holds,Agree]
+    exact ⟨({pc := c},none,[]),by simp [rootsAt],by simp [Point.matchesState,Frame.models,pos,h,Holds,Agree]⟩
+  obtain ⟨z,hz,root,top⟩ := start
   cases acts with
   | nil => contradiction
   | cons a rest =>
@@ -815,28 +924,28 @@ theorem frontier_sound {p cs idx tab x c ds immediate} {s t : State} {m : Choice
         have mem := after_mem together
         have live := live_hit (idx := idx) (s := s) (a := a) (m := m)
           (by intro h; simp [h,after] at mem)
-        exact (step_closed cert.1 m valid root stack live hit).1 y mem
+        exact (step_closed (fun _ => top) (cert.1 z hz) m valid root stack live hit).1 y mem
       · contradiction
     | cons b more =>
       simp only [mappedSegment,Option.bind_eq_bind,Option.bind_eq_some,replay_guard,beq_iff_eq] at hit
       obtain ⟨_,last,u,step,tail⟩ := hit
       have live := live_hit (idx := idx) (s := s) (a := a) (m := m)
         (by intro h; simp [h] at last)
-      have pass := step_closed cert.1 m valid root stack live step
+      have pass := step_closed (fun _ => top) (cert.1 z hz) m valid root stack live step
       have sub : Epoch.sameRun.permits (b::more) := by simp [Epoch.permits] at run ⊢; exact run.2
       have morePre : Admitted tab u (recordChoice p m s a) :=
         valid.imp_right fun r => r.step (by simp [pos]) step
           (Option.isSome_iff_ne_none.mpr (active sub tail))
-      exact next_closed cert.2 morePre (pass.2 last (active sub tail)) (stack_step cs ⟨a,step⟩ stack) sub tail
+      exact next_closed (cone := cone) cert.2 morePre (pass.2 last (active sub tail)) (stack_step cs ⟨a,step⟩ stack) sub tail
 
 /-- Every physical binding must close, including bindings which contribute
 no successors because execution ends before the next chapter observation. -/
 def covered (cuts : List (List String × Bool)) (declared : String → Bool) :=
   cuts.all fun cut => cut.1.all declared
 
-theorem covered_sound {p cs idx tab x roots cuts declared} {s t : State} {m : Choices}
+theorem covered_sound {p cs idx tab cone x roots cuts declared} {s t : State} {m : Choices}
     {acts : List Action} {y : String} {c : Cursor}
-    (ok : List.mapM (frontier p cs idx tab x) roots = some cuts)
+    (ok : List.mapM (frontier p cs idx tab cone x) roots = some cuts)
     (all : covered cuts declared) (mem : c ∈ roots) (pos : s.cursor = some c)
     {initial : State} (empty : initial.stack = []) (reach : Reachable p initial s)
     (valid : Admitted tab s m) (run : Epoch.sameRun.permits acts)
