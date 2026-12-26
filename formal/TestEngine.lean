@@ -812,6 +812,35 @@ private def eventGrantTests (c : Verify.Catalog) : Test Unit := do
   expect (rejected (edit 423 707 (.set ⟨.f,17⟩ (.lit 0))) c "apr23_1100" "apr23_1100/1:Baseball")
     "accepted a lockout without the sibling grant"
 
+private def skillPanelTests (c : Verify.Catalog) (book : Array Guide.Section)
+    (table : Guide.Menus) : Test Unit := do
+  let some chapter := book.find? (·.sectionId == "fuuko") | throw "missing skill chapter"
+  let status := fun p catalog =>
+    ((Verify.MenuContinuations.findings p catalog #[chapter] table {} {} {}).filter
+      (·.id == "skills/fuuko_0850")).map (·.status)
+  expect (status program c == #["EVIDENCE_GAP"]) "skill panels still require replay"
+  let some n := c.nodes["fuuko_0510"]? | throw "missing failed prank"
+  let wrong := {c with nodes := c.nodes.insert n.id {n with jumps := #[]}}
+  expect (status program wrong == #["ERROR"]) "empty corpus hid missing failure retry"
+  let some arm := c.nodes["fuuko_0640"]? | throw "missing final gate"
+  let swap := {arm with choiceRef := some ⟨"fuuko","fuuko_0480"⟩}
+  expect (status program {c with nodes := c.nodes.insert arm.id swap} == #["ERROR"])
+    "empty corpus accepted the opposite historical pick"
+  -- Preserve instruction coordinates and declarations, including the
+  -- unbound fifth answer on the first five-option panel.
+  for (scene,pc,op) in [
+      (1001,16,Op.set ⟨.f,100⟩ (.lit 2)), (1002,74,.set ⟨.f,101⟩ (.lit 0)),
+      (1004,402,.set ⟨.f,103⟩ (.lit 1)), (1008,104,.set ⟨.f,104⟩ (.lit 1)),
+      (1005,424,.set ⟨.f,124⟩ (.lit 1)), (1009,222,.set ⟨.f,125⟩ (.lit 0)),
+      (1003,92,.event (.background 4103820149)), (1006,156,.nar none),
+      (1009,62,.nar none), (1009,162,.event (.background 883682272)),
+      (1006,0,.go 9), (1009,4,.ret), (1009,59,.go 12), (1006,205,.ret),
+      (1006,222,.go 10), (5418,283,.set ⟨.f,502⟩ (.lit 0))] do
+    let mutant := {program with sceneTable := program.sceneList.map fun sc =>
+      if sc.id != scene then sc else
+        {sc with stream := .flat (sc.code.set! pc {sc.code[pc]! with op})}}
+    expect (status mutant c == #["ERROR"]) s!"empty corpus accepted skill mutation {scene}:{pc}"
+
 private def continuationTests (c : Verify.Catalog) (book : Array Guide.Section)
     (table : Guide.Menus) : Test Unit := do
   let mut parents : Std.HashMap String Cursor := {}
@@ -942,6 +971,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   menuPartitionTests sections c table
   endingBindingTests c sections table
   continuationTests c sections table
+  skillPanelTests c sections table
   endingReturnTests c sections table
   achievementCardTests c data
   saveProgressTests c data
