@@ -846,13 +846,19 @@ def required (c : Catalog) (n : Guide.Node) :=
 def armsFor (c : Catalog) (n : Guide.Node) :=
   [true,false].flatMap fun b => (formulaGuards c n b).toList.map (·,b)
 
+/-- Only the top-level points checklist claims a numeric Impression score.
+Nested thresholds (e.g. skill groups) remain Boolean predicates. -/
+def directQuery (c : Catalog) (n : Guide.Node) (f : Guide.ConditionFormula) :=
+  let q := query c f (armsFor c n) ((sitesFor c n.id).toList.flatMap fun z => extra z.site.cursor)
+  {q with counter := if f matches .atLeast .. then some ⟨.f,impressionCounter⟩ else none}
+
 def certify (p : Program) (c : Catalog) (n : Guide.Node) (f : Guide.ConditionFormula) :=
   let arms := armsFor c n
   match method c n with
   | .archive => FormulaArchive.check p graph c f arms
   | .april => parts p graph c f arms false
   | .skills => parts p graph c f arms true
-  | .direct => check p graph (query c f arms ((sitesFor c n.id).toList.flatMap fun z => extra z.site.cursor))
+  | .direct => check p graph (directQuery c n f)
 
 /-- The school archive is a claim about a session, starting with an empty
 history and no saved meeting. Other formulas admit arbitrary title stores. -/
@@ -948,8 +954,8 @@ def formulaFindings (p : Program) (c : Catalog) (n : Guide.Node) (db : Corpus) :
   -- Count an alternative group once, even when both paths were taken.
   if let .atLeast _ items := f then
     for (h,_) in hits do
-      let points := (items.filter (evalFormula h.events)).size
-      unless h.impression == Int.ofNat points do
+      let points := FormulaTruth.points h.events items
+      unless h.impression == points do
         return #[row "ERROR" s!"trace {h.hit.trace} step {h.hit.start} earned {h.impression} points, checklist gives {points}" (some h.hit.stop)]
   if let some (bad, outcome) := hits.find? (fun (h, outcome) => evalFormula h.events f != outcome) then
     let line := (p.fetch bad.cursor).map (·.line) |>.getD 0

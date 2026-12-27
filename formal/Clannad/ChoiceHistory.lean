@@ -275,7 +275,7 @@ def producers (sites : List Observation) (targets : List Cursor) (e : Expr) (on 
   let cards := sites.map fun site => ({id := "producer",site} : CardSite)
   let arms := targets.flatMap fun cursor => [true,false].map fun b =>
     (({id := "test",site := {cursor,scope := some (e,b)}} : CardSite),b == on)
-  ⟨.observed ⟨"","producer"⟩,cards,arms,keys⟩
+  {formula := .observed ⟨"","producer"⟩, cards, arms, keys}
 
 /-- Exact disjunction, not individual necessity. At any target the
 predicate has its designated polarity iff a producer has been observed. -/
