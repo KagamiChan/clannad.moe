@@ -227,6 +227,8 @@ run_cmd do
     ``Clannad.Verify.MenuPartition.exclusive_sound,
     ``Clannad.Verify.MenuPartition.aligned_sound,
     ``Clannad.Verify.FreshFlag.zero,
+    ``Clannad.Verify.SubEvent.check_sound,
+    ``Clannad.Verify.SubEvent.alone_sound,
     ``Clannad.Verify.HiddenOutcome.partner_sound,
     ``Clannad.Verify.HiddenOutcome.strategy_sound,
     ``Clannad.Verify.HiddenOutcome.wish_sound,
