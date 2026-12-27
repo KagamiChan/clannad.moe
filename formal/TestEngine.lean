@@ -1700,7 +1700,13 @@ private def edgeFlowTests (c : Verify.Catalog) : Test Unit := do
     expect (fresh.isSome == expected) "ignored a non-binary writer"
   let row := Verify.finding "choiceRef" "unmapped" "EVIDENCE_GAP" "" none
   let fallback := Verify.HistoryCoverage.record {} row none
-  let counts := fallback.record {row with id := "witness", status := "PASS"} none
+  let witness := Verify.finding "choiceRef" "witness" "PASS" "replayed" (some 5)
+  let counts := fallback.record witness none
+  let replay := Verify.historyVerdict witness none "refuted"
+  let certified := Verify.historyVerdict witness (some true) "refuted"
+  expect (replay.status == "PASS" && replay.steps == witness.steps &&
+    replay.message.endsWith "[replayOnly: unsupported static history]" && certified.message == witness.message)
+    "replay-only history is indistinguishable from a static certificate"
   expect (counts.declared == 2 && counts.staticallyCertified == 0 &&
     counts.replayOnly == #["witness"] && counts.unsupportedFallback == #["unmapped"])
     "unsupported histories merged into static successes"

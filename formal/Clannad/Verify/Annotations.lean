@@ -51,8 +51,9 @@ theorem noLaterWrite_sound {p g a k s m h c i} (ok : noLaterWrite p g a k)
 
 /-- Prove both polarities at the repeat. Also ask the reverse history
 question at every possible writer, including idempotent writes. -/
-def repeated (ev : Evidence) : Check Unit := do
-  let (_,gate) ← one (ev.c.nodes.toArray.filter fun (_,n) => n.repeatObservation.isSome) "repeated test"
+def repeated (ev : Evidence) (sectionId : Option String := none) : Check Unit := do
+  let (_,gate) ← one (ev.c.nodes.toArray.filter fun (id,n) => n.repeatObservation.isSome &&
+    sectionId.all (fun sec => ev.c.sectionsByNode[id]? == some sec)) "repeated test"
   atSite ev gate 421 196
   unless gate.conditionFormula.isSome do invalid "missing repeated formula"
   let first ← branch ev.c (← role ev "condition" 421 22) true
@@ -67,9 +68,8 @@ def repeated (ev : Evidence) : Check Unit := do
   for k in Solver.readSlots e do
     unless noLaterWrite ev.p ev.graph a k do invalid "possible write after the first observation"
 
-def targets (ev : Evidence) : Check Unit := do
+private def sideTarget (ev : Evidence) : Check Unit := do
   let side ← role ev "selection" 414 722
-  let event ← role ev "option" 420 291
   let gate ← directSite ev (← parent ev.c side) (← pos ev 414 720)
   let test := Expr.bin .gt (.read ⟨.g,20⟩) (.lit 0)
   unless gate.branch == some (test,true) && side.sideTarget == some true &&
@@ -78,6 +78,9 @@ def targets (ev : Evidence) : Check Unit := do
       (ev.p.fetch (← pos ev 414 732)).map Instr.op == some (.set ⟨.f,802⟩ (.read ⟨.g,20⟩)) do
     invalid "side target must be the persistent counter menu"
   dispatch ev (← pos ev 414 722) (some 1) [] {dst := {cursor := (← pos ev 414 732)}}
+
+private def eventTarget (ev : Evidence) : Check Unit := do
+  let event ← role ev "option" 420 291
   unless event.eventTarget == some true &&
       (ev.p.fetch (← pos ev 420 291)).map Instr.op == some (.call 555 0) do
     invalid "event target must enter the gamebook"
@@ -113,13 +116,22 @@ def returns (ev : Evidence) (table : Guide.Menus) : Check Unit := do
       links := links.insert n.id
   unless table.returnMenus.size == links.size do invalid "wrong set of retry links"
 
-def check (ev : Evidence) (table : Guide.Menus) : Check Unit := do
-  discard <| one (ev.c.nodes.toArray.filter fun (_,n) => n.requiresVisit.isSome) "visit prerequisite"
-  for field in [Guide.Node.sideTarget,Guide.Node.eventTarget] do
-    discard <| one (ev.c.nodes.toArray.filter fun (_,n) => (field n).isSome) "target annotation"
-  targets ev
-  returns ev table
-  visit ev
-  repeated ev
+/-- Scope declarations, never the catalog used to resolve their dependencies.
+Select by the expected owner even when the annotation itself is missing. -/
+def check (ev : Evidence) (table : Guide.Menus) (sectionId : Option String := none) : Check Unit := do
+  let owns := fun id => sectionId.all (fun sec => ev.c.sectionsByNode[id]? == some sec)
+  let nodes := ev.c.nodes.toArray.filter fun (id,_) => owns id
+  let active := fun sec => sectionId.all (· == sec)
+  if active "after-story" then
+    discard <| one (nodes.filter fun (_,n) => n.requiresVisit.isSome) "visit prerequisite"
+    visit ev
+  if active "public/apr-14" then
+    discard <| one (nodes.filter fun (_,n) => n.sideTarget.isSome) "side target"
+    sideTarget ev
+  if active "public/apr-20" then
+    discard <| one (nodes.filter fun (_,n) => n.eventTarget.isSome) "event target"
+    eventTarget ev
+    returns ev {table with returnMenus := table.returnMenus.filter fun id _ => owns id}
+  if active "public/apr-21" then repeated ev sectionId
 
 end Clannad.Verify.RouteGuidance.Annotations
