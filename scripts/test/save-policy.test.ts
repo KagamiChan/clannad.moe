@@ -7,6 +7,7 @@ import {
   isFreshSave,
   migrateProgress,
   reviewedSaveImport,
+  saveChanges,
   summarizeSaveSync,
 } from '@clannad/core/save'
 import { steamKeys } from './save-fixture.ts'
@@ -185,5 +186,73 @@ test('an unknown RealLive high score cannot refute 64HIT or override a positive 
       assert.deepEqual(applySaveImport([], imported), unlocked ? ['64HIT'] : [])
       assert.deepEqual(applySaveImport(['64HIT'], imported), locked ? [] : ['64HIT'])
     }
+  }
+})
+
+test('mixed known and unknown save facts update only their own keys', () => {
+  const orbs = (n: number) => Array.from({ length: n }, (_, i) => 'orb:' + (i + 1))
+  const values = [0, 1, 2] // Non-binary evidence is unknown.
+  for (const engine of engines) {
+    const steam = engine === 'siglus'
+    const keys = ['clear:32', 'after_story_1860', steam ? 'ach:ACH_PROLOGUE' : 'fujibayashi_0490']
+    for (const spend of values)
+      for (const ending of values)
+        for (const mark of values) {
+          const G = new Array<number>(1011).fill(0)
+          G[32] = spend
+          G[35] = ending
+          G[steam ? 101 : 16] = mark
+          const facts = [spend, ending, mark]
+          assert.equal(
+            isFreshSave(describeSave({ engine, kind: 'global', G })),
+            facts.every((v) => v === 0),
+          )
+          for (const [old, held] of [
+            [13, 11],
+            [1, 0],
+          ]) {
+            G[0] = held
+            const imported = read(engine, G)
+            for (const prior of [[], keys]) {
+              const before = ['apr26_0010', ...orbs(old), ...prior]
+              const expected = keys.filter(
+                (key, i) => facts[i] === 1 || (prior.includes(key) && (facts[i] === 2 || (!steam && i === 2))),
+              )
+              const next = applySaveImport(before, imported)
+              assert.deepEqual([...next].sort(), ['apr26_0010', ...orbs(held), ...expected].sort())
+              assert.deepEqual(applySaveImport(next, imported), next)
+            }
+          }
+        }
+  }
+})
+
+test('reviewing a school overwrite binds the clear and its answers but leaves other changes independent', () => {
+  const previous = { apr20_0210: null, nagisa_0520: 'nagisa_0520' }
+  const before = ['clear:1', 'orb:1']
+  const G = new Array<number>(64).fill(0)
+  G[1] = G[55] = 1
+  const imported = read('siglus', G)
+  const changes = saveChanges(before, previous, imported)
+  const school = changes.find((change) => change.key === 'clear:1')
+  assert.ok(school?.kind === 'clear' && school.conflict)
+  assert.deepEqual(
+    school.answers.filter((a) => a.before !== undefined),
+    [
+      { question: 'apr20_0210', before: null, after: 'apr20_0220' },
+      { question: 'nagisa_0520', before: 'nagisa_0520', after: null },
+    ],
+  )
+  for (const keep of [true, false]) {
+    const reviewed = reviewedSaveImport(imported, new Set(keep ? ['clear:1'] : []))
+    const answers = applySchoolHistoryImport(previous, reviewed)
+    if (keep) assert.deepEqual(answers, previous)
+    else {
+      assert.equal(answers?.apr20_0210, 'apr20_0220')
+      assert.equal(answers?.nagisa_0520, null)
+    }
+    const next = applySaveImport(before, reviewed)
+    assert.deepEqual(next, ['clear:1'])
+    assert.deepEqual(saveChanges(next, answers, reviewed), [])
   }
 })
