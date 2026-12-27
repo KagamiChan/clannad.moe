@@ -252,6 +252,64 @@ private def guideReloadTest : IO Unit := IO.FS.withTempDir fun dir => do
   if (← (loadGuide dir).toBaseIO).isOk then
     throw (IO.userError "guide loader accepted reordered event marks")
 
+/-- Short school prologue with two distinguishable histories, followed by
+the actual save decision, promotion, interrupt and restore instructions. -/
+private def sessionTests : Test Unit := do
+  let ops := [Op.menu (f 0) #[⟨0,none⟩,⟨1,none⟩],.nar none,
+    .test (.read (f 0)) 5,.set (f 833) (.lit 1),.go 6,.set (f 826) (.lit 1)] ++
+    (GlobalInvariants.schoolClearFlags.erase 1).map (fun j => Op.set (g j) (.lit 1)) ++
+    [.jump 6514 340]
+  let code := (ops.map fun op => Instr.mk 0 op).toArray
+  let p := {program with sceneTable := program.sceneList.map fun sc =>
+    if sc.id == 414 then {sc with stream := .flat code} else sc}
+  expect (Verify.SchoolArchive.audit p) "session fixture rejected"
+  let cards : List CardSite := [0,1].map fun i =>
+    {id := toString i,site := {cursor := ⟨414,0⟩,action := some (.choose i)}}
+  let q : Verify.SkipBypass.Spec :=
+    {menu := "",causes := {},watch := cards,targets := [],keys := [],priorKeys := []}
+  for (interrupt,yes) in [(true,false),(false,false),(false,true)] do
+    let mut s : State := {}
+    let mut m : Choices := {}
+    let mut es : Verify.FormulaEvents := {}
+    let mut log : Verify.SchoolArchive.Log := {}
+    let mut first := none
+    for leg in [:3] do
+      for tick in [:4096] do
+        if tick > 0 && s.cursor.isNone then break
+        if s.cursor == some ⟨6800,14⟩ then break
+        let a ← match s.cursor with
+        | none => pure (Action.enter (if leg == 2 then 1 else 0))
+        | some c => do
+          let some i := p.fetch c | throw "session fetch"
+          if c.scene == 6514 && 351 ≤ c.pc && c.pc ≤ 364 then
+            expect ((transition p s .interrupt).isNone && m.saved == first)
+              "partial copy exposed a new history or allowed an interrupt"
+            if leg == 1 then
+              expect (s.regs.read (g 58) == (if c.pc ≤ 359 then 1 else 0) &&
+                s.regs.read (g 63) == 0) "wrong per-slot overwrite phase"
+          match i.op with
+          | .menu .. => pure (.choose leg)
+          | .dialog _ => pure (.answer yes)
+          | .nar _ => pure (if leg == 1 && interrupt then .interrupt else .advance)
+          | _ => pure .advance
+        let some t := transition p s a | throw "session transition"
+        log := Verify.SchoolArchive.observe p q s a m log
+        es := Verify.FormulaTruth.record p cards s a m es
+        m := recordChoice p m s a
+        s := t
+      if leg == 0 then first := m.saved
+    let index := if yes then 1 else 0
+    expect (s.cursor == some ⟨6800,14⟩ && m.loaded.isSome && m.loaded == m.saved &&
+      ((m.loaded == first) == !yes) && (m.loaded.getD []).map Prod.snd == [index] &&
+      log.loaded == [toString index] && es.loaded.picked.contains (toString index) &&
+      !es.loaded.picked.contains (toString (1-index)) &&
+      s.regs.read (f 826) == truth (!yes) && s.regs.read (f 833) == truth yes)
+      "restored a stale history or paired it with the wrong school save"
+  for j in [58,63] do
+    for v in [-1,0,1,2] do
+      expect (Verify.SchoolArchive.importBits [(g j,v)] == (v == 0 || v == 1))
+        "incorrect imported school bit domain"
+
 private def schoolArchiveTests (c : Verify.Catalog) (data : Guide.SaveData) : Test Unit := do
   let school := data.bindings.school
   let status := fun p spec =>
@@ -269,7 +327,10 @@ private def schoolArchiveTests (c : Verify.Catalog) (data : Guide.SaveData) : Te
   -- Keep every destination and the final history marker intact. A shape
   -- check alone cannot tell a copy from the wrong source on either leg.
   for (sid,pc,op) in [(6514,351,Op.set ⟨.g,51⟩ (.read ⟨.f,31⟩)),
-      (6800,0,.set ⟨.f,29⟩ (.read ⟨.g,52⟩)), (6514,350,.go 351)] do
+      (6800,0,.set ⟨.f,29⟩ (.read ⟨.g,52⟩)), (6514,350,.go 351),
+      (6514,359,.set (g 58) (.read (f 833))), (6514,364,.set (g 63) (.read (f 826))),
+      (6428,550,.set (f 826) (.lit 2)), (6428,1327,.set (f 833) (.lit (-1))),
+      (414,0,.jump 6514 359), (414,0,.call 6800 13), (414,0,.set (g 52) (.lit 1))] do
     let some sc := program.findScene? sid | throw "missing archive scene"
     let code := sc.code.set! pc {sc.code[pc]! with op}
     let mutant := {program with sceneTable := program.sceneList.map fun s =>
@@ -1670,6 +1731,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   achievementCardTests c data
   saveMetaTests c data
   saveProgressTests c data
+  sessionTests
   schoolArchiveTests c data
   skipBypassTests sections c skipCauses
   skipCutTests sections c skipCauses

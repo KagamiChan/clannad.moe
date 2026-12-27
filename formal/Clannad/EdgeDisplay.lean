@@ -293,6 +293,20 @@ def Restored (p : Program) (s : State) (m : Choices) :=
     r.cursor = some ⟨6800,14⟩ ∧ r.stack = [] ∧ r.regs.read ⟨.f,615⟩ = 0 ∧
     (∀ k, archived k → r.regs.read k = u.regs.read k) ∧ Run p r m.current s
 
+/-- The saved frontier premise follows from the same session that
+produces the current observations, including after a declined overwrite. -/
+theorem restored_of_session {p cards q s m es l c}
+    (inv : SchoolArchive.Consistent p cards q s m es l)
+    (pos : s.cursor = some c) (story : SchoolArchive.after c.scene)
+    (past : c.scene = 6800 → 14 ≤ c.pc) : Prefix p s m ∧ Restored p s m := by
+  obtain ⟨cur,r,xs,⟨u,h,f,w,pre,pc,_,_,rfl,rfl,_,_⟩,loaded,v,atV,stk,z,same,path⟩ :=
+    SchoolArchive.after_sound inv pos story past
+  refine ⟨cur.choices,u,h,v,pre.choices,pc,loaded,atV,stk,z,?_,path⟩
+  rintro ⟨bank,j⟩ ok
+  simp only [archived,Bool.and_eq_true,beq_iff_eq,List.any_eq_true] at ok
+  obtain ⟨rfl,x,hx,rfl⟩ := ok
+  exact same x hx
+
 -- Two continuations of the same choice also test restored F29.
 def needsSave (c : Cursor) (xs : List CardSite) :=
   xs.any (·.fromSave) || (c.scene == 6800 && [7486,7502].contains c.pc)

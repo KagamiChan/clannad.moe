@@ -708,6 +708,24 @@ theorem archived_sound {r : Guide.SchoolRecord} {term : Expr} (ok : archived r t
   rcases bits j (by rw [h.2]; simp) with val|val <;>
     simp [answer,Frame.g,Expr.eval,eq,truth,val,Option.orElse]
 
+def bitRecord (r : Guide.SchoolRecord) :=
+  (r.answers.toList.flatMap (·.flags.toList)).all fun j => [58,63].contains j
+
+/-- For the two observed aliases the program itself supplies the binary
+premise, even after repeated saves. No imported state is assumed fresh. -/
+theorem archived_session_sound {r : Guide.SchoolRecord} {term : Expr}
+    (ok : archived r term) (allowed : bitRecord r)
+    {p : Program} {school : Guide.SchoolSave} {start : Cursor} {gate : Expr} {t : State}
+    {cards q m es l} (run : SchoolArchive.Session p cards q t m es l)
+    (checked : SchoolArchive.check p school start gate) (idle : t.cursor = none)
+    (enter : gate.eval t.regs ≠ 0) :
+    ∃ v u, transition p t (.enter 1) = some v ∧ SchoolArchive.Run p v [] u ∧
+      u.cursor = some ⟨6800,14⟩ ∧
+      answer {regs := t.regs} r = (if term.eval u.regs != 0 then some r.question else none) :=
+  archived_sound ok checked idle enter fun j hj =>
+    (SchoolArchive.importBits_iff _).mp (SchoolArchive.session_bits checked run) j
+      (List.contains_iff_mem.mp (List.all_eq_true.mp allowed j hj))
+
 /-- The main formula audit independently certifies the VM side. For
 observed aliases with no corresponding formula row, check it here. -/
 def formula (p : Program) (school : Guide.SchoolSave) (ps : Picks) (vs : Values) (nodes : Nodes) (c : Catalog)
@@ -727,7 +745,7 @@ def formula (p : Program) (school : Guide.SchoolSave) (ps : Picks) (vs : Values)
       if a.field.school && !a.picked then
         let #[r] := school.records.filter (·.question == a.id) | return false
         let some #[(_,term)] := c.conditionTests[n.id]? | return false
-        return archived r term
+        return archived r term && bitRecord r && FlagBits.audit SchoolArchive.bitSlot p
     return FormulaTruth.certify p c n f
   return vm && as.all (fun a => a.picked || nodes[a.id]?.any (·.seen == some true)) &&
     dispatch nodes n f as yes.id no.id
