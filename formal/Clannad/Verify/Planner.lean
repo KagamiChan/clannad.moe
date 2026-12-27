@@ -1617,7 +1617,7 @@ private def forcesGroup (nodes : Nodes) (hist : Std.HashMap String (Array (Optio
     | none => false
 
 /- Bind obligations to physical answers, independently of guide IDs and
-route ordering. Counterfactual replay still checks sufficiency and that
+route ordering. One strategy forces each award. Replay still checks that
 the alternatives are actually reachable. -/
 open PlannerTarget in
 def staticTarget (prep : PreparedCorpus) (cfg : Solver.Graph) (nodes : Nodes)
@@ -1675,7 +1675,7 @@ def staticTarget (prep : PreparedCorpus) (cfg : Solver.Graph) (nodes : Nodes)
     if let some (x,y) := xorPair then
       unless routePermitsChoice nodes hist x != routePermitsChoice nodes hist y &&
           (forcesGroup nodes hist #[x] || forcesGroup nodes hist #[y]) do return false
-  return certify p cfg a
+  return certify p cfg a && Policy.check p a (Policy.answer a)
 
 private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Option String := none)
     (index : TargetIndex := buildTargetIndex g (buildNodes g)) : Results := Id.run do

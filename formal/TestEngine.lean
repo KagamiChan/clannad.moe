@@ -1237,6 +1237,20 @@ private def eventGrantTests (c : Verify.Catalog) : Test Unit := do
     !Verify.ChoiceImpact.invitation (edit 6444 320 (.go 321)) ⟨6444,319⟩)
     "accepted an invitation that skipped the Kouko scene"
 
+open Clannad.Verify.PlannerTarget in
+private def awardPolicyTests : Test Unit := do
+  let cleared : State := {regs := [(⟨.g,15⟩,1)]}
+  expect (!Policy.admitted .combo {} && Policy.admitted .combo cleared)
+    "combo policy lost its prior-clear boundary"
+  for a in [Award.master,.jet,.combo] do
+    let title := if a == .combo then cleared else {}
+    expect (Policy.admitted a title && Policy.check program a (Policy.answer a))
+      s!"no winning policy for {repr a}"
+    expect (!Policy.admitted a {title with regs := title.regs.write ⟨.g,a.flag⟩ 1})
+      "already granted award counted as a fresh unlock"
+  expect (!Policy.check program .jet (fun c => if c == ⟨422,322⟩ then 0 else Policy.answer .jet c))
+    "declining Jet still certified a grant"
+
 private def skillPanelTests (c : Verify.Catalog) (book : Array Guide.Section)
     (table : Guide.Menus) : Test Unit := do
   let some chapter := book.find? (·.sectionId == "fuuko") | throw "missing skill chapter"
@@ -1254,6 +1268,8 @@ private def skillPanelTests (c : Verify.Catalog) (book : Array Guide.Section)
   -- Preserve instruction coordinates and declarations, including the
   -- unbound fifth answer on the first five-option panel.
   for (scene,pc,op) in [
+      -- Outside any panel segment, just before the first call.
+      (1421,62,Op.set ⟨.f,100⟩ (.lit 1)),
       (1001,16,Op.set ⟨.f,100⟩ (.lit 2)), (1002,74,.set ⟨.f,101⟩ (.lit 0)),
       (1004,402,.set ⟨.f,103⟩ (.lit 1)), (1008,104,.set ⟨.f,104⟩ (.lit 1)),
       (1005,424,.set ⟨.f,124⟩ (.lit 1)), (1009,222,.set ⟨.f,125⟩ (.lit 0)),
@@ -1785,6 +1801,7 @@ private def guideTests (data : Guide.SaveData) (sections : Array Guide.Section) 
   menuPartitionTests sections c table
   endingBindingTests c sections table
   continuationTests c sections table
+  awardPolicyTests
   skillPanelTests c sections table
   endingReturnTests c sections table
   achievementCardTests c data

@@ -1,3 +1,4 @@
+import Clannad.SkipBypass
 import Clannad.MenuPath
 import Clannad.FlagBits
 
@@ -147,5 +148,197 @@ def sources (p : Program) :=
   (p.fetch ⟨1428,1094⟩).any (·.op == .call 1008 0) &&
   check p ⟨1008,0⟩ none [] {sites := [⟨1008,3⟩],levels := [(slot 114,1)]} &&
   check p ⟨1428,1092⟩ (some 1) [(slot 114,0)] {sites := [⟨1428,1102⟩],levels := [(slot 114,0)]}
+
+theorem mem_before {qs : List Panel} {r : Store} (mem : r ∈ frontier qs) : Before qs r := by
+  suffices ∀ xs : List Panel, ∀ v ∈ frontier xs.reverse, Before xs.reverse v by
+    simpa using this qs.reverse r (by simpa)
+  intro xs
+  induction xs with
+  | nil => simp [frontier]; exact .start
+  | cons q xs ih =>
+    intro r mem
+    simp only [List.reverse_cons] at mem ⊢
+    have aux (xs : List Store) : r ∈ xs.foldr List.insert [] → r ∈ xs := by
+      induction xs with
+      | nil => simp
+      | cons x xs ih =>
+        simp only [List.foldr_cons,List.mem_insert_iff,List.mem_cons]
+        exact Or.imp_right ih
+    have h : r ∈ extend q (frontier xs.reverse) := by simpa [frontier] using mem
+    obtain ⟨v,hv,h⟩ := List.mem_flatMap.mp (aux _ h)
+    rcases List.mem_cons.mp h with rfl|more
+    · exact .skip _ (ih _ hv)
+    obtain ⟨i,hi,rfl⟩ := List.mem_map.mp more
+    exact .train (ih _ hv) hi
+
+namespace Itinerary
+open Verify Solver Verify.EventNecessity Verify.SkipBypass
+
+def spec : Spec := {menu := "", causes := ⟨{}⟩, watch := [], targets := [], keys := [100,101,103,104,124,125,502], priorKeys := []}
+
+def sites : List (Cursor × Nat) := (panels.enum.map fun (i,q) => (q.pos,i)) ++ [(⟨1006,0⟩,5),(⟨1009,2⟩,7)]
+
+abbrev Index := List (Nat × Nat × List Store)
+
+def index (g : Graph) : Index :=
+  sites.map fun (c,n) => (g.vertex c,n,frontier (panels.take n))
+
+structure Mark where
+  point : Point
+  phase : Nat := 0
+  expected : Store := initial
+  deriving DecidableEq, Hashable
+
+/-- The ghost score follows panel answers independently of VM register
+writes. A retry stays on its panel. Skips can only move forward. -/
+def update (g : Graph) (idx : Index) (x : Mark) (y : Point) : Mark := Id.run do
+  let some (_,n,_) := idx.find? (·.1 == x.point.pc) | return {x with point := y}
+  let some q := panels[n]? | return {x with point := y}
+  if x.point.pc != g.vertex q.pos then return ⟨y,n,x.expected⟩
+  let i := (y.vs.read ⟨.f,1089⟩).toNat
+  return ⟨y,if q.retry x.expected i then n else n+1,q.after x.expected i⟩
+
+def good (idx : Index) (x : Mark) :=
+  idx.all fun (pc,n,rs) => x.point.pc != pc ||
+    (x.phase <= n && !x.point.stack.isEmpty && rs.contains x.expected &&
+     (frame x.expected false).all fun (k,v) => x.point.vs.lookup k == some v)
+
+def scan (g : Graph) (idx : Index) (live : Array Bool) :
+    Nat → List Mark → Std.HashSet Mark → Bool
+  | 0, _, _ => false
+  | _+1, [], _ => true
+  | n+1, x::xs, seen =>
+    if seen.contains x || !active g live x.point then scan g idx live n xs seen
+    else if !good idx x then false
+    else scan g idx live n ((expand g spec x.point).map (update g idx x) ++ xs) (seen.insert x)
+
+def goals (g : Graph) := (sites.map fun z => g.vertex z.1).toArray
+
+def check (p : Program) (g : Graph) :=
+  let live := predecessors g (goals g)
+  layout p g && mask g (goals g) live &&
+    scan g (index g) live 3000000 ((roots g p spec).map fun point => {point}) {}
+
+variable {g : Graph} {idx : Index} {live : Array Bool} {p : Program} {s : State}
+
+private theorem closed {fuel todo seen} (ok : scan g idx live fuel todo seen) :
+    ∃ P : Mark → Prop, (∀ x ∈ todo, P x) ∧ ∀ x, P x →
+      x ∈ seen ∨ active g live x.point = false ∨
+      (good idx x ∧ ∀ y ∈ expand g spec x.point, P (update g idx x y)) := by
+  induction fuel generalizing todo seen with
+  | zero => contradiction
+  | succ n ih =>
+    cases todo with
+    | nil => exact ⟨fun _ => False,by simp,by simp⟩
+    | cons x xs =>
+      rw [scan] at ok
+      split at ok
+      · rename_i skip
+        obtain ⟨P,base,step⟩ := ih ok
+        refine ⟨fun y => y = x ∨ P y,fun y hy => (List.mem_cons.mp hy).imp_right (base y),?_⟩
+        rintro y (rfl|h)
+        · simp [← Std.HashSet.mem_iff_contains] at skip
+          exact skip.imp_right Or.inl
+        exact (step y h).imp_right fun d => d.imp_right fun b => ⟨b.1,fun z hz => .inr (b.2 z hz)⟩
+      split at ok
+      · contradiction
+      rename_i pass
+      simp at pass
+      obtain ⟨P,base,step⟩ := ih ok
+      have valid := And.intro pass (show ∀ y ∈ expand g spec x.point,
+          update g idx x y = x ∨ P (update g idx x y) from fun y m =>
+        .inr (base _ (List.mem_append_left _ (List.mem_map_of_mem _ m))))
+      refine ⟨fun y => y = x ∨ P y,fun y hy =>
+        (List.mem_cons.mp hy).imp_right (fun h => base y (List.mem_append_right _ h)),?_⟩
+      rintro y (rfl|h)
+      · exact .inr (.inr valid)
+      rcases step y h with mem|rest
+      · rcases Std.HashSet.mem_insert.mp mem with eq|old
+        · cases eq_of_beq eq
+          exact .inr (.inr valid)
+        exact .inl old
+      exact .inr (rest.imp_right fun b => ⟨b.1,fun z hz => .inr (b.2 z hz)⟩)
+
+private theorem point_update (x : Mark) (y : Point) :
+    (update g idx x y).point = y := by
+  simp [update]
+  repeat' first | split | rfl
+
+theorem sound {names : NameMode} {c : Cursor} {n : Nat}
+    (ok : check p g) (reach : Reachable p {names} s) (pos : s.cursor = some c)
+    (site : (c,n) ∈ sites) :
+    s.stack ≠ [] ∧ ∃ r, Before (panels.take n) r ∧ agrees (frame r false) s.regs := by
+  let live := predecessors g (goals g)
+  simp only [check,Bool.and_eq_true] at ok
+  obtain ⟨⟨layoutOK,maskOK⟩,scanOK⟩ := ok
+  obtain ⟨P,base,step⟩ := closed scanOK
+  have inv : s.cursor = none ∨ Dead g live s ∨
+      ∃ x, P x ∧ Models g spec x.point s [] [] := by
+    refine reach.invariant (P := fun t => t.cursor = none ∨ Dead g live t ∨
+      ∃ x, P x ∧ Models g spec x.point t [] []) ?_ (.inl rfl)
+    rintro u v ⟨a,run⟩ ih
+    cases cur : u.cursor with
+    | none =>
+      cases a <;> simp [transition,cur,enterTitle] at run
+      rename_i i
+      cases e : p.entries[i]? <;> simp [e,guard] at run
+      rename_i ent
+      split at run <;> cases run
+      have mem : ent ∈ p.entries.toList := by simpa using Array.mem_of_getElem? e
+      exact .inr (.inr ⟨_,base _ (List.mem_map_of_mem _ (List.mem_map_of_mem _ mem)),
+        rfl,rfl,RouteExclusion.initial spec.keys u.regs,by simp [HistoryOK,spec],rfl⟩)
+    | some d =>
+      have inside : u.cursor.isSome := by simp [cur]
+      rcases ih with h|dead|⟨x,hx,m⟩
+      · simp [cur] at h
+      · exact .inr (.inl (dead_step layoutOK maskOK dead inside run))
+      rcases step x hx with old|off|⟨_,more⟩
+      · simp at old
+      · exact .inr (.inl (dead_step layoutOK maskOK (inactive m off) inside run))
+      cases stay : v.cursor with
+      | none => exact .inl rfl
+      | some d' =>
+        have safe' : safe g spec x.point := by
+          cases h : g.nodes[x.point.pc]? <;> simp [safe,spec,h]
+        obtain ⟨y,hy,my⟩ := move layoutOK (by rfl) m safe' inside run (by simp [stay])
+        have model : Models g spec y v [] [] :=
+          ⟨my.1,my.2.1,my.2.2.1,by simp [HistoryOK,spec],my.2.2.2.2⟩
+        rcases hy with rfl|mem
+        · exact .inr (.inr ⟨_,hx,model⟩)
+        exact .inr (.inr ⟨_,more y mem,by rw [point_update]; exact model⟩)
+  have goal : g.vertex c ∈ goals g := by
+    simpa [goals] using (List.mem_map_of_mem (fun z : Cursor × Nat => g.vertex z.1) site)
+  rcases inv with h|dead|⟨x,hx,m⟩
+  · simp [pos] at h
+  · exact (onGoal maskOK goal dead pos).elim
+  rcases step x hx with old|off|⟨valid,_⟩
+  · simp at old
+  · exact (onGoal maskOK goal (inactive m off) pos).elim
+  have h := List.all_eq_true.mp valid _ (List.mem_map_of_mem _ site)
+  have pc : x.point.pc = g.vertex c := by simpa [pos] using m.1
+  simp only [pc,bne_self_eq_false,Bool.false_or,Bool.and_eq_true,List.contains_iff_mem] at h
+  refine ⟨fun empty => ?_,x.expected,mem_before h.1.2,?_⟩
+  · simpa [m.2.1,empty] using h.1.1.2
+  apply List.all_eq_true.mpr
+  intro kv mem
+  exact beq_iff_eq.mpr (m.2.2.1 _ _ (eq_of_beq (List.all_eq_true.mp h.2 kv mem)))
+
+end Itinerary
+
+theorem panel_reachable {p : Program} {g : Solver.Graph} {s : State} {names : NameMode}
+    {q : Panel} {n i : Nat} (cert : Itinerary.check p g) (audit : FlagBits.audit watched p)
+    (reach : Reachable p {names} s) (pos : s.cursor = some q.pos) (site : (q.pos,n) ∈ Itinerary.sites)
+    (ok : q.checkAll p (frontier (panels.take n))) (opt : i < q.size) :
+    ∃ r, Before (panels.take n) r ∧ agrees (frame r false) s.regs ∧
+      Reaches p s (some i) (q.goal r i (s.regs.read night)) := by
+  obtain ⟨caller,r,h,pre⟩ := Itinerary.sound cert reach pos site
+  exact ⟨r,h,pre,panel_sound audit reach ok pos caller (before_mem h) pre opt⟩
+
+theorem gate_reachable {p : Program} {g : Solver.Graph} {s : State} {names : NameMode}
+    {src dst : Cursor} {last : Bool} {n : Nat} (cert : Itinerary.check p g)
+    (audit : FlagBits.audit watched p) (reach : Reachable p {names} s)
+    (pos : s.cursor = some src) (site : (src,n) ∈ Itinerary.sites) (ok : gate p src dst last) :
+    Reaches p s none (gateGoal dst last s.regs) :=
+  gate_sound audit reach ok pos (Itinerary.sound cert reach pos site).1
 
 end Clannad.SkillPanels
