@@ -1,3 +1,4 @@
+import Clannad.Verify.SubEvent
 import Clannad.EndingReturn
 import Clannad.EndingBinding
 import Clannad.Verify.EventCast
@@ -266,6 +267,33 @@ private def checkReturn (p : Program) (c : Catalog) (ch : Guide.Section)
   unless Ending.checkReturns p Generated.program sites cues do
     throw "uncertified ending return or disconnected cue"
 
+/-- The formula verifier owns truth at the gate, and AchievementCard owns
+the Steam target. Here we connect those sites to the optional excursion. -/
+private def gamebook (ev : Evidence) : Check Unit := do
+  let p := ev.p
+  let gate ← role ev "condition" 420 274
+  let menu ← child ev.c (← branch ev.c gate true)
+  atSite ev menu 420 279
+  unless gate.conditionFormula.isSome && (← pos ev 420 274) == SubEvent.Book.entrance.goal &&
+      (← pos ev 420 279) == ⟨420,119⟩ do invalid "invalid gamebook gate"
+  let start ← role ev "option" 420 279 (some 1)
+  let entry ← child ev.c start
+  atSite ev entry 420 291
+  let forced ← role ev "option" 555 256
+  let ending ← role ev "option" 555 177
+  let exit ← child ev.c forced
+  let dst ← directSite ev exit ⟨421,2⟩
+  unless dst.scope == some (.bin .eq (.read ⟨.f,410⟩) (.lit 1),false) &&
+      (← child ev.c ending).id == exit.id && (← child ev.c (← sibling ev.c start)).id == exit.id &&
+      (← pos ev 555 256) == ⟨555,134⟩ && (← pos ev 555 177) == ⟨555,92⟩ do
+    invalid "invalid gamebook ending or common next day"
+  for (scene,line,pc) in [(418,636,262),(4420,427,196),(7100,270,96)] do
+    unless (← pos ev scene line) == ⟨scene,pc⟩ do invalid "wrong gamebook bypass binding"
+  unless RunMonitor.check p ev.graph SubEvent.Book.entrance &&
+      RunMonitor.check p ev.graph SubEvent.Book.nextDay do invalid "uncertified gamebook bypass or exit scope"
+  unless SubEvent.Book.dispatch p && SubEvent.Book.frameCheck p ev.graph do
+    invalid "uncertified gamebook answer, achievement or story frame"
+
 end RouteGuidance
 
 open RouteGuidance in
@@ -274,6 +302,10 @@ def routeGuidanceFindings (p : Program) (g : Solver.Graph) (c : Catalog)
     (wanted : String → Bool := fun _ => true) : Array Finding := Id.run do
   let ev : RouteGuidance.Evidence := {p, graph := g, c, db}
   let mut rows := EventCast.findings ev table sectionId wanted ++ EndingGuidance.findings ev table sectionId wanted
+  if let some m := table.bindings.find? (·.scriptMenuId == scriptKey 420 279) then
+    if wanted m.parentId && sectionId.all (fun id => c.sectionsByNode[m.parentId]? == some id) then
+      if let .error (_,why) := gamebook ev then
+        rows := rows.push (finding "routeGuidance" m.parentId "ERROR" why none)
   for ch in book do
     let common := ch.edges.foldl (init := ({} : Std.HashSet String)) fun ids e =>
       if e.endingWitness.any (fun w => (sceneId w.scene).toOption == some 444)

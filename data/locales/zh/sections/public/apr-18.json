@@ -109,12 +109,10 @@
     "node.apr18_0630.text": "回教室",
     "subgraph.group_apr18_0360.label": "A",
     "subgraph.group_apr18_0550.label": "B",
-    "node.apr18_0150.comment.select": "选{0}或{1}后，要在4月20日触发{8}，须已离开{9}和{10}（{2}选{3}或未触发，或4月18日选{4}）。还须避开4月18日的{5}（会触发20日的{11}），20日也不能选{6}或{7}。",
     "node.apr18_0330.comment.select": "选{2}可认识风子。若17日在{0}选过{1}，选{2}可继续{4}，选{3}则退出。",
     "node.apr18_0860.comment.select": "• {0} → 继续{2}。达成{5}后，在{3}获得{4}也必须选这一项。\n• {1} → 离开{2}。",
     "node.apr18_0140.comment.summary": "",
     "node.apr18_0140.comment.caution": "",
-    "node.apr18_0140.comment.eventNote": "",
-    "node.apr18_0140.comment.select": "想触发{3}，请选{0}。其余限制见{2}和4月20日的{1}。"
+    "node.apr18_0140.comment.eventNote": ""
   }
 }

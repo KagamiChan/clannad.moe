@@ -717,6 +717,8 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   }
   const indexes = new Map<string, Record<string, NodeIndexEntry>>()
   const skipCauses = schemas.skipCauses.parse(read('skip-causes.json'))
+  const book = achievements.find((a) => a.id === 'ACH_GAMEBOOK')
+  check(book?.kind === 'target', 'Missing ACH_GAMEBOOK target')
   const { rules: guidance, counts } = compileRouteGuidance(
     sections,
     nodeIndex,
@@ -725,6 +727,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     menuTable,
     optionLinks,
     skipCauses,
+    book.targetId,
     check,
   )
   for (const { node } of nodeIndex.values()) {
