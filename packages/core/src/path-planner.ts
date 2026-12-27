@@ -792,7 +792,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     const baseKey = (id: string, state: State) => {
       let result = id + '|' + state.orbs + '|' + state.clears + '|' + state.checked
       if (!knownStart) result += '|' + initial.orbs + '|' + initial.clears
-      if (!knownStart || after) result += evidenceKey(state.evidence)
+      if (!knownStart || after || state.evidence !== initial.evidence) result += evidenceKey(state.evidence)
       if (state.orbOptions !== allCounts) result += ':' + state.orbOptions.join(',')
       return result
     }

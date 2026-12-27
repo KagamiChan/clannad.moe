@@ -113,6 +113,16 @@ export function forward(
         }
         if (mode === 'all') state = { ...state, checked: state.checked | bit }
       } else if (gate.requirement.kind === 'event') {
+        // An event is immutable throughout a suffix, even in a relaxed plan.
+        if (mode === 'all') {
+          const name = 'e:' + key
+          const prior = state.evidence[name]
+          if (prior) {
+            if (!accepts.includes(prior[0])) return
+            continue
+          }
+          state = { ...state, evidence: { ...state.evidence, [name]: accepts } }
+        }
         if (!accepts.includes(events.has(key) ? 'yes' : null)) {
           if (mode !== 'all') return
           missing.push(gate)

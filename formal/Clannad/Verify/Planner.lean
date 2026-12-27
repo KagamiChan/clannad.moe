@@ -1308,8 +1308,56 @@ private def EndingPaths.checkAlternatives (p : EndingPaths) (alts : Array (Array
     errs := errs.push s!"no single path witnesses an alternative to {p.ending}"
   return errs
 
-private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes : Nodes)
+/-- One replay prefix per alternative. Choice facts come from the VM menu
+bindings. Persistent tests must hold at the observed dispatch, before any
+later award or spend. A title entry discards all local evidence. -/
+private def summaryWitnesses (db : Corpus) (ps : Picks) (g : Export) (nodes : Nodes) :
+    Std.HashMap String (Std.HashSet Nat) := Id.run do
+  let summaries := Std.HashMap.ofList (g.endingSummaries.toList.map fun s => (s.id,s))
+  let events := eventFlagMap g
+  let mut hits : Std.HashMap String (Std.HashSet Nat) := {}
+  for rows in db.observations do
+    unless rows.any (fun row => match row with
+        | .cards _ ids _ => ids.any (summaries.contains ·)
+        | _ => false) do continue
+    let mut frame : Frame := {}
+    let mut last : Std.HashMap String (Array String × Frame) := {}
+    let mut steps : Std.HashSet (String × String) := {}
+    let mut tests : Array (String × Edge) := #[]
+    for row in rows do
+      match row with
+      | .enter _ =>
+        last := {}
+        steps := {}
+        tests := #[]
+      | .cards ch ids _ =>
+        if let some (prev,before) := last[ch]? then
+          for src in prev do
+            let some n := nodes[src]? | continue
+            for e in n.edges do
+              if ids.contains e.to && (destination nodes before events e).isSome then
+                steps := steps.insert (src,e.to)
+                if (e.gates.getD #[]).any (·.kind != "history") then tests := tests.push (ch,e)
+        last := last.insert ch (ids,frame)
+        for id in ids do
+          let some s := summaries[id]? | continue
+          let holds := fun (gt : EndingSummaryGate) =>
+            let h := if gt.school == some true then frame.school else frame.current
+            match gt.kind with
+            | "choice" => gt.menuId.any fun k => gt.choiceIds.any (·.contains h[k]?)
+            | "observed" => gt.nodeId.any fun k => gt.present == some (h.contains k)
+            | _ => tests.any fun (sid,e) => sid == s.sectionId && (gateMatchers gt).2 e
+          unless s.gates.all holds && s.conditionCards.all (fun c => steps.contains (c.cardId,c.branchId)) do continue
+          let alts := s.alternatives.getD #[#[]]
+          for i in [:alts.size] do
+            if alts[i]!.all holds then hits := hits.insert id ((hits[id]?.getD {}).insert i)
+      | _ => pure ()
+      frame := Dispatch.replay nodes ps frame row
+  return hits
+
+private def evalEndingSummaries (db : Corpus) (ps : Picks) (book : Array Guide.Section) (g : Export) (nodes : Nodes)
     (endings : Std.HashMap String Nat) (out : Results) : Results := Id.run do
+  let hits := summaryWitnesses db ps g nodes
   let mut expected : Std.HashMap String (String × String) := {}
   let mut clearAwardFlags : Std.HashMap String Nat := {}
   let mut lightOutcomeSet : Std.HashSet String := {}
@@ -1556,8 +1604,12 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
         unless automatic && alternatives.any (fun gt =>
             gt.kind == "clear" && gt.flag == some f && gt.matches == some false) do
           errs := errs.push s!"unverified automatic first clear for {s.id}"
-    if errs.isEmpty then
-      out := record out fid true s!"verified {expKind} summary ({s.gates.size} gates, {s.awards.size} awards)"
+    let count := (hits[s.id]?.getD {}).size
+    let total := (s.alternatives.getD #[#[]]).size
+    if errs.isEmpty && (count < total || total == 0) then
+      out := recordGap out fid s!"graph cuts checked, only {count}/{total} arms witnessed in a single VM run per arm"
+    else if errs.isEmpty then
+      out := record out fid true s!"verified {expKind} summary ({s.gates.size} gates, {s.awards.size} awards), graph cuts and {count}/{total} VM-witnessed arms"
     else
       out := record out fid false (String.intercalate "; " errs.toList)
   for (id, _) in expected.toList do
@@ -3076,7 +3128,7 @@ invalidate those baseline prerequisite verdicts. -/
 def evaluateEndingSummaries (prep : PreparedCorpus) (g : Export) (prereqs : Results) : Array Finding := Id.run do
   let nodes := buildNodes g
   let endings := Std.HashMap.ofList g.endings.toList
-  return sortFindings (evalEndingSummaries prep.book g nodes endings prereqs)
+  return sortFindings (evalEndingSummaries prep.db prep.picks prep.book g nodes endings prereqs)
 
 def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all) : Array Finding := Id.run do
   match scope with
@@ -3097,7 +3149,7 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all
     let mut out := mergeResults baseOut (evalAwardsFiltered prep nodes (eventFlagMap g) none)
     out := mergeResults out
       (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
-    out := evalEndingSummaries prep.book g nodes endings out
+    out := evalEndingSummaries prep.db prep.picks prep.book g nodes endings out
     return sortFindings (mergeResults out (auditObservations prep nodes g))
   | .all =>
     let (nodes,flags,endings,resumesByStart,baseOut) := observationContext prep g
@@ -3107,7 +3159,7 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all
     out := mergeResults out (evalForksPure prep g (associations g) true)
     out := mergeResults out (evalTargets prep g none)
     out := mergeResults out (deadlineFindings prep.program prep.catalog prep.book nodes prep.db g.roots.school)
-    out := evalEndingSummaries prep.book g nodes endings out
+    out := evalEndingSummaries prep.db prep.picks prep.book g nodes endings out
     return sortFindings (mergeResults out (auditObservations prep nodes g))
 
 private def collectTargetIds (book : Array Guide.Section) (g : Export) : Array String := Id.run do
@@ -3186,7 +3238,7 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
     for task in targetTasks do
       out := mergeResults out (← IO.wait task >>= IO.ofExcept)
     out := mergeResults out (← IO.wait deadlineTask >>= IO.ofExcept)
-    out := evalEndingSummaries prep.book g nodes endings out
+    out := evalEndingSummaries prep.db prep.picks prep.book g nodes endings out
     return sortFindings (mergeResults out (auditObservations prep nodes g))
 
 structure ComparePhase1 where
@@ -3209,6 +3261,8 @@ structure ComparePhase1 where
   targetTasks : Array (_root_.Task (Except IO.Error Results))
 
 structure ComparePhase2 where
+  db : Corpus
+  picks : Picks
   book : Array Guide.Section
   exportData : Export
   nodes : Nodes
@@ -3280,7 +3334,7 @@ def advanceComparePhase2 (ph1 : ComparePhase1) : IO ComparePhase2 := do
   let deadlineTask ← IO.asTask (IO.lazyPure fun _ => deadlineFindings ph1.program ph1.catalog ph1.book ph1.nodes ph1.db ph1.exportData.roots.school)
   let audit ← IO.asTask (IO.lazyPure fun _ =>
     auditPrefixes ph1.program ph1.catalog ph1.table ph1.exportData.resumes ph1.claims)
-  return ⟨ph1.book, ph1.exportData, ph1.nodes, ph1.baseOut, ph1.claims, ph1.obsTasks, awardEvalTask,
+  return ⟨ph1.db, ph1.picks, ph1.book, ph1.exportData, ph1.nodes, ph1.baseOut, ph1.claims, ph1.obsTasks, awardEvalTask,
     deadlineTask, forkTasks.push audit, ph1.targetTasks⟩
 
 /-- Join all remaining planner leaf tasks on the main thread and assemble sorted findings. -/
@@ -3297,7 +3351,7 @@ def joinCompare (ph2 : ComparePhase2) : IO (Array Finding) := do
   for task in ph2.targetTasks do
     out := mergeResults out (← IO.wait task >>= IO.ofExcept)
   let endings := Std.HashMap.ofList ph2.exportData.endings.toList
-  out := evalEndingSummaries ph2.book ph2.exportData ph2.nodes endings out
+  out := evalEndingSummaries ph2.db ph2.picks ph2.book ph2.exportData ph2.nodes endings out
   return sortFindings out
 
 def compareTargetIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)

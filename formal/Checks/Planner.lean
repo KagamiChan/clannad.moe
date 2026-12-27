@@ -174,6 +174,19 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
       for f in failures do IO.println s!"{f.status} {f.id}: {f.message}"
       throw (IO.userError "planner baseline failed")
     let summaryPrereqs := Planner.endingSummaryPrereqs baselineFindings
+    -- Graph cuts are unchanged. Only two of three alternatives reach the
+    -- ending in the same run, even though all three choices are present.
+    let sample := fun (split : Bool) => Id.run do
+      let card := fun id => ReplayEvent.cards "misae" #[id] 1
+      let mut rows : Array ReplayEvent := #[]
+      for id in #["misae_0040","misae_0080","misae_0120"] do
+        rows := (rows.push (.enter [])).push (card id)
+        if split && id == "misae_0120" then rows := rows.push (.enter [])
+        rows := rows.push (card "misae_0150")
+      let partialPrep := {prep with db := {observations := #[rows]}}
+      return (Planner.evaluateEndingSummaries partialPrep g summaryPrereqs).find? (·.id == "endingSummary/misae_0150")
+    unless (sample false).any (·.status == "PASS") && (sample true).any (·.status == "EVIDENCE_GAP") do
+      throw (IO.userError "ending alternatives require same-run VM evidence")
     -- The VM contradicts the missing first-clear effect in every case.
     -- A bypass absent from the corpus must still invalidate a universal lockout.
     let altered := g.nodes.map fun n =>
