@@ -1222,9 +1222,30 @@ private def sharedMenuTest (c : Catalog) (table : Guide.Menus) : IO Unit := do
   let bad := {c with nodes := c.nodes.insert endCard.id {endCard with endingKind := some .good}}
   if (gate program bad).isOk then throw (IO.userError "solo walk accepted a good ending")
 
+private def storyFactsTest (c : Catalog) : IO Unit := do
+  let replace := fun (sc pc : Nat) (op : Op) =>
+    {program with sceneTable := SceneTable.ofList (program.sceneList.map fun s =>
+      if s.id != sc then s else {s with stream := .flat (s.code.modify pc fun i => {i with op})})}
+  let reject := fun (key : String) (p : Program) (cards : Catalog) => do
+    let ev : RouteGuidance.Evidence := {p,graph := buildGraph p #[],c := cards,db := {}}
+    let id := "story/" ++ key
+    let rows := StoryFacts.findings ev none (· == id)
+    unless rows.any (fun r => r.id == id && r.status == "ERROR") do
+      throw (IO.userError s!"accepted false story claim: {key}")
+  reject "world" (replace 6900 36 (.menu ⟨.f,1089⟩ #[⟨0,none⟩])) c
+  -- Force the revisit directly into the scene after the first-visit write.
+  reject "rooms" (replace 6428 255 (.go 257)) c
+  reject "bread" (replace 424 8 (.go 12)) c
+  let some low := c.nodes["after_story_0460"]? | throw (IO.userError "missing Akio gate")
+  let some high := c.nodes["after_story_1620"]? | throw (IO.userError "missing True End gate")
+  reject "orbs" program {c with nodes := c.nodes.insert low.id {low with conditionFormula := high.conditionFormula}}
+  if StoryFacts.check (replace 6800 4350 (.test (.bin .gt (.read ⟨.g,0⟩) (.lit 9)) 4352)) then
+    throw (IO.userError "accepted ten-orb Akio entrance")
+
 def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   let c ← IO.ofExcept (catalog program sections table)
   sharedMenuTest c table
+  storyFactsTest c
   formulaRefutationTest sections c
   choiceImpactTest sections c
   localAgreementTest

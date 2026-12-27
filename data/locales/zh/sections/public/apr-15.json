@@ -52,7 +52,7 @@
     "node.apr15_0310.text": "还是算了",
     "node.apr15_0320.text": "幻想世界（一）",
     "node.apr15_0320.comment.title": "幻想世界",
-    "node.apr15_0320.comment.summary": "幻想世界与渚的故事密切相关，共 12 章，没有选项。\n• 学园篇最多 10 章，只有{0}能看全。\n• AFTER STORY 的最后两章揭示其含义。",
+    "node.apr15_0320.comment.summary": "幻想世界与渚的故事密切相关，共 {total} 章，没有选项。\n• 学园篇最多 {school} 章，只有{0}能看全。\n• AFTER STORY 的最后 {after} 章揭示其含义。",
     "node.apr15_0320.comment.caution": "",
     "node.apr15_0320.comment.eventNote": "",
     "node.apr15_0330.text": "4月16日",

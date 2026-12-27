@@ -233,7 +233,7 @@
       },
       "routeBadges": [],
       "asideNoteIds": [
-        "node.apr25_0020.aside.route"
+        "node.apr25_0020.aside.breadSeen"
       ],
       "conditionRef": {
         "sectionId": "public/apr-24",
@@ -317,7 +317,7 @@
       },
       "routeBadges": [],
       "asideNoteIds": [
-        "node.apr25_0050.aside.route"
+        "node.apr25_0050.aside.breadAbsent"
       ],
       "conditionRef": {
         "sectionId": "public/apr-23",

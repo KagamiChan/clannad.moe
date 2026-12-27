@@ -148,3 +148,17 @@ test('checked section resolution rejects conflicting rule and ending declaration
   orphan.values['node.apr15_0170.comment.optionNote.0'] = 'Stale'
   rejectGuide(orphanPath, orphan, /obsolete option note/)
 })
+
+test('orb tags and Illusionary World counts cannot detach from their checked inputs', () => {
+  for (const [file, key, slot, wrong] of [
+    ['after-story', 'after_story_0590.safeTag', '{minimum}', '{exact}'],
+    ['after-story', 'after_story_1740.safeTag', '{exact}', '{minimum}'],
+    ['public/apr-15', 'apr15_0320.comment.summary', '{school}', '{total}'],
+  ]) {
+    const path = 'locales/en/sections/' + file + '.json'
+    const chunk = readGuideJson(path) as { values: Record<string, string> }
+    const id = 'node.' + key
+    chunk.values[id] = chunk.values[id].replaceAll(slot, wrong)
+    rejectGuide(path, chunk, /Missing .* in en node\./)
+  }
+})
