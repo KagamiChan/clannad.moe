@@ -321,6 +321,7 @@ structure Node where
   eventTarget : Option Bool := none
   conditionRef : Option Ref := none
   conditionFormula : Option ConditionFormula := none
+  formulaRoutes : Option (Array String) := none
   conditionBasis : Option ConditionBasis := none
   choiceRef : Option Ref := none
   terminal : Option Bool := none
@@ -339,6 +340,22 @@ structure Node where
   comment : Option Comment := none
   shrinkingQuiz : Option ShrinkingQuiz := none
   deriving FromJson, Repr, Inhabited
+
+/-- Routes classify the outer connective (through negations), not its
+truth function. Never inherit scope from a nested branch of a group. -/
+private partial def formulaScope (j : Json) : Except String (Option (Array String)) := do
+  match ← j.getObjValAs? String "kind" with
+  | "not" => formulaScope (← j.getObjVal? "expr")
+  | "all" | "any" => fromJson? ((j.getObjVal? "routes").toOption.getD Json.null)
+  | _ => return none
+
+attribute [-instance] instFromJsonNode
+instance nodeFromJson : FromJson Node where
+  fromJson? j := do
+    let n ← instFromJsonNode.fromJson? j
+    let routes ← if n.conditionFormula.isSome then formulaScope (← j.getObjVal? "conditionFormula")
+      else pure none
+    return {n with formulaRoutes := routes}
 
 structure SourcePoint where
   asset : Option String := none

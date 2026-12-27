@@ -10,8 +10,8 @@ predecessor continues to the ending. The pick happens before dispatch. -/
 private def summarySegmentTest : IO Unit := do
   let clear : Gate := ⟨"clear",none,none,none,some 43,some false,none⟩
   let history : Gate := ⟨"history",some "menu",some #[some "yes"],none,none,none,none⟩
-  let edge := fun to gates => (⟨to,some gates,none⟩ : Planner.Edge)
-  let node := fun id edges => (⟨id,none,edges,none,none,none⟩ : Planner.Node)
+  let edge := fun to gates => {(default : Planner.Edge) with to,gates := some gates}
+  let node := fun id edges => {(default : Planner.Node) with id,edges}
   let summary : EndingSummary := {
     id := "end", sectionId := "section", endingKind := "ending", gates := #[],
     conditionCards := #[], awards := #[],
@@ -55,8 +55,8 @@ private def reverseHistoryTest : IO Unit := do
   let gate := fun (key : String) (values : Array (Option String)) =>
     (⟨"history", some key, some values, none, none, none, none⟩ : Gate)
   let edge := fun (dest : String) (gates : Array Gate) =>
-    (⟨dest, some gates, none⟩ : Planner.Edge)
-  let node := fun (id : String) => (⟨id, none, #[], none, none, none⟩ : Planner.Node)
+    {(default : Planner.Edge) with to := dest,gates := some gates}
+  let node := fun (id : String) => {(default : Planner.Node) with id}
   let choice := {node "choice" with pick := some ("menu", "yes")}
   let idx : TargetIndex := {
     root := "root"
@@ -160,10 +160,57 @@ private def saveMetadataTest (c : Catalog) (table : Guide.Menus) (g : Export) : 
       (row.message.splitOn "apr23_1120").length > 1 && (row.message.splitOn "apr23_1110").length > 1) do
     throw (IO.userError "empty corpus hid the catalog conflict or supplied a shared save")
 
+private def exportTests (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveBindings) (g : Export) : IO Unit := do
+  let check := checkExport c table saves
+  IO.ofExcept (check g)
+  -- Ranking is policy. Reordering valid preferences must still pass.
+  IO.ofExcept (check {g with preferences := {g.preferences with schoolOrder := g.preferences.schoolOrder.reverse}})
+  let reject := fun label candidate => do
+    if (check candidate).isOk then throw (IO.userError s!"accepted corrupted planner {label}")
+  reject "section index" {g with sections := g.sections.reverse}
+  let some opts := g.questions.find? "fuuko_0190" | throw (IO.userError "missing uncarded exit")
+  reject "answer domain" {g with questions := g.questions.insert "fuuko_0190" (opts.filter (· != "fuuko_0190"))}
+  reject "shared clear" {g with clearTargets := {}}
+  reject "school clear" {g with schoolClear := 2}
+  reject "spend" {g with spend := {g.spend with flag := 33}}
+  reject "enabled orb" {g with spend := {g.spend with enables := some #[33]}}
+  reject "full-orb replay" {g with fullOrbRequirements := g.fullOrbRequirements.insert "after_story_1860" #[]}
+  reject "automatic ending" {g with fullOrbRequirements := g.fullOrbRequirements.erase "after_story_1740"}
+  reject "preferred option" {g with preferences := {g.preferences with preferred := #["missing"]}}
+  reject "exploration" {g with preferences := {g.preferences with explore := #["apr15_0140"]}}
+  reject "unlock order" {g with preferences := {g.preferences with schoolOrder := g.preferences.schoolOrder.pop}}
+  reject "unmarked event target" {g with targets := g.targets.filter (·.id != "apr20_0360")}
+  let cost := c.nodes["nagisa_1330"]!
+  let unmarked := {c with nodes := c.nodes.insert cost.id {cost with eventMark := none}}
+  if (checkExport unmarked table saves {g with targets := g.targets.filter (·.id != cost.id)}).isOk then
+    throw (IO.userError "omitted light outcome without an event mark")
+  let raw ← IO.ofExcept (Lean.Json.parse r#"{"id":"apr20_0020","kind":"condition","asideNoteIds":[],
+    "jumps":[],"routeBadges":[],"conditionFormula":{"kind":"not","expr":{"kind":"any",
+    "routes":["tomoyo"],"items":[{"kind":"flag","flag":2}]}}}"#)
+  let card : Guide.Node ← IO.ofExcept (Lean.fromJson? raw)
+  let plainRaw ← IO.ofExcept (Lean.Json.parse r#"{"id":"apr20_0020","kind":"condition","asideNoteIds":[],
+    "jumps":[],"routeBadges":[],"conditionFormula":{"kind":"any","items":[{"kind":"flag","flag":2}]}}"#)
+  let plainCard : Guide.Node ← IO.ofExcept (Lean.fromJson? plainRaw)
+  if plainCard.formulaRoutes.isSome then throw (IO.userError "route-less formula invented route scope")
+  let checkScope := checkExport {c with nodes := c.nodes.insert card.id card} table saves
+  if (checkScope g).isOk then throw (IO.userError "scoped formula accepted aggregate basis")
+  IO.ofExcept (checkScope {g with nodes := g.nodes.map fun n =>
+    if n.id == card.id then {n with edges := n.edges.map fun e => {e with basis := some .routeState}} else n})
+  reject "event mark" {g with targets := g.targets.map fun t =>
+    if t.id == "tomoyo_0520" then {t with eventMark := some "Master"} else t}
+  reject "reduced menu" {g with nodes := g.nodes.map fun n => {n with returnsToReducedMenu := none}}
+  reject "side target" {g with nodes := g.nodes.map fun n => {n with sideTarget := none}}
+  reject "condition basis" {g with nodes := g.nodes.map fun n =>
+    {n with edges := n.edges.map fun e => {e with basis := none}}}
+  reject "unmodeled guard" {g with nodes := g.nodes.map fun n =>
+    {n with edges := n.edges.map fun e => {e with modeled := none}}}
+  reject "replay marker" {g with savePoints := g.savePoints.map fun p => {p with replay := none}}
+
 /-- Each model mutation and regenerated compiler mutant must contradict its
 own executed witness, even if unrelated findings would also reject a run. -/
 def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
-    (db : Corpus) (g : Export) : IO Unit := do
+    (db : Corpus) (g : Export) (saves : Guide.SaveBindings) : IO Unit := do
+  exportTests c table saves g
   reverseHistoryTest
   saveMetadataTest c table g
   summarySegmentTest
@@ -187,7 +234,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
   ]
   withMutants faults fun dir job => do
     let workerCap := 4
-    let prep ← Planner.prepare Generated.program c book table db
+    let prep := {(← Planner.prepare Generated.program c book table db) with saves := some saves}
     -- Verify Guide.Node decoded targetRule and progressRequirement without dropping fields.
     let findGuideNode := fun id => book.findSome? fun ch => ch.nodes.find? (·.id == id)
     match findGuideNode "fuuko_0850" with
