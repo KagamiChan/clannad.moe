@@ -190,6 +190,13 @@ private def subEventTest : IO Unit := do
       ⟨2,.test (.read answer) 3⟩,⟨3,effect⟩,⟨4,nextOp⟩,⟨5,.returnmenu⟩]
     let p : Program := ⟨[Scene.mk 3 #[] code],#[⟨1,3,.lit 1⟩],⟨.g,0⟩,#[],#[]⟩
     SubEvent.check p (buildGraph p #[]) q
+  let book := fun (op : Op) =>
+    let code := Code.flat #[⟨1,.menu answer #[⟨1,none⟩,⟨2,none⟩]⟩,
+      ⟨2,.test (.read answer) 3⟩,⟨3,op⟩,⟨4,.ret⟩]
+    let p : Program := ⟨[Scene.mk 555 #[] code],#[],⟨.g,0⟩,#[],#[]⟩
+    SubEvent.Book.frameCheck p (buildGraph p #[])
+  expect (book (.nar none)) "cosmetic gamebook branch failed the frame check"
+  expect (!book (.set flag (.lit 1))) "gamebook branch changed the story"
   expect (test (.nar none) .returnmenu) "cosmetic answers should rejoin"
   expect (!test (.set flag (.lit 1)) .returnmenu) "one answer changes a route flag"
   expect (!test (.nar none) (.set flag (.read answer))) "a later writer observes the answer"

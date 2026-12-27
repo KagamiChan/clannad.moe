@@ -1023,19 +1023,6 @@
         "summaryId": "node.apr20_0330.comment.summary",
         "cautionId": "node.apr20_0330.comment.caution",
         "eventNoteId": "node.apr20_0330.comment.eventNote",
-        "selectId": "node.apr20_0330.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0350"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0360"
-          }
-        ],
         "events": [
           false,
           false,
@@ -1088,10 +1075,8 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "summaryId": "node.apr20_0360.comment.summary",
         "cautionId": "node.apr20_0360.comment.caution",
         "eventNoteId": "node.apr20_0360.comment.eventNote",
-        "selectId": "node.apr20_0360.comment.select",
         "events": [
           false,
           false,
@@ -1102,34 +1087,7 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0280"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0270"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0140"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-20",
-            "nodeId": "apr20_0220"
-          },
-          {
-            "kind": "route",
-            "routeId": "kotomi",
-            "effect": "enter"
-          }
-        ]
+        "optionGroups": []
       },
       "scriptPoints": [
         {
@@ -1793,7 +1751,6 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "summaryId": "node.apr20_0780.comment.summary",
         "cautionId": "node.apr20_0780.comment.caution",
         "eventNoteId": "node.apr20_0780.comment.eventNote",
         "events": [
@@ -1806,8 +1763,7 @@
           false,
           false
         ],
-        "optionGroups": [],
-        "selectRefs": []
+        "optionGroups": []
       },
       "scriptPoints": [
         {

@@ -33,6 +33,7 @@ function guidanceContext(
   menuTable: MenuTable,
   links: OptionEventLinks,
   skipCauses: SkipCauses,
+  gamebookTarget: string,
   check: (ok: unknown, message: string) => asserts ok,
 ) {
   const result = new Map<string, Row[]>()
@@ -88,6 +89,7 @@ function guidanceContext(
     menuTable,
     links,
     skipCauses,
+    gamebookTarget,
     check,
     result,
     get,
@@ -108,6 +110,109 @@ function guidanceContext(
 }
 
 export type GuidanceContext = ReturnType<typeof guidanceContext>
+
+// Use live script bindings, the condition formula and the achievement target.
+// The End is on the sibling path, not the Steam grant.
+function addGamebook(ctx: GuidanceContext) {
+  const { get, prev, next, sibling, one, ref, route, note, menuTable, gamebookTarget } = ctx
+  const check: GuidanceContext['check'] = ctx.check
+  function answer(site: string, index: number) {
+    const binding = one(
+      menuTable.bindings.filter((m) => m.role === 'live-choice' && m.scriptMenuId === site),
+      site,
+    )
+    const id = binding.choiceNodes[index]
+    check(id, 'Missing gamebook answer at ' + site)
+    return get(id)
+  }
+  const read = answer('0420:279', 1)
+  const menu = prev(read.id)
+  const book = next(read.id)
+  const gate = prev(prev(menu.id).id)
+  const formula = gate.conditionFormula
+  check(
+    formula?.kind === 'all' && formula.items.length === 2 && ctx.next(ctx.arms(gate.id).yes.id).id === menu.id,
+    'Missing gamebook entrance at ' + gate.id,
+  )
+  const [excluded, fortune] = formula.items
+  check(
+    excluded.kind === 'not' &&
+      excluded.expr.kind === 'all' &&
+      excluded.expr.items.length === 2 &&
+      fortune.kind === 'any' &&
+      fortune.items.length === 2,
+    'Invalid gamebook clauses at ' + gate.id,
+  )
+  const [early, exception] = excluded.expr.items
+  const [first, second] = fortune.items
+  check(
+    early.kind === 'picked' &&
+      exception.kind === 'not' &&
+      exception.expr.kind === 'picked' &&
+      first.kind === 'picked' &&
+      second.kind === 'picked',
+    'Invalid gamebook choices at ' + gate.id,
+  )
+  const routes = get(early.ref.nodeId)
+    .routeBadges.filter((b) => b.effect === 'enter')
+    .map((b) => route(b.key))
+  check(routes.length === 2, 'Missing early routes at ' + gate.id)
+  const other = prev(second.ref.nodeId)
+  const visit = next(sibling(prev(gate.id).id).id)
+  const cause = ctx.skipCauses.causes[visit.id]
+  check(cause?.bypasses === null, 'Missing dorm visit at ' + visit.id)
+  const seen = one(cause.expr.items, visit.id)
+  check(seen.kind === 'observed', 'Missing dorm visit recap at ' + visit.id)
+  const dorm = ctx.pick(seen.ref.nodeId)
+  const stay = answer('4420:427', 1)
+  const help = answer('7100:270', 0)
+  const commitment = one(
+    next(stay.id).routeBadges.filter((b) => b.effect === 'enter'),
+    stay.id,
+  )
+  note(prev(first.ref.nodeId).id, {
+    kind: 'select',
+    key: 'bookFortune',
+    refs: [first.ref.nodeId, gate.id, other.id, book.id].map(ref),
+  })
+  note(other.id, {
+    kind: 'select',
+    key: 'bookConditions',
+    refs: [
+      ...[
+        first.ref.nodeId,
+        second.ref.nodeId,
+        prev(early.ref.nodeId).id,
+        sibling(early.ref.nodeId).id,
+        exception.expr.ref.nodeId,
+        dorm.id,
+        stay.id,
+        help.id,
+        book.id,
+      ].map(ref),
+      ...routes,
+      ref(visit.id),
+    ],
+  })
+  note(menu.id, { kind: 'select', key: 'bookStart', refs: [ref(read.id), ref(book.id)] })
+  note(book.id, {
+    kind: 'select',
+    key: 'bookBypass',
+    refs: [ref(gate.id), ref(visit.id), ref(stay.id), ref(help.id), route(commitment.key)],
+  })
+  const rose = prev(gamebookTarget)
+  const steve = prev(prev(rose.id).id)
+  const shelf = prev(prev(steve.id).id)
+  check(
+    shelf.id === answer('0555:151', 0).id &&
+      steve.id === answer('0555:201', 1).id &&
+      rose.id === answer('0555:225', 1).id,
+    'Invalid ACH_GAMEBOOK path',
+  )
+  const end = next(answer('0555:160', 1).id)
+  for (const id of [book.id, gamebookTarget])
+    note(id, { kind: 'summary', key: 'bookAchievement', refs: [shelf.id, steve.id, rose.id, end.id].map(ref) })
+}
 
 /** Resolve shared paths, route badges and verified save rules before localization. */
 export function compileRouteGuidance(...args: Parameters<typeof guidanceContext>) {
@@ -360,6 +465,7 @@ export function compileRouteGuidance(...args: Parameters<typeof guidanceContext>
     }
     note(target, ...rows)
   }
+  addGamebook(ctx)
   addSaveGuidance(ctx)
   addSkillGuidance(ctx)
   addCastGuidance(ctx)

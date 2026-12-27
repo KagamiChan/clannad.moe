@@ -38,6 +38,14 @@ def saveBindingsTests (book : Array Section) (table : Menus) (saveData : SaveDat
     unless badAwards.any (fun r => r.kind == "saveClear" && r.id == s!"orb/G{flag}" && r.status == "ERROR") do
       throw (IO.userError s!"accepted swapped first-clear award G[{flag}] without a corpus")
 
+  -- The End returns to the retry menu without reaching the Steam grant.
+  let wrongBook := saveData.achievements.map fun a =>
+    if a.id == "ACH_GAMEBOOK" then {a with targetId := some "apr20_0690"} else a
+  unless (saveBindingsFindings program c {saveData with achievements := wrongBook} {}).any
+      (fun r => r.id == "ACH_GAMEBOOK/G120" && r.status == "ERROR" &&
+        r.message.startsWith "cannot certify the target card") do
+    throw (IO.userError "accepted The End as the gamebook achievement")
+
   -- 2. Negative control 1: swap targetId between ACH_FUKO (fuuko_1700, G[104]) and ACH_KOTOMI (kotomi_0950, G[105])
   let swappedAchs := saveData.achievements.map fun a =>
     if a.id == "ACH_FUKO" then { a with targetId := some "kotomi_0950" }
