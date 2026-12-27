@@ -1,9 +1,10 @@
 import { unreachableFactory } from './planner-variant.ts'
-import type { History } from '@clannad/core/planner-transition'
+import type { Gate } from '@clannad/core/planner-types'
+import { forward, initialState, type History } from '@clannad/core/planner-transition'
 import assert from 'node:assert/strict'
 import { test, inject } from 'vitest'
 import { createPathPlanner, type RunHistory } from '@clannad/core/path-planner'
-import { MAX_ORBS, PLANNER_CLEAR_FLAGS, countOrbs, plannerClearKey, setOrbCount } from '@clannad/core/save'
+import { MAX_ORBS, PLANNER_CLEAR_FLAGS, plannerClearKey, setOrbCount } from '@clannad/core/save'
 import { data } from './planner-snapshot.ts'
 import { planner, unlocked, prerequisites, planWithPrerequisites, sharedHistorySets } from './planner-fixture.ts'
 
@@ -244,7 +245,7 @@ test('route entries and key goals never ask for a forced answer', () => {
   }
 })
 
-test('every Avoid marker loses from the actual menu state, including composite goals', () => {
+test('returned plans replay to each objective and every Avoid marker loses from the actual menu state', () => {
   const sets = sharedHistorySets()
   const nodes = new Map(data.nodes.map((n) => [n.id, n]))
   const shards = partitionTargets(data.targets, partition.count)
@@ -254,21 +255,80 @@ test('every Avoid marker loses from the actual menu state, including composite g
     const plan = planWithPrerequisites(target.id)
     const winning = sets.backward(target.id, target.routes?.map(sets.guards).reduce(sets.or, 0) ?? 1, undefined, true)
     const steps = new Map(plan.choices.map((step) => [step.menu, step]))
+    // Replay the returned tape without using the solver, its transition
+    // compiler or the backward sets to decide whether a step is legal.
     let state = progress
-    for (const id of plan.path) {
+    const balance = () => state.filter((k) => k.startsWith('orb:')).length
+    const bits = () => state.reduce((v, k) => (k.startsWith('clear:') ? v | (1n << BigInt(k.slice(6))) : v), 0n)
+    const transition = forward(new Set(progress), (g, s) => (g.school ? s.school : s.current)[g.key] ?? null)
+    let actual = initialState(balance(), bits(), {}, school)
+    const local: Record<string, string> = {}
+    const accepts = (gate: Gate): boolean => {
+      if (gate.kind === 'history')
+        return gate.accepts.includes((gate.school ? (school as History) : local)[gate.key] ?? null)
+      if (gate.kind === 'clear') return state.includes('clear:' + gate.flag) === gate.matches
+      const r = gate.requirement
+      const n = balance()
+      return (
+        (r.kind === 'event'
+          ? state.includes(r.key)
+          : 'minimum' in r
+            ? n >= r.minimum
+            : 'maximum' in r
+              ? n <= r.maximum
+              : n === r.exact) === gate.matches
+      )
+    }
+    assert.equal(
+      plan.path[0],
+      data.sections[nodes.get(target.id)!.section] === 'after-story' ? data.roots.after : data.roots.school,
+    )
+    assert.equal(plan.path.at(-1), target.id)
+    let unresolved = false
+    for (const [i, id] of plan.path.entries()) {
       const node = nodes.get(id)!
-      if (node.pick) current[node.pick[0]] = node.pick[1]
-      if (node.seen) current[id] = id
-      if (node.award)
-        state = setOrbCount(
-          [...state, plannerClearKey(node.award.flag)],
-          Math.min(MAX_ORBS, countOrbs(state) + node.award.orbs),
+      assert.ok(node.gates?.every(accepts) ?? true, target.id + ' entering ' + id)
+      if (node.pick) local[node.pick[0]] = current[node.pick[0]] = node.pick[1]
+      if (node.seen) local[id] = current[id] = id
+      if (node.award && !state.includes('clear:' + node.award.flag)) {
+        const n = Math.max(0, Math.min(13, balance() + node.award.orbs))
+        state = [
+          ...state.filter((k) => !k.startsWith('orb:')),
+          'clear:' + node.award.flag,
+          ...Array.from({ length: n }, (_, j) => 'orb:' + (j + 1)),
+        ]
+      }
+      const entered = transition.enter(node, actual, [], 'strict')
+      assert.ok(entered)
+      actual = entered
+      assert.equal(actual.orbs, balance())
+      assert.equal(actual.clears, bits())
+      assert.deepEqual(actual.current, local)
+      if (i + 1 < plan.path.length) {
+        const edges = node.edges.filter((e) => e.to === plan.path[i + 1] && (e.gates?.every(accepts) ?? true))
+        assert.ok(edges.length, target.id + ' leaving ' + id + ' for ' + plan.path[i + 1])
+        const left = transition.leave(edges[0], actual, [], 'strict')
+        assert.ok(left)
+        actual = left
+        if (
+          edges.every(
+            (e) => e.unresolved || (e.basis && !e.modeled && !e.gates?.some((g) => g.kind === 'history' && g.school)),
+          )
         )
+          unresolved = true
+      }
+      if (data.targets.some((t) => t.id === id && t.eventKey && !progress.includes(t.eventKey))) unresolved = true
       const step = steps.get(id)
       if (!step) continue
       const succeeds = (choice: string) => sets.matches(winning.get(choice) ?? 0, state, current)
       assert.ok(succeeds(step.choice), target.id + ' via ' + step.choice)
       for (const trap of step.traps) assert.ok(!succeeds(trap), target.id + ' via ' + trap)
+    }
+    assert.equal(plan.status, unresolved ? 'conditional' : 'reachable', target.id)
+    assert.ok(target.routes?.some((route) => route.every(accepts)) ?? true, target.id)
+    for (const step of plan.choices) {
+      const next = nodes.get(plan.path[step.visit + 1])!
+      assert.equal(step.choice, next.pick ? next.id : step.menu)
     }
   }
 })

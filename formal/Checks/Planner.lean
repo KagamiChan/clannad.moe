@@ -5,6 +5,50 @@ import Clannad.Verify.Planner
 namespace Clannad.Verify
 open Planner
 
+/-- The observed layer can contain several co-located cards. Only one
+predecessor continues to the ending. The pick happens before dispatch. -/
+private def summarySegmentTest : IO Unit := do
+  let clear : Gate := ⟨"clear",none,none,none,some 43,some false,none⟩
+  let history : Gate := ⟨"history",some "menu",some #[some "yes"],none,none,none,none⟩
+  let edge := fun to gates => (⟨to,some gates,none⟩ : Planner.Edge)
+  let node := fun id edges => (⟨id,none,edges,none,none,none⟩ : Planner.Node)
+  let summary : EndingSummary := {
+    id := "end", sectionId := "section", endingKind := "ending", gates := #[],
+    conditionCards := #[], awards := #[],
+    alternatives := some #[#[{kind := "clear",flag := some 43,«matches» := some false}]] }
+  let graph := {(default : Export) with endingSummaries := #[summary]}
+  let card := fun ids => ReplayEvent.cards "section" ids 1
+  let db : Corpus := {observations := #[#[.enter [], card #["earlier"], card #["unrelated"],
+    card #["pick"], card #["dead","live"], card #["end"]]]}
+  let check := fun (answer : String) (onNode onEdge : Bool) =>
+    let nodes := #[node "earlier" #[edge "unrelated" #[clear]], node "unrelated" #[],
+      node "pick" #[edge "dead" #[clear],edge "live" (if onEdge then #[history,clear] else #[history])],
+      node "dead" #[], {node "live" #[edge "end" #[]] with gates := if onNode then some #[clear] else none},
+      node "end" #[]]
+    let hits := summaryWitnesses db (Std.HashMap.ofList [("pick",("menu",answer))]) graph
+      (Std.HashMap.ofList (nodes.toList.map fun n => (n.id,n)))
+    hits["end"]?.any (·.contains 0)
+  unless check "yes" true false && check "yes" false true do
+    throw (IO.userError "dispatch missed a destination or edge gate after the source pick")
+  if check "yes" false false || check "no" true true then
+    throw (IO.userError "unrelated segment, sibling or disabled transition supplied ending evidence")
+  -- Only the first visit to live has an incoming clear gate. There is
+  -- no live → live edge, so the second visit starts a new segment.
+  let revisit : Corpus := {observations := #[#[.enter [], card #["start"], card #["live"],
+    card #["live"], card #["end"]]]}
+  let nodes := #[node "start" #[edge "live" #[clear]], node "live" #[edge "end" #[]], node "end" #[]]
+  if (summaryWitnesses revisit {} graph (Std.HashMap.ofList (nodes.toList.map fun n => (n.id,n)))).contains "end" then
+    throw (IO.userError "repeated card spliced ending evidence across a missing edge")
+  -- A transition's own award/spend write (like G32 := 1 at seen6429:413
+  -- before presentation card nagisa_1330:414) can run between source and
+  -- destination. Match evalCardsRow by evaluating gates at the source frame.
+  let awardBetween : Corpus := {observations := #[#[.enter [], card #["start"],
+    card #["live"], .global 43 1, card #["end"]]]}
+  let gNodes := #[node "start" #[edge "live" #[]],
+    node "live" #[edge "end" #[clear]], node "end" #[]]
+  unless (summaryWitnesses awardBetween {} graph (Std.HashMap.ofList (gNodes.toList.map fun n => (n.id,n)))).contains "end" do
+    throw (IO.userError "award write between source and presentation card dropped ending evidence")
+
 /-- Two reverse paths meet at one node with different active requirements.
 The last predecessor is visited first, but only the other one can be met. -/
 private def reverseHistoryTest : IO Unit := do
@@ -122,6 +166,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     (db : Corpus) (g : Export) : IO Unit := do
   reverseHistoryTest
   saveMetadataTest c table g
+  summarySegmentTest
   let forkFaultId := "fork/after_story_1680/after_story_1700/after_story_1860/after_story_1690/after_story_1760"
   let faults : Array (String × String × EvalScope) := #[
     ("fork", forkFaultId, .fork forkFaultId),
@@ -174,6 +219,19 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
       for f in failures do IO.println s!"{f.status} {f.id}: {f.message}"
       throw (IO.userError "planner baseline failed")
     let summaryPrereqs := Planner.endingSummaryPrereqs baselineFindings
+    -- Graph cuts are unchanged. Only two of three alternatives reach the
+    -- ending in the same run, even though all three choices are present.
+    let sample := fun (split : Bool) => Id.run do
+      let card := fun id => ReplayEvent.cards "misae" #[id] 1
+      let mut rows : Array ReplayEvent := #[]
+      for id in #["misae_0040","misae_0080","misae_0120"] do
+        rows := (rows.push (.enter [])).push (card id)
+        if split && id == "misae_0120" then rows := rows.push (.enter [])
+        rows := rows.push (card "misae_0150")
+      let partialPrep := {prep with db := {observations := #[rows]}}
+      return (Planner.evaluateEndingSummaries partialPrep g summaryPrereqs).find? (·.id == "endingSummary/misae_0150")
+    unless (sample false).any (·.status == "PASS") && (sample true).any (·.status == "EVIDENCE_GAP") do
+      throw (IO.userError "ending alternatives require same-run VM evidence")
     -- The VM contradicts the missing first-clear effect in every case.
     -- A bypass absent from the corpus must still invalidate a universal lockout.
     let altered := g.nodes.map fun n =>
