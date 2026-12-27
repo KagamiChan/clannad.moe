@@ -48,6 +48,7 @@ run_cmd do
     ``Clannad.EdgeFlow.fresh_sound,
     ``Clannad.EdgeFlow.covered_sound,
     ``Clannad.Verify.EventNecessity.monitor_sound,
+    ``Clannad.Verify.RouteGuidance.Annotations.noLaterWrite_sound,
     ``Clannad.Verify.ChoiceHistory.producers_sound,
     ``Clannad.Verify.ChoiceHistory.stableArchive_sound,
     ``Clannad.Verify.ChoiceHistory.selectable_sound,

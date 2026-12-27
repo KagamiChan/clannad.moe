@@ -86,6 +86,8 @@ private def decodeMenus (doc : Json) : Except String Menus := do
       scene := m.scene, menuLine := m.menuLine, choices }}
   let nodes ← doc.getObjValAs? (RBMap String Json compare) "nodes"
   for (node,value) in nodes.toList do
+    if let .ok target := value.getObjVal? "returnMenuId" then
+      result := {result with returnMenus := result.returnMenus.insert node (← fromJson? target)}
     if let .ok refs := value.getObjVal? "menuRefs" then
       let refs : Array String ← fromJson? refs
       unless refs.all visible.contains do throw s!"{node}: missing referenced menu"

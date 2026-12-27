@@ -1242,10 +1242,34 @@ private def storyFactsTest (c : Catalog) : IO Unit := do
   if StoryFacts.check (replace 6800 4350 (.test (.bin .gt (.read ⟨.g,0⟩) (.lit 9)) 4352)) then
     throw (IO.userError "accepted ten-orb Akio entrance")
 
+private def annotationTest (c : Catalog) (table : Guide.Menus) : IO Unit := do
+  let ev : RouteGuidance.Evidence := {p := program, graph := buildGraph program #[], c, db := {}}
+  let check := RouteGuidance.Annotations.check
+  if let .error (_,why) := check ev table then throw (IO.userError why)
+  let reject := fun (id : String) (edit : Guide.Node → Guide.Node) => do
+    let some n := c.nodes[id]? | throw (IO.userError s!"missing {id}")
+    if (check {p := program, graph := ev.graph, db := {}, c := {c with nodes := c.nodes.insert id (edit n)}} table).isOk then
+      throw (IO.userError s!"accepted invalid annotation at {id}")
+  reject "after_story_1140" fun n => {n with requiresVisit := some "after_story_0800"}
+  reject "apr21_0371" fun n => {n with repeatObservation := some "apr21_0040"}
+  reject "apr14_0080" fun n => {n with sideTarget := some false}
+  reject "apr20_0360" fun n => {n with eventTarget := some false}
+  if (check ev {table with returnMenus := table.returnMenus.insert "apr20_0690" "0555:20"}).isOk then
+    throw (IO.userError "accepted a return that skips the retry menu")
+  -- Even an identity write preserves the branch result but breaks the frame.
+  let k := Slot.mk .f 9
+  let p := {program with sceneTable := SceneTable.ofList (program.sceneList.map fun s =>
+    if s.id != 421 then s else
+      {s with stream := .flat (s.code.modify 41 fun i => {i with op := .set k (.read k)})})}
+  let bad : RouteGuidance.Evidence := {p, graph := buildGraph p #[], c, db := {}}
+  let .error ("ERROR","possible write after the first observation") := RouteGuidance.Annotations.repeated bad |
+    throw (IO.userError "missed an intervening F9 write")
+
 def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   let c ← IO.ofExcept (catalog program sections table)
   sharedMenuTest c table
   storyFactsTest c
+  annotationTest c table
   formulaRefutationTest sections c
   choiceImpactTest sections c
   localAgreementTest

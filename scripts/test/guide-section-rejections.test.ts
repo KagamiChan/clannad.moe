@@ -1,7 +1,7 @@
 import { test } from 'vitest'
 import type { NeutralSection } from '@clannad/core/types'
 import { readGuideJson } from '../planner/guide-loader.ts'
-import { guide, rejectGuide } from './guide-fixture.ts'
+import { guide, menuTable, rejectGuide } from './guide-fixture.ts'
 
 test('ending metadata require complete bindings and valid localized labels', () => {
   const file = 'sections/after-story.json'
@@ -64,6 +64,25 @@ test('checked section resolution rejects conflicting rule and ending declaration
     { comment: { summaryId: 'node.apr20_0360.comment.summary', optionGroups: [] } },
     /Derived summary has a manual owner/,
   )
+  reject('apr18_0300', { requiresClause: 'empty-classroom' }, /Wrong availability clause/)
+  reject('apr18_0310', { requiresClause: undefined }, /Wrong availability clause/)
+  const lunch = guide.nodeIndex.get('apr18_0770')!.node.conditionFormula!
+  reject(
+    'apr18_0770',
+    { conditionFormula: { ...lunch, contextChoice: 'apr18_0470' } },
+    /Context choice must be a direct alternative/,
+  )
+  const checklist = structuredClone(guide.nodeIndex.get('apr23_0500')!.node.conditionFormula!)
+  if (checklist.kind !== 'all') throw Error('Missing checklist')
+  const pair = checklist.items.find((item) => item.kind === 'any')
+  if (pair?.kind !== 'any') throw Error('Missing reference-room pair')
+  pair.contextChoice = 'apr18_0590'
+  reject('apr23_0500', { conditionFormula: checklist }, /Wrong reference-room date/)
+  const table = structuredClone(menuTable)
+  const availability = table.bindings.find((b) => b.scriptMenuId === '0422:914' && b.scope?.taken)!.availability
+  if (availability?.kind !== 'all') throw Error('Missing conditional menu')
+  availability.routes = ['nagisa']
+  rejectGuide('menus.json', table, /Route label disagrees/)
   const guard = guide.nodeIndex.get('tomoyo_0900')!.node.persistentGuard!
   const misaeBase = {
     titleId: 'node.misae_0020.comment.title',
