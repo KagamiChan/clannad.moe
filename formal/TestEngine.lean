@@ -1464,7 +1464,7 @@ private def deadlineTests (cat : Verify.Catalog) (book : Array Guide.Section) : 
   let root := "apr16_0420"
   let misses := #["apr18_0570","apr18_0590","apr19_0240","apr19_0250","apr19_0310"]
   let node := fun (id : String) (dst : Array String) (pick : Option (String × String)) =>
-    (id, Node.mk id none (dst.map fun d => ⟨d,none,none⟩) pick none none)
+    (id, {(default : Node) with id, edges := dst.map fun d => {(default : Edge) with to := d}, pick})
   let nodes : Nodes := Std.HashMap.ofList ([
     node root misses (some ("apr16_0410",root)),
     node "apr18_0580" #["apr18_0590","apr18_0600"] none,
@@ -1507,7 +1507,7 @@ private def plannerTargetTests (cat : Verify.Catalog) (book : Array Guide.Sectio
   -- No exported graph or corpus is needed. Use a minimal route whose
   -- required save is missing, so replay cannot detect these faults.
   let prep := preparePure program cat book table {}
-  let nodes := prep.picks.toArray.map fun (id,pick) => Node.mk id none #[] (some pick) none none
+  let nodes := prep.picks.toArray.map fun (id,pick) => {(default : Node) with id, pick := some pick}
   let hist := fun (id : String) (yes : Bool) =>
     let (key,value) := prep.picks[id]!
     Gate.mk "history" (some key) (some (if yes then #[some value] else #[none])) none none none none
@@ -1890,6 +1890,10 @@ private def verifyBatchMutationsTest : IO Unit := do
     let plannerGraphFile := dir / "planner-graph.json"
     IO.FS.writeFile plannerGraphFile (String.intercalate "\n" [
       "{",
+      "  \"sections\": [\"sec-a\"], \"questions\": {}, \"clearTargets\": {},",
+      "  \"schoolClear\": 0, \"spend\": {\"kind\": \"spend\", \"flag\": 32},",
+      "  \"fullOrbRequirements\": {},",
+      "  \"preferences\": {\"preferred\": [], \"explore\": [], \"schoolOrder\": []},",
       "  \"roots\": { \"school\": \"a_node\", \"after\": \"a_node\" },",
       "  \"targets\": [",
       "    { \"id\": \"a_node\", \"kind\": \"event\", \"routes\": [[]] },",
@@ -1901,8 +1905,8 @@ private def verifyBatchMutationsTest : IO Unit := do
       "  \"menus\": [],",
       "  \"forks\": {},",
       "  \"nodes\": [",
-      "    { \"id\": \"a_node\", \"edges\": [] },",
-      "    { \"id\": \"other_node\", \"edges\": [] }",
+      "    { \"id\": \"a_node\", \"section\": 0, \"edges\": [] },",
+      "    { \"id\": \"other_node\", \"section\": 0, \"edges\": [] }",
       "  ],",
       "  \"school\": { \"requires\": 0, \"overwriteAnswer\": true, \"records\": [] },",
       "  \"transfers\": { \"keys\": [], \"runs\": [] },",
@@ -2382,7 +2386,7 @@ private def plannerEntryTests : Test Unit := do
   let gate := fun i => (⟨"clear", none, none, none, some i, some true, none⟩ : Gate)
   let gates := (GlobalInvariants.schoolClearFlags.map gate).toArray
   let audit := fun gs =>
-    let root : Node := ⟨"root", some gs, #[], none, none, none⟩
+    let root : Node := {(default : Node) with id := "root", gates := some gs}
     auditAfterRoot (({} : Nodes).insert root.id root) root.id {}
   expect (audit (gates.reverse.push (gate 1))).isEmpty "entry gate depends on order or multiplicity"
   for bad in #[gates.pop, gates.push (gate 45), gates.set! 0 {gate 1 with «matches» := some false},
@@ -2404,7 +2408,7 @@ private def plannerDispatchTests : Test Unit := do
     state .advance {} {}
   let f := Guide.ConditionFormula.observed ⟨"ch","seen"⟩
   let atom : Dispatch.Atom := ⟨⟨"seen",false,["seen"]⟩,"seen","seen",false⟩
-  let nodes : Nodes := Std.HashMap.ofList [("seen",⟨"seen",none,#[],none,some true,none⟩)]
+  let nodes : Nodes := Std.HashMap.ofList [("seen",{(default : Node) with id := "seen", seen := some true})]
   let fold := fun (xs : List Verify.ReplayEvent) => xs.foldl (Dispatch.replay nodes {}) {}
   let mark := Verify.ReplayEvent.cards "ch" #["seen"] 1
   let before := fold [mark]
@@ -2446,8 +2450,8 @@ private def plannerDispatchTests : Test Unit := do
   let gate := fun n b => (⟨"progress",none,none,none,none,some b,
     some {kind := "orbs", exact := some n}⟩ : Gate)
   let audit := fun p gs child =>
-    let root : Node := ⟨"fork",none,#[⟨"full",gs,none⟩,⟨"short",some #[gate 13 false],none⟩],
-      none,none,none⟩
+    let root : Node := {(default : Node) with id := "fork", edges := #[
+      {(default : Edge) with to := "full", gates := gs}, {(default : Edge) with to := "short", gates := some #[gate 13 false]}]}
     let nodes : Nodes := Std.HashMap.ofList [("fork",root),
       ("full",{root with gates := child, id := "full", edges := #[]}),
       ("short",{root with id := "short", edges := #[]})]
@@ -2483,8 +2487,9 @@ private def plannerChainTests : Test Unit := do
   let gates := #[flag 2 true,flag 32 false,orbs 1 true]
   let skip := #[flag 2 false,flag 32 true,orbs 1 false]
   let audit := fun p gs (neg : Array Gate) =>
-    let edges := (neg.map fun g => Edge.mk "skip" (some #[g]) none).push ⟨"spend",some gs,none⟩
-    let leaf := fun id => Node.mk id none #[] none none none
+    let paths := neg.map fun g => {(default : Edge) with to := "skip", gates := some #[g]}
+    let edges := paths.push {(default : Edge) with to := "spend", gates := some gs}
+    let leaf := fun id => {(default : Node) with id}
     let nodes := Std.HashMap.ofList [("wish",{leaf "wish" with edges}),
       ("spend",leaf "spend"),("skip",leaf "skip")]
     auditProgressForks p c (Std.HashMap.ofList [("wish",#["skip","spend"])]) nodes {}
@@ -2518,7 +2523,7 @@ private def plannerEffectTests : Test Unit := do
   let c : Verify.Catalog := {sectionsByNode := Std.HashMap.ofList [("gain","test"),("wish","test")]}
   let c := ((c.add "gain" {cursor := ⟨2514,1189⟩}).add "wish" {cursor := ⟨6429,151⟩}).add
     "end" {cursor := ⟨6514,340⟩}
-  let node := fun id effect => Node.mk id none #[] none none effect
+  let node := fun id effect => {(default : Node) with id, award := effect}
   let gain := node "gain" (some ⟨3,1⟩)
   let wish := node "wish" (some ⟨32,-1⟩)
   let grant := node "end" (some ⟨1,0⟩)
@@ -2756,13 +2761,13 @@ private def masteryTests (prep : PreparedCorpus) : IO Unit := do
               next := next.push (w ++ #[x,y])
       wins := next
     | _ => throw (IO.userError "unexpected mastery clause")
-  let positive := wins.map fun w => Edge.mk yes (some (w.map (gate · true))) none
-  let negative := losses.map fun w => Edge.mk no (some (w.map (gate · false))) none
+  let positive := wins.map fun w => {(default : Edge) with to := yes, gates := some (w.map (gate · true))}
+  let negative := losses.map fun w => {(default : Edge) with to := no, gates := some (w.map (gate · false))}
   unless positive.size == 17 && negative.size == 24 do throw (IO.userError "invalid mastery fixture")
   let ctx := {prep with
     forks := Std.HashMap.ofList [(id,#[yes,no])], baseExpected := expect {} (id ++ "/" ++ yes)}
   let check := fun (edges : Array Edge) (bad : Bool) => do
-    let src : Node := ⟨id,none,edges,none,none,none⟩
+    let src : Node := {(default : Node) with id, edges}
     let nodes := #[src,{src with id := yes,edges := #[]},{src with id := no,edges := #[]},
       {src with id := seen,edges := #[],seen := some true}]
     let rows := evaluatePure ctx {(default : Export) with nodes} .observation
@@ -2884,9 +2889,10 @@ private def plannerPrefixTests (book : Array Guide.Section) (table : Guide.Menus
           (r.id.startsWith "gate/" || r.id.startsWith "pick/" || r.id == "dispatch/" ++ src.id))) do
       throw (IO.userError s!"missing {status} for compiled history {id}")
   let h := gate "apr15_0140" #[some "apr15_0160"]
-  let a : Node := ⟨"apr15_0240",some #[h],#[],none,none,none⟩
-  let b : Node := ⟨"apr15_0250",some #[gate "apr15_0140" #[some "apr15_0150",none]],#[],none,none,none⟩
-  let src : Node := ⟨"apr15_0230",none,#[⟨a.id,none,none⟩,⟨b.id,none,none⟩],none,none,none⟩
+  let a : Node := {(default : Node) with id := "apr15_0240", gates := some #[h]}
+  let b : Node := {(default : Node) with id := "apr15_0250", gates := some #[gate "apr15_0140" #[some "apr15_0150",none]]}
+  let src := {(default : Node) with id := "apr15_0230", edges := #[a.id,b.id].map fun to =>
+    {(default : Edge) with to}}
   checkDispatch program src a b "apr15_0230/apr15_0240" "EVIDENCE_GAP"
   -- Route the false arm through an extra jump. The VM still tests the
   -- same expression, but its instruction differs from the shipped code.
@@ -2908,11 +2914,12 @@ private def plannerPrefixTests (book : Array Guide.Section) (table : Guide.Menus
     checkDispatch program option a b "pick/apr15_0160" "ERROR"
   let a := {a with id := "apr17_0150",gates := none}
   let b := {b with id := "apr17_0160",gates := none}
-  let edges : Array Edge := #[
-    ⟨a.id,some #[gate "apr15_0050" #[some "apr15_0060"]],none⟩,
-    ⟨a.id,some #[gate "apr16_0260" #[some "apr16_0270"]],none⟩,
-    ⟨b.id,some #[gate "apr15_0050" #[some "apr15_0070",none],
-      gate "apr16_0260" #[some "apr16_0280",none]],none⟩]
+  let edge := fun (dest : String) (gs : Array Gate) => {(default : Edge) with to := dest,gates := some gs}
+  let edges := #[
+    edge a.id #[gate "apr15_0050" #[some "apr15_0060"]],
+    edge a.id #[gate "apr16_0260" #[some "apr16_0270"]],
+    edge b.id #[gate "apr15_0050" #[some "apr15_0070",none],
+      gate "apr16_0260" #[some "apr16_0280",none]]]
   let src := {src with id := "apr17_0140",edges}
   checkDispatch program src a b "apr17_0140/apr17_0150" "EVIDENCE_GAP"
   checkDispatch program {src with edges := edges.eraseIdx! 0} a b "dispatch/apr17_0140" "ERROR"
@@ -2923,8 +2930,7 @@ private def plannerPrefixTests (book : Array Guide.Section) (table : Guide.Menus
   -- A partial resume can carry the second answer without its opener.
   -- Dropping the first edge guard would then enable two arms at once.
   let question := "after_story_1140"
-  let left : Node := ⟨"after_story_1150",some #[gate "after_story_0820" #[some "after_story_0830"]],
-    #[],none,none,none⟩
+  let left : Node := {(default : Node) with id := "after_story_1150", gates := some #[gate "after_story_0820" #[some "after_story_0830"]]}
   let right := {left with
     id := "after_story_1160",
     gates := some #[gate "after_story_0820" #[some "after_story_0840"]]}
@@ -2933,8 +2939,8 @@ private def plannerPrefixTests (book : Array Guide.Section) (table : Guide.Menus
   let closed := some #[gate "after_story_0790" #[some "after_story_0800",none]]
   let partialCtx := {prep with forks := Std.HashMap.ofList [(question,#[left.id,right.id,skip.id])]}
   for dropGuard in [false,true] do
-    let edges := #[Edge.mk left.id (if dropGuard then none else openGate) none,
-      Edge.mk right.id openGate none,Edge.mk skip.id closed none]
+    let edges := #[{(default : Edge) with to := left.id, gates := if dropGuard then none else openGate},
+      {(default : Edge) with to := right.id, gates := openGate},{(default : Edge) with to := skip.id, gates := closed}]
     let root := {skip with id := question,edges}
     let g := {(default : Export) with nodes := #[root,left,right,skip]}
     let rows := evaluatePure partialCtx g .observation
@@ -2945,7 +2951,9 @@ private def plannerPrefixTests (book : Array Guide.Section) (table : Guide.Menus
   for (id,yes,no,key,flag) in [("after_story_1290","after_story_1300","after_story_1310","nagisa_0520",58),
       ("after_story_1470","after_story_1480","after_story_1490","nagisa_0930",63)] do
     let archivedGate := fun v => some #[{gate key #[v] with school := some true}]
-    let src := {skip with id,edges := #[⟨yes,archivedGate (some key),none⟩,⟨no,archivedGate none,none⟩]}
+    let src := {skip with id,edges := #[
+      {(default : Edge) with to := yes,gates := archivedGate (some key)},
+      {(default : Edge) with to := no,gates := archivedGate none}]}
     let nodes := #[src,{skip with id := yes},{skip with id := no},{skip with id := key,seen := some true}]
     let ctx := {prep with forks := Std.HashMap.ofList [(id,#[yes,no])]}
     for i in [flag,flag+1] do
@@ -2962,7 +2970,7 @@ private def plannerPrefixTests (book : Array Guide.Section) (table : Guide.Menus
   -- Neither a room retry nor a physical menu variant belongs to prep.forks.
   for (id,children) in [("nagisa_0320", #["nagisa_0300","nagisa_0340"]),
       ("apr18_0290", #["apr18_0300","apr18_0310","apr18_0320"])] do
-    let root := {src with id,edges := #[⟨children[0]!,none,none⟩],pick := prep.picks[id]?}
+    let root := {src with id,edges := #[{(default : Edge) with to := children[0]!}],pick := prep.picks[id]?}
     let nodes := #[root] ++ children.map fun key => {a with id := key,pick := prep.picks[key]?}
     let rows := evaluatePure prep {(default : Export) with nodes} .observation
     unless rows.any (fun r => r.id == "dispatch/" ++ id && r.status == "ERROR") do

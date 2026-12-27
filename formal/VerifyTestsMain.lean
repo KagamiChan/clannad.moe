@@ -209,7 +209,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
       | .prompt => promptTests table (← requireLoaded "corpus" db)
       | .planner =>
         plannerTests (← requireLoaded "catalog" c) sections table
-          (← requireLoaded "corpus" db) (← requireLoaded "planner graph" graph)
+          (← requireLoaded "corpus" db) (← requireLoaded "planner graph" graph) saveData.bindings
       | .formula => formulaTests sections table (← requireLoaded "corpus" db)
       | .skipCauses => skipCausesTests sections table skipCauses (← requireLoaded "corpus" db)
       | .saveBindings => saveBindingsTests sections table saveData (← requireLoaded "corpus" db)

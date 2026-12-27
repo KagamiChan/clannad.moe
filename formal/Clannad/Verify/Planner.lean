@@ -56,6 +56,7 @@ structure SavePoint where
   «section» : String
   scope : String
   arms : Array SaveArm
+  replay : Option Bool := none
   deriving FromJson, Inhabited
 
 structure SaveChoice where
@@ -74,6 +75,7 @@ structure Target where
   kind : String
   flag : Option Nat := none
   eventKey : Option String := none
+  eventMark : Option String := none
   routes : Option (Array (Array Gate)) := none
   deriving FromJson, Inhabited
 
@@ -131,7 +133,20 @@ structure EndingSummary where
   replayBranchFlag : Option Nat := none
   deriving FromJson, Inhabited
 
+structure Preferences where
+  preferred : Array String
+  explore : Array String
+  schoolOrder : Array Nat
+  deriving FromJson, Inhabited
+
 structure Export where
+  sections : Array String
+  questions : RBMap String (Array String) compare
+  clearTargets : RBMap String (Array String) compare
+  schoolClear : Nat
+  spend : Guide.SaveClear
+  fullOrbRequirements : RBMap String (Array Gate) compare
+  preferences : Preferences
   saveRequirements : RBMap String (Array Gate) compare
   savePoints : Array SavePoint
   saveChoices : RBMap String SaveChoice compare
@@ -866,6 +881,7 @@ structure PreparedCorpus where
   clearAwards : Array Guide.ClearAward
   baseSuggestions : BaseSuggestions
   targetCfg : Option (Std.HashSet Cursor × Solver.Graph) := none
+  saves : Option Guide.SaveBindings := none
   deriving Inhabited
 
 private def prepareSkeleton (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
@@ -926,7 +942,7 @@ def prepareWithSuggestions (p : Program) (c : Catalog) (book : Array Guide.Secti
   let (picks,idx,forks,shared,exits,baseExpected,awardPairs,clearAwards) :=
     prepareSkeleton p c book table baseIdx
   let awards := awardPairs.map fun (ch,a) => prepareAward p c idx db ch a
-  ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,awards,clearAwards,baseSuggestions,none⟩
+  ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,awards,clearAwards,baseSuggestions,none,none⟩
 
 def preparePure (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) (baseIdx : Option Tags := none) : PreparedCorpus :=
@@ -945,7 +961,7 @@ def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Gu
     awards := awards.push (← IO.wait task >>= IO.ofExcept)
   let baseSuggestions ← joinPrepareSuggestions suggestionTasks
   let targetCfg ← IO.wait targetCfgTask >>= IO.ofExcept
-  return ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,awards,clearAwards,baseSuggestions,targetCfg⟩
+  return ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,awards,clearAwards,baseSuggestions,targetCfg,none⟩
 
 private abbrev Monitors := Std.HashMap String (Guide.ConditionFormula × List Dispatch.Atom)
 
@@ -2590,6 +2606,128 @@ private def auditObservations (prep : PreparedCorpus) (nodes : Nodes) (g : Expor
   mergeResults (auditDispatch prep nodes g.school)
     (auditPrefixes prep.program prep.catalog prep.table g.resumes #[])
 
+private def basis (saves : Guide.SaveBindings) : Guide.ConditionFormula → Guide.ConditionBasis
+  | .orbs .. | .atLeast .. => .counter
+  | .flag f => if saves.clears.any (fun r => r.kind == .counter && r.flag == f) then .counter else .sourceGuard
+  | .all .. | .any .. => .aggregate
+  | .not f => basis saves f
+  | .picked .. | .observed .. => .sourceGuard
+
+/-- Follow the guide's full-balance branch to the repeat test. SaveMeta
+checks the test and the first-clear write. Ending summaries independently
+require a VM witness per arm, including the automatic first ending. -/
+private def fullBalance (c : Catalog) (g : Export) (replay : Guide.SaveClear) : Except String Unit := do
+  let some ch := c.chapters["after-story"]? | throw "missing AFTER STORY"
+  let next := fun id => (ch.edges.filter (·.fromId == id)).map (·.to)
+  let branch := fun id b => (next id).find? fun k =>
+    c.nodes[k]?.any fun n => (n.scriptPoints.getD #[]).any (·.branch == some b)
+  let some full := ch.nodes.find? (fun n => n.conditionFormula.any fun f =>
+      f matches .orbs none none (some 13)) | throw "missing exact full balance"
+  let some #[test] := (branch full.id true).map next | throw "missing full-balance path"
+  unless (c.nodes[test]?.bind (·.persistentGuard)).bind (·.flag) == some replay.flag do
+    throw "full balance does not lead to the replay clear"
+  let some #[menu] := (branch test true).map next | throw "missing replay menu"
+  let some first := branch test false | throw "missing automatic ending"
+  let some point := g.savePoints.find? (·.menu == menu) | throw "missing replay save"
+  unless g.savePoints.all (fun p => p.replay.getD false == (p.menu == menu)) do throw "wrong replay marker"
+  let gates := (g.saveRequirements.find? menu).getD #[]
+  unless gates.size == 2 && gates.any (fun k => k.kind == "clear" && k.flag == some replay.flag && k.matches == some true) &&
+      gates.any (fun k => k.kind == "progress" && k.matches == some true && k.requirement.any fun r =>
+        r.kind == "orbs" && r.minimum == some 13 && r.maximum.isNone && r.exact.isNone) do
+    throw "wrong replay save requirements"
+  let endings := fun (start : String) => Id.run do
+    let mut seen := ({} : Std.HashSet String).insert start
+    for _ in [:ch.nodes.size] do
+      let before := seen.size
+      for e in ch.edges do
+        if seen.contains e.fromId then seen := seen.insert e.to
+      if seen.size == before then break
+    return (ch.nodes.filter (fun n => n.endingMeta.isSome && seen.contains n.id)).map (·.id)
+  let auto := endings first
+  let goals := endings menu
+  unless replay.endings == some auto && auto.size == 1 && goals.contains auto[0]! &&
+      (point.arms.flatMap (·.targets)).qsort (· < ·) == goals.qsort (· < ·) &&
+      g.fullOrbRequirements.toList.length == goals.size do throw "wrong full-orb ending inventory"
+  for id in goals do
+    let some gates := g.fullOrbRequirements.find? id | throw s!"missing full-orb requirements for {id}"
+    let ok := if auto.contains id then gates.isEmpty else
+      gates.size == 1 && gates.all fun k => k.kind == "clear" && k.flag == some replay.flag &&
+        k.matches == some true && k.requirement.isNone && k.accepts.isNone && k.school.isNone && k.key.isNone
+    unless ok do throw s!"incorrect full-orb requirements for {id}"
+
+@[noinline] private def nodeMismatch (c : Catalog) (sections : Array String) (live : Array Guide.Menu)
+    (saves : Guide.SaveBindings) (n : Node) : Option String := Id.run do
+  let some card := c.nodes[n.id]? | return some s!"unknown card {n.id}"
+  let some ch := sections[n.section]?.bind (c.chapters[·]?) | return some s!"invalid section for {n.id}"
+  let menus := live.filter (·.parentId == n.id)
+  let dayReturn := card.jumps.any (·.kind == .menuReturn) && ch.edges.any fun e =>
+    e.fromId == n.id && c.nodes[e.to]?.any (·.dateRole == some "exit")
+  let effects := card.routeBadges.filterMap fun b =>
+    if b.effect == "enter" || b.effect == "exit" then some (b.effect ++ ":" ++ b.key) else none
+  unless c.sectionsByNode[n.id]? == some ch.sectionId && n.menu.getD false == !menus.isEmpty &&
+      n.date.getD false == card.dateRole.any (· != "exit") &&
+      n.returnsToReducedMenu.getD false == card.returnsToReducedMenu.isSome &&
+      n.sideTarget.getD false == (dayReturn || card.sideTarget.getD false) &&
+      n.routeEffects == (if effects.isEmpty then none else some (String.intercalate "," (effects.qsort (· < ·)).toList)) do
+    return some s!"incorrect operational fields for {n.id}"
+  let reason := if card.persistentGuard.isSome then some Guide.ConditionBasis.sourceGuard
+    else (card.conditionFormula.map (basis saves)).orElse fun _ => card.conditionBasis
+  for e in n.edges do
+    -- Dispatch.variants checks the enabling predicate separately. Only
+    -- an explicitly guarded option carries a modeled variant check.
+    let variant := !(e.gates.getD #[]).isEmpty && menus.any fun m =>
+      m.availability.isSome && !m.choices.any (·.nodeId == some e.to)
+    let modeled := card.persistentGuard.isSome || card.conditionFormula.isSome || variant
+    unless e.basis == reason && e.modeled.getD false == modeled do return some s!"wrong edge basis at {n.id} → {e.to}"
+  return none
+
+/-- Check the operational projection before trusting browser advice.
+Sections are indices, so check ownership on every card. Preferences may
+choose any order but cannot invent a goal or rank two answers to one question. -/
+def checkExport (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveBindings)
+    (g : Export) : Except String Unit := do
+  unless g.sections.qsort (· < ·) == c.chapters.keys.toArray.qsort (· < ·) &&
+      g.nodes.size == c.nodes.size && (buildNodes g).size == c.nodes.size do throw "wrong section or node inventory"
+  unless g.schoolClear == saves.school.requires && g.school == saves.school do throw "incorrect school clear or archive"
+  unless saves.clears.filter (·.kind == .spend) == #[g.spend] do throw "incorrect spend binding"
+  let shared := saves.clears.filter fun r => (r.endings.getD #[]).size > 1
+  unless g.clearTargets.toList.length == shared.size && shared.all (fun r =>
+      g.clearTargets.find? (toString r.flag) == r.endings) do throw "incorrect shared clear targets"
+  let picks := answers table
+  let live := table.bindings.filter (·.role == "live-choice")
+  let mut domains : Std.HashMap String (Array String) := {}
+  for m in live do
+    for o in m.choices do
+      let answer := if o.nodeId.isNone && o.outcome.any (·.kind == "exit") then
+        some (m.parentId,m.parentId) else o.nodeId.bind (picks[·]?)
+      let some (key,value) := answer | continue
+      let xs := domains[key]?.getD #[]
+      if !xs.contains value then domains := domains.insert key (xs.push value)
+  unless g.questions.toList.length == domains.size do throw "wrong question inventory"
+  for (q,vs) in domains do
+    unless (g.questions.find? q).any (fun xs => xs.qsort (· < ·) == vs.qsort (· < ·)) do
+      throw s!"incorrect answer domain for {q}"
+  let prefs := g.preferences
+  let parents := prefs.preferred.filterMap fun id => (picks[id]?).map Prod.fst
+  unless parents.toList.eraseDups.length == prefs.preferred.size &&
+      prefs.preferred.all (fun id => c.nodes[id]?.any (·.kind == "option")) &&
+      prefs.explore.toList.eraseDups.length == prefs.explore.size &&
+      prefs.explore.all (fun id => c.nodes.contains id && g.targets.any (·.id == id)) &&
+      prefs.schoolOrder.qsort (· < ·) ==
+        ((saves.clears.filter (·.unlock == some true)).map (·.flag)).qsort (· < ·) do throw "invalid preferences"
+  if let some (id,_) := c.nodes.toArray.find? (fun (id,card) =>
+      (card.eventMark.isSome || saves.events.any (·.target == id)) && !g.targets.any (·.id == id)) then
+    throw s!"missing event target {id}"
+  for t in g.targets do
+    let some card := c.nodes[t.id]? | throw s!"unknown target {t.id}"
+    let event := (saves.events.find? (·.target == t.id)).map (·.key)
+    unless t.eventKey == event && t.eventMark == event.orElse (fun _ => card.eventMark) do
+      throw s!"incorrect event mark for {t.id}"
+  if let some err := g.nodes.findSome? (nodeMismatch c g.sections live saves) then throw err
+  let some replay := saves.clears.find? (·.replay == some true) | throw "missing replay binding"
+  unless g.replayClear == replay.flag do throw "incorrect replay clear"
+  fullBalance c g replay
+
 private def observationContext (prep : PreparedCorpus) (g : Export) :
     Nodes × List Nat × Std.HashMap String Nat × Std.HashMap String (Array Resume) × Results := Id.run do
   let nodes := buildNodes g
@@ -2599,6 +2737,11 @@ private def observationContext (prep : PreparedCorpus) (g : Export) :
   for r in g.resumes do
     resumesByStart := resumesByStart.insert r.start ((resumesByStart[r.start]?.getD #[]).push r)
   let mut out := auditAfterRoot nodes g.roots.after prep.baseExpected
+  match prep.saves with
+  | none => out := recordGap out "projection" "save bindings required to validate the planner export"
+  | some bindings =>
+    if let .error msg := checkExport prep.catalog prep.table bindings g then
+      out := record out "projection" false msg
   out := auditProgressForks prep.program prep.catalog prep.forks nodes out
   out := auditEffects prep.program prep.catalog prep.book nodes endings out
   for (id,_) in g.endings do out := expect out ("clear/" ++ id)
@@ -3308,11 +3451,12 @@ structure ComparePhase2 where
 /-- Launch all Phase 1 planner leaf tasks (suggestion chunks, award prep, guided
 hints, and observation chunks). All `IO.wait` calls stay on the main thread. -/
 def launchComparePhase1 (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section)
-    (table : Guide.Menus) (db : Corpus) (baseIdx : Option Tags := none) : IO ComparePhase1 := do
+    (table : Guide.Menus) (db : Corpus) (baseIdx : Option Tags := none)
+    (saves : Option Guide.SaveBindings := none) : IO ComparePhase1 := do
   let (picks,idx,forks,shared,exits,baseExpected,awardPairs,clearAwards) :=
     prepareSkeleton p c book table baseIdx
   let stubPrep : PreparedCorpus :=
-    ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,#[],clearAwards,{},none⟩
+    ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,#[],clearAwards,{},none,saves⟩
   let (nodes,flags,endings,resumesByStart,baseOut) := observationContext stubPrep g
   let claims := associations g
   let suggestionTasks ← if claims.isEmpty && g.savePoints.isEmpty then pure #[] else launchPrepareSuggestions db
@@ -3390,7 +3534,7 @@ def compareTargetIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide
   let (picks,idx,forks,shared,exits,baseExpected,_,clearAwards) :=
     prepareSkeleton p c book table baseIdx
   let stubPrep : PreparedCorpus :=
-    ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,#[],clearAwards,{},none⟩
+    ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,#[],clearAwards,{},none,none⟩
   let findings := sortFindings (evalTargets stubPrep g (some targetId))
   if findings.isEmpty then
     throw (IO.userError s!"unknown planner target {targetId}")
@@ -3401,13 +3545,13 @@ def compareDeadlinesIO (p : Program) (cat : Catalog) (g : Export) (book : Array 
   return sortFindings (deadlineFindings p cat book nodes db g.roots.school)
 
 def compareIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
-    (db : Corpus) (baseIdx : Option Tags := none) : IO (Array Finding) := do
-  let ph1 ← launchComparePhase1 p c g book table db baseIdx
+    (db : Corpus) (baseIdx : Option Tags := none) (saves : Option Guide.SaveBindings := none) : IO (Array Finding) := do
+  let ph1 ← launchComparePhase1 p c g book table db baseIdx saves
   let ph2 ← advanceComparePhase2 ph1
   joinCompare ph2
 
 def compare (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
-    (db : Corpus) (baseIdx : Option Tags := none) : Array Finding :=
-  evaluatePure (preparePure p c book table db baseIdx) g
+    (db : Corpus) (baseIdx : Option Tags := none) (saves : Option Guide.SaveBindings := none) : Array Finding :=
+  evaluatePure {preparePure p c book table db baseIdx with saves} g
 
 end Clannad.Verify.Planner

@@ -597,7 +597,7 @@ def refreshOpenGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters :
     | none => pure none
   let plannerPh1 ← match planner, opts.only, opts.targetId with
     | some _, some .deadlines, _ => pure none
-    | some g, _, none => some <$> Planner.launchComparePhase1 p c g book table d.db (some baseTags)
+    | some g, _, none => some <$> Planner.launchComparePhase1 p c g book table d.db (some baseTags) (saveData.map (·.bindings))
     | _, _, _ => pure none
   let plannerTargetTask ← match planner, opts.only, opts.targetId with
     | some g, some .deadlines, _ =>

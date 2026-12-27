@@ -346,6 +346,8 @@ structure Edge where
   to : String
   gates : Option (Array Gate)
   unresolved : Option Bool
+  basis : Option Guide.ConditionBasis := none
+  modeled : Option Bool := none
   deriving FromJson, Inhabited
 
 structure Award where
@@ -360,6 +362,12 @@ structure Node where
   pick : Option (String × String)
   seen : Option Bool
   award : Option Award
+  «section» : Nat
+  menu : Option Bool := none
+  date : Option Bool := none
+  sideTarget : Option Bool := none
+  returnsToReducedMenu : Option Bool := none
+  routeEffects : Option String := none
   deriving FromJson, Inhabited
 
 abbrev History := Std.HashMap String String
