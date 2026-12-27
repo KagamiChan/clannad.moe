@@ -1348,22 +1348,22 @@ def summaryWitnesses (db : Corpus) (ps : Picks) (g : Export) (nodes : Nodes) :
         | .cards _ ids _ => ids.any (summaries.contains ·)
         | _ => false) do continue
     let mut frame : Frame := {}
-    let mut last : Std.HashMap String (Array String × Frame × ObservedLayers) := {}
+    let mut last : Std.HashMap String (Array String × ObservedLayers) := {}
     for row in rows do
       let after := Dispatch.replay nodes ps frame row
       match row with
       | .enter _ => last := {}
       | .cards ch ids _ =>
         let mut layers := []
-        if let some (prev,before,earlier) := last[ch]? then
+        if let some (prev,earlier) := last[ch]? then
           let mut layer := #[]
           for src in prev do
             let some n := nodes[src]? | continue
             for e in n.edges do
-              if ids.contains e.to && (destination nodes before events e).isSome then
+              if ids.contains e.to && (destination nodes frame events e).isSome then
                 layer := layer.push (src,e)
           layers := if layer.isEmpty then [] else layer :: earlier
-        last := last.insert ch (ids,after,layers)
+        last := last.insert ch (ids,layers)
         for id in ids do
           let some s := summaries[id]? | continue
           let holds := fun (gt : EndingSummaryGate) =>
