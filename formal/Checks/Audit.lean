@@ -1262,8 +1262,19 @@ private def storyFactsTest (c : Catalog) : IO Unit := do
   if StoryFacts.check (replace 6800 4350 (.test (.bin .gt (.read ⟨.g,0⟩) (.lit 9)) 4352)) then
     throw (IO.userError "accepted ten-orb Akio entrance")
 
+private def annotationScopeTest (ev : RouteGuidance.Evidence) (table : Guide.Menus) : IO Unit := do
+  let c := ev.c
+  let some gate := c.nodes["after_story_1140"]? | throw (IO.userError "missing visit gate")
+  let missingVisit := {c with nodes := c.nodes.insert gate.id {gate with requiresVisit := none}}
+  let fails := fun (sectionId : Option String) =>
+    (routeGuidanceFindings program ev.graph missingVisit #[] table {} sectionId (· == "annotations")).any
+      (fun row => row.status == "ERROR" && row.id == "annotations")
+  unless fails none && fails (some "after-story") && !fails (some "public/apr-14") do
+    throw (IO.userError "missing visit prerequisite escaped its section scope")
+
 private def annotationTest (c : Catalog) (table : Guide.Menus) : IO Unit := do
   let ev : RouteGuidance.Evidence := {p := program, graph := buildGraph program #[], c, db := {}}
+  annotationScopeTest ev table
   let check := RouteGuidance.Annotations.check
   if let .error (_,why) := check ev table then throw (IO.userError why)
   let reject := fun (id : String) (edit : Guide.Node → Guide.Node) => do

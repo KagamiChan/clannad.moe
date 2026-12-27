@@ -166,6 +166,14 @@ def HistoryCoverage.record (s : HistoryCoverage) (r : Finding) (decision : Optio
   | none => if r.status == "PASS" then {s with replayOnly := s.replayOnly.push r.id}
             else {s with unsupportedFallback := s.unsupportedFallback.push r.id}
 
+/-- Preserve the replay verdict and evidence when the static checker abstains. -/
+def historyVerdict (row : Finding) (decision : Option Bool) (message : String) : Finding :=
+  match decision with
+  | some false => if row.status == "ERROR" then row else finding row.kind row.id "ERROR" message none
+  | none => if row.status == "PASS" then
+      {row with message := row.message ++ " [replayOnly: unsupported static history]"} else row
+  | some true => row
+
 private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
     (proved : Proved) (choices : ChoiceResults) (cache : TracePrefixCache := #[])
     (graph : Option Graph := none) : Array Finding := Id.run do
@@ -219,8 +227,7 @@ private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (cor
         let evidence := conditionEvidence p c ch n ref choices lookup
         rows := rows.push (result "conditionRef" n.id (evidence.map (·.steps)))
   let some g := graph | return rows
-  -- Fail closed when an in-scope choice history cannot be certified against
-  -- the VM, while preserving concrete corpus contradictions and witness gaps.
+  -- Distinguish a refuted history from an unsupported static check.
   let mut decisions : Std.HashMap String (Option Bool) := {}
   for n in ch.nodes do
     if n.choiceRef.isSome then
@@ -252,8 +259,7 @@ private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (cor
                  else "cannot certify the referenced event at the guard"
     if traceHistory then
       counts := counts.insert row.kind ((counts.getD row.kind {}).record row decision)
-    out := out.push (if row.status != "ERROR" && decision == some false then
-      finding row.kind row.id "ERROR" message none else row)
+    out := out.push (historyVerdict row decision message)
   if traceHistory then
     let summary := Json.mkObj (("sectionId",toJson ch.sectionId) ::
       (counts.toList.map fun (k,v) => (k,toJson v)))
@@ -290,7 +296,7 @@ def historyFindings (p : Program) (c : Catalog) (book : Array Guide.Section) (co
 
 /-- Search only for replayable history gaps during worklist discovery,
 skipping `precedingChoice` scans on nodes without `includesSkipped = true`.
-The final report (`launchChapterHistory`) independently runs the fail-closed
+The final report (`launchChapterHistory`) independently runs the
 `ChoiceHistory` static audit, which cannot be resolved by collecting more tapes. -/
 def historyOpenGaps (p : Program) (c : Catalog) (book : Array Guide.Section) (corpus : Corpus)
     (proved : Proved) : IO (Array (String × String)) := do

@@ -515,7 +515,7 @@ def routeGuidanceFindings (p : Program) (g : Solver.Graph) (c : Catalog)
   let mut rows := EventCast.findings ev table sectionId wanted ++ EndingGuidance.findings ev table sectionId wanted
   if table.optionLinks.isSome then rows := rows ++ StoryFacts.findings ev sectionId wanted
   if table.optionLinks.isSome && wanted "annotations" then
-    if let .error (_,why) := Annotations.check ev table then
+    if let .error (_,why) := Annotations.check ev table sectionId then
       rows := rows.push (finding "routeGuidance" "annotations" "ERROR" why none)
   if let some m := table.bindings.find? (·.scriptMenuId == scriptKey 420 279) then
     if wanted m.parentId && sectionId.all (fun id => c.sectionsByNode[m.parentId]? == some id) then
