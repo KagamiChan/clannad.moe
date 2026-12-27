@@ -32,6 +32,13 @@ private def summarySegmentTest : IO Unit := do
     throw (IO.userError "dispatch missed a destination or edge gate after the source pick")
   if check "yes" false false || check "no" true true then
     throw (IO.userError "unrelated segment, sibling or disabled transition supplied ending evidence")
+  -- Only the first visit to live has an incoming clear gate. There is
+  -- no live → live edge, so the second visit starts a new segment.
+  let revisit : Corpus := {observations := #[#[.enter [], card #["start"], card #["live"],
+    card #["live"], card #["end"]]]}
+  let nodes := #[node "start" #[edge "live" #[clear]], node "live" #[edge "end" #[]], node "end" #[]]
+  if (summaryWitnesses revisit {} graph (Std.HashMap.ofList (nodes.toList.map fun n => (n.id,n)))).contains "end" then
+    throw (IO.userError "repeated card spliced ending evidence across a missing edge")
 
 /-- Two reverse paths meet at one node with different active requirements.
 The last predecessor is visited first, but only the other one can be met. -/

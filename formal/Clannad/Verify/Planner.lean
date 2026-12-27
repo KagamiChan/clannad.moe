@@ -1362,7 +1362,7 @@ def summaryWitnesses (db : Corpus) (ps : Picks) (g : Export) (nodes : Nodes) :
             for e in n.edges do
               if ids.contains e.to && (destination nodes before events e).isSome then
                 layer := layer.push (src,e)
-          unless layer.isEmpty do layers := layer :: earlier
+          layers := if layer.isEmpty then [] else layer :: earlier
         last := last.insert ch (ids,after,layers)
         for id in ids do
           let some s := summaries[id]? | continue
