@@ -158,4 +158,166 @@ theorem check_sound {p : Program} {c : Catalog} {s : State} {names : NameMode}
   · cases g <;> simp [GraduationEffect.flags,view,keys] at off invited <;> simp_all
   exact ⟨hit,fun e => also.resolve_left (not_not_intro e)⟩
 
+/-- A single leg consumes the shared policy by cursor and visit number.
+Only executing the archive write counts as a successful school transfer. -/
+inductive Leg (p : Program) (tape : InputTape) (start : State) : VisitCounts → Bool → State → Prop where
+  | beginRun : Leg p tape start {} false start
+  | step {counts saved s pos a next t} : Leg p tape start counts saved s →
+      s.cursor = some pos → a ≠ .interrupt → inputAt p tape counts pos = some (a,next) →
+      transition p s a = some t →
+      Leg p tape start next (saved || schoolTransfer p pos true) t
+
+private theorem spanLeg {p tape start counts saved s pos n}
+    (h : Leg p tape start counts saved s) (cur : s.cursor = some pos)
+    (room : n ≤ p.narrationRoom pos) :
+    Leg p tape start counts saved (s.afterNarrations pos n) := by
+  induction n with
+  | zero => simpa only [State.afterNarrations_zero cur] using h
+  | succ n ih =>
+    obtain ⟨line,serial,ins⟩ := PackedReplay.fetch p (show n < _ from room)
+    have step := Leg.step (ih (Nat.le_of_succ_le room)) (pos := PackedReplay.offset pos n)
+      rfl (a := .advance) (by decide) (next := counts) (by simp [inputAt,ins]) (PackedReplay.advance p s room)
+    simpa [schoolTransfer,ins,show (Op.nar (some serial) == Op.set ⟨.g,63⟩ (.read ⟨.f,833⟩)) = false from rfl] using step
+
+private structure Progress (p : Program) (tape : InputTape) (start : State) where
+  counts : VisitCounts
+  saved : Bool
+  state : State
+  valid : Leg p tape start counts saved state
+
+def Arrives (p : Program) (tape : InputTape) (start : State) (goal : Option Cursor)
+    (saved : Bool) (s : State) :=
+  s.cursor = goal ∧ ∃ counts, Leg p tape start counts saved s
+
+private def follow (p : Program) (tape : InputTape) (start : State) (goal : Option Cursor)
+    (saved : Bool) : Option {s // Arrives p tape start goal saved s} := do
+  let mut run : Progress p tape start := ⟨{},false,start,.beginRun⟩
+  let mut fuel := RunProgress.start start.cursor start.stack
+  repeat
+    let ⟨counts,wrote,s,h⟩ := run
+    if atGoal : s.cursor = goal then
+      if hs : wrote = saved then return ⟨s,atGoal,counts,hs ▸ h⟩ else none
+    match cur : s.cursor with
+    | none => none
+    | some pos =>
+      let room := PackedReplay.before pos (atPC 7369) (p.narrationRoom pos)
+      if room > 0 then
+        run := ⟨counts,wrote,s.afterNarrations pos room,spanLeg h cur PackedReplay.before_le⟩
+        fuel := fuel.skip room
+        continue
+      match inp : inputAt p tape counts pos with
+      | none => none
+      | some (a,next) =>
+        if interrupted : a = .interrupt then none else
+        match tr : transition p s a with
+        | none => none
+        | some t =>
+          fuel ← fuel.input pos s.stack a t.cursor tape counts
+          run := ⟨next,_,t,.step h cur interrupted inp tr⟩
+  none
+
+private structure Walk (p : Program) (start : State) where
+  state : State
+  seen : List Cursor
+  finish : ∀ path, Tour p state seen path → Tour p start [] path
+
+def tour (p : Program) (start : State) : Option {path // Tour p start [] path} := do
+  let mut w : Walk p start := ⟨start,[],fun _ h => h⟩
+  let mut fuel := RunProgress.start start.cursor start.stack
+  repeat
+    let ⟨s,seen,finish⟩ := w
+    match cur : s.cursor with
+    | none => none
+    | some pos =>
+      match fetch : p.fetch pos with
+      | none => none
+      | some i =>
+        match op : i.op with
+        | .menu .. =>
+          if last : pos = atPC 8288 then return ⟨seen,finish seen (.stop cur fetch op last)⟩ else none
+        | _ =>
+          match tr : transition p s .advance with
+          | none => none
+          | some t =>
+            fuel ← fuel.step pos s.stack .advance t.cursor false
+            w := ⟨t,pos::seen,fun _ rest => finish _ (.step cur tr rest)⟩
+  none
+
+/-- The same policy restarts its visit counts on entry to AFTER STORY.
+A transfer intervention instead contrasts the save milestone itself. -/
+def Outcome (p : Program) (c : Catalog) (guest : GraduationEffect) (story : Bool)
+    (schoolTape storyTape : InputTape) (start : State) (want : Bool) : Prop :=
+  if guest == .schoolTransfer then
+    story = false ∧ ∃ title, Arrives p schoolTape start none want title
+  else
+    ∃ init s path,
+      (if story then init = start else ∃ title, Arrives p schoolTape start none true title ∧
+        transition p title (.enter 1) = some init) ∧
+      Arrives p storyTape init (some (atPC 7369)) false s ∧ Tour p s [] path ∧
+      (guest.flags.all (fun (n,v) => s.regs.read ⟨.f,n⟩ == v)) = want ∧
+      attends (fun n => s.regs.read ⟨.f,n⟩) guest = want ∧ present c path guest.card = want ∧
+      (guest = .meiAndMisae → present c path companion = want)
+
+def outcomeProof (p : Program) (c : Catalog) (guest : GraduationEffect) (story : Bool)
+    (schoolTape storyTape : InputTape) (start : State) (want : Bool) :
+    Option (PLift (Outcome p c guest story schoolTape storyTape start want)) := do
+  guard (anchor c graduationStart 7369 && anchor c graduationEnd 8288 &&
+    (sitesFor c guest.card).all plain && (guest != .meiAndMisae || (sitesFor c companion).all plain))
+  if special : guest == .schoolTransfer then
+    if school : story = false then
+      let title ← follow p schoolTape start none want
+      return ⟨by rw [Outcome,if_pos special]; exact ⟨school,title.val,title.property⟩⟩
+    else none
+  else
+    let init ← (show Option {init : State // if story then init = start else
+        ∃ title, Arrives p schoolTape start none true title ∧ transition p title (.enter 1) = some init} from do
+      if hs : story then return ⟨start,by rw [if_pos hs]⟩
+      else
+        let title ← follow p schoolTape start none true
+        match tr : transition p title.val (.enter 1) with
+        | none => none
+        | some t => return ⟨t,by rw [if_neg hs]; exact ⟨title.val,title.property,tr⟩⟩)
+    let s ← follow p storyTape init.val (some (atPC 7369)) false
+    let path ← tour p s.val
+    if flags : guest.flags.all (fun (n,v) => s.val.regs.read ⟨.f,n⟩ == v) = want then
+      if hit : attends (fun n => s.val.regs.read ⟨.f,n⟩) guest = want ∧ present c path.val guest.card = want then
+        if mei : guest = .meiAndMisae → present c path.val companion = want then
+          return ⟨by rw [Outcome,if_neg special]; exact
+            ⟨init.val,s.val,path.val,init.property,s.property,path.property,flags,hit.1,hit.2,mei⟩⟩
+        else none
+      else none
+    else none
+
+private def Holds (visit : State × Nat) (m : Choices) :=
+  visit ∈ m.current ∨ visit ∈ m.saved.getD [] ∨ visit ∈ m.loaded.getD []
+
+private theorem provenance {p s m t last visit}
+    (run : Recorded p s m t last) (mem : Holds visit last) :
+    Holds visit m ∨ Reachable p s visit.1 := by
+  induction run with
+  | nil => exact .inl mem
+  | @cons s a u m t last tr _ ih =>
+    rcases ih mem with old | reach
+    · have base := Reachable.refl (p := p) s
+      unfold recordChoice at old
+      split at old
+      · exact .inl (.inr (.inl (by simpa [Holds] using old)))
+      · simp only [Holds,List.mem_cons,or_assoc] at old
+        exact old.elim (fun eq => .inr (eq.symm ▸ base)) Or.inl
+      · split at old
+        · exact .inl (old.elim Or.inl (fun x => x.elim Or.inl (fun y => .inr (.inr y))))
+        · split at old
+          · simp [Holds] at old
+            exact .inl (old.imp_right Or.inl)
+          · exact .inl old
+      · exact .inl old
+    · exact .inr (.cons (.act a tr) reach)
+
+theorem visit_reachable {p initial s m story visit}
+    (run : Recorded p initial {} s m)
+    (mem : visit ∈ (if story = true then m.current else m.loaded.getD [])) :
+    Reachable p initial visit.1 :=
+  (provenance run (by split at mem; exact .inl mem; exact .inr (.inr mem) : Holds visit m)).resolve_left
+    (by simp [Holds])
+
 end Clannad.Verify.Graduation
