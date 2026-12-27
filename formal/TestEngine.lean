@@ -563,9 +563,25 @@ private def skipBypassTests (book : Array Guide.Section) (c : Verify.Catalog)
   let base := findings program c causes
   expect (base.size == 53 && base.all (·.status == "EVIDENCE_GAP"))
     "static exclusion must retain every skip witness obligation"
+  let menu := "apr15_0140"
+  -- Preserve a legal menu and the automatic countdown but force every
+  -- answer around a retry cycle before the first common continuation.
+  let some sc := program.findScene? 415 | throw "missing bypass scene"
+  let redirect := fun code => {program with sceneTable := program.sceneList.map fun s =>
+    if s.id == 415 then {sc with stream := .flat code} else s}
+  let loop := {program with sceneTable := program.sceneList.map fun s =>
+    match s.id with
+    | 415 => {s with stream := .flat ((s.code.set! 634 ⟨0,.syscom false⟩).set! 635 ⟨0,.jump 1003 31⟩)}
+    | 1003 => {s with stream := .flat (s.code.set! 32 ⟨0,.go 31⟩)}
+    | _ => s}
+  expect (AutoDag.live loop && AutoDag.check loop AutoDag.certificate &&
+    (findings loop c causes).any fun r => r.id == menu && r.status == "ERROR" &&
+      r.message.startsWith "cannot certify forced rejoin")
+    "a retry loop was mistaken for a forced rejoin"
+  let forbidden := redirect (sc.code.set! 634 ⟨0,.go 587⟩)
+  expect (rejected (findings forbidden c causes) menu) "bypass entered the forbidden menu"
   -- Map the bypass onto its entrance, and a skipped-only goal onto
   -- the very next instruction after taking its referenced menu.
-  let menu := "apr15_0140"
   let only := "after_story_1170"
   let goals := (c.goals.insert "apr15_0130" c.goals["apr15_0120"]!).insert only
     #[{cursor := ⟨6800,4786⟩}]
@@ -2224,6 +2240,16 @@ private def automaticMutants : Test Unit := do
         if sc.id == scene.id then changed else sc }
   -- Keep the representation identical in the positive and negative controls.
   let flat := mutate 35 (.go 30)
+  expect (AutoDag.live flat) "rejected the original live VM"
+  let fixture := fun op => {program with entries := #[⟨0,2,.lit 1⟩], sceneTable :=
+    [Scene.mk 2 #[] (.flat #[⟨0,.syscom false⟩,⟨1,op⟩,⟨2,.returnmenu⟩])]}
+  let stuck := fixture (.menu ⟨.f,1089⟩ #[])
+  let some state := replay stuck {} [.enter 0,.advance] | throw "unreachable stuck fixture"
+  expect (state.cursor == some ⟨2,1⟩ && !state.syscomEnabled &&
+    AutoDag.live (fixture (.dialog ⟨.f,1089⟩)) && !AutoDag.live stuck)
+    "accepted an empty menu with interrupts disabled"
+  expect (!AutoDag.live (mutate 35 (.jump 555 149)))
+    "entered a terminal guard without proving its answer"
   expect (AutoDag.check flat AutoDag.certificate) "rejected the original countdown"
   expect (!(AutoDag.check (mutate 35 (.go 35)) AutoDag.certificate))
     "accepted an automatic self-loop"

@@ -607,6 +607,7 @@ def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.
   let scan := scanSkipCorpus causes branchById rejoinTargets activeCauses db
   let graph := SkipFlow.graph p c causes
   let layoutOK := SkipBypass.layout p graph
+  let progress := AutoDag.live p && AutoDag.check p AutoDag.certificate
   -- Emit findings for skippedOnly nodes
   for (n, menuId) in skippedOnlyNodes do
     if let some err := scan.skippedOnlyError[n.id]? then
@@ -647,6 +648,15 @@ def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.
           false (ns.any fun n => isCrossRun c n menuId) then
         rows := rows.push (finding "skipCause" menuId "ERROR"
           "cannot certify bypass separation and skipped-branch coverage on all VM paths" none)
+      else if !cause.bypasses.isEmpty && !progress then
+        rows := rows.push (finding "skipCause" menuId "ERROR"
+          "cannot certify VM input availability and automatic progress" none)
+      else if let some b := cause.bypasses.find? fun b =>
+          !(c.sectionsByNode[menuId]?.bind (c.chapters[·]?)).any fun ch =>
+            SkipBypass.Rejoin.certify p graph c causes menuId b.nodeId
+              (bypassRejoinNodes c ch menuId b.nodeId) then
+        rows := rows.push (finding "skipCause" menuId "ERROR"
+          s!"cannot certify forced rejoin or title exit after {b.nodeId}" none)
       else
         let mut totalSteps := 0
         let mut gap : Option String := none
