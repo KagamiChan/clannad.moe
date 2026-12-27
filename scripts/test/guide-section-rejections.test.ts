@@ -50,9 +50,19 @@ test('checked section resolution rejects conflicting rule and ending declaration
       /Derived summary has a manual owner/,
     )
   }
-  for (const id of ['apr18_0140', 'apr18_0150', 'apr19_0330', 'apr20_0330', 'apr20_0360', 'apr20_0780']) {
+  for (const id of [
+    'apr16_0410',
+    'apr18_0140',
+    'apr18_0150',
+    'apr19_0330',
+    'apr20_0330',
+    'apr20_0360',
+    'apr20_0780',
+    'apr22_0500',
+    'apr24_0490',
+  ]) {
     const comment = guide.nodeIndex.get(id)!.node.comment
-    const field = id === 'apr20_0780' ? 'summary' : 'select'
+    const field = id === 'apr20_0780' || id === 'apr24_0490' ? 'summary' : 'select'
     reject(
       id,
       { comment: { ...comment, [field + 'Id']: 'node.' + id + '.comment.' + field } },

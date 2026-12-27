@@ -1204,8 +1204,28 @@ private def runAudits (jobs : Array (IO Unit)) : IO Unit := do
     IO.FS.withIsolatedStreams (isolateStderr := false) jobs[i]!
   for (log, _) in logs do IO.print log
 
-private def sharedMenuTest (c : Catalog) (table : Guide.Menus) : IO Unit := do
+/-- Feed the changed formula to the guidance verifier itself, without
+the formula family or any replay witnesses supplying a rejection. -/
+private def schoolGuidanceTest (sections : Array Guide.Section) (c : Catalog)
+    (table : Guide.Menus) (graph : Graph) : IO Unit := do
+  let reject := fun (owner id : String) (f : Guide.ConditionFormula) => do
+    let some n := c.nodes[id]? | throw (IO.userError s!"missing recap {id}")
+    let bad := {c with nodes := c.nodes.insert id {n with conditionFormula := some f}}
+    let rows := routeGuidanceFindings program graph bad sections table {} none (· == owner)
+    unless rows.any (fun r => r.id == owner && r.status == "ERROR") do
+      throw (IO.userError s!"accepted incorrect prerequisites for {owner}")
+  let some (.all #[help,.not (.picked lunch)]) := c.nodes["apr20_0020"]?.bind (·.conditionFormula)
+    | throw (IO.userError "missing drama recap")
+  reject "apr16_0410" "apr20_0020" (.all #[help,.not (.picked {lunch with nodeId := "apr18_0540"})])
+  let some (.all #[dates,window,.any #[.not (.picked job),reply]]) :=
+      c.nodes["apr24_0490"]?.bind (·.conditionFormula) | throw (IO.userError "missing meeting recap")
+  let changed := Guide.ConditionFormula.picked {job with nodeId := "apr20_0230"}
+  reject "apr22_0500" "apr24_0490" (.all #[dates,window,.any #[.not changed,reply]])
+  reject "apr22_0500" "apr24_0490" (.all #[dates,window,.not (.picked job)])
+
+private def sharedMenuTest (sections : Array Guide.Section) (c : Catalog) (table : Guide.Menus) : IO Unit := do
   let graph := buildGraph program #[]
+  schoolGuidanceTest sections c table graph
   let replace := fun (sc pc : Nat) (op : Op) =>
     {program with sceneTable := SceneTable.ofList (program.sceneList.map fun s =>
       if s.id != sc then s else {s with stream := .flat (s.code.modify pc fun i => {i with op})})}
@@ -1267,7 +1287,7 @@ private def annotationTest (c : Catalog) (table : Guide.Menus) : IO Unit := do
 
 def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   let c ← IO.ofExcept (catalog program sections table)
-  sharedMenuTest c table
+  sharedMenuTest sections c table
   storyFactsTest c
   annotationTest c table
   formulaRefutationTest sections c

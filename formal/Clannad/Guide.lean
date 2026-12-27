@@ -276,6 +276,7 @@ inductive RouteGuidance where
   | sequence (ending : Ref)
   | encounter (help meet alternativeMenu : Ref)
   | conditionalEntry (via : Ref)
+  | routeFork (first second : Ref)
   deriving Repr, Inhabited
 
 instance : FromJson RouteGuidance where
@@ -287,6 +288,7 @@ instance : FromJson RouteGuidance where
       let [help, meet] := refs.toList | throw "expected two encounter prerequisites"
       return .encounter help meet (← j.getObjValAs? Ref "alternativeMenu")
     | "conditionalEntry" => return .conditionalEntry (← j.getObjValAs? Ref "via")
+    | "routeFork" => return .routeFork (← j.getObjValAs? Ref "first") (← j.getObjValAs? Ref "second")
     | k => throw s!"unknown routeGuidance kind {k}"
 
 structure EndingMeta where

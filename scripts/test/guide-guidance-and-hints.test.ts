@@ -215,3 +215,17 @@ test('optional episodes bind live questions and bind each hallway to its own end
   assert.deepEqual(destinations('apr26_0230'), ['apr26_0260'])
   assert.deepEqual(destinations('gunfight_0300'), ['gunfight_0400', 'gunfight_0470', 'gunfight_0450'])
 })
+
+test('School Life guidance links the re-entry and deferred meeting choices in each locale', () => {
+  for (const lang of searchLocales) {
+    const rules = guide.routeRules.get(lang)!
+    const choices = (id: string) =>
+      rules[id].select!.flatMap((s) => (s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : []))
+    assert.ok(choices('apr16_0410').includes('apr18_0530'))
+    assert.ok(!choices('apr16_0410').includes('apr18_0540'))
+    assert.deepEqual(choices('apr22_0500').slice(-2), ['apr20_0220', 'apr22_0140'])
+    assert.ok(
+      rules.apr24_0490.summary?.some((s) => s.kind === 'ref' && s.ref.kind === 'node' && s.ref.nodeId === 'apr22_0510'),
+    )
+  }
+})

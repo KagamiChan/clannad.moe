@@ -214,6 +214,142 @@ function addGamebook(ctx: GuidanceContext) {
     note(id, { kind: 'summary', key: 'bookAchievement', refs: [shelf.id, steve.id, rose.id, end.id].map(ref) })
 }
 
+/** Use the physical questions and the existing recaps as the source of
+prerequisites. Only the two endings highlighted at the fork are editorial. */
+function schoolLife(ctx: GuidanceContext) {
+  const { menuTable, get, one, nodes, ref, route, prev, next, sibling, arms, earlier, note, section } = ctx
+  const check: GuidanceContext['check'] = ctx.check
+  function menu(key: string) {
+    const m = one(
+      menuTable.bindings.filter((b) => b.role === 'live-choice' && b.scriptMenuId === key),
+      key,
+    )
+    const [a, b] = m.choiceNodes
+    check(m.choiceNodes.length === 2 && a && b, 'Expected two choices at ' + key)
+    return { id: m.parentId, a, b }
+  }
+  function recap(scene: string, line: number) {
+    const card = one(
+      [...nodes.values()].filter(
+        ({ node: n }) => n.conditionFormula && n.scriptPoints?.some((p) => p.scene === scene && p.line === line),
+      ),
+      scene + ':' + line,
+    ).node
+    return { id: card.id, picks: formulaRefs(card.conditionFormula!).map((r) => r.nodeId) }
+  }
+  function select(id: string, key: string, ...refs: CommentSelectRef[]) {
+    check(get(id).comment && !get(id).comment?.selectRefs, 'Manual school guidance at ' + id)
+    note(id, { kind: 'select', key, refs })
+  }
+  const classRep = menu('3415:135')
+  select(classRep.id, 'kotomiClass', ref(classRep.a), ref(classRep.b), route('fujibayashi'), route('kotomi'))
+  const courtyard = menu('0415:1341')
+  const setup = get(courtyard.id).routeGuidance
+  check(setup?.kind === 'sequence', 'Missing courtyard sequence')
+  const gate = menu('2415:42'),
+    interest = menu('2415:159'),
+    talk = menu('0415:1500')
+  select(
+    gate.id,
+    'gateSetup',
+    ref(gate.b),
+    ref(interest.a),
+    route('tomoyo'),
+    ref(courtyard.a),
+    ref(talk.b),
+    ref(courtyard.b),
+    ref(talk.a),
+    ref(setup.ending.nodeId),
+  )
+  const hall = menu('0415:2196'),
+    last = menu('0418:636')
+  select(hall.id, 'hallTalks', ref(hall.a), ref(menu('0417:1996').id), ref(last.id), route('misae'))
+  const offer = menu('2511:1478')
+  const clear = next(offer.a),
+    unclaimed = next(arms(clear.id).no.id)
+  select(
+    last.id,
+    'hallOrb',
+    ref(last.a),
+    ref(last.b),
+    route('misae'),
+    route(section(offer.id).route),
+    ref(next(arms(unclaimed.id).yes.id).id),
+    ref(earlier(clear.id).id),
+  )
+
+  const drama = menu('0416:1170'),
+    sandwich = menu('0416:588')
+  const [help, lunch] = recap('seen0420.ss', 29).picks
+  check(help === drama.a && lunch === menu('4418:1027').a, 'Invalid Tomoyo re-entry')
+  select(
+    drama.id,
+    'dramaHelp',
+    ref(help),
+    ref(drama.b),
+    route('nagisa'),
+    route('fuko'),
+    route('misae'),
+    route('kappei'),
+    route('tomoyo'),
+    ref(lunch),
+    ref(sandwich.id),
+    ref(sandwich.b),
+    route('kotomi'),
+  )
+  const challenge = menu('0417:925')
+  select(challenge.id, 'challenges', ref(challenge.b), route('tomoyo'))
+  const wait = menu('0417:1821'),
+    watch = menu('1418:288')
+  const steps = one(get(wait.id).comment?.optionGroups ?? [], wait.id).choices
+  check(steps.length === 3, 'Missing classroom encounter at ' + wait.id)
+  const [look, door, speak] = steps.map((c) => c.choiceRef.nodeId)
+  select(wait.id, 'findFuko', ref(drama.id), ref(help), ref(look), ref(door), ref(speak), route('fuko'))
+  select(watch.id, 'watchFuko', ref(prev(speak).id), ref(speak), ref(watch.b), ref(watch.a), route('fuko'))
+
+  const invite = menu('5422:49')
+  const meeting = recap('seen0424.ss', 1101)
+  const [early, late, window, job, reply] = meeting.picks
+  check(
+    meeting.picks.length === 5 &&
+      window === menu('6421:104').b &&
+      job === menu('7100:270').a &&
+      reply === menu('2422:265').b,
+    'Invalid Yukine deferral',
+  )
+  select(
+    invite.id,
+    'meetYukine',
+    ...[prev(job).id, sibling(job).id, prev(window).id, sibling(window).id, window, job, reply, early, late].map(ref),
+  )
+  const yes = arms(meeting.id).yes,
+    follow = next(yes.id)
+  check(!get(meeting.id).comment?.selectRefs && earlier(follow.id).id === invite.id, 'Invalid Yukine recap')
+  note(meeting.id, {
+    kind: 'summary',
+    key: 'commitYukine',
+    refs: [route('yukine'), ref(follow.id), ref(yes.id), ref(invite.a)],
+  })
+  const fork = menu('6444:392'),
+    stay = menu('6424:651')
+  const ends = get(fork.id).routeGuidance
+  check(ends?.kind === 'routeFork', 'Missing hallway endings')
+  select(
+    fork.id,
+    'hallFork',
+    ref(stay.id),
+    ref(stay.a),
+    ref(watch.id),
+    ref(watch.b),
+    ref(fork.a),
+    route('fuko'),
+    route('nagisa'),
+    ref(next(fork.b).id),
+    ref(ends.first.nodeId),
+    ref(ends.second.nodeId),
+  )
+}
+
 /** Resolve shared paths, route badges and verified save rules before localization. */
 export function compileRouteGuidance(...args: Parameters<typeof guidanceContext>) {
   const ctx = guidanceContext(...args)
@@ -515,6 +651,7 @@ export function compileRouteGuidance(...args: Parameters<typeof guidanceContext>
     }
     if (scriptMenuId === '0418:456') note(parentId, { kind: 'aside', key: 'referenceVisit', refs: [] })
   }
+  schoolLife(ctx)
   addEndingGuidance(ctx)
   return { rules: result, counts }
 }

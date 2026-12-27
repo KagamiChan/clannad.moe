@@ -109,8 +109,6 @@
     "node.apr18_0630.text": "回教室",
     "subgraph.group_apr18_0360.label": "A",
     "subgraph.group_apr18_0550.label": "B",
-    "node.apr18_0330.comment.select": "选{2}可认识风子。若17日在{0}选过{1}，选{2}可继续{4}，选{3}则退出。",
-    "node.apr18_0860.comment.select": "• {0} → 继续{2}。达成{5}后，在{3}获得{4}也必须选这一项。\n• {1} → 离开{2}。",
     "node.apr18_0140.comment.summary": "",
     "node.apr18_0140.comment.caution": "",
     "node.apr18_0140.comment.eventNote": ""

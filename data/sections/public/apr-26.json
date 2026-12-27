@@ -540,61 +540,7 @@
       "asideNoteIds": [],
       "comment": {
         "summaryId": "node.apr26_0130.comment.summary",
-        "cautionId": "node.apr26_0130.comment.caution",
         "eventNoteId": "node.apr26_0130.comment.eventNote",
-        "selectId": "node.apr26_0130.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0780"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0790"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0330"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0350"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-26",
-            "nodeId": "apr26_0170"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-26",
-            "nodeId": "apr26_0220"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1700"
-          },
-          {
-            "kind": "node",
-            "sectionId": "fuuko",
-            "nodeId": "fuuko_1860"
-          }
-        ],
         "events": [
           false,
           false,
@@ -606,6 +552,17 @@
           false
         ],
         "optionGroups": []
+      },
+      "routeGuidance": {
+        "kind": "routeFork",
+        "first": {
+          "sectionId": "fuuko",
+          "nodeId": "fuuko_1700"
+        },
+        "second": {
+          "sectionId": "fuuko",
+          "nodeId": "fuuko_1860"
+        }
       }
     },
     {

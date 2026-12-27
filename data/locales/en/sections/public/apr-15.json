@@ -55,9 +55,6 @@
     "node.apr15_0320.comment.summary": "The Illusionary World ties into Nagisa’s story. Its {total} chapters have no choices.\n• School Life has up to {school} chapters. Only {0} shows all {school}.\n• The final {after} chapters in AFTER STORY reveal their meaning.",
     "node.apr15_0320.comment.caution": "",
     "node.apr15_0320.comment.eventNote": "",
-    "node.apr15_0330.text": "April 16",
-    "node.apr15_0020.comment.select": "Choosing {0} keeps {2} open, but you won’t meet Kotomi after skipping class on April 17. Choose {1} to continue on {3}.",
-    "node.apr15_0170.comment.select": "Choosing {0} → {1} keeps {2} open. For {7}, you also need the earlier sequence {3} → {4}. Either {5} or {6} rules it out.",
-    "node.apr15_0290.comment.select": "Choose {0} for the first of three hallway talks required for {3}. Talk to her again at {1} on April 17 and {2} on April 18."
+    "node.apr15_0330.text": "April 16"
   }
 }

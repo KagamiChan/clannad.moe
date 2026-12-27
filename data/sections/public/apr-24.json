@@ -1440,29 +1440,6 @@
         ]
       },
       "comment": {
-        "summaryId": "node.apr24_0490.comment.summary",
-        "selectRefs": [
-          {
-            "kind": "route",
-            "routeId": "yukine",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0520"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-24",
-            "nodeId": "apr24_0500"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-22",
-            "nodeId": "apr22_0510"
-          }
-        ],
         "optionGroups": []
       }
     },

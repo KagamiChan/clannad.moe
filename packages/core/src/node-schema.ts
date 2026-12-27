@@ -264,6 +264,7 @@ export function nodeSchemas(zod: typeof z) {
     z.strictObject({ kind: z.literal('sequence'), ending: ref }),
     z.strictObject({ kind: z.literal('encounter'), requires: z.tuple([ref, ref]), alternativeMenu: ref }),
     z.strictObject({ kind: z.literal('conditionalEntry'), via: ref }),
+    z.strictObject({ kind: z.literal('routeFork'), first: ref, second: ref }),
   ])
   const node = z
     .strictObject({
