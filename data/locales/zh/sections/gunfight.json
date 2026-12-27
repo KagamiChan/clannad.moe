@@ -73,7 +73,7 @@
     "node.gunfight_0810.text": "比赛中断（业余棒球 Bad Ending 2）",
     "node.gunfight_0810.safeTag": "4/15 · 去了中庭",
     "node.gunfight_0790.text": "4月15日中午，中庭里的少女",
-    "node.gunfight_0300.aside.0": "朋也独自一人时，两项都不会进入{0}。去问时，听过幽灵传闻会改变对话，已结识风子会多一段她的剧情。即使芽衣已有来访计划，这里的选项仍会出现。只有芽衣没有来访计划、在{3}中朋也和智代都参加了枪战且满足{4}，才能进入业余棒球。否则会进入{1}或{2}。",
+    "node.gunfight_0300.aside.0": "去问时，听过幽灵传闻会改变对话，已结识风子会多一段她的剧情。",
     "node.gunfight_0770.comment.summary": "",
     "node.gunfight_0770.comment.eventNote": "",
     "node.gunfight_0780.comment.summary": "",

@@ -34,7 +34,64 @@ private def earlierChoices (c : Catalog) (f : Guide.ConditionFormula) : Check (A
     let .picked ref := t | return none
     return some (← resolve c ref)
 
-private def baseball (ev : Evidence) : Check String := do
+/-- SubEvent proves that either answer preserves the story up to 426:490
+and that the solo case reaches 444:164. Check the approach and the two
+exits here. F17 can be loaded from a save, so split on equality to one
+rather than assuming that it is binary. -/
+def baseballGate (ev : Evidence) (table : Guide.Menus) : Check Unit := do
+  let c := ev.c
+  let live := table.bindings.filter fun m => m.scriptMenuId == "0426:271" && m.role == "live-choice"
+  let cards ← live.mapM fun m => do
+    let some n := c.nodes[m.parentId]? | invalid "missing hallway question"
+    atSite ev n 426 271
+    return n
+  let solo ← one (cards.filter (·.scriptScopes.isSome)) "solo hallway"
+  let game ← one (cards.filter (·.scriptScopes.isNone)) "gunfight hallway"
+  let guard : Guide.ScriptGuard := {scene := "seen0425.ss", line := 27, taken := true}
+  let scopes := solo.scriptScopes.getD #[]
+  unless !scopes.isEmpty && scopes.all (·.contains guard) do invalid "missing solo guard"
+  let mei ← role ev "condition" 426 490
+  atSite ev (← earlier c mei) 423 1344
+  let loss ← child c (← optionAt ev solo 0)
+  atSite ev loss 444 164
+  unless loss.endingKind == some .bad do invalid "wrong solo ending"
+  for (menu,dst) in [(solo,loss),(game,mei)] do
+    for i in [0,1] do
+      unless (← child c (← optionAt ev menu i)).id == dst.id do invalid s!"wrong exit at {menu.id}"
+  let fight ← child c (← branch c mei false)
+  atSite ev fight 426 515
+  atSite ev (← earlier c fight) 425 558
+  let joined ← branch c fight true
+  let draw ← child c joined
+  atSite ev draw 426 515
+  unless (draw.scriptPoints.getD #[]).any (fun o =>
+      o.line == 515 && o.conjunct == some 1 && o.ifConjuncts == some #[0,2]) do
+    invalid "incorrect gunfight draw condition"
+  atSite ev (← earlier c draw) 425 2218
+  atSite ev (← child c (← branch c draw true)) 426 862
+  let bad ← child c (← branch c mei true)
+  atSite ev bad 444 77
+  for arm in ((adjacent c fight).filter (·.id != joined.id)).push (← branch c draw false) do
+    unless (← child c arm).id == bad.id do invalid "wrong gunfight fallback"
+  for b in [true,false] do
+    unless (← child c (← branch c bad b)).endingKind == some .bad do invalid "missing common bad ending"
+  dispatch ev (← pos ev 426 15) none [] {dst := {cursor := ⟨426,105⟩}, action := .choose 0}
+  unless (← pos ev 426 490) == ⟨426,217⟩ &&
+      (ev.p.fetch ⟨426,217⟩).map Instr.op == some (.test (.bin .eq (.read ⟨.f,17⟩) (.lit 1)) 225) &&
+      FlagBits.audit (fun k => k.bank == .f && [838,839,844].contains k.index) ev.p do
+    invalid "invalid Mei or gunfight gate"
+  let fail : GuidanceDispatch.Goal := {dst := {cursor := ⟨444,0⟩}, via := some {cursor := ⟨426,358⟩}}
+  let play : GuidanceDispatch.Goal := {dst := {cursor := ⟨428,0⟩}, via := some {cursor := ⟨426,355⟩}}
+  dispatch ev ⟨426,218⟩ none [] fail
+  for a in [0,1] do
+    for b in [0,1] do
+      for d in [0,1] do
+        dispatch ev ⟨426,225⟩ none [(838,a),(839,b),(844,d)]
+          (if a == 1 && b == 1 && d == 0 then play else fail)
+  dispatch ev ⟨444,0⟩ none [] {dst := {cursor := ⟨444,76⟩}}
+
+private def baseball (ev : Evidence) (table : Guide.Menus) : Check String := do
+  baseballGate ev table
   let c := ev.c
   let first ← role ev "selection" 428 867
   let recruit ← parent c first
@@ -352,7 +409,7 @@ def findings (ev : Evidence) (table : Guide.Menus) (sectionId : Option String)
       (n.scriptPoints.getD #[]).any fun p => p.line == line && (sceneId p.scene).toOption == some scene
   let mut rows := #[]
   if chapter.all (·.route == "gunfight") then
-    rows := pushReport rows wanted "endings/baseball" (fun _ => (baseball ev))
+    rows := pushReport rows wanted "endings/baseball" (fun _ => (baseball ev table))
   if includes 423 619 then
     rows := pushReport rows wanted "endings/forbidden" (fun _ => (forbidden ev table))
   if chapter.all (·.route == "fujibayashi") then

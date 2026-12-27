@@ -1,6 +1,100 @@
 import { formulaRefs } from '@clannad/core/condition-formula'
 import type { GuidanceContext } from './route-guidance.ts'
 
+/** The live questions share their first two continuations. The third
+answer changes after the April 18 refusal, as checked by lunchSubstitution. */
+function lunchSubstitution(ctx: GuidanceContext) {
+  const { menuTable, one, prev, pick, note, ref, route } = ctx
+  const check: GuidanceContext['check'] = ctx.check
+  const lunch = (key: string) => {
+    const m = one(
+      menuTable.bindings.filter((b) => b.role === 'live-choice' && b.scriptMenuId === key),
+      key,
+    )
+    const [library, club, third] = m.choiceNodes
+    check(m.choiceNodes.length === 3 && library && club && third, 'Missing lunch choices at ' + key)
+    return { id: m.parentId, library, club, third }
+  }
+  const original = lunch('0419:369')
+  const changed = lunch('0419:403')
+  const refusal = pick(prev(changed.id).id)
+  const question = prev(refusal.id)
+  const exit = one(
+    refusal.routeBadges.filter((b) => b.effect === 'exit'),
+    refusal.id,
+  )
+  check(
+    menuTable.bindings.some(
+      (m) =>
+        m.scriptMenuId === '5418:320' &&
+        m.parentId === question.id &&
+        m.choiceNodes[0] === refusal.id &&
+        m.dateWrites?.some((w) => w.scene === 'seen0418.ss' && w.line === 18),
+    ),
+    'Missing April 18 reference-room choice',
+  )
+  note(changed.id, {
+    kind: 'select',
+    key: 'lunchSubstitution',
+    refs: [
+      ref(question.id),
+      ref(refusal.id),
+      route(exit.key),
+      ref(changed.library),
+      ref(changed.club),
+      ref(changed.third),
+      ref(original.third),
+    ],
+  })
+}
+
+function walkHome(ctx: GuidanceContext) {
+  const { menuTable, get, next, arms, related, one, ref, route, note, section } = ctx
+  const check: GuidanceContext['check'] = ctx.check
+  const walks = menuTable.bindings.filter((m) => m.role === 'live-choice' && m.scriptMenuId === '0426:271')
+  check(walks.length === 2, 'Expected both walks home')
+  for (const { parentId, choiceNodes } of walks) {
+    const scopes = get(parentId).scriptScopes
+    const ends = choiceNodes.map((id) => {
+      check(id, 'Missing hallway answer at ' + parentId)
+      return next(id)
+    })
+    const end = ends[0]
+    check(ends.length === 2 && ends.every((n) => n.id === end.id), 'Different hallway exits at ' + parentId)
+    if (!scopes) {
+      const mei = arms(end.id)
+      const fight = next(mei.no.id)
+      const joined = one(
+        related(fight.id).filter((n) => n.scriptPoints?.some((p) => p.branch)),
+        fight.id,
+      )
+      const draw = next(joined.id)
+      const bad = arms(next(mei.yes.id).id)
+      const game = section(parentId).route
+      check(
+        game === 'gunfight' && draw.scriptPoints?.some((p) => p.conjunct === 1 && p.line === 515),
+        'Missing baseball gate at ' + parentId,
+      )
+      note(parentId, {
+        kind: 'aside',
+        key: 'baseballGate',
+        refs: [route('fuuko'), ref(next(bad.no.id).id), ref(next(bad.yes.id).id), route(game), ref(draw.id)],
+      })
+      continue
+    }
+    check(
+      scopes.length > 0 &&
+        scopes.every((arm) => arm.some((g) => g.scene === 'seen0425.ss' && g.line === 27 && g.taken)),
+      'Missing walk-alone guard at ' + parentId,
+    )
+    check(
+      end.endingKind === 'bad' && end.scriptPoints?.some((p) => p.scene === 'seen0444.ss' && p.line === 164),
+      'Invalid walk-alone ending at ' + parentId,
+    )
+    note(parentId, { kind: 'aside', key: 'aloneEnding', refs: [ref(end.id)] })
+  }
+}
+
 /** Work backwards from the two recruitment recaps that decide the match.
  * The earlier gunfight losses never reach either recap. */
 function baseball(ctx: GuidanceContext) {
@@ -340,6 +434,8 @@ function confession(ctx: GuidanceContext) {
 }
 
 export function addEndingGuidance(ctx: GuidanceContext) {
+  lunchSubstitution(ctx)
+  walkHome(ctx)
   baseball(ctx)
   forbidden(ctx)
   hallway(ctx)

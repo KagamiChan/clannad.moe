@@ -1204,8 +1204,27 @@ private def runAudits (jobs : Array (IO Unit)) : IO Unit := do
     IO.FS.withIsolatedStreams (isolateStderr := false) jobs[i]!
   for (log, _) in logs do IO.print log
 
+private def sharedMenuTest (c : Catalog) (table : Guide.Menus) : IO Unit := do
+  let graph := buildGraph program #[]
+  let replace := fun (sc pc : Nat) (op : Op) =>
+    {program with sceneTable := SceneTable.ofList (program.sceneList.map fun s =>
+      if s.id != sc then s else {s with stream := .flat (s.code.modify pc fun i => {i with op})})}
+  IO.ofExcept (lunchSubstitution program graph c table)
+  let home := replace 419 185 (.go 139)
+  if (lunchSubstitution home (buildGraph home #[]) c table).isOk then
+    throw (IO.userError "library substituted for go-home answer")
+  let gate := fun p catalog => RouteGuidance.EndingGuidance.baseballGate
+    {p, graph, c := catalog, db := {}} table
+  if let .error (_,why) := gate program c then throw (IO.userError why)
+  if (gate (replace 426 228 (.go 229)) c).isOk then
+    throw (IO.userError "baseball without the gunfight prerequisites")
+  let some endCard := c.nodes["apr26_0260"]? | throw (IO.userError "missing solo ending")
+  let bad := {c with nodes := c.nodes.insert endCard.id {endCard with endingKind := some .good}}
+  if (gate program bad).isOk then throw (IO.userError "solo walk accepted a good ending")
+
 def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   let c ← IO.ofExcept (catalog program sections table)
+  sharedMenuTest c table
   formulaRefutationTest sections c
   choiceImpactTest sections c
   localAgreementTest

@@ -1233,44 +1233,6 @@
         "summaryId": "node.apr19_0330.comment.summary",
         "cautionId": "node.apr19_0330.comment.caution",
         "eventNoteId": "node.apr19_0330.comment.eventNote",
-        "selectId": "node.apr19_0330.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0580"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0590"
-          },
-          {
-            "kind": "route",
-            "routeId": "yukine",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0340"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0350"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0360"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-19",
-            "nodeId": "apr19_0260"
-          }
-        ],
         "events": [
           false,
           false,
