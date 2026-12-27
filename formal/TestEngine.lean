@@ -1908,6 +1908,10 @@ private def verifyBatchMutationsTest : IO Unit := do
       "  \"transfers\": { \"keys\": [], \"runs\": [] },",
       "  \"endings\": [],",
       "  \"resumes\": [],",
+      "  \"savePoints\": [],",
+      "  \"saveChoices\": {},",
+      "  \"saveDates\": {},",
+      "  \"saveRequirements\": {},",
       "  \"replayClear\": 0,",
       "  \"endingSummaries\": []",
       "}"
@@ -2785,9 +2789,45 @@ private def masteryTests (prep : PreparedCorpus) : IO Unit := do
   check ((positive ++ negative).push {first with to := no}) true
 
 open Verify Verify.Planner in
+private def sharedSaveTests (c : Catalog) : Test Unit := do
+  -- Two legal prefixes reach the very same menu. Only the first register
+  -- distinguishes them, and each enables exactly one of the two outcomes.
+  let bit : Slot := ⟨.f,0⟩
+  let opts : Array Choice := #[⟨0,none⟩,⟨1,none⟩]
+  let code : Array Instr := #[⟨0,.menu bit opts⟩,⟨1,.menu ⟨.f,1⟩ opts⟩,
+    ⟨2,.test (.read bit) 4⟩,⟨3,.ret⟩,⟨4,.ret⟩]
+  let p := {program with
+    sceneTable := [Scene.mk 1 #[] (.flat code)]
+    entries := #[⟨0,1,.lit 1⟩]}
+  let site := fun pc i => #[{cursor := ⟨1,pc⟩,action := some (.choose i) : Observation}]
+  let goals := c.goals.insert "apr24_0790" (site 1 0)
+    |>.insert "apr24_0800" (site 1 1) |>.insert "apr24_0210" (site 0 1)
+    |>.insert "apr24_0220" (site 0 0)
+  let cat := {c with goals}
+  let dst := fun choice target i pc =>
+    (⟨choice,target,default,i,#[{id := target,site := {cursor := ⟨1,pc⟩}}],none,false⟩ : Save.Destination)
+  let a := dst "apr24_0790" "fuuko_1700" 0 4
+  let b := dst "apr24_0800" "fuuko_1870" 1 3
+  let check := fun i ds => Save.shared p cat .steamDefault [(.choose i,1),(.enter 0,1)] ds
+    (fun _ _ _ => some ⟨[(.advance,1)],.advance⟩)
+  expect (check 0 #[a,{b with sites := a.sites}] && check 1 #[b] && !check 0 #[a,b] && !check 1 #[a,b])
+    "two incompatible saves supplied a single recommendation"
+  let prior := fun id => {b with path := {b.path with prior := #[id]}}
+  expect (check 1 #[prior "apr24_0210"] && !check 1 #[prior "apr24_0220"])
+    "a different earlier answer satisfied the save prerequisite"
+  -- Entering immediately at the save leaves the preceding menu skipped.
+  -- An omitted history field in a hint cannot fill it in.
+  let skip := {p with sceneTable := [Scene.mk 1 #[] (.flat (code.set! 0 ⟨0,.go 1⟩))]}
+  let run := fun ds => Save.shared skip cat .steamDefault [(.advance,1),(.enter 0,1)] ds
+    (fun _ _ _ => some ⟨[(.advance,1)],.advance⟩)
+  expect (run #[a] && !run #[{a with path := {a.path with alternatives := #[#["apr24_0220"]]}}])
+    "a skipped menu counted as an unknown answer that could be filled in"
+
+open Verify Verify.Planner in
 private def plannerPrefixTests (book : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   let c ← IO.ofExcept (catalog program book table)
   let prep := preparePure program c #[] table {}
+  IO.ofExcept (sharedSaveTests c)
   masteryTests prep
   let rejected : Array Resume := #[
     ⟨"apr15_0290",#[("apr15_0140",some "apr15_0150"),("apr15_0260",some "apr15_0270")],#[],0,#[20],false⟩,
@@ -2818,7 +2858,7 @@ private def plannerPrefixTests (book : Array Guide.Section) (table : Guide.Menus
     let goals := (g.forks.find? claim.choice).getD {}
     let g := {g with
       forks := g.forks.insert claim.choice
-        (goals.insert claim.goal #[⟨claim.other,#[claim.target]⟩])}
+        (goals.insert claim.goal #[⟨none,claim.other,#[claim.target]⟩])}
     let rows := evaluatePure ctx g (.fork claim.id)
     unless rows.any (fun row => row.id == claim.id && row.status == status) do
       throw (IO.userError s!"expected {status} on empty corpus for {claim.id}")

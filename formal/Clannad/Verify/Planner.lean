@@ -34,7 +34,37 @@ structure Binding where
   round : Option Guide.Round
   deriving FromJson, Inhabited
 
+structure SavePath where
+  prior : Array String
+  alternatives : Array (Array String)
+  implied : Array String
+  outcome : Array String
+  «example» : Option (Array String) := none
+  followUp : Bool
+  «section» : String
+  individual : Bool
+  deriving FromJson, Inhabited
+
+structure SaveArm where
+  choice : String
+  targets : Array String
+  paths : RBMap String SavePath compare
+  deriving FromJson, Inhabited
+
+structure SavePoint where
+  menu : String
+  «section» : String
+  scope : String
+  arms : Array SaveArm
+  deriving FromJson, Inhabited
+
+structure SaveChoice where
+  pick : String × String
+  order : Nat
+  deriving FromJson, Inhabited
+
 structure Alternative where
+  conditional : Option (Array String) := none
   choice : String
   targets : Array String
   deriving FromJson, Inhabited
@@ -102,6 +132,10 @@ structure EndingSummary where
   deriving FromJson, Inhabited
 
 structure Export where
+  saveRequirements : RBMap String (Array Gate) compare
+  savePoints : Array SavePoint
+  saveChoices : RBMap String SaveChoice compare
+  saveDates : RBMap String String compare
   roots : Roots
   targets : Array Target
   events : Array EventBinding
@@ -365,6 +399,112 @@ private def answers (table : Guide.Menus) : Std.HashMap String (String × String
       let value := (first.choices[opt.index]?.bind (·.nodeId)).getD id
       picks := picks.insert id (first.parentId,value)
   return picks
+
+namespace Save
+
+/-- All requirements refer to positive choices on the complete replayed
+prefix. Neither an omitted observation nor a skipped menu supplies one. -/
+def allows (path : SavePath) (has : String → Bool) :=
+  path.prior.all has && path.implied.all has &&
+    (path.alternatives.isEmpty || path.alternatives.any (·.all has))
+
+structure Destination where
+  choice : String
+  target : String
+  path : SavePath
+  option : Nat
+  sites : Array CardSite
+  flag : Option Nat
+  orb : Bool
+  deriving Inhabited
+
+def ready (c : Catalog) (s : State) (m : Choices) (d : Destination) :=
+  (sitesFor c d.choice).any (·.matches s (.choose d.option) m) &&
+  allows d.path (fun id => m.current.any fun (u,i) =>
+    (sitesFor c id).any (·.site.matches u (.choose i))) &&
+  d.flag.all (fun f => s.regs.read ⟨.g,f⟩ == 0)
+
+def granted (d : Destination) (u v : State) :=
+  d.flag.all (fun f => v.regs.read ⟨.g,f⟩ == 1) &&
+    (!d.orb || v.regs.read ⟨.g,0⟩ == u.regs.read ⟨.g,0⟩ + 1)
+
+structure Suffix where
+  moves : Solver.Moves
+  last : Action
+
+/-- Only the intervening actions and the final observation are supplied.
+There is deliberately no state, profile or history in a suffix. -/
+def accepts (p : Program) (c : Catalog) (s : State) (m : Choices) (d : Destination)
+    (w : Suffix) : Bool :=
+  ready c s m d && Epoch.sameRun.permits (Solver.expand w.moves ++ [w.last]) &&
+    (withHistoryMoves p s m (w.moves ++ [(.choose d.option,1)])).any fun (u,h) =>
+      d.sites.any (·.matches u w.last h) &&
+      (transition p u w.last).any (granted d u)
+
+def shared (p : Program) (c : Catalog) (names : NameMode) (moves : Solver.Moves)
+    (ds : Array Destination) (suggest : State → Choices → Destination → Option Suffix) :=
+  validProfile p names && (withHistoryMoves p {names} {} moves).any fun (s,m) =>
+    ds.all fun d => (suggest s m d).any (accepts p c s m d)
+
+theorem shared_sound {p : Program} {c : Catalog} {names moves ds suggest}
+    (ok : shared p c names moves ds suggest) :
+    validProfile p names ∧ ∃ s m, Recorded p {names} {} s m ∧ Reachable p {names} s ∧
+      ∀ d ∈ ds, ready c s m d ∧ ∃ xs u h a v,
+        Epoch.sameRun.permits (xs ++ [a]) ∧
+        withHistory p s m (.choose d.option :: xs) = some (u,h) ∧
+        d.sites.any (·.matches u a h) ∧ transition p u a = some v ∧ granted d u v := by
+  obtain ⟨prof,h⟩ := Bool.and_eq_true_iff.mp ok
+  cases start : withHistoryMoves p {names} {} moves with
+  | none => simp [start] at h
+  | some sm =>
+    obtain ⟨s,m⟩ := sm
+    simp only [start,Option.any_some,Array.all_eq_true_iff_forall_mem] at h
+    rw [withHistoryMoves_eq] at start
+    refine ⟨prof,s,m,withHistory_sound start,replay_sound (withHistory_replay start),?_⟩
+    intro d mem
+    specialize h d mem
+    cases e : suggest s m d <;> simp only [e,Option.any_none,Option.any_some] at h
+    · contradiction
+    rename_i w
+    obtain ⟨⟨r,stay⟩,last⟩ := Bool.and_eq_true_iff.mp h |>.imp_left Bool.and_eq_true_iff.mp
+    cases run : withHistoryMoves p s m (w.moves ++ [(.choose d.option,1)]) with
+    | none => simp [run] at last
+    | some pair =>
+      obtain ⟨u,b⟩ := pair
+      simp only [run,Option.any_some,Bool.and_eq_true] at last
+      cases step : transition p u w.last <;> simp [step] at last
+      rw [withHistoryMoves_eq] at run
+      exact ⟨r,_,u,b,w.last,_,stay,by simpa [Solver.expand] using run,by simpa using last.1,step,last.2⟩
+
+/-- Fast search is untrusted. Recheck the successful tape from the shared
+state with full choice memory before recording any result. -/
+private def propose (p : Program) (s : State) (d : Destination) (tape : InputTape) :
+    Option Suffix := Id.run do
+  let some start := fastTransition p (Solver.FastState.ofState s p.sceneTable.slotTable) (.choose d.option)
+    | return none
+  let mut u := start
+  let mut moves := []
+  let mut counts := {}
+  let mut progress := RunProgress.start u.cursor u.stack
+  repeat
+    let some pos := u.cursor | return none
+    let n := d.sites.foldl (fun n z => PackedReplay.before pos z.site.cursor n) (p.narrationRoom pos)
+    if n > 0 then
+      moves := Solver.push moves .advance n
+      progress := progress.skip n
+      u := {u with cursor := some ⟨pos.scene,pos.pc+n⟩}
+      continue
+    let some (a,next) := inputAt p tape counts pos | return none
+    if d.sites.any (fun z => u.matches z.site a) then return some ⟨moves,a⟩
+    let some v := fastTransition p u a | return none
+    let some more := progress.input pos u.stack a v.cursor tape counts | return none
+    progress := more
+    counts := next
+    moves := Solver.push moves a
+    u := v
+  return none
+
+end Save
 
 structure Fork where
   menu : String
@@ -2396,25 +2536,300 @@ private def evalAwardsFiltered (prep : PreparedCorpus) (nodes : Nodes) (events :
       acc := evalAward nodes prep.picks events pa acc
   return acc
 
-private def evalForksPure (prep : PreparedCorpus) (g : Export) (claims : Array Fork) : Results := Id.run do
+namespace Save
+
+abbrev Tapes := Std.HashMap String (Array InputTape)
+
+private def destinations (p : Program) (c : Catalog) (g : Export) (point : SavePoint)
+    (m : Guide.Menu) : Array Destination := Id.run do
+  let mut ds : Array Destination := #[]
+  for arm in point.arms do
+    let some opt := m.choices.find? (·.nodeId == some arm.choice) | continue
+    for id in arm.targets do
+      let some path := arm.paths.find? id | continue
+      let some t := g.targets.find? (·.id == id) | continue
+      let f : Option Nat := t.eventKey.bind (fun key => (eventFlagMap g)[key]?)
+      if t.eventKey.isSome && f.isNone || t.kind == "orb" && t.flag.isNone then continue
+      let writes := writeOnlySites p c id
+      let sites := if f.isSome && !writes.isEmpty then writes.map fun site => {id,site : CardSite}
+        else sitesFor c id
+      ds := ds.push ⟨arm.choice,id,path,opt.index,sites,f.orElse (fun _ => t.flag),t.kind == "orb"⟩
+  return ds
+
+def groups (g : Export) (point : SavePoint) := point.arms.flatMap fun arm =>
+  arm.targets.map fun id =>
+    let others := ((g.forks.find? arm.choice).bind (·.find? id)).getD #[]
+    #[(arm.choice,id)] ++ others.flatMap fun b => b.targets.map (b.choice,·)
+
+private def candidate (p : Program) (c : Catalog) (tapes : Tapes)
+    (s : State) (m : Choices) (d : Destination) : Option Suffix := Id.run do
+  unless ready c s m d do return none
+  for tape in tapes[d.target]?.getD #[{}] do
+    let some w := propose p s d tape | continue
+    if d.path.followUp && !w.moves.any (fun pair => pair.1 matches .choose _) then continue
+    if accepts p c s m d w then return some w
+  return none
+
+private def tapeFor (c : Catalog) (ids : Array String) : InputTape := Id.run do
+  let mut tape : InputTape := {}
+  for id in ids do
+    for z in sitesFor c id do
+      if let some a := z.site.action then
+        tape := tape.alter z.site.cursor fun old => some ((old.getD #[]).push a)
+  return tape
+
+/-- A post-clear prefix must include the actual previous run. Never
+synthesize a title by changing its persistent registers. -/
+private def seek (p : Program) (title : Solver.Path) (pos : Cursor) (tape : InputTape) :
+    Option Solver.Path := Id.run do
+  let some init := title.step p (.enter 0) | return none
+  let mut path := init
+  let mut counts := {}
+  for _ in [:16000] do
+    let some pc := path.state.cursor | return none
+    if pc == pos then return some path
+    let n := p.narrationRoom pc
+    if n > 0 then
+      path := path.afterNarrations pc n
+      continue
+    let some (a,next) := inputAt p tape counts pc | return none
+    let some t := path.step p a | return none
+    counts := next
+    path := t
+  return none
+
+private def seeds (p : Program) (c : Catalog) (db : Corpus) (g : Export) (ds : Array Destination)
+    (index : TargetIndex) (point : SavePoint) (pos : Cursor) : Array Solver.Path := Id.run do
+  let mut paths := #[]
+  for d in ds do
+    let flags := ((g.saveRequirements.find? d.target).getD #[]).filterMap fun k =>
+      if k.kind == "clear" && k.matches == some true then k.flag else none
+    if flags.isEmpty then continue
+    let some title := db.titles.find? (fun t =>
+      flags.all (fun f => t.state.regs.read ⟨.g,f⟩ == 1) &&
+      d.flag.all (fun f => t.state.regs.read ⟨.g,f⟩ == 0)) | continue
+    let some group := (groups g point).find? (fun row => row[0]?.any (·.2 == d.target)) | continue
+    let mut requirements : Array Gate := #[]
+    for b in ds do
+      if group.contains (b.choice,b.target) then
+        for id in (b.path.example.getD b.path.prior) ++ b.path.implied do
+          if let some k := g.saveChoices.find? id then
+            requirements := requirements.push ⟨"history",some k.pick.1,some #[some k.pick.2],
+              none,none,none,none⟩
+    if let some ids := findPlannedChoices index title.state.regs point.menu requirements then
+      if let some path := seek p title pos (tapeFor c ids) then paths := paths.push path
+  return paths
+
+private def likely (db : Corpus) (pt : Checkpoint) (ds : Array Destination)
+    (pending : Array (Array (String × String))) := Id.run do
+  let some rows := db.observations[pt.hit.trace]? | return true
+  let mut seen : Std.HashSet String := {}
+  for row in rows do
+    if let .cards _ ids step := row then
+      if step >= pt.hit.start then break
+      for id in ids do seen := seen.insert id
+  return pending.any fun group => group.all fun k =>
+    ds.any fun d => (d.choice,d.target) == k && allows d.path seen.contains &&
+      d.flag.all (fun f => pt.path.state.regs.read ⟨.g,f⟩ == 0)
+
+private def distinct (xs : Array String) := xs.toList.eraseDups.length == xs.size
+
+/-- Date ownership stops on entering the next dated subgraph, even when
+the source files store an earlier branch after a later day. -/
+private def dates (c : Catalog) (nodes : Nodes) (g : Export) : Bool := Id.run do
+  let date := fun id => (c.nodes[id]?.bind (·.dateRole)).any (· != "exit")
+  for n in g.nodes do
+    let required := n.pick.isSome || n.seen == some true ||
+      n.edges.any fun e => (nodes[e.to]?.bind (·.pick)).isSome
+    if required != (g.saveDates.find? n.id).isSome then return false
+  let mut owners : Std.HashMap String (Std.HashSet String) := {}
+  for (id,day) in g.saveDates.toList do
+    unless date day && nodes.contains id do return false
+    unless owners.contains day do
+      let reach := reachableIds #[day] fun u =>
+        ((nodes[u]?.map (·.edges)).getD #[]).filterMap fun e =>
+          if date e.to || c.sectionsByNode[e.to]? != c.sectionsByNode[day]? then none else some e.to
+      owners := owners.insert day reach
+    unless owners[day]!.contains id do return false
+  return true
+
+/-- A later decision can remove the destination directly, or via a
+history gate on the remaining path. Inspect both edge and node guards. -/
+private def later (idx : TargetIndex) (choice target : String) : Bool := Id.run do
+  let cone := backwardCone idx.rev target
+  let forward := reachableIds #[choice] fun id =>
+    if id == target then #[] else
+      ((idx.nodes[id]?.map (·.edges)).getD #[]).filterMap fun e =>
+        if cone.contains e.to then some e.to else none
+  let mut keys : Std.HashSet String := {}
+  for id in forward do
+    let some n := idx.nodes[id]? | continue
+    for gate in n.gates.getD #[] ++ n.edges.flatMap (fun e => e.gates.getD #[]) do
+      if gate.kind == "history" && gate.school != some true then
+        if let some key := gate.key then keys := keys.insert key
+  for id in forward do
+    let some n := idx.nodes[id]? | continue
+    if n.edges.any (fun e => (idx.nodes[e.to]?.bind (·.pick)).isSome) &&
+        (keys.contains id || n.edges.any (!cone.contains ·.to)) then return true
+  return false
+
+private def pathOK (g : Export) (path : SavePath) : Bool := Id.run do
+  let need := path.prior ++ path.implied
+  let exampleIds := path.example.getD #[]
+  unless distinct need && distinct exampleIds && distinct path.outcome &&
+      path.alternatives.toList.eraseDups.length == path.alternatives.size &&
+      path.example.isSome == (!path.prior.isEmpty || !path.alternatives.isEmpty) &&
+      path.prior.all exampleIds.contains &&
+      (path.alternatives.isEmpty || path.alternatives.any (·.all exampleIds.contains)) &&
+      path.outcome.all (fun id => path.prior.contains id || path.alternatives.any (·.contains id)) do
+    return false
+  for group in path.alternatives do
+    if group.isEmpty || group.any need.contains || !distinct group then return false
+    for other in path.alternatives do
+      if other != group && other.all group.contains then return false
+  for ids in #[exampleIds,path.prior] do
+    let mut prev := none
+    for id in ids do
+      let some k := g.saveChoices.find? id | return false
+      if prev.any (· >= k.order) then return false
+      prev := some k.order
+  return true
+
+def metadata (c : Catalog) (picks : Picks) (idx : TargetIndex) (g : Export)
+    (point : SavePoint) : Bool := Id.run do
+  let some n := idx.nodes[point.menu]? | return false
+  let choices := point.arms.map (·.choice)
+  let ids := point.arms.flatMap (·.targets)
+  let sections := ids.filterMap (c.sectionsByNode[·]?)
+  unless point.arms.size >= 2 && distinct choices && distinct ids &&
+      c.sectionsByNode[point.menu]? == some point.section &&
+      (g.saveDates.find? point.menu).isSome &&
+      point.scope == (if sections.toList.eraseDups.length > 1 then "cross-route" else "in-route") do
+    return false
+  for a in point.arms do
+    let some rows := g.forks.find? a.choice | return false
+    unless !a.targets.isEmpty && rows.toList.length == a.targets.size &&
+        a.paths.toList.length == a.targets.size && (picks[a.choice]?.map Prod.fst) == some point.menu do
+      return false
+    for id in a.targets do
+      let some path := a.paths.find? id | return false
+      let some alts := rows.find? id | return false
+      unless c.sectionsByNode[id]? == some path.section && pathOK g path &&
+          path.followUp == later idx a.choice id do return false
+      for key in path.prior ++ path.implied ++ path.alternatives.flatten ++ path.example.getD #[] do
+        let some k := g.saveChoices.find? key | return false
+        unless picks[key]? == some k.pick && (idx.nodes[key]?.bind (·.pick)) == some k.pick &&
+            (g.saveDates.find? key).isSome && k.pick.1 != point.menu do return false
+      for b in alts do
+        let some arm := point.arms.find? (·.choice == b.choice) | return false
+        let conditional := b.conditional.getD #[]
+        unless a.choice != b.choice && !b.targets.isEmpty && distinct b.targets &&
+            distinct conditional && conditional.all b.targets.contains do return false
+        for target in b.targets do
+          let some dest := arm.paths.find? target | return false
+          -- A guarded option already restricts the shared prefix. For an
+          -- always visible alternative the UI must retain any extra prior.
+          let visible := n.edges.any fun e => e.to == b.choice && (e.gates.getD #[]).isEmpty
+          let extra := !allows dest (path.prior ++ path.implied).contains
+          if conditional.contains target !=
+              (visible && extra && point.scope == "cross-route" && !dest.individual) then return false
+  return true
+
+/-- The reference catalog is a union of histories. Report conflicting
+answers separately from the set actually advertised on a selected plan. -/
+def conflict (picks : Picks) (point : SavePoint) : Option (String × String) := Id.run do
+  let mut seen : Std.HashMap String String := {}
+  for arm in point.arms do
+    for (_,path) in arm.paths.toList do
+      for id in path.prior ++ path.implied do
+        let some (q,v) := picks[id]? | continue
+        if let some old := seen[q]? then
+          if old != v then return some (old,v)
+        seen := seen.insert q v
+  return none
+
+def audit (p : Program) (c : Catalog) (g : Export) (table : Guide.Menus)
+    (db extra : Corpus) (base : BaseSuggestions) : Results := Id.run do
   let mut out : Results := {}
-  for f in claims do out := expect out f.id
-  if claims.isEmpty then return out
-  let goals := Std.HashSet.ofList (claims.toList.flatMap fun f => [f.goal,f.target])
+  let goals := Std.HashSet.ofList (g.savePoints.toList.flatMap fun z =>
+    z.arms.toList.flatMap fun a => a.targets.toList)
+  let mut tapes := mergeSuggestions extra base goals
+  let idx := buildTargetIndex g (buildNodes g)
+  let picks := answers table
+  let choices := g.savePoints.flatMap fun z => z.arms.map (·.choice)
+  let orders := g.saveChoices.toList.map (·.2.order)
+  unless orders.all (· < g.nodes.size) && orders.eraseDups.length == orders.length &&
+      distinct (g.savePoints.map (·.menu)) && distinct choices &&
+      choices.size == g.forks.toList.length && dates c idx.nodes g do
+    out := record out "save/inventory" false "invalid save menu, fork inventory or date ownership"
+  for t in g.targets do
+    if t.eventKey.isNone || !goals.contains t.id then continue
+    for route in t.routes.getD #[] do
+      let some title := pickTitleState db route (eventFlagMap g) none | continue
+      let some ids := findPlannedChoices idx title.regs t.id route | continue
+      tapes := tapes.insert t.id (#[tapeFor c ids] ++ tapes[t.id]?.getD #[])
+  for point in g.savePoints do
+    let id := "save/" ++ point.menu
+    unless metadata c picks idx g point do
+      out := record out id false "save prefix, conditional alternative, date or follow-up differs from its binding"
+      continue
+    let mut pending := groups g point
+    for menu in table.bindings do
+      unless menu.parentId == point.menu && menu.role == "live-choice" do continue
+      let .ok pos := sceneId menu.scene >>= (atLine p · menu.menuLine) | continue
+      let ds := destinations p c g point menu
+      let paths := fun (src : Corpus) => (src.pool[pos]?.getD #[]).filterMap fun pt =>
+        if likely src pt ds pending then some pt.path else none
+      for path in seeds p c db g ds idx point pos ++ paths extra ++ paths db do
+        if pending.isEmpty then break
+        let names := path.state.names
+        let some (s,m) := withHistoryMoves p {names} {} path.moves | continue
+        let mut wins : Std.HashMap (String × String) Suffix := {}
+        for d in ds do
+          let k := (d.choice,d.target)
+          unless pending.any (·.contains k) do continue
+          if let some w := candidate p c tapes s m d then wins := wins.insert k w
+        if wins.isEmpty then continue
+        let covered := ds.filter fun d => wins.contains (d.choice,d.target)
+        unless shared p c names path.moves covered (fun _ _ d => wins[(d.choice,d.target)]?)
+          do continue
+        pending := pending.filter fun group => !group.all wins.contains
+    let note := match conflict picks point with
+      | some (a,b) => s!"; catalog requires incompatible answers {a} and {b} across plans"
+      | none => ""
+    if pending.isEmpty then
+      out := record out id true s!"{(groups g point).size} selections with every recommended alternative from one checkpoint per selection{note}"
+    else
+      out := recordGap out id s!"no common VM checkpoint for {pending.map (·[0]!.2)}{note}"
+  return out
+
+private def guidedCorpus (prep : PreparedCorpus) (g : Export) : Corpus := Id.run do
   let mut extra : Corpus := {}
   for choices in g.hints do
     if choices.isEmpty then continue
     if let .ok next := extra.add prep.program prep.idx (guided prep.program prep.catalog choices) then
       extra := next
+  return extra
+
+end Save
+
+private def evalForksPure (prep : PreparedCorpus) (g : Export) (claims : Array Fork) (allPoints := false) : Results := Id.run do
+  let mut out : Results := {}
+  for f in claims do out := expect out f.id
+  if claims.isEmpty && !allPoints then return out
+  let goals := Std.HashSet.ofList (claims.toList.flatMap fun f => [f.goal,f.target])
+  let extra := Save.guidedCorpus prep g
+  if allPoints then
+    out := mergeResults out (Save.audit prep.program prep.catalog g prep.table prep.db extra prep.baseSuggestions)
   let tapes := mergeSuggestions extra prep.baseSuggestions goals
   for group in groupForkMenus prep.table claims do
     out := mergeResults out (evalForkGroup prep.program prep.catalog g prep.clearAwards extra prep.db tapes group)
   return mergeResults out (auditPrefixes prep.program prep.catalog prep.table #[] claims)
 
-private def evalForksIO (prep : PreparedCorpus) (g : Export) (claims : Array Fork) : IO Results := do
+private def evalForksIO (prep : PreparedCorpus) (g : Export) (claims : Array Fork) (allPoints := false) : IO Results := do
   let mut out : Results := {}
   for f in claims do out := expect out f.id
-  if claims.isEmpty then return out
+  if claims.isEmpty && !allPoints then return out
   let nonEmptyHints := g.hints.filter (!·.isEmpty)
   let hintTasks ← nonEmptyHints.mapM fun choices =>
     IO.asTask (IO.lazyPure fun _ => guided prep.program prep.catalog choices)
@@ -2427,6 +2842,8 @@ private def evalForksIO (prep : PreparedCorpus) (g : Export) (claims : Array For
   let forkTasks ← (groupForkMenus prep.table claims).mapM fun group =>
     IO.asTask (IO.lazyPure fun _ =>
       evalForkGroup prep.program prep.catalog g prep.clearAwards extra prep.db tapes group)
+  if allPoints then
+    out := mergeResults out (Save.audit prep.program prep.catalog g prep.table prep.db extra prep.baseSuggestions)
   for task in forkTasks do
     out := mergeResults out (← IO.wait task >>= IO.ofExcept)
   return mergeResults out (auditPrefixes prep.program prep.catalog prep.table #[] claims)
@@ -2687,7 +3104,7 @@ def evaluatePure (prep : PreparedCorpus) (g : Export) (scope : EvalScope := .all
     let mut out := mergeResults baseOut (evalAwardsFiltered prep nodes (eventFlagMap g) none)
     out := mergeResults out
       (evalObservationRange prep g nodes flags endings resumesByStart 0 prep.db.observations.size)
-    out := mergeResults out (evalForksPure prep g (associations g))
+    out := mergeResults out (evalForksPure prep g (associations g) true)
     out := mergeResults out (evalTargets prep g none)
     out := mergeResults out (deadlineFindings prep.program prep.catalog prep.book nodes prep.db g.roots.school)
     out := evalEndingSummaries prep.book g nodes endings out
@@ -2761,7 +3178,7 @@ def evaluate (prep : PreparedCorpus) (g : Export) (parallel := true)
       obsTasks := obsTasks.push (← IO.asTask (IO.lazyPure fun _ =>
         evalObservationRange prep g nodes flags endings resumesByStart start stop))
       pos := stop
-    let forkOut ← evalForksIO prep g (associations g)
+    let forkOut ← evalForksIO prep g (associations g) true
     let mut out := mergeResults baseOut (← IO.wait awardTask >>= IO.ofExcept)
     for task in obsTasks do
       out := mergeResults out (← IO.wait task >>= IO.ofExcept)
@@ -2813,10 +3230,10 @@ def launchComparePhase1 (p : Program) (c : Catalog) (g : Export) (book : Array G
     ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,#[],clearAwards,{},none⟩
   let (nodes,flags,endings,resumesByStart,baseOut) := observationContext stubPrep g
   let claims := associations g
-  let suggestionTasks ← if claims.isEmpty then pure #[] else launchPrepareSuggestions db
+  let suggestionTasks ← if claims.isEmpty && g.savePoints.isEmpty then pure #[] else launchPrepareSuggestions db
   let awardPrepTasks ← awardPairs.mapM fun (ch,a) =>
     IO.asTask (IO.lazyPure fun _ => prepareAward p c idx db ch a)
-  let hintTasks ← if claims.isEmpty then pure #[] else
+  let hintTasks ← if claims.isEmpty && g.savePoints.isEmpty then pure #[] else
     (g.hints.filter (!·.isEmpty)).mapM fun choices =>
       IO.asTask (IO.lazyPure fun _ => guided p c choices)
   let targetTasks ← launchTargetTasks stubPrep g nodes
@@ -2846,7 +3263,7 @@ def advanceComparePhase2 (ph1 : ComparePhase1) : IO ComparePhase2 := do
     for pa in awards do
       acc := evalAward ph1.nodes ph1.picks events pa acc
     return acc)
-  let forkTasks ← if ph1.claims.isEmpty then pure #[] else do
+  let forkTasks ← do
     let baseSuggestions ← joinPrepareSuggestions ph1.suggestionTasks
     let mut extra : Corpus := {}
     for task in ph1.hintTasks do
@@ -2854,9 +3271,12 @@ def advanceComparePhase2 (ph1 : ComparePhase1) : IO ComparePhase2 := do
       if let .ok next := extra.add ph1.program ph1.idx path then extra := next
     let goals := Std.HashSet.ofList (ph1.claims.toList.flatMap fun f => [f.goal,f.target])
     let tapes := mergeSuggestions extra baseSuggestions goals
-    (groupForkMenus ph1.table ph1.claims).mapM fun group =>
+    let save ← IO.asTask (IO.lazyPure fun _ =>
+      Save.audit ph1.program ph1.catalog ph1.exportData ph1.table ph1.db extra baseSuggestions)
+    let jobs ← (groupForkMenus ph1.table ph1.claims).mapM fun group =>
       IO.asTask (IO.lazyPure fun _ =>
         evalForkGroup ph1.program ph1.catalog ph1.exportData ph1.clearAwards extra ph1.db tapes group)
+    pure (jobs.push save)
   let deadlineTask ← IO.asTask (IO.lazyPure fun _ => deadlineFindings ph1.program ph1.catalog ph1.book ph1.nodes ph1.db ph1.exportData.roots.school)
   let audit ← IO.asTask (IO.lazyPure fun _ =>
     auditPrefixes ph1.program ph1.catalog ph1.table ph1.exportData.resumes ph1.claims)

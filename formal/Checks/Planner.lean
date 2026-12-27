@@ -84,11 +84,44 @@ private def contradiction? (prep : PreparedCorpus) (g : Export) (id : String)
       if let some f := (Planner.evaluatePure sample g scope).find? rejects then return some f
   return (Planner.evaluatePure prep g scope).find? rejects
 
+private def saveMetadataTest (c : Catalog) (table : Guide.Menus) (g : Export) : IO Unit := do
+  let some fuko := g.savePoints.find? (·.menu == "apr24_0780") | throw (IO.userError "missing hug save")
+  let some combo := g.savePoints.find? (·.menu == "apr21_0080") | throw (IO.userError "missing combo save")
+  let some path := combo.arms.findSome? (·.paths.find? "tomoyo_0520") | throw (IO.userError "missing combo path")
+  unless (Save.groups g fuko).any (fun group =>
+      group[0]? == some ("apr24_0800","fuuko_1870") && group.contains ("apr24_0790","fuuko_1700")) &&
+      Save.allows path (path.prior.push "apr18_0560").contains &&
+      !Save.allows path path.prior.contains do
+    throw (IO.userError "lost a shared Fuko outcome or treated missing Yukine answers as a pick")
+  let points := g.savePoints.map fun point =>
+    {point with arms := point.arms.map fun arm =>
+      {arm with paths := arm.targets.foldl (fun paths id =>
+        match paths.find? id with
+        | none => paths
+        | some old =>
+          let changed := match point.menu,id with
+            | "apr24_0780","fuuko_1870" => {old with prior := old.prior.push "apr24_0220"}
+            | "apr21_0080","tomoyo_0520" => {old with alternatives := #[#["apr18_0560"]]}
+            | "fujibayashi_0200","fujibayashi_0680" => {old with followUp := false}
+            | _,_ => old
+          paths.insert id changed) arm.paths}}
+  let some rows := g.forks.find? "apr16_0420" | throw (IO.userError "missing April 16 forks")
+  let some alts := rows.find? "fuuko_1700" | throw (IO.userError "missing conditional fork")
+  let forks := g.forks.insert "apr16_0420" (rows.insert "fuuko_1700" (alts.map fun a => {a with conditional := none}))
+  let results := Save.audit Generated.program c {g with savePoints := points, forks} table {} {} {}
+  for id in ["apr24_0780","apr21_0080","fujibayashi_0200","apr16_0410"] do
+    unless results["save/" ++ id]?.any (·.status == "ERROR") do
+      throw (IO.userError s!"accepted corrupted save metadata at {id}")
+  unless results["save/apr24_0380"]?.any (fun row => row.status == "EVIDENCE_GAP" &&
+      (row.message.splitOn "apr23_1120").length > 1 && (row.message.splitOn "apr23_1110").length > 1) do
+    throw (IO.userError "empty corpus hid the catalog conflict or supplied a shared save")
+
 /-- Each model mutation and regenerated compiler mutant must contradict its
 own executed witness, even if unrelated findings would also reject a run. -/
 def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
     (db : Corpus) (g : Export) : IO Unit := do
   reverseHistoryTest
+  saveMetadataTest c table g
   let forkFaultId := "fork/after_story_1680/after_story_1700/after_story_1860/after_story_1690/after_story_1760"
   let faults : Array (String × String × EvalScope) := #[
     ("fork", forkFaultId, .fork forkFaultId),
