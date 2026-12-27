@@ -313,6 +313,10 @@ structure Node where
   dateRole : Option String := none
   includesSkipped : Option Bool := none
   skippedOnly : Option Bool := none
+  requiresVisit : Option String := none
+  repeatObservation : Option String := none
+  sideTarget : Option Bool := none
+  eventTarget : Option Bool := none
   conditionRef : Option Ref := none
   conditionFormula : Option ConditionFormula := none
   conditionBasis : Option ConditionBasis := none
@@ -481,6 +485,7 @@ structure Menus where
   bindings : Array Menu := #[]
   hidden : Array HiddenMenu := #[]
   refs : Std.HashMap String (Array String) := {}
+  returnMenus : Std.HashMap String String := {}
   nodeAvailability : Std.HashMap String NodeAvailability := {}
   deriving Inhabited
 

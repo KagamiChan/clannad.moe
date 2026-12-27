@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { readFileSync, readdirSync } from 'node:fs'
 import { z } from 'zod'
 import {
@@ -10,8 +11,8 @@ import {
 } from '@clannad/core/menu-table'
 import type { StoredSection } from '@clannad/core/node-schema'
 import type { PlannerTarget } from '@clannad/core/planner-types'
-import { nodeLabels } from '@clannad/core/node-labels'
-import type { Manifest, NodeIndexEntry, RouteGuidance } from '@clannad/core/types'
+import { nodeLabels, routeIdForBadge } from '@clannad/core/node-labels'
+import type { ConditionFormula, Manifest, NodeIndexEntry, RouteGuidance } from '@clannad/core/types'
 import { formulaRefs } from '@clannad/core/condition-formula'
 import { catalogSchema, type Catalog } from './catalog-schema.ts'
 import { compileRouteGuidance, localizeRouteGuidance } from './route-guidance.ts'
@@ -340,8 +341,8 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
 
   const branches = new Map<string, boolean>()
   for (const section of sections.values()) resolveBranches(section, branches)
-  const clauses = new Map<string, import('@clannad/core/types').ConditionFormula>()
-  function collect(formula: import('@clannad/core/types').ConditionFormula) {
+  const clauses = new Map<string, ConditionFormula>()
+  function collect(formula: ConditionFormula) {
     if (formula.kind === 'not') collect(formula.expr)
     if (!('items' in formula)) return
     if ('clauseId' in formula && formula.clauseId) {
@@ -363,6 +364,31 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     check(target?.sectionId === ref.sectionId, `dangling ${kind} at ${ref.sectionId}/${ref.nodeId}`)
     return target.node
   }
+  // Attribution names the routes supported by positive entry badges.
+  // A bypass can satisfy a disjunction without itself entering a route.
+  function attributed(f: ConditionFormula): Set<string> {
+    if (f.kind === 'picked')
+      return new Set(
+        resolve(f.ref, 'condition pick')
+          .routeBadges.filter((b) => b.effect === 'enter')
+          .map((b) => routeIdForBadge(b.key)),
+      )
+    if (f.kind === 'not') {
+      attributed(f.expr)
+      return new Set()
+    }
+    if (!('items' in f)) return new Set()
+    const positive = f.items.map(attributed).filter((_, i) => f.items[i].kind !== 'not')
+    const keys = new Set(positive.flatMap((set) => [...set]))
+    if (f.kind === 'all') for (const key of keys) if (!positive.every((set) => set.has(key))) keys.delete(key)
+    const labels = 'routes' in f && f.routes
+    if (labels)
+      check(
+        labels.length === keys.size && [...keys].every((key) => labels.includes(key)),
+        'Route label disagrees with entry badges',
+      )
+    return keys
+  }
   const menuTable = tableSchema.parse(read('menus.json'))
   const prompts = checkMenus(menuTable, owners, sections)
   const optionParents = choiceParents(menuTable)
@@ -378,7 +404,10 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   for (const { sectionId, node } of nodeIndex.values()) {
     check(node.textId === 'node.' + node.id + '.text', 'invalid textId at ' + node.id)
     for (const { target } of node.jumps) if (target.sectionId !== 'manual') resolve(target, 'jump')
-    if (node.requiresClause) check(clauses.has(node.requiresClause), 'Unknown clause at ' + node.id)
+    if (node.requiresClause) {
+      check(clauses.has(node.requiresClause), 'Unknown clause at ' + node.id)
+      check(optionParents.has(node.id), 'Expected a menu option at ' + node.id)
+    }
     if (node.returnsToReducedMenu) {
       const reduced = menuTable.menus[node.returnsToReducedMenu]
       check(reduced?.visibility === 'hidden' && reduced.sectionId === sectionId, 'Invalid reduced menu at ' + node.id)
@@ -503,6 +532,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     )
     if (binding.availability) {
       for (const ref of formulaRefs(binding.availability)) resolve(ref, 'menu availability')
+      attributed(binding.availability)
     }
     for (const [kind, label, noteId, refs] of [
       ['menu note', 'menu note', binding.noteId, binding.noteRefs],
@@ -549,6 +579,29 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       check(Boolean(metadata.availability), `availabilityOutcomeId without availability at ${nodeId}`)
       prompts.add(metadata.availabilityOutcomeId)
     }
+  }
+  // Match the named positive conjuncts and the explicit exclusion on
+  // every variant. MenuAvailability certifies the predicates in the VM.
+  function terms(f: ConditionFormula): ConditionFormula[] {
+    return f.kind === 'all' ? f.items.flatMap(terms) : [f]
+  }
+  for (const [id, parent] of optionParents) {
+    const menus = menuTable.bindings.filter((m) => m.role === 'live-choice' && m.parentId === parent)
+    const matches = [...clauses].filter(([, clause]) => {
+      if (menus.every((m) => m.choiceNodes.includes(id))) return false
+      if (clause.kind !== 'all' && clause.kind !== 'any') return false
+      const condition = { kind: clause.kind, items: clause.items }
+      return menus.every((m) => {
+        if (!m.availability) return false
+        const facts = terms(m.availability)
+        const required = m.choiceNodes.includes(id) ? terms(condition) : [{ kind: 'not', expr: condition }]
+        return required.every((t) => facts.some((f) => isDeepStrictEqual(t, f)))
+      })
+    })
+    check(
+      matches.length <= 1 && matches[0]?.[0] === nodeIndex.get(id)!.node.requiresClause,
+      'Wrong availability clause at ' + id,
+    )
   }
   const liveMenus = new Set(menuTable.bindings.filter((m) => m.role === 'live-choice').map((m) => m.parentId))
   for (const section of sections.values()) checkNodeSchema(section, liveMenus, check)
@@ -633,12 +686,13 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     const guard = node.persistentGuard
     if (guard?.kind === 'flag') check(flags.has(guard.flag), 'Unknown persistent flag')
     if (node.conditionFormula) {
-      const checkFormulaFlags = (expr: import('@clannad/core/types').ConditionFormula) => {
+      const checkFormulaFlags = (expr: ConditionFormula) => {
         if (expr.kind === 'flag') check(flags.has(expr.flag), 'Unknown persistent flag')
         else if (expr.kind === 'not') checkFormulaFlags(expr.expr)
         else if ('items' in expr) expr.items.forEach(checkFormulaFlags)
       }
       checkFormulaFlags(node.conditionFormula)
+      attributed(node.conditionFormula)
     }
   }
   const steam = new Set(achievements.flatMap((a) => (a.kind === 'target' ? [a.targetId] : [])))
