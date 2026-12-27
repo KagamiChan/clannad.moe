@@ -272,6 +272,7 @@ export type SaveFactKey = 'orbs' | 'master' | 'hit64' | 'savedAt' | 'title' | 's
 export type SaveReport = {
   kind: ParsedSave['kind']
   slotSectionId?: string
+  slotSectionCandidates?: string[]
   facts: { key: SaveFactKey; value: string }[]
   import: {
     inspectOnly: boolean
@@ -542,10 +543,9 @@ function formatSavedAt(save: LocalSave): string {
 
 export function describeSave(save: ParsedSave): SaveReport {
   if (save.kind === 'slot') {
-    const section = slotChapter(save)
     return {
       kind: 'slot',
-      ...(section && { slotSectionId: section }),
+      ...slotChapter(save),
       facts: [
         { key: 'savedAt', value: formatSavedAt(save) },
         { key: 'title', value: save.title || '—' },
@@ -557,7 +557,7 @@ export function describeSave(save: ParsedSave): SaveReport {
 
   const orbValue = save.G[0]
   const orbs = Number.isInteger(orbValue) && orbValue >= 0 && orbValue <= MAX_ORBS ? orbValue : undefined
-  const achievement = (...values: number[]) =>
+  const achievement = (...values: (number | undefined)[]) =>
     values.includes(1) ? true : values.every((value) => value === 0) ? false : undefined
   // RealLive uses G[100..127] for CG and Dangopedia bitmasks.
   const realLive = save.engine === 'reallive'
@@ -577,8 +577,11 @@ export function describeSave(save: ParsedSave): SaveReport {
   const eventStates: { key: string; unlocked: boolean }[] = []
   const facts = bindings.events.map(({ target, key, fact, both, realLive: pc, counter }) => {
     const flags = [...(both ?? []), ...(realLive ? (pc ?? []) : [steamFlag(target)])]
-    const evidence = flags.map((i) => save.G[i])
-    if (realLive && counter) evidence.push(Number(save.G[counter.flag] >= counter.minimum))
+    const evidence: (number | undefined)[] = flags.map((i) => save.G[i])
+    if (realLive && counter) {
+      const score = save.G[counter.flag]
+      evidence.push(Number.isInteger(score) && score >= 0 ? Number(score >= counter.minimum) : undefined)
+    }
     const unlocked = achievement(...evidence)
     if (unlocked !== undefined) {
       eventStates.push({ key, unlocked })
@@ -588,7 +591,7 @@ export function describeSave(save: ParsedSave): SaveReport {
   })
   const clears = bindings.clears.flatMap(({ flag, maximum = 1 }) => {
     const value = save.G[flag]
-    return value >= 0 && value <= maximum ? [{ flag, cleared: value > 0 }] : []
+    return Number.isInteger(value) && value >= 0 && value <= maximum ? [{ flag, cleared: value > 0 }] : []
   })
   return {
     kind: 'global',
@@ -868,7 +871,7 @@ for (const [section, ids] of Object.entries({
 
 // Encounters that can occur a day late (seen0416:470, seen0419:388 and
 // seen0422:301) or route scenes also visited during common-route April days.
-// Only a matching date title disambiguates them to the alternate day.
+// A shared scene alone cannot distinguish its route or original day from these dates.
 const deferredScenes = new Map<number, readonly string[]>([
   [1005, ['public/apr-25']],
   [4415, ['public/apr-16']],
@@ -884,20 +887,31 @@ const deferredScenes = new Map<number, readonly string[]>([
 
 function slotChapter({ scene, title }: LocalSave) {
   const fallback = slotSectionId(title)
-  return slotSectionId(scene, fallback) ?? fallback
+  const route = /^([a-z]+) route$/i.exec(title.normalize('NFKC').trim())?.[1].toLowerCase()
+  const candidates = slotSections(scene, fallback ?? route)
+  if (candidates.length > 1) return { slotSectionCandidates: candidates }
+  const section = candidates[0] ?? fallback
+  return section ? { slotSectionId: section } : {}
 }
 
-export function slotSectionId(scene: string, titleSection?: string) {
+export function slotSections(scene: string, titleSection?: string): string[] {
   const title = scene.normalize('NFKC').trim()
-  if (/^after(?:\s+story\b.*)?$/i.test(title)) return 'after-story'
+  if (/^after(?:\s+story\b.*)?$/i.test(title)) return ['after-story']
   const id = /^seen(\d{4})(?:\.ss)?$/i.exec(title)
   if (id) {
     const number = Number(id[1])
-    if (titleSection && deferredScenes.get(number)?.includes(titleSection)) return titleSection
-    return slotScenes.get(number)
+    const section = slotScenes.get(number)
+    if (!section) return []
+    const candidates = [section, ...(deferredScenes.get(number) ?? [])]
+    return titleSection && candidates.includes(titleSection) ? [titleSection] : candidates
   }
   const day = /^April\s+(1[4-9]|2[0-6])\b/i.exec(title)?.[1] ?? /^4\s*月\s*(1[4-9]|2[0-6])\s*日/.exec(title)?.[1]
-  return day ? 'public/apr-' + day : undefined
+  return day ? ['public/apr-' + day] : []
+}
+
+export function slotSectionId(scene: string, titleSection?: string) {
+  const candidates = slotSections(scene, titleSection)
+  return candidates.length === 1 ? candidates[0] : undefined
 }
 
 export function parseSaveFolder(files: { name: string; bytes: Uint8Array }[]) {
@@ -936,7 +950,7 @@ export function parseSaveFolder(files: { name: string; bytes: Uint8Array }[]) {
         savedAt: formatSavedAt(parsed),
         title: parsed.title,
         scene: parsed.scene,
-        slotSectionId: slotChapter(parsed),
+        ...slotChapter(parsed),
         timestamp: Date.UTC(t.year, t.month - 1, t.day, t.hour, t.minute, t.second, t.millisecond),
       })
     }
