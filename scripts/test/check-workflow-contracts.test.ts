@@ -78,7 +78,17 @@ test('check.yml wires scope gate, non-web-checks, build-once dist artifact, brow
   const generateRuns = Object.values(jobs)
     .flatMap((job) => job.steps ?? [])
     .filter((step) => step.run?.includes('scripts/web/generate-guide.ts'))
-  assert.equal(generateRuns.length, 1, 'check.yml should run generate-guide.ts exactly once')
+  assert.equal(generateRuns.length, 2, 'check.yml should run generate-guide.ts once in lint-build and once in non-web-checks')
+  assert.equal(
+    lintBuildSteps.filter((step) => step.run?.includes('scripts/web/generate-guide.ts')).length,
+    1,
+    'lint-build must run generate-guide.ts exactly once',
+  )
+  assert.equal(
+    (jobs['non-web-checks']?.steps ?? []).filter((step) => step.run?.includes('scripts/web/generate-guide.ts')).length,
+    1,
+    'non-web-checks must run generate-guide.ts exactly once before tsc',
+  )
 
   const checkBundleIndex = lintBuildSteps.findIndex((step) => step.run?.includes('scripts/web/check-bundle.ts'))
   const uploadDistIndex = lintBuildSteps.findIndex((step) => step.name === 'Upload web dist')

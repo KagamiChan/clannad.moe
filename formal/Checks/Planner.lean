@@ -388,6 +388,12 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
           {s with awards := s.awards.map fun a =>
             if a.cardId == "tomoyo_0930" then {a with conditional := none, firstClearOnly := some true} else a}
         else s},
+        "endingSummary/tomoyo_0950", .endingSummary),
+      -- Reject missing completionKeys map
+      ({g with completionKeys := none},
+        "endingSummary/tomoyo_0950", .endingSummary),
+      -- Reject wrong orb completion key on Tomoyo Good Ending
+      ({g with completionKeys := g.completionKeys.map (·.insert "tomoyo_0950" #["clear:31"])},
         "endingSummary/tomoyo_0950", .endingSummary)
     ]
     -- Declaration-level necessity negative controls (wrong shared targetRule where

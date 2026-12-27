@@ -172,6 +172,7 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/web/generate-guide.ts
       - run: pnpm lint
       - run: pnpm exec tsc -p tsconfig.scripts.json --noEmit
       - run: pnpm exec vitest run scripts/test/boundaries.test.ts scripts/test/lean-boundaries.test.ts scripts/test/lean-scope-classifier.test.ts scripts/test/lean-workflow-contracts.test.ts scripts/test/lean-import-boundaries.test.ts scripts/test/guide-mutations-corpus.test.ts scripts/test/guide-mutations-engine.test.ts
