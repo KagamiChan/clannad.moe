@@ -90,7 +90,6 @@
     "subgraph.group_apr24_0240.label": "春原の冗談（3）",
     "subgraph.group_apr24_0630.label": "風子マスター（4）",
     "subgraph.group_apr24_0310.label": "A",
-    "node.apr24_0731.text": "渚ルートに入っているか",
-    "node.apr24_0490.comment.summary": "{2}の先で、次のカード{1}が{3}または未発生の場合のみ{0}が確定する。"
+    "node.apr24_0731.text": "渚ルートに入っているか"
   }
 }

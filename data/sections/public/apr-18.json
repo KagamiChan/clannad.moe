@@ -770,34 +770,6 @@
       "comment": {
         "summaryId": "node.apr18_0330.comment.summary",
         "cautionId": "node.apr18_0330.comment.caution",
-        "selectId": "node.apr18_0330.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0420"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0440"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0350"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0340"
-          },
-          {
-            "kind": "route",
-            "routeId": "fuuko",
-            "effect": "enter"
-          }
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -1528,39 +1500,6 @@
       "comment": {
         "summaryId": "node.apr18_0860.comment.summary",
         "cautionId": "node.apr18_0860.comment.caution",
-        "selectId": "node.apr18_0860.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0870"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0880"
-          },
-          {
-            "kind": "route",
-            "routeId": "misae",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "tomoyo",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0930"
-          },
-          {
-            "kind": "node",
-            "sectionId": "misae",
-            "nodeId": "misae_0140"
-          }
-        ],
         "optionGroups": [
           {
             "choices": [

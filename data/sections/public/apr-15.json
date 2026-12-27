@@ -37,29 +37,6 @@
       "comment": {
         "summaryId": "node.apr15_0020.comment.summary",
         "cautionId": "node.apr15_0020.comment.caution",
-        "selectId": "node.apr15_0020.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0030"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0040"
-          },
-          {
-            "kind": "route",
-            "routeId": "fujibayashi",
-            "effect": "enter"
-          },
-          {
-            "kind": "route",
-            "routeId": "kotomi",
-            "effect": "enter"
-          }
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -540,49 +517,6 @@
         "titleId": "node.apr15_0170.comment.title",
         "summaryId": "node.apr15_0170.comment.summary",
         "cautionId": "node.apr15_0170.comment.caution",
-        "selectId": "node.apr15_0170.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0190"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0210"
-          },
-          {
-            "kind": "route",
-            "routeId": "tomoyo",
-            "effect": "enter"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0120"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0160"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0130"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0150"
-          },
-          {
-            "kind": "node",
-            "sectionId": "tomoyo",
-            "nodeId": "tomoyo_0950"
-          }
-        ],
         "optionGroups": [
           {
             "choices": [
@@ -906,29 +840,6 @@
       "comment": {
         "summaryId": "node.apr15_0290.comment.summary",
         "cautionId": "node.apr15_0290.comment.caution",
-        "selectId": "node.apr15_0290.comment.select",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-15",
-            "nodeId": "apr15_0300"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-17",
-            "nodeId": "apr17_0540"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0860"
-          },
-          {
-            "kind": "route",
-            "routeId": "misae",
-            "effect": "enter"
-          }
-        ],
         "optionGroups": [
           {
             "choices": [

@@ -46,7 +46,7 @@
     "node.apr17_0580.text": "4月18日",
     "node.apr17_0360.text": "在活动室等候古河",
     "node.apr17_0360.comment.title": "与风子相遇（风子线保留版）",
-    "node.apr17_0360.comment.summary": "朋也在活动室等了很久，渚还没来。要不要去找她呢？",
+    "node.apr17_0360.comment.summary": "朋也在活动室等了很久，渚还没来。要不要去找她呢？此时朋也还不知道她的名字。",
     "node.apr17_0360.comment.caution": "",
     "node.apr17_0370.text": "出去寻找",
     "node.apr17_0380.text": "继续等待",
@@ -68,8 +68,6 @@
     "node.apr17_0520.text": "转身离开",
     "node.apr17_0530.text": "打个招呼试试",
     "subgraph.group_apr17_0360.label": "A",
-    "subgraph.group_apr17_0450.label": "B",
-    "node.apr17_0110.comment.select": "4月17日上午春原三次挑战智代，只有最后一次（总计第四次）的选择是关键。选{0}会退出{1}。",
-    "node.apr17_0360.comment.select": "• 4月16日选{0} → {1}后，今天还要选{2} → {3}才能遇见风子。继续等渚就会错过她。\n• 见到风子后再选{4}，才能保留{5}，4月18日也有机会再见她。此时朋也还不知道她的名字。"
+    "subgraph.group_apr17_0450.label": "B"
   }
 }

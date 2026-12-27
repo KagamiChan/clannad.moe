@@ -301,6 +301,7 @@ run_cmd do
     ``Clannad.replayTrace_sound,
     ``Clannad.checkCertificate_sound,
     ``Clannad.checkMapped_sound,
+    ``Clannad.runInputs_sound,
     ``Clannad.checkFork_sound,
     ``Clannad.ArmExclusion.excludes_sound,
     ``Clannad.ReadFlow.check_sound,

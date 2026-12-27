@@ -109,8 +109,6 @@
     "node.apr18_0630.text": "Return to the classroom",
     "subgraph.group_apr18_0360.label": "A",
     "subgraph.group_apr18_0550.label": "B",
-    "node.apr18_0330.comment.select": "Choose {2} to get to know Fuko. If you chose {1} at {0} on April 17, {2} keeps you on {4}. Choosing {3} takes you off it.",
-    "node.apr18_0860.comment.select": "• {0} continues {2}. After reaching {5}, you also need this choice on {3} for {4}.\n• Choosing {1} takes you off {2}.",
     "node.apr18_0140.comment.summary": "",
     "node.apr18_0140.comment.caution": "",
     "node.apr18_0140.comment.eventNote": ""

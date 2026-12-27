@@ -295,6 +295,215 @@ private def gamebook (ev : Evidence) : Check Unit := do
   unless SubEvent.Book.dispatch p && SubEvent.Book.frameCheck p ev.graph do
     invalid "uncertified gamebook answer, achievement or story frame"
 
+/-- The two recaps supply the links as well as the text of the notes.
+Check the actual polarity and the physical answers, independently of labels. -/
+private def reentry (ev : Evidence) : Check Unit := do
+  let c := ev.c
+  let recap ← role ev "condition" 420 29
+  let some (.all #[.picked a,.not (.picked b)]) := recap.conditionFormula
+    | invalid "invalid drama club recap"
+  let help ← resolve c a
+  let lunch ← resolve c b
+  atSite ev help 416 1170 (some 0)
+  atSite ev lunch 4418 1027 (some 0)
+  let decline ← sibling c help
+  let skip ← role ev "option" 416 588 (some 1)
+  let target ← entry c "tomoyo"
+  unless ["nagisa","fuko"].all (enters help).contains &&
+      ["misae","kappei","tomoyo"].all (enters decline).contains &&
+      ["kotomi","tomoyo"].all (enters lunch).contains do invalid "wrong drama club route split"
+  let goal ← pos ev 2425 11
+  atSite ev target 2425 11
+  let start ← pos ev 416 1170
+  let via ← pos ev 4418 1027
+  let sandwich ← pos ev 416 588
+  dispatch ev sandwich (some 1) [] {dst := {cursor := ⟨416,761⟩}, avoid := some start}
+  unless RunMonitor.check ev.p ev.graph {
+      goal, keys := [1089,3,405,9,212,213,214,215]
+      update := fun h k _ i => {h with first := h.first || (k == start && i == 0)
+                                       second := h.second || (k == via && i == 0)}
+      accept := fun h => !h.first || h.second } do invalid "Tomoyo re-entry bypasses lunch"
+  witness ev #[help.id,lunch.id] #[target.id]
+  for key in ["tomoyo","misae","kappei"] do
+    let dst ← entry c key
+    witness ev #[decline.id] #[dst.id]
+    if (witness ev #[skip.id] #[dst.id] #[help.id,decline.id]).isOk then continue
+    -- A route witness may use the other sandwich answer. Recover the full
+    -- input history (checkpoint memory projects away unrelated choices)
+    -- and replay from that prefix with the bypass answer.
+    let site ← one (c.goals[dst.id]?.getD #[]) "route entrance"
+    let mut found := false
+    for cp in ev.db.pool[site.cursor]?.getD #[] do
+      unless site.matches cp.path.state .advance do continue
+      let some trace := ev.db.traces[cp.hit.trace]? | continue
+      let some prefixState := (replayTraceStarts ev.p trace #[cp.hit.start])[cp.hit.start]? | continue
+      let mut tape : InputTape := {}
+      for (s,i) in prefixState.choices.current do
+        let some k := s.cursor | continue
+        if k == sandwich then
+          let some t := transition ev.p s (.choose 1) | break
+          let some u := runInputs ev.p tape site.cursor ev.graph.nodes.size {} t | break
+          found := site.matches u .advance
+          break
+        tape := tape.insert k (#[.choose i] ++ tape[k]?.getD #[])
+      if found then break
+    unless found do gap s!"missing bypass witness for {key}"
+
+/-- The April 24 formula is independently certified against F504. Distinguish
+the two calls that set it from the later invitation in the other scene. -/
+private def deferral (ev : Evidence) : Check Unit := do
+  let c := ev.c
+  let site ← pos ev 424 1101
+  let meeting ← one (c.nodes.toList.toArray.filterMap fun (_,n) =>
+    if n.conditionFormula.isSome && (c.goals[n.id]?.getD #[]).any (·.cursor == site) then some n
+    else none) "Yukine meeting"
+  let some (.all #[.any #[.picked early,.picked late],.not (.picked window),
+      .any #[.not (.picked job),.not (.picked reply)]]) := meeting.conditionFormula
+    | invalid "invalid Yukine deferral formula"
+  for (r,sc,line,i) in [(early,5418,320,1),(late,5418,320,1),(window,6421,104,1),
+      (job,7100,270,0),(reply,2422,265,1)] do
+    atSite ev (← resolve c r) sc line (some i)
+  let follow ← child c (← branch c meeting true)
+  atSite ev (← earlier c follow) 5422 49
+  let yes ← branch c follow true
+  atSite ev (← earlier c yes) 5422 49 (some 0)
+  unless yes.includesSkipped == some true && early.sectionId == "public/apr-18" &&
+      late.sectionId == "public/apr-19" do invalid "incorrect meeting dates or skipped invitation"
+  let commit ← child c yes
+  atSite ev commit 424 1105
+  for (seen,refused) in [(0,0),(1,0),(1,1),(0,1)] do
+    let dst : Cursor := if seen == 1 && refused == 0 then ⟨5424,0⟩ else ⟨424,378⟩
+    dispatch ev site none [(504,seen),(505,refused)] {dst := {cursor := dst}}
+  for (sc,line,k) in [(5418,320,140),(7100,270,96),(6421,104,49),(2422,265,113),(5422,49,15)] do
+    unless (← pos ev sc line) == ⟨sc,k⟩ do invalid "moved Yukine prerequisite"
+  unless (ev.p.fetch ⟨5421,216⟩).map Instr.op == some (.set ⟨.f,504⟩ (.lit 1)) do
+    invalid "missing Yukine encounter write"
+  dispatch ev ⟨5421,0⟩ none [] {dst := {cursor := ⟨5421,216⟩}}
+  dispatch ev ⟨422,102⟩ none [(500,1),(501,1),(504,1)]
+    {dst := {cursor := ⟨5422,15⟩},action := .choose 0}
+  dispatch ev ⟨422,102⟩ none [(500,1),(501,1),(504,0)]
+    {dst := {cursor := ⟨5421,0⟩},avoid := some ⟨5422,15⟩}
+  for goal in [Cursor.mk 421 184,⟨422,107⟩,⟨5422,15⟩] do
+    if goal.scene != 5422 then
+      unless (ev.p.fetch goal).map Instr.op == some (.call 5421 0) do invalid "wrong meeting call"
+    unless RunMonitor.check ev.p ev.graph {
+        goal, keys := [1089,500,501,610,11,214,504,213,410,9]
+        update := fun h k _ i => {
+          first := h.first || (k == ⟨5418,140⟩ && i == 1)
+          second := h.second || (k == ⟨7100,96⟩ && i == 0)
+          missed := h.missed || (k == ⟨6421,49⟩ && i == 1) ||
+            (goal.scene == 422 && k == ⟨2422,113⟩ && i == 1)}
+        accept := fun h => h.first && !h.missed && h.second == (goal.scene == 422) } do
+      invalid s!"wrong Yukine meeting history at {goal.scene}:{goal.pc}"
+
+/-- The actual fork is reached through the April 17 classroom encounter.
+The April 24 menu is optional, but its answer is forced if it appears. -/
+private def hallwayFork (ev : Evidence) (owner : Guide.Node) (a b : Guide.Ref) : Check Unit := do
+  let c := ev.c
+  atSite ev owner 6444 392
+  let ask ← role ev "option" 6444 392 (some 0)
+  let leave ← sibling c ask
+  let loss ← child c leave
+  atSite ev loss 6444 791
+  let first ← resolve c a
+  let second ← resolve c b
+  atSite ev first 1518 1081
+  atSite ev second 1518 1106
+  unless first.endingKind == some .true && second.endingKind == some .good &&
+      loss.endingKind == some .bad && (enters ask).contains "fuko" do invalid "wrong hallway endings"
+  let fork ← pos ev 6444 392
+  dispatch ev fork (some 0) [] {dst := {cursor := ⟨1426,0⟩}, via := some {cursor := ⟨6444,182⟩}}
+  -- The later light-orb transfer at 6444:773 is a different approach.
+  dispatch ev fork (some 1) [] {dst := {cursor := ⟨6444,319⟩}}
+  unless (ev.p.fetch ⟨6444,319⟩).map Instr.op ==
+      some (.test (.bin .eq (.read ⟨.f,29⟩) (.lit 1)) 321) &&
+      RunMonitor.check ev.p ev.graph {
+        goal := ⟨6444,320⟩, keys := [1089,29,19,136]
+        update := fun h k _ _ => {h with missed := h.missed || k == fork}
+        accept := fun h => !h.missed } do invalid "hallway exit can transfer to the orb scene"
+  dispatch ev ⟨6444,321⟩ none [] {dst := {cursor := ← pos ev 6444 791}}
+  let stay ← role ev "option" 6424 651 (some 0)
+  let watch ← role ev "option" 1418 288 (some 1)
+  for (n,conditional,keys) in [(stay,true,[19,136]),(watch,false,[128])] do
+    unless EventNecessity.requiresSequence ev.p ev.graph c #[n.id] #[ev.graph.vertex fork]
+        conditional #[keys] do invalid s!"missing hallway prerequisite {n.id}"
+    witness ev #[n.id] #[owner.id]
+  witness ev #[watch.id] #[owner.id] #[(← parent c stay).id]
+  for dst in [first,second] do witness ev #[ask.id] #[dst.id]
+
+private def schoolMenu (ev : Evidence) (m : Guide.Menu) : Check Unit := do
+  let c := ev.c
+  let some n := c.nodes[m.parentId]? | invalid "missing School Life question"
+  match m.scriptMenuId with
+  | "3415:135" =>
+    let #[ignore] ← path c n | invalid "missing Kotomi setup"
+    atSite ev ignore 3415 135 (some 1)
+    let apology ← sibling c ignore
+    unless exits apology "kotomi" && ["kyou","ryou"].all (enters apology).contains do invalid "wrong class split"
+    required ev #[ignore.id] (← role ev "selection" 4417 96) none #[[300]]
+  | "2415:42" =>
+    let #[see,interest] ← path c n | invalid "missing school gate setup"
+    atSite ev see 2415 42 (some 1)
+    atSite ev interest 2415 159 (some 0)
+    required ev #[see.id,interest.id] (← entry c "tomoyo") none #[[201,204,203,208,212,213,214,215]]
+    -- sequence already certifies the earlier courtyard pair for this ending.
+    let courtyard ← role ev "selection" 415 1341
+    let some (.sequence r) := courtyard.routeGuidance | invalid "missing courtyard sequence"
+    atSite ev (← resolve c r) 2514 2684
+    let #[a,b,_] ← path c courtyard | invalid "missing earlier pair"
+    atSite ev a 415 1341 (some 0)
+    atSite ev b 415 1500 (some 1)
+  | "0415:2196" =>
+    let talks ← [(415,2196),(417,1996),(418,636)].mapM fun (sc,line) =>
+      role ev "option" sc line (some 0)
+    required ev (talks.map (·.id)).toArray (← entry c "misae") none #[[630,631,632,635]]
+  | "0416:1170" => reentry ev
+  | "0417:925" =>
+    let follow ← role ev "option" 417 925 (some 0)
+    required ev #[follow.id] (← entry c "tomoyo") none #[[208,212,213,214,215]]
+    for i in [0,1] do
+      for j in [0,1] do
+        let a ← role ev "option" 2417 76 (some i)
+        let b ← role ev "option" 417 446 (some j)
+        witness ev #[a.id,b.id,follow.id] #[(← entry c "tomoyo").id]
+  | "0417:1821" =>
+    let #[look,door,speak] ← path c n | invalid "missing Fuko encounter"
+    atSite ev look 417 1821 (some 0)
+    atSite ev door 417 1835 (some 0)
+    atSite ev speak 1417 75 (some 1)
+    let wait ← pos ev 417 1821
+    unless RunMonitor.check ev.p ev.graph {
+        goal := ← pos ev 1417 75, keys := [1089,3]
+        update := fun h k _ i => {h with missed := h.missed || (k == wait && i == 1)}
+        accept := fun h => !h.missed } do invalid "waiting did not skip the classroom encounter"
+    dispatch ev (← pos ev 417 1821) (some 0) []
+      {dst := {cursor := ← pos ev 417 1835},action := .choose 0}
+    dispatch ev (← pos ev 417 1835) (some 0) []
+      {dst := {cursor := ← pos ev 1417 75},action := .choose 1}
+    let help ← role ev "option" 416 1170 (some 0)
+    let fork ← role ev "selection" 6444 392
+    required ev #[help.id,look.id,door.id,speak.id] fork none #[[3,9,11,128,130,404,405,410]]
+  | "1418:288" =>
+    let watch ← role ev "option" 1418 288 (some 1)
+    dispatch ev (← pos ev 1418 288) (some 1) [] {dst := {cursor := ⟨1418,236⟩}}
+    unless (enters watch).contains "fuko" && exits (← sibling c watch) "fuko" &&
+        (ev.p.fetch ⟨1418,236⟩).map Instr.op == some (.set ⟨.f,128⟩ (.lit 1)) do
+      invalid "wrong Fuko visit"
+  | "0418:636" =>
+    -- EndingGuidance.cat checks the clear and the choice sequence.
+    let clear ← child c (← role ev "option" 2511 1478 (some 0))
+    atSite ev (← earlier c clear) 7500 7985
+    let orb ← child c (← branch c (← child c (← branch c clear false)) true)
+    atSite ev orb 2511 1773
+    unless RunMonitor.check ev.p ev.graph {
+        goal := ← pos ev 2511 1773, keys := [1089], absent := some 13
+        update := fun h _ _ _ => h, accept := fun _ => false } do invalid "orb without a Misae clear"
+  | "5422:49" => deferral ev
+  | "6444:392" =>
+    let some (.routeFork a b) := n.routeGuidance | invalid "missing hallway destinations"
+    hallwayFork ev n a b
+  | _ => pure ()
+
 end RouteGuidance
 
 open RouteGuidance in
@@ -308,6 +517,13 @@ def routeGuidanceFindings (p : Program) (g : Solver.Graph) (c : Catalog)
     if wanted m.parentId && sectionId.all (fun id => c.sectionsByNode[m.parentId]? == some id) then
       if let .error (_,why) := gamebook ev then
         rows := rows.push (finding "routeGuidance" m.parentId "ERROR" why none)
+  if table.optionLinks.isSome then
+    for m in table.bindings do
+      if m.role == "live-choice" && wanted m.parentId &&
+          sectionId.all (fun id => c.sectionsByNode[m.parentId]? == some id ||
+            (m.scriptMenuId == "5422:49" && id == "public/apr-24")) then
+        if let .error (status,why) := schoolMenu ev m then
+          rows := rows.push (finding "routeGuidance" m.parentId status why none)
   for ch in book do
     let common := ch.edges.foldl (init := ({} : Std.HashSet String)) fun ids e =>
       if e.endingWitness.any (fun w => (sceneId w.scene).toOption == some 444)
@@ -328,10 +544,14 @@ def routeGuidanceFindings (p : Program) (g : Solver.Graph) (c : Catalog)
         if sectionId.all (· == alt.sectionId) then
           rows := pushReport rows wanted alt.nodeId (fun _ => (encounter ev n help meet alt true))
       unless sectionId.all (· == ch.sectionId) do continue
-      rows := pushReport rows wanted n.id (fun _ => (match spec with
-        | .sequence ending => sequence ev n ending
-        | .encounter help meet alt => encounter ev n help meet alt false
-        | .conditionalEntry via => conditionalEntry ev n via))
+      match spec with
+      | .routeFork .. =>
+        unless table.bindings.any (fun m => m.parentId == n.id && m.scriptMenuId == "6444:392") do
+          rows := rows.push (finding "routeGuidance" n.id "ERROR" "misplaced hallway fork" none)
+      | .sequence ending => rows := pushReport rows wanted n.id (fun _ => sequence ev n ending)
+      | .encounter help meet alt =>
+        rows := pushReport rows wanted n.id (fun _ => encounter ev n help meet alt false)
+      | .conditionalEntry via => rows := pushReport rows wanted n.id (fun _ => conditionalEntry ev n via)
   return rows
 
 end Clannad.Verify

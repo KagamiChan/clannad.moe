@@ -46,7 +46,7 @@
     "node.apr17_0580.text": "4月18日",
     "node.apr17_0360.text": "部室で古河を待つ",
     "node.apr17_0360.comment.title": "風子との出会い（風子ルート進行可）",
-    "node.apr17_0360.comment.summary": "部室でずいぶん待ったが、渚はまだ来ない。朋也は探しに行こうかと迷っている。",
+    "node.apr17_0360.comment.summary": "部室でずいぶん待ったが、渚はまだ来ない。朋也は探しに行こうかと迷っている。朋也はまだ彼女の名前を知らない。",
     "node.apr17_0360.comment.caution": "",
     "node.apr17_0370.text": "探しに出る",
     "node.apr17_0380.text": "待ち続ける",
@@ -68,8 +68,6 @@
     "node.apr17_0520.text": "立ち去る",
     "node.apr17_0530.text": "話しかけてみる",
     "subgraph.group_apr17_0360.label": "A",
-    "subgraph.group_apr17_0450.label": "B",
-    "node.apr17_0110.comment.select": "4月17日午前の春原の挑戦3回のうち、重要なのは最後（通算4回目）の選択だけ。{0}で{1}を外れる。",
-    "node.apr17_0360.comment.select": "• 4月16日に{0} → {1}を選んだ後、今日は{2} → {3}で風子に会える。渚を待ち続けると会えない。\n• 風子に会ったら{4}を選ぶと{5}を残せ、4月18日に再会できる。朋也はまだ彼女の名前を知らない。"
+    "subgraph.group_apr17_0450.label": "B"
   }
 }
