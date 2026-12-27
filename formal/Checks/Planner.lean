@@ -179,6 +179,19 @@ private def exportTests (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveB
   reject "preferred option" {g with preferences := {g.preferences with preferred := #["missing"]}}
   reject "exploration" {g with preferences := {g.preferences with explore := #["apr15_0140"]}}
   reject "unlock order" {g with preferences := {g.preferences with schoolOrder := g.preferences.schoolOrder.pop}}
+  reject "unmarked event target" {g with targets := g.targets.filter (·.id != "apr20_0360")}
+  let cost := c.nodes["nagisa_1330"]!
+  let unmarked := {c with nodes := c.nodes.insert cost.id {cost with eventMark := none}}
+  if (checkExport unmarked table saves {g with targets := g.targets.filter (·.id != cost.id)}).isOk then
+    throw (IO.userError "omitted light outcome without an event mark")
+  let raw ← IO.ofExcept (Lean.Json.parse r#"{"id":"apr20_0020","kind":"condition","asideNoteIds":[],
+    "jumps":[],"routeBadges":[],"conditionFormula":{"kind":"not","expr":{"kind":"any",
+    "routes":["tomoyo"],"items":[{"kind":"flag","flag":2}]}}}"#)
+  let card : Guide.Node ← IO.ofExcept (Lean.fromJson? raw)
+  let checkScope := checkExport {c with nodes := c.nodes.insert card.id card} table saves
+  if (checkScope g).isOk then throw (IO.userError "scoped formula accepted aggregate basis")
+  IO.ofExcept (checkScope {g with nodes := g.nodes.map fun n =>
+    if n.id == card.id then {n with edges := n.edges.map fun e => {e with basis := some .routeState}} else n})
   reject "event mark" {g with targets := g.targets.map fun t =>
     if t.id == "tomoyo_0520" then {t with eventMark := some "Master"} else t}
   reject "reduced menu" {g with nodes := g.nodes.map fun n => {n with returnsToReducedMenu := none}}

@@ -2606,11 +2606,11 @@ private def auditObservations (prep : PreparedCorpus) (nodes : Nodes) (g : Expor
   mergeResults (auditDispatch prep nodes g.school)
     (auditPrefixes prep.program prep.catalog prep.table g.resumes #[])
 
-private def basis (saves : Guide.SaveBindings) : Guide.ConditionFormula → Guide.ConditionBasis
+private def basis (saves : Guide.SaveBindings) (hasRoutes : Bool) : Guide.ConditionFormula → Guide.ConditionBasis
   | .orbs .. | .atLeast .. => .counter
   | .flag f => if saves.clears.any (fun r => r.kind == .counter && r.flag == f) then .counter else .sourceGuard
-  | .all .. | .any .. => .aggregate
-  | .not f => basis saves f
+  | .all .. | .any .. => if hasRoutes then .routeState else .aggregate
+  | .not f => basis saves hasRoutes f
   | .picked .. | .observed .. => .sourceGuard
 
 /-- Follow the guide's full-balance branch to the repeat test. SaveMeta
@@ -2671,7 +2671,7 @@ private def fullBalance (c : Catalog) (g : Export) (replay : Guide.SaveClear) : 
       n.routeEffects == (if effects.isEmpty then none else some (String.intercalate "," (effects.qsort (· < ·)).toList)) do
     return some s!"incorrect operational fields for {n.id}"
   let reason := if card.persistentGuard.isSome then some Guide.ConditionBasis.sourceGuard
-    else (card.conditionFormula.map (basis saves)).orElse fun _ => card.conditionBasis
+    else (card.conditionFormula.map (basis saves (card.formulaRoutes.any (!·.isEmpty)))).orElse fun _ => card.conditionBasis
   for e in n.edges do
     -- Dispatch.variants checks the enabling predicate separately. Only
     -- an explicitly guarded option carries a modeled variant check.
@@ -2715,8 +2715,10 @@ def checkExport (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveBindings)
       prefs.explore.all (fun id => c.nodes.contains id && g.targets.any (·.id == id)) &&
       prefs.schoolOrder.qsort (· < ·) ==
         ((saves.clears.filter (·.unlock == some true)).map (·.flag)).qsort (· < ·) do throw "invalid preferences"
+  let costs := c.chapters.values.flatMap fun ch => (ch.lightOutcomes.getD #[]).toList.map (·.cardId)
   if let some (id,_) := c.nodes.toArray.find? (fun (id,card) =>
-      (card.eventMark.isSome || saves.events.any (·.target == id)) && !g.targets.any (·.id == id)) then
+      (card.eventMark.isSome || card.eventTarget == some true || costs.contains id ||
+        saves.events.any (·.target == id)) && !g.targets.any (fun t => t.id == id && t.kind == "event")) then
     throw s!"missing event target {id}"
   for t in g.targets do
     let some card := c.nodes[t.id]? | throw s!"unknown target {t.id}"
