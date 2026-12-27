@@ -124,6 +124,9 @@ def loadGuide (dataDir : System.FilePath) :
   let achievements ← IO.ofExcept ((fromJson? (α := Array SteamAchievement) achDoc).mapError fun e => s!"{achFile}: {e}")
   let bindingsFile := dataDir / "save-bindings.json"
   let bindingsDoc ← IO.ofExcept (Json.parse (← IO.FS.readFile bindingsFile))
+  for clear in ← IO.ofExcept (bindingsDoc.getObjVal? "clears" >>= Json.getArr?) do
+    if (clear.getObjValAs? String "kind").toOption == some "orb" && (clear.getObjVal? "endings").isOk then
+      throw (IO.userError s!"{bindingsFile}: orb endings are derived from clearAwards")
   let bindings ← IO.ofExcept ((fromJson? (α := SaveBindings) bindingsDoc).mapError fun e => s!"{bindingsFile}: {e}")
   let table ← IO.ofExcept (decodeMenus doc)
   return (← loadFiles (dataDir / "sections") fromJson?, {table with optionLinks := some links}, skipCauses, ⟨achievements, bindings⟩)

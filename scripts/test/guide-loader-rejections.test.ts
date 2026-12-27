@@ -61,6 +61,12 @@ test('planner preferences require distinct live choices, targets and all School 
 
 test('save bindings reject invalid spend prerequisites, unbound events, and missing RealLive ending', () => {
   const saves = structuredClone(guide.saves)
+  const orb = saves.clears.find((c) => c.kind === 'orb')!
+  rejectGuide(
+    'save-bindings.json',
+    { ...saves, clears: saves.clears.map((c) => (c === orb ? { ...c, endings: ['tomoyo_0950'] } : c)) },
+    /endings/,
+  )
   const spend = saves.clears.find((c) => c.kind === 'spend')!
   spend.requires = spend.flag
   rejectGuide('save-bindings.json', saves, /Invalid spend prerequisite/)

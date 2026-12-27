@@ -42,7 +42,6 @@ export class SaveFormatError extends Error {
 export const AFTER_STORY_CLEAR_FLAGS = bindings.clears.filter((c) => c.unlock).map((c) => c.flag)
 export const PLANNER_CLEAR_FLAGS = bindings.clears.map((c) => c.flag)
 export const orbKeys = new Set(bindings.clears.filter((c) => c.kind === 'orb').map((c) => plannerClearKey(c.flag)))
-export const endingFlags = new Map(bindings.clears.flatMap((c) => c.endings?.map((id) => [id, c.flag] as const) ?? []))
 export const eventKeys = new Map(bindings.events.map((e) => [e.target, e.key]))
 export const replayClear = bindings.clears.find((c) => c.replay)!.flag
 export const tapeCounter = bindings.clears.find((c) => c.kind === 'counter')!

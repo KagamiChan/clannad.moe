@@ -28,6 +28,16 @@ def saveBindingsTests (book : Array Section) (table : Menus) (saveData : SaveDat
     unless row.status == "PASS" do
       throw (IO.userError s!"{row.kind} {row.id}: expected PASS, got {row.status}: {row.message}")
 
+  -- Keep the same orb inventory but swap two real award sites.
+  let swap := fun (a : ClearAward) =>
+    {a with flag := if a.flag == 3 then 5 else if a.flag == 5 then 3 else a.flag}
+  let swapped := book.map fun ch => {ch with clearAwards := ch.clearAwards.map (·.map swap)}
+  let swappedCatalog ← IO.ofExcept (catalog program swapped table)
+  let badAwards := saveBindingsFindings program swappedCatalog saveData {}
+  for flag in [3,5] do
+    unless badAwards.any (fun r => r.kind == "saveClear" && r.id == s!"orb/G{flag}" && r.status == "ERROR") do
+      throw (IO.userError s!"accepted swapped first-clear award G[{flag}] without a corpus")
+
   -- 2. Negative control 1: swap targetId between ACH_FUKO (fuuko_1700, G[104]) and ACH_KOTOMI (kotomi_0950, G[105])
   let swappedAchs := saveData.achievements.map fun a =>
     if a.id == "ACH_FUKO" then { a with targetId := some "kotomi_0950" }
