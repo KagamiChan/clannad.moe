@@ -1,3 +1,4 @@
+import Clannad.Verify.StoryFacts
 import Clannad.Verify.SubEvent
 import Clannad.EndingReturn
 import Clannad.EndingBinding
@@ -302,6 +303,7 @@ def routeGuidanceFindings (p : Program) (g : Solver.Graph) (c : Catalog)
     (wanted : String → Bool := fun _ => true) : Array Finding := Id.run do
   let ev : RouteGuidance.Evidence := {p, graph := g, c, db}
   let mut rows := EventCast.findings ev table sectionId wanted ++ EndingGuidance.findings ev table sectionId wanted
+  if table.optionLinks.isSome then rows := rows ++ StoryFacts.findings ev sectionId wanted
   if let some m := table.bindings.find? (·.scriptMenuId == scriptKey 420 279) then
     if wanted m.parentId && sectionId.all (fun id => c.sectionsByNode[m.parentId]? == some id) then
       if let .error (_,why) := gamebook ev then

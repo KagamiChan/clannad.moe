@@ -366,7 +366,44 @@ export function compileRouteGuidance(...args: Parameters<typeof guidanceContext>
       }
     }
   }
-  const counts = new Map<string, { slot: string; value: number }>()
+  const counts = new Map<string, Record<string, number>>()
+  // The shared April 26/28 episodes count once. Use the Nagisa callers
+  // for those episodes, just as in the checked completion sequence.
+  function at(scene: number, line: number, kind: Node['kind']) {
+    const file = 'seen' + String(scene).padStart(4, '0') + '.ss'
+    return one(
+      [...nodes.values()].filter(
+        ({ node }) => node.kind === kind && node.scriptPoints?.some((p) => p.scene === file && p.line === line),
+      ),
+      file + ':' + line,
+    ).node
+  }
+  const school = [
+    [416, 11],
+    [418, 12],
+    [420, 10],
+    [422, 12],
+    [424, 11],
+    [6426, 10],
+    [6428, 10],
+    [6502, 1235],
+    [6506, 10],
+    [6511, 997],
+  ].map(([scene, line]) => at(scene, line, 'option'))
+  const after = [at(6800, 27, 'option'), at(6802, 8120, 'option')]
+  const summary = school[0].comment?.summaryId
+  check(summary, 'Missing Illusionary World summary')
+  counts.set(summary, { total: school.length + after.length, school: school.length, after: after.length })
+  for (const [gate, ending, slot] of [
+    [at(6800, 10667, 'condition'), at(7200, 2383, 'quit'), 'minimum'],
+    [at(6801, 5055, 'condition'), at(6803, 649, 'quit'), 'exact'],
+  ] as const) {
+    const f = gate.conditionFormula
+    check(ending.endingMeta && f?.kind === 'orbs' && slot in f, 'Invalid held-orb gate at ' + gate.id)
+    const value = 'minimum' in f ? f.minimum : 'exact' in f ? f.exact : undefined
+    check(value !== undefined, 'Missing held-orb count at ' + gate.id)
+    counts.set(ending.endingMeta.safeTagId, { [slot]: value })
+  }
   // Each top-level checklist awards one point per satisfied clause. The
   // last choice precedes the threshold check, so include its point first.
   for (const { sectionId, node } of nodes.values()) {
@@ -388,7 +425,7 @@ export function compileRouteGuidance(...args: Parameters<typeof guidanceContext>
       request.id,
     )
     const labels = { score: 'event.Impression.label', minimum: formula.minimum }
-    counts.set(node.textId, { slot: 'minimum', value: formula.minimum })
+    counts.set(node.textId, { minimum: formula.minimum })
     note(start, {
       kind: 'caution',
       key: 'affection',
@@ -440,7 +477,7 @@ export function compileRouteGuidance(...args: Parameters<typeof guidanceContext>
       const gated = next === clear
       const effect = gated ? one(related(formulaBranches(section, clear.id).yes.id), clear.id) : next
       check(effect.kind === 'option' && !counts.has(effect.textId), 'Invalid combo bonus at ' + effect.id)
-      counts.set(effect.textId, { slot: 'bonus', value: bonus })
+      counts.set(effect.textId, { bonus })
       check(group.length === 1 || (!gated && group.length === 2), 'Unexpected combo alternatives at ' + effect.id)
       rows.push({
         kind: 'checklist',

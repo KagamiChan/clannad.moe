@@ -105,6 +105,7 @@ structure SelectRef where
   deriving FromJson, Repr, Inhabited
 
 structure Comment where
+  summaryId : Option String := none
   selectRefs : Option (Array SelectRef) := none
   events : Option (Array Bool) := none
   optionGroups : Option (Array OptionGroup) := none
@@ -288,7 +289,14 @@ instance : FromJson RouteGuidance where
     | "conditionalEntry" => return .conditionalEntry (← j.getObjValAs? Ref "via")
     | k => throw s!"unknown routeGuidance kind {k}"
 
+structure EndingMeta where
+  safeTagId : String
+  deriving FromJson, Repr, Inhabited
+
 structure Node where
+  endingMeta : Option EndingMeta := none
+  asideNoteIds : Array String := #[]
+  asideRefs : Option (Array SelectRef) := none
   persistentGuard : Option RuleKind := none
   conditionMatch : Option ConditionMatch := none
   visibility : Option Visibility := none

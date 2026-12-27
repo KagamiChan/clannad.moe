@@ -52,7 +52,7 @@
     "node.apr15_0310.text": "Do nothing",
     "node.apr15_0320.text": "Illusionary World (1)",
     "node.apr15_0320.comment.title": "Illusionary World",
-    "node.apr15_0320.comment.summary": "The Illusionary World ties into Nagisa’s story. Its 12 chapters have no choices.\n• School Life has up to 10 chapters. Only {0} shows all 10.\n• The final two in AFTER STORY reveal their meaning.",
+    "node.apr15_0320.comment.summary": "The Illusionary World ties into Nagisa’s story. Its {total} chapters have no choices.\n• School Life has up to {school} chapters. Only {0} shows all {school}.\n• The final {after} chapters in AFTER STORY reveal their meaning.",
     "node.apr15_0320.comment.caution": "",
     "node.apr15_0320.comment.eventNote": "",
     "node.apr15_0330.text": "April 16",

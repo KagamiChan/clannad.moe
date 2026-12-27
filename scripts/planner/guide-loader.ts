@@ -800,11 +800,13 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
           check(!Object.hasOwn(values, node.textId), 'duplicate choiceRef text at ' + node.id)
           continue
         }
-        const count = counts.get(node.textId)
-        if (count) {
-          const slot = '{' + count.slot + '}'
-          check(values[node.textId]?.includes(slot), 'Missing ' + slot + ' in ' + lang + ' ' + node.textId)
-          values[node.textId] = values[node.textId].replaceAll(slot, String(count.value))
+        for (const id of [node.textId, node.comment?.summaryId, meta?.safeTagId]) {
+          if (!id) continue
+          for (const [key, value] of Object.entries(counts.get(id) ?? {})) {
+            const slot = '{' + key + '}'
+            check(values[id]?.includes(slot), 'Missing ' + slot + ' in ' + lang + ' ' + id)
+            values[id] = values[id].replaceAll(slot, String(value))
+          }
         }
         const text = values[node.textId]
         check(text?.trim(), 'missing or blank ' + lang + ' textId ' + node.textId)

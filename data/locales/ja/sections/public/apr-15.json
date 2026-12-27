@@ -52,7 +52,7 @@
     "node.apr15_0310.text": "放っておく",
     "node.apr15_0320.text": "幻想世界（1）",
     "node.apr15_0320.comment.title": "幻想世界",
-    "node.apr15_0320.comment.summary": "幻想世界は渚の物語と深く関わる全12話。選択肢はない。\n• 学園編は最大10話。すべて見られるのは{0}だけ。\n• AFTER STORYの残り2話でその意味が明らかになる。",
+    "node.apr15_0320.comment.summary": "幻想世界は渚の物語と深く関わる全{total}話。選択肢はない。\n• 学園編は最大{school}話。すべて見られるのは{0}だけ。\n• AFTER STORYの残り{after}話でその意味が明らかになる。",
     "node.apr15_0320.comment.caution": "",
     "node.apr15_0320.comment.eventNote": "",
     "node.apr15_0330.text": "4月16日",
