@@ -251,6 +251,13 @@ private def guideReloadTest : IO Unit := IO.FS.withTempDir fun dir => do
   IO.FS.writeFile (dir / "manifest.json") swapped.compress
   if (← (loadGuide dir).toBaseIO).isOk then
     throw (IO.userError "guide loader accepted reordered event marks")
+  -- Restore valid manifest and verify manual orb endings are rejected.
+  IO.FS.writeFile (dir / "manifest.json") manifest.compress
+  let orbBindings := json% {clears: [{flag: 3, kind: "orb", endings: ["tomoyo_0950"]}], targets: [], events: [],
+    school: {requires: 0, overwriteAnswer: true, records: []}}
+  IO.FS.writeFile (dir / "save-bindings.json") orbBindings.compress
+  if (← (loadGuide dir).toBaseIO).isOk then
+    throw (IO.userError "guide loader accepted manual endings on an orb clear")
 
 /-- Short school prologue with two distinguishable histories, followed by
 the actual save decision, promotion, interrupt and restore instructions. -/

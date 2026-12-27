@@ -3,7 +3,7 @@ import { projectEndingSummaries } from '@clannad/core/ending-projection'
 import { resolveConditionBasis } from '@clannad/core/condition-formula'
 import { flagBit, forward, initialState, type State, type Value } from '@clannad/core/planner-transition'
 import { createPathPlanner, matchesSavePrefix } from '@clannad/core/path-planner'
-import { liveQuestions, loadGuide } from './guide-loader.ts'
+import { liveQuestions, loadGuide, type SaveBindings } from './guide-loader.ts'
 import { achievementKey, countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from '@clannad/core/progress-keys'
 import type { ChoiceRef, ConditionFormula } from '@clannad/core/types'
 import type {
@@ -27,19 +27,41 @@ function clear(flag: number, matches = true): PersistentGate {
   return { kind: 'clear', flag, matches }
 }
 
+// Only an unconditional first-clear award can stand in for a Good Ending.
+// A separate ending clear takes precedence over an accompanying orb.
+export function deriveClearEndings(summaries: PlannerData['endingSummaries'], saves: SaveBindings) {
+  const endings = new Map<number, string[]>()
+  const explicit = new Set<string>()
+  for (const c of saves.clears) {
+    if (c.kind !== 'clear') continue
+    endings.set(c.flag, c.endings)
+    for (const id of c.endings) explicit.add(id)
+  }
+  for (const summary of summaries) {
+    if (summary.endingKind !== 'good' || explicit.has(summary.id)) continue
+    const awards = summary.awards.filter((a) => a.firstClearOnly)
+    if (!awards.length) continue
+    const flag = awards[0].flag
+    if (awards.length !== 1 || endings.has(flag)) throw Error('Ambiguous orb ending ' + summary.id)
+    endings.set(flag, [summary.id])
+  }
+  return endings
+}
+
 export function deriveCompletionKeys(
-  graph: Pick<PlannerGraph, 'targets'>,
+  graph: Pick<PlannerData, 'targets' | 'endingSummaries'>,
   guide = loadGuide(),
 ): PlannerData['completionKeys'] {
+  const endings = deriveClearEndings(graph.endingSummaries, guide.saves)
   const completionKeys: PlannerData['completionKeys'] = {}
   for (const target of graph.targets) {
     completionKeys[target.id] = [target.eventKey ?? target.id]
     if (target.kind === 'event') continue
     const flags = new Set<number>()
     if (target.flag !== undefined) flags.add(target.flag)
-    for (const c of guide.saves.clears) {
+    for (const [flag, ids] of endings) {
       // A shared clear cannot identify which ending was played.
-      if ('endings' in c && c.endings?.length === 1 && c.endings[0] === target.id) flags.add(c.flag)
+      if (ids.length === 1 && ids[0] === target.id) flags.add(flag)
     }
     if (flags.size) completionKeys[target.id] = [...flags].map(plannerClearKey)
   }

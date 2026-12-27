@@ -264,7 +264,7 @@ const saveSchema = z.strictObject({
         replay: z.literal(true).optional(),
         endings: z.array(id).min(1),
       }),
-      z.strictObject({ ...clear, kind: z.literal('orb'), endings: z.array(id).min(1).optional() }),
+      z.strictObject({ ...clear, kind: z.literal('orb') }),
       z.strictObject({
         flag,
         kind: z.literal('counter'),
@@ -571,11 +571,11 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
         ? c.kind === 'spend'
         : role === 'replay'
           ? c.kind === 'clear' && c.replay
-          : 'endings' in c && (c.endings?.length ?? 0) > 1,
+          : c.kind === 'clear' && c.endings.length > 1,
     )
     check(matches.length === 1, 'Expected one ' + role + ' binding')
   }
-  const endingIds = saves.clears.flatMap((c) => ('endings' in c ? (c.endings ?? []) : []))
+  const endingIds = saves.clears.flatMap((c) => (c.kind === 'clear' ? c.endings : []))
   check(new Set(endingIds).size === endingIds.length, 'Duplicate ending flag')
   for (const c of saves.clears) {
     if (c.kind === 'spend') {
@@ -591,8 +591,8 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
         'Missing award ' + c.flag,
       )
     if (c.kind === 'counter') check(owners.has(c.guard), 'Missing counter guard')
-    if ('endings' in c)
-      for (const end of c.endings ?? []) check(nodeIndex.get(end)?.node.kind === 'quit', 'Invalid ending flag ' + end)
+    if (c.kind === 'clear')
+      for (const end of c.endings) check(nodeIndex.get(end)?.node.kind === 'quit', 'Invalid ending flag ' + end)
   }
   const options = new Set(menuTable.bindings.flatMap((m) => (m.role === 'live-choice' ? m.choiceNodes : [])))
   const independent = new Set(achievements.flatMap((a) => (a.kind === 'target' && a.independent ? [a.targetId] : [])))

@@ -113,6 +113,7 @@ structure Export where
   school : Guide.SchoolSave
   transfers : Transfers
   endings : Array (String × Nat)
+  completionKeys : Option (RBMap String (Array String) compare) := none
   resumes : Array Resume
   replayClear : Nat
   endingSummaries : Array EndingSummary
@@ -1246,6 +1247,7 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
         repeats := repeats.push flag
     if s.repeatOnlyFlag != (if repeats.size == 1 then repeats[0]? else none) then
       errs := errs.push s!"incorrect repeat-only flag for {s.id}"
+    let mut firstClears := #[]
     let mut awardIds : Std.HashSet String := {}
     for a in s.awards do
       if awardIds.contains a.cardId then errs := errs.push s!"duplicate award {a.cardId}"
@@ -1305,6 +1307,7 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
           let isUnconditionalAward := paths.every
             (fun pn => pn.id == a.cardId || (pn.gates.getD #[]).any isRepeatBypass)
             (fun ed => (ed.gates.getD #[]).any isRepeatBypass)
+          if isUnconditionalAward then firstClears := firstClears.push a.flag
           if a.conditional == some true then
             if isUnconditionalAward then
               errs := errs.push s!"award {a.cardId} is unconditional and should not be marked conditional"
@@ -1331,6 +1334,19 @@ private def evalEndingSummaries (book : Array Guide.Section) (g : Export) (nodes
     if let some flag := endings[s.id]? then
       unless s.awards.any (fun a => a.cardId == s.id && a.flag == flag && a.orbs == 0) do
         errs := errs.push s!"missing ending clear award for flag {flag}"
+    -- Use the independently checked path cut, not the exported firstClearOnly bit.
+    -- Explicit clears take precedence. Shared clears cannot identify one ending.
+    if expKind != "wish" then
+      let mut key := s.id
+      if let some flag := endings[s.id]? then
+        if endingsByFlag[flag]? == some #[s.id] then key := s!"clear:{flag}"
+      else if expKind == "good" then
+        match firstClears with
+        | #[] => pure ()
+        | #[flag] => key := s!"clear:{flag}"
+        | _ => errs := errs.push s!"ambiguous first-clear awards for {s.id}"
+      if g.completionKeys.bind (·.find? s.id) != some #[key] then
+        errs := errs.push s!"incorrect ending completion key for {s.id}, expected {key}"
     if expKind == "wish" then
       unless s.awards.any (fun a => a.cardId == s.id && a.spend == some true) do
         errs := errs.push s!"missing wish spend award on {s.id}"

@@ -1,16 +1,9 @@
 import { achievementKey } from '@clannad/core/progress-keys'
 import { catalogFor } from './catalog.ts'
 import catalog from '../../../data/steam-achievements.json' with { type: 'json' }
+import endingFlags from './generated/ending-flags.json' with { type: 'json' }
 import type { Lang } from '@clannad/core/language'
-import {
-  countOrbs,
-  endingFlags,
-  eventKeys,
-  FUKO_ENDINGS,
-  orbKeys,
-  plannerClearKey,
-  toggleProgressMark,
-} from '@clannad/core/save'
+import { countOrbs, eventKeys, FUKO_ENDINGS, orbKeys, plannerClearKey, toggleProgressMark } from '@clannad/core/save'
 
 type SteamAchievementId = `ACH_${string}`
 export type SteamAchievement = {
@@ -35,7 +28,7 @@ const steamAchievementDescription = (a: SteamAchievement, lang: Lang) => catalog
 
 export function achievementTargetKey(a: SteamAchievement & { kind: 'target' }) {
   if (a.independent) return achievementKey(a.id)
-  const flag = endingFlags.get(a.targetId)
+  const flag = (endingFlags as Record<string, number>)[a.targetId]
   return flag ? plannerClearKey(flag) : (eventKeys.get(a.targetId) ?? a.targetId)
 }
 

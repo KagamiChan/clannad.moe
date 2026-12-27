@@ -7,7 +7,8 @@ import { deriveCompletionKeys, generateGraph } from '../planner/generate-planner
 import { createPathPlanner } from '@clannad/core/path-planner'
 import type { PlannerData } from '@clannad/core/planner-types'
 import { plannerClearKey } from '@clannad/core/save'
-import type { guide } from './guide-fixture.ts'
+import { data } from './planner-snapshot.ts'
+import { guide } from './guide-fixture.ts'
 
 test('completion follows checked replay guards and isolates shared endings', () => {
   const changed = loadGuide((file) => {
@@ -42,4 +43,21 @@ test('completion follows checked replay guards and isolates shared endings', () 
   assert.ok(!isCompleted(replay, [plannerClearKey(43)]))
   assert.ok(!isCompleted(target('fuuko_1860'), [plannerClearKey(2), 'fuuko_1870']))
   assert.ok(isCompleted(target('fuuko_1870'), ['fuuko_1870']))
+})
+
+test('orb completion follows the unconditional award, preserving separate ending flags', () => {
+  const summaries = structuredClone(data.endingSummaries)
+  const tomoyo = summaries.find((s) => s.id === 'tomoyo_0950')!
+  const first = tomoyo.awards.find((a) => a.flag === 3)!
+  const optional = tomoyo.awards.find((a) => a.flag === 31)!
+  assert.deepEqual(data.completionKeys[tomoyo.id], ['clear:3'])
+  delete first.firstClearOnly
+  first.conditional = true
+  const keys = () => deriveCompletionKeys({ targets: data.targets, endingSummaries: summaries }, guide)
+  assert.deepEqual(keys()[tomoyo.id], [tomoyo.id])
+  delete optional.conditional
+  optional.firstClearOnly = true
+  assert.deepEqual(keys()[tomoyo.id], ['clear:31'])
+  assert.deepEqual(data.completionKeys.yukine_0620, ['clear:6'])
+  assert.deepEqual(data.completionKeys.after_story_1860, ['after_story_1860'])
 })

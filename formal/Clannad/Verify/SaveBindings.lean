@@ -1037,6 +1037,17 @@ def saveBindingsFindings (p : Program) (c : Catalog) (saveData : Guide.SaveData)
   -- Check the complete declarations before indexing witnesses. A
   -- certificate failure must survive even if a matching trace exists.
   let mut errors := #[]
+  -- Conservation alone cannot detect a permutation of the same set of flags.
+  -- Check the source of each orb against its own VM guard, write and card.
+  let awards := c.chapters.toList.flatMap fun (_,ch) =>
+    (ch.clearAwards.getD #[]).toList.map (ch,·)
+  for cl in saveData.bindings.clears do
+    unless cl.kind == .orb do continue
+    let sources := awards.filter (fun (_,a) => a.flag == cl.flag)
+    unless cl.endings.isNone && !sources.isEmpty &&
+        sources.all (fun (ch,a) => (clearAwardBindings p c ch a).isOk) do
+      errors := errors.push (finding "saveClear" s!"orb/G{cl.flag}" "ERROR"
+        "expected a derived orb binding with a verified first-clear award" none)
   unless SaveProgress.checkOrbs p saveData.bindings.clears do
     errors := errors.push (finding "saveClear" "orb-conservation" "ERROR"
       "cannot certify the VM orb balance, source flags and wish dependencies" none)
