@@ -1348,22 +1348,25 @@ def summaryWitnesses (db : Corpus) (ps : Picks) (g : Export) (nodes : Nodes) :
         | .cards _ ids _ => ids.any (summaries.contains ·)
         | _ => false) do continue
     let mut frame : Frame := {}
-    let mut last : Std.HashMap String (Array String × ObservedLayers) := {}
+    let mut last : Std.HashMap String (Array String × Frame × ObservedLayers) := {}
     for row in rows do
       let after := Dispatch.replay nodes ps frame row
       match row with
       | .enter _ => last := {}
       | .cards ch ids _ =>
         let mut layers := []
-        if let some (prev,earlier) := last[ch]? then
+        if let some (prev,before,earlier) := last[ch]? then
           let mut layer := #[]
           for src in prev do
             let some n := nodes[src]? | continue
             for e in n.edges do
-              if ids.contains e.to && (destination nodes frame events e).isSome then
+              -- Match evalCardsRow: evaluate transition gates at the source
+              -- dispatch frame before any intervening award/spend write
+              -- (e.g. G32 := 1 at seen6429:413 before nagisa_1330 at :414).
+              if ids.contains e.to && (destination nodes before events e).isSome then
                 layer := layer.push (src,e)
           layers := if layer.isEmpty then [] else layer :: earlier
-        last := last.insert ch (ids,layers)
+        last := last.insert ch (ids,after,layers)
         for id in ids do
           let some s := summaries[id]? | continue
           let holds := fun (gt : EndingSummaryGate) =>

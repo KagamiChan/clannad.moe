@@ -39,14 +39,15 @@ private def summarySegmentTest : IO Unit := do
   let nodes := #[node "start" #[edge "live" #[clear]], node "live" #[edge "end" #[]], node "end" #[]]
   if (summaryWitnesses revisit {} graph (Std.HashMap.ofList (nodes.toList.map fun n => (n.id,n)))).contains "end" then
     throw (IO.userError "repeated card spliced ending evidence across a missing edge")
-  -- A global write before the next card updates the live frame. The
-  -- clear gate on live → end must see G43 = 1, not the stale G43 = 0.
-  let staleGlobal : Corpus := {observations := #[#[.enter [], card #["start"],
+  -- A transition's own award/spend write (like G32 := 1 at seen6429:413
+  -- before presentation card nagisa_1330:414) can run between source and
+  -- destination. Match evalCardsRow by evaluating gates at the source frame.
+  let awardBetween : Corpus := {observations := #[#[.enter [], card #["start"],
     card #["live"], .global 43 1, card #["end"]]]}
   let gNodes := #[node "start" #[edge "live" #[]],
     node "live" #[edge "end" #[clear]], node "end" #[]]
-  if (summaryWitnesses staleGlobal {} graph (Std.HashMap.ofList (gNodes.toList.map fun n => (n.id,n)))).contains "end" then
-    throw (IO.userError "global write between cards left ending-transition check using stale registers")
+  unless (summaryWitnesses awardBetween {} graph (Std.HashMap.ofList (gNodes.toList.map fun n => (n.id,n)))).contains "end" do
+    throw (IO.userError "award write between source and presentation card dropped ending evidence")
 
 /-- Two reverse paths meet at one node with different active requirements.
 The last predecessor is visited first, but only the other one can be met. -/
