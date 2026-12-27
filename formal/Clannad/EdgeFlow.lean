@@ -1,6 +1,7 @@
 import Clannad.GlobalInvariants
 import Clannad.EndingFlow
 import Clannad.EdgeDisplay
+import Clannad.FlagBits
 
 namespace Clannad.EdgeFlow
 
@@ -604,7 +605,7 @@ private def needed (c : Cursor) (k : Slot) :=
   if c == ⟨1517,74⟩ then [136,145,146].contains k.index else k.index != 1089
 
 -- Keep route selectors across long intervals even after widening.
-private def selector (k : Slot) := [9,11,213,410,610,636,838,839].contains k.index
+private def selector (k : Slot) := [9,11,213,410,610,636,838,839,125,19,20,307,313,314,321,512,513,837,128,215].contains k.index
 
 private def wideStore (vs : Store) := vs.filter (selector ·.1)
 
@@ -800,19 +801,19 @@ theorem stackPrefix_sound {cs c xs} (h : StackOK cs (some c) xs) (n : Nat) :
 
 /-- A shared submenu can return through another shared helper. Enumerate
 two frames at projected sources, leaving the deeper suffix arbitrary. -/
-private def rootsAt {p idx} (cs : Returns p) (tab : Index p idx) (c : Cursor) : List Point :=
+private def rootsAt {p idx} (cs : Returns p) (tab : Index p idx) (c : Cursor) (seed : Store) : List Point :=
   let callers := if (tab.get? c).isSome then stacks cs.val 2 c.scene else [[]]
-  callers.map fun stack => ({pc := c,stack},none,[])
+  callers.map fun stack => ({pc := c,stack},none,seed)
 
-private def check (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx) (cone : Cone p cs idx) (x : String) (c : Cursor) (ds : List String) (fs : Table) :=
-  (rootsAt cs tab c).all (closed p cs idx tab ds fs (some x)) &&
+private def check (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx) (cone : Cone p cs idx) (x : String) (c : Cursor) (seed : Store) (ds : List String) (fs : Table) :=
+  (rootsAt cs tab c seed).all (closed p cs idx tab ds fs (some x)) &&
     fs.toList.all fun z => !cone.val z.1.pc || closed p cs idx tab ds fs none z
 
 /-- Compute a candidate frontier independently of the declared successors.
 Refuse to certify a partial traversal, including on exhaustion. -/
-private def candidate (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx) (cone : Cone p cs idx) (x : String) (c : Cursor) :
+private def candidate (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx) (cone : Cone p cs idx) (x : String) (c : Cursor) (seed : Store) :
     Option (List String × Table) := do
-  let batches ← (rootsAt cs tab c).mapM (scan p cs idx tab (some x))
+  let batches ← (rootsAt cs tab c seed).mapM (scan p cs idx tab (some x))
   let ids := batches.flatMap Prod.fst
   let starts := batches.flatMap Prod.snd
   let limit := if !(EdgeDisplay.extra c).isEmpty then 3800 else 500
@@ -835,10 +836,13 @@ private def candidate (p : Program) (cs : Returns p) (idx : CardIndex) (tab : In
   return (ds.eraseDups,fs)
 
 /-- This is an upper bound, not evidence that each destination is reachable. -/
-def frontier (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx) (cone : Cone p cs idx) (x : String) (c : Cursor) : Option (List String × Bool) := do
-  let (ds,fs) ← candidate p cs idx tab cone x c
-  guard (check p cs idx tab cone x c ds fs)
+def seeded (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx) (cone : Cone p cs idx) (x : String) (c : Cursor) (seed : Store) : Option (List String × Bool) := do
+  let (ds,fs) ← candidate p cs idx tab cone x c seed
+  guard (check p cs idx tab cone x c seed ds fs)
   return (ds,fs.isEmpty)
+
+def frontier (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx)
+    (cone : Cone p cs idx) (x : String) (c : Cursor) := seeded p cs idx tab cone x c []
 
 private theorem step_closed {p cs idx tab ds fs src z} {s t : State} {a : Action}
     (caller : src.isSome → (tab.get? z.1.pc).isSome → z.1.stack = s.stack.take 2)
@@ -943,31 +947,31 @@ private theorem next_closed {p cs idx tab ds fs} {cone : Cone p cs idx} {s t : S
 /-- Every same-run direct observation at this physical source is in the
 computed frontier. A restored school session is required only for a
 source actually projected using the archive. -/
-theorem frontier_sound {p cs idx tab cone x c ds immediate} {s t : State} {m : Choices} {acts : List Action} {y : String}
-    (ok : frontier p cs idx tab cone x c = some (ds,immediate)) (pos : s.cursor = some c)
+theorem seeded_sound {seed p cs idx tab cone x c ds immediate} {s t : State} {m : Choices} {acts : List Action} {y : String}
+    (agr : Agree seed s.regs) (ok : seeded p cs idx tab cone x c seed = some (ds,immediate)) (pos : s.cursor = some c)
     {initial : State} (empty : initial.stack = []) (reach : Reachable p initial s)
     (valid : Admitted tab s m)
     (saved : (tab.get? c).isSome → EdgeDisplay.requiresSave idx c → EdgeDisplay.Restored p s m)
     (run : Epoch.sameRun.permits acts)
     (hit : mappedSegment p idx x y s m acts = some t) : y ∈ ds := by
-  simp only [frontier,Option.bind_eq_bind,Option.bind_eq_some,Prod.exists,replay_guard,
+  simp only [seeded,Option.bind_eq_bind,Option.bind_eq_some,Prod.exists,replay_guard,
     Option.pure_def,Option.some.injEq] at ok
   obtain ⟨ys,fs,_,_,cert,eq⟩ := ok
   cases eq
   simp only [check,Bool.and_eq_true,List.all_eq_true,Std.HashSet.mem_toList] at cert
   have stack := reach.invariant (P := fun u => StackOK cs.val u.cursor u.stack)
     (fun _ _ => stack_step cs) (by change StackOK cs.val initial.cursor initial.stack; rw [empty]; cases initial.cursor <;> trivial)
-  have start : ∃ z ∈ rootsAt cs tab c, Point.matchesState z s ∧
+  have start : ∃ z ∈ rootsAt cs tab c seed, Point.matchesState z s ∧
       ((tab.get? z.1.pc).isSome → z.1.stack = s.stack.take 2) := by
     by_cases h : (tab.get? c).isSome
     · change StackOK cs.val s.cursor s.stack at stack
       rw [pos] at stack
-      refine ⟨({pc := c,stack := s.stack.take 2},none,[]),?_,?_⟩
+      refine ⟨({pc := c,stack := s.stack.take 2},none,seed),?_,?_⟩
       · simp only [rootsAt,h,if_true]
         exact List.mem_map.mpr ⟨_,stackPrefix_sound stack 2,rfl⟩
       · exact ⟨⟨⟨pos,⟨s.stack.drop 2,(List.take_append_drop 2 s.stack).symm⟩,by simp⟩,
-          by simp [Holds],by simp [Agree]⟩,fun _ => rfl⟩
-    exact ⟨({pc := c},none,[]),by simp [rootsAt,h],by simp [Point.matchesState,Frame.models,pos,h,Holds,Agree]⟩
+          by simp [Holds],agr⟩,fun _ => rfl⟩
+    exact ⟨({pc := c},none,seed),by simp [rootsAt,h],by simp [Point.matchesState,Frame.models,pos,h,Holds,agr]⟩
   obtain ⟨z,hz,root,top⟩ := start
   have savedRoot : (tab.get? z.1.pc).isSome → EdgeDisplay.requiresSave idx z.1.pc → EdgeDisplay.Restored p s m := by
     rwa [Option.some.inj (root.1.1.symm.trans pos)]
@@ -996,6 +1000,18 @@ theorem frontier_sound {p cs idx tab cone x c ds immediate} {s t : State} {m : C
           (Option.isSome_iff_ne_none.mpr (active sub tail))
       exact next_closed (cone := cone) cert.2 morePre (pass.2 last (active sub tail)) (stack_step cs ⟨a,step⟩ stack) sub tail
 
+/-- Every same-run direct observation at this physical source is in the
+computed frontier. A restored school session is required only for a
+source actually projected using the archive. -/
+theorem frontier_sound {p cs idx tab cone x c ds immediate} {s t : State} {m : Choices} {acts : List Action} {y : String}
+    (ok : frontier p cs idx tab cone x c = some (ds,immediate)) (pos : s.cursor = some c)
+    {initial : State} (empty : initial.stack = []) (reach : Reachable p initial s)
+    (valid : Admitted tab s m)
+    (saved : (tab.get? c).isSome → EdgeDisplay.requiresSave idx c → EdgeDisplay.Restored p s m)
+    (run : Epoch.sameRun.permits acts)
+    (hit : mappedSegment p idx x y s m acts = some t) : y ∈ ds := by
+  exact seeded_sound (seed := []) (by simp [Agree]) ok pos empty reach valid saved run hit
+
 /-- Every physical binding must close, including bindings which contribute
 no successors because execution ends before the next chapter observation. -/
 def covered (cuts : List (List String × Bool)) (declared : String → Bool) :=
@@ -1020,5 +1036,255 @@ theorem covered_sound {p cs idx tab cone x roots cuts declared} {s t : State} {m
     rcases List.mem_cons.mp mem with rfl | later
     · exact List.all_eq_true.mp here _ (frontier_sound cut pos empty reach valid saved run hit)
     · exact ih more others later
+
+namespace Progress
+
+-- A protected interval starts just after its guard or write. A call made
+-- after the orb grant may return inside the interval, so protect its return
+-- address as well. The wish intervals instead contain no calls at all.
+private def wish (c : Cursor) :=
+  (c.scene == 6429 && 117 < c.pc && c.pc ≤ 144) ||
+  (c.scene == 6729 && 80 < c.pc && c.pc ≤ 107)
+
+private def gain (c : Cursor) := c.scene == 5430 && 2495 < c.pc && c.pc ≤ 2670
+
+private def guardExpr : Expr :=
+  .bin .and (.bin .eq (.read ⟨.g,2⟩) (.lit 1)) (.bin .eq (.read ⟨.g,32⟩) (.lit 0))
+
+private def zero (i : Nat) : Expr := .bin .eq (.read ⟨.g,i⟩) (.lit 0)
+
+private def clean (c : Cursor) (k : Slot) :=
+  k != ⟨.g,30⟩ && (k != ⟨.g,6⟩ || gain c) &&
+    (!wish c || (k != ⟨.g,2⟩ && k != ⟨.g,32⟩))
+
+private def safe (c : Cursor) (op : Op) :=
+  let d := {c with pc := c.pc+1}
+  let normal := (!wish d || wish c) && (!gain d || gain c)
+  let dest := fun (t : Cursor) => !wish t && (!gain t || gain c)
+  match op with
+  | .test e j =>
+    (!wish d || wish c || e == guardExpr) && (!gain d || gain c) &&
+    !wish {c with pc := j} && (!gain {c with pc := j} || gain c || e == zero 6 || e == zero 30)
+  | .go j => dest {c with pc := j}
+  | .jump sc j => dest ⟨sc,j⟩
+  | .call sc j => dest ⟨sc,j⟩ && !wish d && (!gain d || gain c)
+  | .set k e => (k == (⟨.g,30⟩ : Slot) && e == Expr.lit 1 && !wish d) || (normal && clean c k)
+  | .menu k _ | .dialog k | .nameCheck k .. => normal && clean c k
+  | _ => normal
+
+private def atPC (sc pc : Nat) (i : Instr) := safe ⟨sc,pc⟩ i.op
+private def packed (sc base len : Nat) :=
+  (List.range len).all fun j => safe ⟨sc,base+j⟩ (.nar none)
+
+def audit (p : Program) :=
+  p.mode != ⟨.g,6⟩ && p.mode != ⟨.g,30⟩ &&
+  GlobalInvariants.checkProgramAt p atPC packed
+
+private def Light (r : Store) := r.read ⟨.g,30⟩ ≠ 0
+private def Clear (r : Store) := r.read ⟨.g,6⟩ ≠ 0 → Light r
+private def Site (c : Cursor) (r : Store) :=
+  (wish c → guardExpr.eval r ≠ 0) ∧ (gain c → Light r)
+private def Stack (xs : List Cursor) (r : Store) :=
+  ∀ d ∈ xs, (!wish d) = true ∧ (gain d → Light r)
+private def Inv (s : State) :=
+  Clear s.regs ∧ Stack s.stack s.regs ∧ ∀ c, s.cursor = some c → Site c s.regs
+
+private theorem preserve {p : Program} {s t : State} (ok : audit p) (step : Step p s t)
+    (h : Inv s) : Inv t := by
+  obtain ⟨⟨m6,m30⟩,code⟩ := Bool.and_eq_true_iff.mp ok |>.imp_left Bool.and_eq_true_iff.mp
+  obtain ⟨a,act⟩ := step
+  obtain ⟨clear,stk,atSite⟩ := h
+  have reset : Inv (title p s) := by
+    have a6 := Ne.symm (bne_iff_ne.mp m6)
+    have a30 := Ne.symm (bne_iff_ne.mp m30)
+    simp [Inv,Stack,title,Clear,Light,GlobalInvariants.titleUpdate_read_ne a6,
+      GlobalInvariants.titleUpdate_read_ne a30,Store.read_persistent]
+    exact clear
+  cases pos : s.cursor with
+  | none =>
+    cases a <;> simp [transition,pos,enterTitle] at act
+    obtain ⟨_,_,b⟩ := Option.bind_eq_some.mp act
+    obtain ⟨_,_,e⟩ := Option.bind_eq_some.mp b
+    cases e
+    simp [Inv,Clear,Light,Store.read_persistent,Stack,Site,wish,gain]
+    exact clear
+  | some c =>
+    cases f : p.fetch c <;> simp [transition,pos,f] at act
+    rename_i ins
+    have pass : safe c ins.op := GlobalInvariants.checkProgramAt_sound code (by
+      intro sc b n q valid lo hi line serial
+      have r := List.all_eq_true.mp valid (q-b) (List.mem_range.mpr (by omega))
+      rw [Nat.add_sub_of_le lo] at r
+      exact r) f
+    have here := atSite c pos
+    let d := {c with pc := c.pc+1}
+    have next (v : Cursor) (w : !wish v || wish c) (g : !gain v || gain c) :
+        Inv {s with cursor := some v} := by
+      simp only [Bool.or_eq_true,Bool.not_eq_true'] at w g
+      exact ⟨clear,stk,by rintro _ ⟨⟩; exact ⟨fun a => here.1 (w.resolve_left (by simp [a])),
+        fun a => here.2 (g.resolve_left (by simp [a]))⟩⟩
+    have write (k : Slot) (v : Int) (normal : (!wish d || wish c) && (!gain d || gain c))
+        (allowed : clean c k) : Inv {s with cursor := some d,regs := s.regs.write k v} := by
+      simp only [clean,Bool.and_eq_true,Bool.or_eq_true,Bool.not_eq_true',bne_iff_ne] at allowed
+      have same : Light (s.regs.write k v) ↔ Light s.regs := by simp [Light,Store.read_write,Ne.symm allowed.1.1]
+      refine ⟨?_,fun x m => ⟨(stk x m).1,fun g => same.mpr ((stk x m).2 g)⟩,?_⟩
+      · intro set
+        apply same.mpr
+        rcases allowed.1.2 with ne|hit
+        · exact clear (by simpa [Store.read_write,Ne.symm ne] using set)
+        · exact here.2 hit
+      · rintro _ ⟨⟩
+        have atD := (next d (Bool.and_eq_true_iff.mp normal).1 (Bool.and_eq_true_iff.mp normal).2).2.2 d rfl
+        refine ⟨fun hd => ?_,fun g => same.mpr (atD.2 g)⟩
+        have w := (Bool.or_eq_true_iff.mp (Bool.and_eq_true_iff.mp normal).1).resolve_left (by simp [hd])
+        have pair := allowed.2.resolve_left (by simp [w])
+        simpa [guardExpr,Expr.eval,Store.read_write,Ne.symm pair.1,Ne.symm pair.2] using atD.1 hd
+    revert pass
+    apply execute_cases (motive := fun o _ u => safe c o → Inv u) act
+    all_goals intros; try exact reset
+    all_goals try rename_i a; exact write _ _ (Bool.and_eq_true_iff.mp a).1 (Bool.and_eq_true_iff.mp a).2
+    all_goals try rename_i a; exact next _ (Bool.and_eq_true_iff.mp a).1 (Bool.and_eq_true_iff.mp a).2
+    case set =>
+      rename_i k e ok
+      rcases Bool.or_eq_true_iff.mp ok with grant|ordinary
+      · simp at grant
+        obtain ⟨⟨rfl,rfl⟩,off⟩ := grant
+        have light : Light (s.regs.write ⟨.g,30⟩ 1) := by simp [Light,Store.read_write]
+        exact ⟨fun _ => light,fun x m => ⟨(stk x m).1,fun _ => light⟩,by
+          rintro _ ⟨⟩; exact ⟨by simp [off],fun _ => light⟩⟩
+      · exact write _ _ (Bool.and_eq_true_iff.mp ordinary).1 (Bool.and_eq_true_iff.mp ordinary).2
+    case ret =>
+      cases eq : s.stack with
+      | nil => exact reset
+      | cons x xs =>
+        rw [eq] at stk
+        have head := stk x (.head _)
+        exact ⟨clear,fun y m => stk y (.tail _ m),by
+          rintro _ ⟨⟩; exact ⟨fun w => by simp [w] at head,head.2⟩⟩
+    case call =>
+      rename_i sc j ok
+      obtain ⟨⟨⟨dest,g⟩,back⟩,ret⟩ := (by simpa only [safe,Bool.and_eq_true] using ok :
+        (((!wish ⟨sc,j⟩) = true ∧ (!gain ⟨sc,j⟩ || gain c) = true) ∧ (!wish d) = true) ∧
+          (!gain d || gain c) = true)
+      refine ⟨clear,?_,(next ⟨sc,j⟩ (by simp [dest]) g).2.2⟩
+      intro x m
+      rcases List.mem_cons.mp m with rfl|m
+      · exact ⟨back,(next d (by simp [back]) ret).2.2 d rfl |>.2⟩
+      · exact stk x m
+    case test =>
+      rename_i e pc pass
+      simp only [safe,Bool.and_eq_true,Bool.or_eq_true,Bool.not_eq_true',beq_iff_eq] at pass
+      obtain ⟨⟨⟨w,g⟩,off⟩,jump⟩ := pass
+      split
+      · rename_i hit
+        refine ⟨clear,stk,?_⟩
+        rintro _ ⟨⟩
+        refine ⟨fun live => ?_,fun live => here.2 (g.resolve_left (by simp [live]))⟩
+        rcases w with (no|inside)|rfl
+        · simp [live] at no
+        · exact here.1 inside
+        · simpa using hit
+      · rename_i miss
+        refine ⟨clear,stk,?_⟩
+        rintro _ ⟨⟩
+        refine ⟨by simp [off],fun live => ?_⟩
+        rcases jump with ((no|inside)|rfl)|rfl
+        · simp [live] at no
+        · exact here.2 inside
+        · apply clear; simpa [zero,Expr.eval,truth] using miss
+        · simpa [Light,zero,Expr.eval,truth] using miss
+    all_goals
+      rename_i pass
+      exact next _ (Bool.or_eq_true_iff.mpr (.inl (Bool.and_eq_true_iff.mp pass).1))
+        (Bool.and_eq_true_iff.mp pass).2
+
+private def watch (k : Slot) := k.bank == .g && [13,30,40].contains k.index
+
+private def binary (i : Nat) : List Store := [[(⟨.g,i⟩,0)],[(⟨.g,i⟩,1)]]
+
+def seeds : Cursor → List Store
+  | ⟨6429,144⟩ | ⟨6729,107⟩ => [[(⟨.g,2⟩,1),(⟨.g,32⟩,0)]]
+  | ⟨6502,281⟩ => binary 40
+  | ⟨2511,668⟩ => binary 13
+  | ⟨5430,2489⟩ => [[(⟨.g,6⟩,0)],[(⟨.g,30⟩,1)]]
+  | _ => []
+
+private theorem single {r : Store} {k : Slot} {n : Int} (h : r.read k = n) :
+    Agree [(k,n)] r := by
+  intro j v m
+  simp [List.lookup_cons] at m
+  split at m <;> simp_all
+
+/-- The two wish sites retain the dominating conjunction. The Yukine
+clear implies the prior grant even across title returns. Never infer a
+binary persistent value from an arbitrary imported store. -/
+theorem seeds_sound {p : Program} {s : State} {names : NameMode} {c : Cursor}
+    (ok : audit p && FlagBits.audit watch p) (reach : Reachable p {names} s)
+    (pos : s.cursor = some c) (applies : seeds c ≠ []) :
+    ∃ r ∈ seeds c, Agree r s.regs := by
+  obtain ⟨check,bits⟩ := Bool.and_eq_true_iff.mp ok
+  have inv := reach.invariant (P := Inv) (fun _ _ => preserve check)
+    (by simp [Inv,Clear,Stack,Store.read])
+  have light := FlagBits.binary bits reach
+  have bit (i : Nat) (hi : watch ⟨.g,i⟩) : ∃ r ∈ binary i, Agree r s.regs := by
+    rcases light _ hi with h|h
+    · exact ⟨_,.head _,single h⟩
+    · exact ⟨_,.tail _ (.head _),single h⟩
+  have spend (inside : wish c) :
+      Agree [(⟨.g,2⟩,1),(⟨.g,32⟩,0)] s.regs := by
+    have h := (inv.2.2 c pos).1 inside
+    simp [guardExpr,Expr.eval,truth] at h
+    intro k v m
+    simp only [List.lookup_cons] at m
+    split at m
+    · simp_all
+    · exact single h.2 k v m
+  unfold seeds at applies ⊢
+  split at applies <;> simp_all only
+  · exact ⟨_,.head _,spend rfl⟩
+  · exact ⟨_,.head _,spend rfl⟩
+  · exact bit 40 rfl
+  · exact bit 13 rfl
+  · by_cases h : s.regs.read ⟨.g,6⟩ = 0
+    · exact ⟨_,.head _,single h⟩
+    · exact ⟨_,.tail _ (.head _),single ((light ⟨.g,30⟩ rfl).resolve_left (inv.1 h))⟩
+  · contradiction
+
+end Progress
+
+/-- Recheck every possible seed. The default certificate remains available
+to callers starting in an arbitrary store. -/
+def fresh (p : Program) (cs : Returns p) (idx : CardIndex) (tab : Index p idx)
+    (cone : Cone p cs idx) (x : String) (c : Cursor) : Option (List String × Bool) := do
+  let seeds := Progress.seeds c
+  guard (!seeds.isEmpty && Progress.audit p && FlagBits.audit Progress.watch p)
+  let cuts ← seeds.mapM (seeded p cs idx tab cone x c)
+  return (cuts.flatMap Prod.fst,cuts.all Prod.snd)
+
+theorem fresh_sound {p cs idx tab cone x c ds immediate} {s t : State} {m : Choices}
+    {names : NameMode} {acts : List Action} {y : String}
+    (ok : fresh p cs idx tab cone x c = some (ds,immediate)) (pos : s.cursor = some c)
+    (reach : Reachable p {names} s) (valid : Admitted tab s m)
+    (saved : (tab.get? c).isSome → EdgeDisplay.requiresSave idx c → EdgeDisplay.Restored p s m)
+    (run : Epoch.sameRun.permits acts)
+    (hit : mappedSegment p idx x y s m acts = some t) : y ∈ ds := by
+  simp only [fresh,Option.bind_eq_bind,Option.bind_eq_some,replay_guard,Bool.and_eq_true,
+    Option.pure_def,Option.some.injEq,Prod.mk.injEq] at ok
+  obtain ⟨_,⟨⟨live,check⟩,bits⟩,cuts,all,rfl,_⟩ := ok
+  obtain ⟨r,mem,agr⟩ := Progress.seeds_sound (Bool.and_eq_true_iff.mpr ⟨check,bits⟩) reach pos
+    (by simpa using live)
+  have aux {l : List Store} {rs} (h : l.mapM (seeded p cs idx tab cone x c) = some rs)
+      (m : r ∈ l) : y ∈ rs.flatMap Prod.fst := by
+    induction l generalizing rs with
+    | nil => contradiction
+    | cons a l ih =>
+      simp only [List.mapM_cons,Option.bind_eq_bind,Option.bind_eq_some,Option.pure_def,
+        Option.some.injEq] at h
+      obtain ⟨⟨d,b⟩,cut,rest,more,rfl⟩ := h
+      simp only [List.flatMap_cons,List.mem_append]
+      rcases List.mem_cons.mp m with rfl|later
+      · exact .inl (seeded_sound agr cut pos rfl reach valid saved run hit)
+      · exact .inr (ih more later)
+  exact aux all mem
 
 end Clannad.EdgeFlow

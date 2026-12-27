@@ -143,6 +143,29 @@ private def chapterChoices (p : Program) (c : Catalog) (ch : Guide.Section) (cor
       choices := choices.insert n.id (nodeChoiceEvidence p c ch lookup proved n)
   return choices
 
+private initialize traceHistory : Bool ← do
+  return (← IO.getEnv "CLANNAD_COVERAGE") == some "1"
+
+/-- Classify every declaration independently of the replay verdict. A
+successful replay with no static decision remains visible as replayOnly.
+The other unsupported IDs have no positive witness either. -/
+structure HistoryCoverage where
+  declared : Nat := 0
+  staticallyCertified : Nat := 0
+  replayOnly : Array String := #[]
+  unsupportedFallback : Array String := #[]
+  refuted : Array String := #[]
+  deriving ToJson
+
+def HistoryCoverage.record (s : HistoryCoverage) (r : Finding) (decision : Option Bool) :
+    HistoryCoverage :=
+  let s := {s with declared := s.declared + 1}
+  match decision with
+  | some true => {s with staticallyCertified := s.staticallyCertified + 1}
+  | some false => {s with refuted := s.refuted.push r.id}
+  | none => if r.status == "PASS" then {s with replayOnly := s.replayOnly.push r.id}
+            else {s with unsupportedFallback := s.unsupportedFallback.push r.id}
+
 private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
     (proved : Proved) (choices : ChoiceResults) (cache : TracePrefixCache := #[])
     (graph : Option Graph := none) : Array Finding := Id.run do
@@ -198,27 +221,44 @@ private def chapterHistory (p : Program) (c : Catalog) (ch : Guide.Section) (cor
   let some g := graph | return rows
   -- Fail closed when an in-scope choice history cannot be certified against
   -- the VM, while preserving concrete corpus contradictions and witness gaps.
-  let mut failures : Std.HashSet String := {}
+  let mut decisions : Std.HashMap String (Option Bool) := {}
   for n in ch.nodes do
-    if n.choiceRef.isSome && ChoiceHistory.audit p g c n == some false then
-      failures := failures.insert n.id
-  return rows.map fun row => Id.run do
-    if row.status == "ERROR" then return row
+    if n.choiceRef.isSome then
+      decisions := decisions.insert n.id (ChoiceHistory.audit p g c n)
+  let mut counts : Std.HashMap String HistoryCoverage := {}
+  let mut out := #[]
+  for row in rows do
+    let mut decision := decisions.getD row.id none
+    let mut message := "cannot certify the choice history at the scoped guard"
     if row.kind == "conditionRef" then
-      let some ref := c.nodes[row.id]?.bind (·.conditionRef) | return row
       let mut explicit := false
-      for edge in ch.edges do
-        unless edge.fromId == row.id do continue
-        let some opt := c.nodes[edge.to]?.bind (·.choiceRef) | continue
-        explicit := true
-        if failures.contains edge.to || ref.sectionId != opt.sectionId ||
-            (ref.nodeId != opt.nodeId && !c.menuPairs.contains (ref.nodeId,opt.nodeId)) then
-          return finding row.kind row.id "ERROR" "condition lacks a consistent choice history" none
-      if !explicit && (c.nodes[row.id]?).any (fun n => ChoiceHistory.eventAudit p g c n ref == some false) then
-        return finding row.kind row.id "ERROR" "cannot certify the referenced event at the guard" none
-    else if failures.contains row.id then
-      return finding row.kind row.id "ERROR" "cannot certify the choice history at the scoped guard" none
-    return row
+      decision := some true
+      if let some n := c.nodes[row.id]? then
+        if let some ref := n.conditionRef then
+          for edge in ch.edges do
+            unless edge.fromId == row.id do continue
+            let some opt := c.nodes[edge.to]?.bind (·.choiceRef) | continue
+            explicit := true
+            let child := decisions.getD edge.to none
+            if child == some false || ref.sectionId != opt.sectionId ||
+                (ref.nodeId != opt.nodeId && !c.menuPairs.contains (ref.nodeId,opt.nodeId)) then
+              decision := some false
+              break
+            if child.isNone then decision := none
+          if !explicit then decision := ChoiceHistory.eventAudit p g c n ref
+        else decision := none
+      else decision := none
+      message := if explicit then "condition lacks a consistent choice history"
+                 else "cannot certify the referenced event at the guard"
+    if traceHistory then
+      counts := counts.insert row.kind ((counts.getD row.kind {}).record row decision)
+    out := out.push (if row.status != "ERROR" && decision == some false then
+      finding row.kind row.id "ERROR" message none else row)
+  if traceHistory then
+    let summary := Json.mkObj (("sectionId",toJson ch.sectionId) ::
+      (counts.toList.map fun (k,v) => (k,toJson v)))
+    dbg_trace "historyCoverage {summary.compress}"
+  return out
 
 def launchChapterChoices (p : Program) (c : Catalog) (book : Array Guide.Section) (corpus : Corpus)
     (proved : Proved) : IO (Array (_root_.Task (Except IO.Error ChoiceResults))) :=

@@ -194,36 +194,83 @@ private def cueOK (p : Program) (c : Catalog) (e : Guide.Edge) (w : EdgeFlow.Seg
 
 private def displayGraph := EdgeDisplay.graph Generated.program
 
-/-- A complete frontier must close at every physical binding. On a
-residual node we still report every concrete counterexample. -/
+private initialize traceFrontiers : Bool ← do
+  return (← IO.getEnv "CLANNAD_COVERAGE") == some "1"
+
+/-- Counts concern exclusion of undeclared successors. A covered pair still
+needs its own positive replay. The two premise counts are subsets of static. -/
+private structure Frontiers where
+  sectionId : String
+  declared : Nat := 0
+  declaredPairs : Nat := 0
+  staticallyCertified : Nat := 0
+  certifiedPairs : Nat := 0
+  restored : Nat := 0
+  freshOnly : Nat := 0
+  replayOnly : Array String := #[]
+  unsupportedFallback : Array String := #[]
+  refuted : Array String := #[]
+  deriving Lean.ToJson
+
+/-- A complete frontier must close at every physical binding. Partial
+chapters retain their concrete diagnostics and do not certify empty cuts. -/
 private def missingStatic (p : Program) (c : Catalog) (ch : Guide.Section) (idx : CardIndex)
-    (cs : Thunk EdgeFlow.Callers) (declared : Std.HashSet (String × String)) (observed : Array Finding) : Array Finding := Id.run do
-  let some checked := EdgeFlow.returns p cs.get | return observed
+    (cs : Thunk EdgeFlow.Callers) (complete : Bool) (observed : Array Finding) : Array Finding := Id.run do
+  let sources := ch.nodes.filter fun n =>
+    n.kind != "quit" && n.terminal != some true && n.dateRole != some "exit"
+  let targets := fun (n : Guide.Node) =>
+    ((ch.edges.toList.filter (·.fromId == n.id)).map (·.to) ++
+      (n.jumps.toList.filter fun j => j.kind == .menuReturn && j.target.sectionId == ch.sectionId).map
+        (·.target.nodeId)).eraseDups
+  let mut stats : Frontiers := {sectionId := ch.sectionId, declared := sources.size}
+  let some checked := (if complete then EdgeFlow.returns p cs.get else none) | do
+    if traceFrontiers then
+      stats := {stats with unsupportedFallback := sources.map (·.id)
+                           declaredPairs := sources.foldl (fun a n => a + (targets n).length) 0}
+      dbg_trace "frontierCoverage {Lean.Json.compress (Lean.toJson stats)}"
+    return observed
   let tab := EdgeDisplay.build p displayGraph idx
-  -- Try the single-run certificate first even for sources sharing a
-  -- cursor with a saved card. Only unresolved cuts need a valid archive.
   let ordinary := tab.filter fun c _ => !EdgeDisplay.requiresSave idx c
   let cone := EdgeFlow.cone p checked idx displayGraph
   let mut rows := observed
-  for n in ch.nodes do
-    if n.kind == "quit" || n.terminal == some true || n.dateRole == some "exit" then continue
-    let roots := (sitesFor c n.id).toList.map (·.site.cursor)
-    let listed := fun dst => declared.contains (n.id,dst) || n.jumps.any (fun j =>
-      j.kind == .menuReturn && j.target.sectionId == ch.sectionId && j.target.nodeId == dst)
-    let certify := fun index => roots.eraseDups.mapM (EdgeFlow.frontier p checked idx index cone n.id)
-    if roots.any (EdgeDisplay.requiresSave idx) && (certify ordinary).any (EdgeFlow.covered · listed) then continue
-    let some cuts := certify tab | continue
-    if EdgeFlow.covered cuts listed then continue
-    let ds := (cuts.flatMap Prod.fst).eraseDups
-    -- A multi-target upper bound may mix incompatible histories.
+  for n in sources do
+    let roots := ((sitesFor c n.id).toList.map (·.site.cursor)).eraseDups
+    let ds := targets n
+    stats := {stats with declaredPairs := stats.declaredPairs + ds.length}
+    let saved := roots.any (EdgeDisplay.requiresSave idx)
+    let certify := fun index => roots.mapM (EdgeFlow.frontier p checked idx index cone n.id)
+    let covered := fun cuts => EdgeFlow.covered cuts ds.contains
+    let plain := if saved then (certify ordinary).filter covered else none
+    let base := plain.orElse fun _ => certify tab
+    -- Keep unconditional cuts first. Only refine mixed upper bounds
+    -- at sites with a checked invariant for runs from fresh stores.
+    let refined := if base.any covered then none else roots.mapM (EdgeFlow.fresh p checked idx tab cone n.id)
+    let some cuts := refined.orElse (fun _ => base) | do
+      stats := {stats with unsupportedFallback := stats.unsupportedFallback.push n.id}
+      continue
+    if roots.isEmpty then
+      stats := {stats with unsupportedFallback := stats.unsupportedFallback.push n.id}
+      continue
+    if covered cuts then
+      stats := {stats with staticallyCertified := stats.staticallyCertified + 1
+                           certifiedPairs := stats.certifiedPairs + ds.length
+                           restored := stats.restored + (saved && plain.isNone).toNat
+                           freshOnly := stats.freshOnly + refined.isSome.toNat}
+      continue
+    let candidates := (cuts.flatMap Prod.fst).eraseDups
     -- Only simultaneous or convergent cuts diagnose omissions by themselves.
-    if ds.length > 1 && !cuts.all Prod.snd then continue
-    for dst in ds do
-      if listed dst then continue
+    if candidates.length > 1 && !cuts.all Prod.snd then
+      stats := {stats with replayOnly := stats.replayOnly.push n.id}
+      continue
+    stats := {stats with refuted := stats.refuted.push n.id}
+    for dst in candidates do
+      if ds.contains dst then continue
       let key := n.id ++ " → " ++ dst
       unless observed.any (·.id == key) do
         rows := rows.push (finding "missingSuccessor" key "ERROR"
           "the declared successors do not cover the direct VM frontier" none)
+  if traceFrontiers then
+    dbg_trace "frontierCoverage {Lean.Json.compress (Lean.toJson stats)}"
   return rows.qsort (·.id < ·.id)
 
 def graphFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
@@ -257,7 +304,7 @@ def graphFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Cor
       rows := rows.push (finding "edge" key "ERROR"
         s!"no certified direct VM interval for {e.fromId} → {e.to}" none)
   let seen := missingObserved p c #[ch] corpus cache
-  return rows ++ (if complete then missingStatic p c ch idx cs declared seen else seen)
+  return rows ++ missingStatic p c ch idx cs complete seen
 
 /-- Search only for replay gaps here. The final report independently checks
 static intervals and omitted successors, which cannot be fixed by more tapes. -/
