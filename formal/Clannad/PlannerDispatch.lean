@@ -111,6 +111,96 @@ theorem table_sound {test : Frame → List String → Bool} (ok : table nodes sr
     exact check
 
 abbrev Picks := Std.HashMap String (String × String)
+
+/-- Every card in one observation layer sees the same incoming frame.
+Only subsequent layers can read the writes, in their original order. -/
+def observe (nodes : Nodes) (ps : Picks) (s : Frame) (id : String) : Frame :=
+  let h := match ps[id]? with
+    | some (key,value) => s.current.insert key value
+    | none => s.current
+  {s with current := if nodes[id]?.any (·.seen == some true) then h.insert id id else h}
+
+def replay (nodes : Nodes) (ps : Picks) (s : Frame) : ReplayEvent → Frame
+  | .enter regs => {regs,school := s.school}
+  | .transfer true => {s with school := s.current}
+  | .cards _ ids _ => ids.foldl (observe nodes ps) s
+  | .global i v => {s with regs := s.regs.write ⟨.g,i⟩ v}
+  | _ => s
+
+/-- Close the domain under every possible answer (including aliases)
+and seen marker, independently of the candidate's edge truth table. -/
+def writes (nodes : Nodes) (ps : Picks) (ds : List Field) :=
+  ds.all fun d =>
+    (!nodes[d.key]?.any (·.seen == some true) || d.values.contains d.key) &&
+    ps.keys.all fun id => ps[id]?.all fun (k,v) => k != d.key || d.values.contains v
+
+private def Within (ds : List Field) (h : History) :=
+  ∀ d ∈ ds, h[d.key]?.all d.values.contains = true
+
+private theorem observe_closed {ps : Picks} (ok : writes nodes ps ds)
+    (h : Within ds s.current) (id : String) : Within ds (observe nodes ps s id).current := by
+  intro d mem
+  obtain ⟨seen,pick⟩ := Bool.and_eq_true_iff.mp (List.all_eq_true.mp ok d mem)
+  have step : (match ps[id]? with
+      | some (k,v) => s.current.insert k v
+      | none => s.current)[d.key]?.all d.values.contains = true := by
+    cases e : ps[id]? with
+    | none => exact h d mem
+    | some x =>
+      have w := List.all_eq_true.mp pick id (Std.HashMap.mem_keys.mpr (by simp [Std.HashMap.mem_iff_contains,Std.HashMap.contains_eq_isSome_getElem?,e]))
+      rw [e] at w
+      simp only [Std.HashMap.getElem?_insert]
+      split
+      · rename_i eq
+        simp_all [beq_iff_eq]
+      · exact h d mem
+  simp only [observe]
+  split
+  · rename_i mark
+    rw [Std.HashMap.getElem?_insert]
+    split
+    · rename_i eq
+      subst_vars
+      simp_all [beq_iff_eq]
+    · exact step
+  · exact step
+
+theorem replay_valid {ps : Picks} (ok : writes nodes ps ds) (rows : List ReplayEvent) :
+    Valid ds (rows.foldl (replay nodes ps) {}) := by
+  have empty : Within ds {} := by simp [Within]
+  suffices ∀ t : Frame, Within ds t.current → Within ds t.school →
+      Valid ds (rows.foldl (replay nodes ps) t) from this {} empty empty
+  induction rows with
+  | nil =>
+    intro t hc hs d hd
+    simp only [List.foldl_nil,Field.read]
+    split
+    · exact hs d hd
+    · exact hc d hd
+  | cons row rows ih =>
+    intro t hc hs
+    apply ih
+    · cases row with
+      | enter => exact empty
+      | transfer save => cases save <;> exact hc
+      | cards ch ids i =>
+        simp only [replay,← Array.foldl_toList]
+        generalize ids.toList = l
+        clear hs
+        induction l generalizing t with
+        | nil => exact hc
+        | cons id l step => exact step _ (observe_closed ok hc id)
+      | _ => exact hc
+    · cases row with
+      | transfer save => cases save <;> first | exact hs | exact hc
+      | cards ch ids i =>
+        simp only [replay,← Array.foldl_toList]
+        generalize ids.toList = l
+        clear hc
+        induction l generalizing t with
+        | nil => exact hs
+        | cons id l step => exact step (observe nodes ps t id) hs
+      | _ => exact hs
 /-- A gain is enabled on the first visit. A spend additionally requires
 the School Life clear and a positive balance (see SaveMeta.wish_sound). -/
 def light (xs : List Gate) (i : Nat) :=
@@ -140,7 +230,6 @@ theorem light_sound {xs : List Gate} {i : Nat} (ok : light xs i)
       obtain ⟨⟨⟨⟨⟨rfl,⟨⟨ka,fa⟩,ma⟩⟩,⟨⟨kb,fb⟩,mb⟩⟩,kd⟩,md⟩,⟨⟨kz,mn⟩,mx⟩,ex⟩ := ok
       simp [permits,Id.run,bne,ka,fa,ma,kb,fb,mb,kd,md,h,kz,mn,mx,ex,Bool.and_left_comm]
   · contradiction
-
 
 /-- The physical option and canonical planner value are checked separately:
 two scoped aliases may name the same question and answer. -/
@@ -291,7 +380,7 @@ def variants (ps : Picks) (vs : Values) (nodes : Nodes) (c : Catalog)
   let exactSet := tests.any fun (_,_,xs) => tests.any fun (_,_,ys) =>
     !xs.all ys.contains && !ys.all xs.contains
   let ds := fields (tests.flatMap fun t => t.2.1)
-  return table nodes n.id ds fun r out =>
+  return writes nodes ps ds && table nodes n.id ds fun r out =>
     tests.all fun (f,as,ids) => !evalFormula (decode as r) f ||
       (ids.all out.contains && (!exactSet || out.all ids.contains))
 
@@ -612,6 +701,26 @@ theorem check_sound {src yes no : String} (ok : check nodes src as f yes no)
       rw [show holds _ _ = true from List.any_eq_true.mpr ⟨xs,m,hits⟩] at eq
       rw [eq_of_beq eq.symm]
       exact (Option.some.inj dst).symm
+
+/-- A retry can replace an earlier skill answer. In that case require
+one and the same decisive set of attempts, with the same polarity, in
+both logs. A coincidentally equal enabled destination is insufficient. -/
+def decisive (f : F) (a d : FormulaEvents) :=
+  [false,true].any fun b => (expand b f).any fun xs =>
+    xs.all fun x => evalFormula a x == b && evalFormula d x == b
+
+theorem decisive_sound {a d : FormulaEvents} (ok : decisive f a d) :
+    evalFormula a f = evalFormula d f := by
+  obtain ⟨b,_,m⟩ := List.any_eq_true.mp ok
+  obtain ⟨xs,h,good⟩ := List.any_eq_true.mp m
+  have force (e : FormulaEvents) (w : ∀ x ∈ xs, evalFormula e x == b) :
+      evalFormula e f = b := by
+    apply eq_of_beq
+    rw [← expand_eq]
+    exact List.any_eq_true.mpr ⟨xs,h,List.all_eq_true.mpr w⟩
+  exact (force a fun x i => (Bool.and_eq_true_iff.mp (List.all_eq_true.mp good x i)).1).trans
+    (force d fun x i => (Bool.and_eq_true_iff.mp (List.all_eq_true.mp good x i)).2).symm
+
 end Mastery
 
 def dispatch (nodes : Nodes) (n : Guide.Node) (f : Guide.ConditionFormula)
@@ -646,6 +755,218 @@ theorem dispatch_sound {p : Program} {c : Catalog} {n : Guide.Node} {f : Guide.C
     · apply (eq_of_beq (table_sound t valid events)).trans
       rw [decode_project valid,eq]
   · exact agree
+
+/-- An occurrence is represented by a surviving writer in the correct bank.
+A repeated choice may overwrite a previous answer, so test both inclusion
+directions against the independent strict-prefix log at the arm. -/
+private def represents (as : List Atom) (s : Frame) (id : String) (school picked : Bool) :=
+  as.any fun a => a.field.read s == some a.value && a.id == id &&
+    a.field.school == school && (!picked || a.picked)
+
+def faithful (as : List Atom) (s : Frame) (f : Guide.ConditionFormula) (log : FormulaEvents) :=
+  (formulaRefs f).all fun (r,_) =>
+    let bank := fun (b : Bool) (h : FormulaEventSet) =>
+      h.observed.contains r.nodeId == represents as s r.nodeId b false &&
+      h.picked.contains r.nodeId == represents as s r.nodeId b true
+    bank false log.current && bank true log.loaded
+
+/-- The mastery panel can be revisited. The cumulative log must justify
+every retained answer, and each lost answer must have another witnessed
+answer to that very question. No waiver for a missing key or bank leak. -/
+def compatibleLog (as : List Atom) (s : Frame) (f : Guide.ConditionFormula) (log : FormulaEvents) :=
+  faithful as s f log ||
+    (as.all (fun a =>
+      let hit := log.current.picked.contains a.id
+      let retained := a.field.read s == some a.value
+      a.picked && !a.field.school && !log.loaded.observed.contains a.id &&
+        log.current.observed.contains a.id == hit &&
+        (if retained then hit else !hit || as.any fun b =>
+          a.field.key == b.field.key && b.field.read s == some b.value)) &&
+    Mastery.decisive f log (decode as s))
+
+private theorem writers (as : List Atom) (s : Frame) (id : String) (school picked : Bool) :
+    let read := fun (h : FormulaEvents) =>
+      let z := if school then h.loaded else h.current
+      (if picked then z.picked else z.observed).contains id
+    read (decode as s) = represents as s id school picked := by
+  intro read
+  suffices ∀ h, read (as.foldl (addAtom s) h) = (read h || represents as s id school picked) by
+    simpa [read,decode] using this ({} : FormulaEvents)
+  induction as with
+  | nil => simp [represents]
+  | cons a as ih =>
+    intro h
+    rw [List.foldl_cons,ih]
+    have step : read (addAtom s h a) = (read h || represents [a] s id school picked) := by
+      by_cases eq : a.field.read s = some a.value
+      · cases school <;> cases picked <;> cases b : a.field.school <;> cases k : a.picked <;>
+          simp [read,addAtom,eq,b,k,represents,Std.HashSet.contains_insert,Bool.or_comm,eq_comm]
+      · simp [addAtom,represents,eq]
+    rw [step]
+    simp [represents,Bool.or_assoc]
+
+/-- The input rows end at the source snapshot. The independent VM arm
+may follow at a different cursor or a later stage of the same step. -/
+theorem replay_dispatch_sound {p : Program} {c : Catalog} {n : Guide.Node}
+    {f : Guide.ConditionFormula} {as : List Atom} {yes no : String} {ps : Picks}
+    {v : State} {m : Choices} {es : FormulaEvents} {b : Bool} {z : CardSite}
+    (ok : dispatch nodes n f as yes no) (closed : writes nodes ps (fields as))
+    (truth : FormulaTruth.certify p c n f)
+    (run : FormulaTruth.Prefix p (FormulaTruth.references c f) v m es (FormulaTruth.method c n))
+    (arm : z ∈ formulaGuards c n b) (hit : z.site.matches v .advance)
+    (rows : List ReplayEvent) (events : EventFlags)
+    (checked : compatibleLog as (rows.foldl (replay nodes ps) {}) f
+      (FormulaTruth.collect (FormulaTruth.earlier (FormulaTruth.references c f)
+        z.site.order) v .advance m es)) :
+    enabled nodes (rows.foldl (replay nodes ps) {}) n.id events = [if b then yes else no] := by
+  have valid := replay_valid closed rows
+  rcases Bool.or_eq_true_iff.mp checked with strict|retry
+  case inr =>
+    have same := Mastery.decisive_sound (Bool.and_eq_true_iff.mp retry).2
+    obtain ⟨loc,t⟩ := Bool.and_eq_true_iff.mp ok
+    have eq := FormulaTruth.certify_sound truth run arm hit
+    rw [FormulaTruth.local_eval f _ (FormulaTruth.collect (FormulaTruth.earlier
+      (FormulaTruth.references c f) z.site.order) v .advance m es)
+      (by intro r mem; exact ⟨⟨rfl,rfl⟩,⟨rfl,rfl⟩⟩) loc,same] at eq
+    split at t
+    · exact (Mastery.check_sound t valid events).trans (by rw [eq])
+    · apply (eq_of_beq (table_sound t valid events)).trans
+      rw [decode_project valid,eq]
+  apply dispatch_sound ok truth run arm hit valid events
+  dsimp only
+  intro r mem
+  have h := List.all_eq_true.mp strict r mem
+  simp only [Bool.and_eq_true,beq_iff_eq] at h
+  simp only [FormulaTruth.Same,h.1.1,h.1.2,h.2.1,h.2.2]
+  exact ⟨⟨(writers _ _ _ false false).symm,(writers _ _ _ false true).symm⟩,
+    ⟨(writers _ _ _ true false).symm,(writers _ _ _ true true).symm⟩⟩
+
+/-- Read just one observation bit. Tracking the two kinds separately
+prevents an ordinary visit from being promoted to a player choice. -/
+private def bit (id : String) (pick : Bool) (h : FormulaEventSet) :=
+  (if pick then h.picked else h.observed).contains id
+
+private def fires (id : String) (pick : Bool) (xs : List CardSite) (v : State)
+    (a : Action) (m : Choices) :=
+  xs.any fun z => z.matches v a m && z.id == id &&
+    (!pick || (z.site.action matches some (.choose _)))
+
+private theorem collect_bit (id : String) (pick : Bool) (xs : List CardSite)
+    (v : State) (a : Action) (m : Choices) (h : FormulaEvents) :
+    bit id pick (FormulaTruth.collect xs v a m h).current =
+      (bit id pick h.current || fires id pick xs v a m) ∧
+    (FormulaTruth.collect xs v a m h).saved = h.saved ∧
+    (FormulaTruth.collect xs v a m h).loaded = h.loaded := by
+  induction xs generalizing h with
+  | nil => simp [FormulaTruth.collect,fires]
+  | cons z xs ih =>
+    change bit id pick (FormulaTruth.collect xs v a m
+      (if z.matches v a m then h.record z else h)).current = _ ∧ _
+    have step : bit id pick (h.record z).current =
+        (bit id pick h.current || (z.id == id && (!pick || (z.site.action matches some (.choose _))))) := by
+      cases pick <;> cases e : z.site.action with
+      | none => simp [bit,FormulaEvents.record,e,Std.HashSet.contains_insert,Bool.or_comm]
+      | some act => cases act <;> simp [bit,FormulaEvents.record,e,Std.HashSet.contains_insert,Bool.or_comm]
+    cases hit : z.matches v a m <;>
+      simp only [FormulaTruth.collect,List.foldl_cons,hit,if_true,Bool.false_eq_true,if_false] at ih ⊢
+    · simpa [fires,hit] using ih h
+    · have t := ih (h.record z)
+      rw [step,Bool.or_assoc] at t
+      simpa [fires,hit,FormulaEvents.record] using t
+
+/-- The current visit, committed visit and restored visit for one atom.
+The planner retains the committed map across entry, but the formula
+cannot read it until the restore instruction executes. -/
+structure Visits where
+  now : Bool
+  saved : Bool
+  loaded : Bool
+
+private def bits (id : String) (k : Bool) (e : FormulaEvents) : Visits :=
+  ⟨bit id k e.current, bit id k e.saved, bit id k e.loaded⟩
+
+private def image (as : List Atom) (s : Frame) (loaded : Bool) (id : String) (k : Bool) : Visits :=
+  let read := fun (h : History) => as.any fun a =>
+    a.id == id && (!k || a.picked) && h[a.field.key]? == some a.value
+  ⟨read s.current, read s.school, loaded && read s.school⟩
+
+private def updateVisits (p : Program) (v : State) (a : Action) (hit : Bool) (r : Visits) :=
+  let r := if a matches .enter _ then {r with now := false, loaded := false} else r
+  let r := {r with now := r.now || hit}
+  match a,v.cursor with
+  | .advance,some pos =>
+    let r := if schoolTransfer p pos true then {r with saved := r.now} else r
+    if schoolTransfer p pos false then {r with loaded := r.saved} else r
+  | _,_ => r
+
+private theorem update_bits (p : Program) (xs : List CardSite) (v : State) (a : Action)
+    (m : Choices) (e : FormulaEvents) (id : String) (k : Bool) :
+    bits id k (FormulaTruth.record p xs v a m e) =
+      updateVisits p v a (fires id k xs v a m) (bits id k e) := by
+  have h := collect_bit id k xs v a m (if a matches .enter _ then e.onEnter else e)
+  unfold FormulaTruth.record FormulaTruth.update updateVisits
+  cases a <;> simp only [Bool.false_eq_true,if_false,if_true] at h ⊢
+  case advance =>
+    cases v.cursor with
+    | none => simp [bits,h.1,h.2.1,h.2.2]
+    | some pos =>
+      cases a : schoolTransfer p pos true <;> cases b : schoolTransfer p pos false <;>
+        simp [bits,FormulaEvents.transfer,a,b,h.1,h.2.1,h.2.2]
+  all_goals simp [bits,h.1,h.2.1,h.2.2] <;> simp [FormulaEvents.onEnter,bit]
+
+/-- Local writer obligations. Each VM step emits a block of actual
+planner rows. A hit must install a writer, a miss must preserve the bit.
+This law depends only on the incoming frame and the current instruction,
+never on the accumulated formula log. A destructive retry need not meet
+this stronger law and can instead use a common decisive clause. -/
+inductive Aligned (p : Program) (c : Catalog) (f : Guide.ConditionFormula)
+    (nodes : Nodes) (ps : Picks) (as : List Atom) :
+    State → Choices → FormulaEvents → List ReplayEvent → Bool → Prop where
+  | start (v : State) (m : Choices) : Aligned p c f nodes ps as v m {} [] false
+  | step {v t m e rows loaded a} (prev : Aligned p c f nodes ps as v m e rows loaded)
+      (legal : transition p v a = some t) (block : List ReplayEvent) (restored : Bool)
+      (localWrite : ∀ r ∈ formulaRefs f, ∀ k,
+        let id := r.1.nodeId
+        image as (block.foldl (replay nodes ps) (rows.foldl (replay nodes ps) {})) restored id k =
+          updateVisits p v a (fires id k (FormulaTruth.references c f) v a m)
+            (image as (rows.foldl (replay nodes ps) {}) loaded id k)) :
+      Aligned p c f nodes ps as t (recordChoice p m v a)
+        (FormulaTruth.record p (FormulaTruth.references c f) v a m e) (rows ++ block) restored
+
+theorem Aligned.faithful {p : Program} {c : Catalog} {f : Guide.ConditionFormula}
+    {as : List Atom} {ps : Picks} {v : State} {m : Choices} {e : FormulaEvents}
+    {rows : List ReplayEvent} {loaded : Bool}
+    (path : Aligned p c f nodes ps as v m e rows loaded) (order : Nat)
+    (snapshot : Frame)
+    (stage : ∀ r ∈ formulaRefs f, ∀ k,
+      let id := r.1.nodeId
+      let old := image as (rows.foldl (replay nodes ps) {}) loaded id k
+      represents as snapshot id false k = (old.now ||
+        fires id k (FormulaTruth.earlier (FormulaTruth.references c f) order) v .advance m) ∧
+      represents as snapshot id true k = old.loaded) :
+    faithful as snapshot f (FormulaTruth.collect
+      (FormulaTruth.earlier (FormulaTruth.references c f) order) v .advance m e) := by
+  apply List.all_eq_true.mpr
+  intro r mem
+  have inv (k : Bool) : bits r.1.nodeId k e =
+      image as (rows.foldl (replay nodes ps) {}) loaded r.1.nodeId k := by
+    clear stage
+    induction path with
+    | start => simp [bits,bit,image,List.any_eq_false]
+    | step _ _ _ _ w ih =>
+      rw [update_bits,ih,List.foldl_append]
+      exact (w r mem k).symm
+  have eq (k : Bool) :=
+    collect_bit r.1.nodeId k (FormulaTruth.earlier (FormulaTruth.references c f) order) v .advance m e
+  have matchBit (k : Bool) := stage r mem k
+  simp only [← inv] at matchBit
+  have both (k : Bool) :
+      let h := FormulaTruth.collect (FormulaTruth.earlier (FormulaTruth.references c f) order) v .advance m e
+      bit r.1.nodeId k h.current = represents as snapshot r.1.nodeId false k ∧
+      bit r.1.nodeId k h.loaded = represents as snapshot r.1.nodeId true k := by
+    exact ⟨(eq k).1.trans (matchBit k).1.symm,by rw [(eq k).2.2]; exact (matchBit k).2.symm⟩
+  simp only [Bool.and_eq_true,beq_iff_eq]
+  exact ⟨⟨(both false).1,(both true).1⟩,⟨(both false).2,(both true).2⟩⟩
 
 /-- Read the repeated test via the earlier observed card. Its identity
 comes from the scoped catalog, never from the candidate history key. -/
@@ -747,7 +1068,7 @@ def formula (p : Program) (school : Guide.SchoolSave) (ps : Picks) (vs : Values)
         let some #[(_,term)] := c.conditionTests[n.id]? | return false
         return archived r term && bitRecord r && FlagBits.audit SchoolArchive.bitSlot p
     return FormulaTruth.certify p c n f
-  return vm && as.all (fun a => a.picked || nodes[a.id]?.any (·.seen == some true)) &&
+  return vm && writes nodes ps (fields as) && as.all (fun a => a.picked || nodes[a.id]?.any (·.seen == some true)) &&
     dispatch nodes n f as yes.id no.id
 
 /-- With a missing default child binding, no visit to the referenced
@@ -774,7 +1095,7 @@ def branches (ps : Picks) (vs : Values) (nodes : Nodes) (c : Catalog)
     let d := Field.mk ref.nodeId false vals
     return (child.id,vals.map fun v => Rule.mk d v true true)
   let ds := (tests.flatMap fun t => domain t.2).eraseDups
-  return table nodes n.id ds fun r out =>
+  return writes nodes ps ds && table nodes n.id ds fun r out =>
     out == tests.filterMap fun (id,rs) => if rs.all (Rule.holds r) then some id else none
 
 /-- Single G tests projected out of a conjunction or a later predicate
@@ -823,7 +1144,7 @@ def retry (ps : Picks) (vs : Values) (nodes : Nodes) (c : Catalog)
   guard (nodes.contains dst && nodes.contains back)
   let as ← atoms ps vs c n f
   let (yes,no) := if search then (dst,back) else (back,dst)
-  return as.all (fun a => a.picked || nodes[a.id]?.any (·.seen == some true)) &&
+  return writes nodes ps (fields as) && as.all (fun a => a.picked || nodes[a.id]?.any (·.seen == some true)) &&
     dispatch nodes n f as yes no
 
 end Clannad.Verify.Planner.Dispatch

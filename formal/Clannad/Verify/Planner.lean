@@ -166,13 +166,7 @@ def resumeId (r : Resume) : String :=
     s!"/orbs/{r.orbs}/clears/" ++
     (if r.clears.isEmpty then "-" else String.intercalate "," ((r.clears.qsort (· < ·)).toList.map toString))
 
-abbrev Picks := Std.HashMap String (String × String)
-
-private def observe (nodes : Nodes) (picks : Picks) (s : Frame) (id : String) : Frame := Id.run do
-  let mut h := s.current
-  if let some (key,value) := picks[id]? then h := h.insert key value
-  if nodes[id]?.any (·.seen == some true) then h := h.insert id id
-  return {s with current := h}
+abbrev Picks := Dispatch.Picks
 
 private def mergeFinding (prev next : Finding) : Finding :=
   if prev.status == "ERROR" then prev
@@ -217,7 +211,7 @@ private def replayFrame (nodes : Nodes) (picks : Picks) (regs : Store)
   for ev in events do
     match ev with
     | .enter => frame := {school := frame.school}
-    | .card id => frame := observe nodes picks frame id
+    | .card id => frame := Dispatch.observe nodes picks frame id
     | .transfer => frame := {frame with school := frame.current}
   return {frame with regs}
 
@@ -812,11 +806,30 @@ def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Gu
   let targetCfg ← IO.wait targetCfgTask >>= IO.ofExcept
   return ⟨p,c,book,table,db,picks,idx,forks,shared,exits,baseExpected,awards,clearAwards,baseSuggestions,targetCfg⟩
 
-@[noinline] private def evalCardsRow (prep : PreparedCorpus) (nodes : Nodes) (events : EventFlags)
+private abbrev Monitors := Std.HashMap String (Guide.ConditionFormula × List Dispatch.Atom)
+
+-- Table certificates and replay must use identical domains, including
+-- the seen-only value of a question that can also be answered.
+private def writerValues (nodes : Nodes) (ps : Picks) : Dispatch.Values :=
+  nodes.fold (fun m id a => if a.seen == some true && m.contains id then
+    m.insert id (id :: m[id]?.getD []) else m) (Dispatch.values ps)
+
+private def monitors (prep : PreparedCorpus) (nodes : Nodes) : Monitors := Id.run do
+  let vs := writerValues nodes prep.picks
+  let mut out := {}
+  for (id,_) in prep.forks do
+    let some n := prep.catalog.nodes[id]? | continue
+    let some f := n.conditionFormula | continue
+    unless FormulaTruth.localOnly f do continue
+    if let some atoms := Dispatch.atoms prep.picks vs prep.catalog n f then
+      out := out.insert id (f,atoms)
+  return out
+
+@[noinline] private def evalCardsRow (prep : PreparedCorpus) (watch : Monitors) (nodes : Nodes) (events : EventFlags)
     (flags : List Nat) (endings : Std.HashMap String Nat)
     (resumesByStart : Std.HashMap String (Array Resume))
     (trace : Nat) (ch : String) (ids : Array String) (step : Nat)
-    (s0 : Frame) (reached0 : Std.HashSet String) (forced0 : Std.HashMap String String)
+    (s : Frame) (reached0 : Std.HashSet String) (forced0 : Std.HashMap String String)
     (last0 : Std.HashMap String (String × Frame)) (out0 : Results) :
     Frame × Std.HashSet String × Std.HashMap String String ×
       Std.HashMap String (String × Frame) × Results := Id.run do
@@ -825,7 +838,6 @@ def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Gu
   let forks := prep.forks
   let shared := prep.shared
   let exits := prep.exits
-  let mut s := s0
   let mut reached := reached0
   let mut forced := forced0
   let mut last := last0
@@ -836,6 +848,15 @@ def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Gu
     let actual := ids.filter arms.contains
     if let #[dst] := actual then
       let choices := enabled nodes before src events
+      if let some (f,atoms) := watch[src]? then
+        let log := (prep.db.formulaHits[dst]?.getD #[]).find? fun h =>
+          h.hit.trace == trace && h.hit.start == step
+        match log with
+        | none => out := recordGap out ("frame/" ++ src) "missing VM arm observation"
+        | some h =>
+          unless Dispatch.compatibleLog atoms before f h.events do
+            out := record out ("frame/" ++ src) false
+              s!"VM trace {trace} step {step}, planner history differs from the earlier formula observations"
       let menu := exits.contains src || (shared.contains src && !picks.contains src)
       let ok := if menu then choices.contains dst else choices == [dst]
       if let some ref := c.nodes[src]?.bind (·.conditionRef) then
@@ -868,10 +889,9 @@ def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Gu
     let compiled := nodes[id]?.bind (·.pick)
     if compiled != picks[id]? then
       out := record out ("pick/" ++ id) false s!"VM choice {picks[id]?}, compiled {compiled}"
-    s := observe nodes picks s id
-  return (s, reached, forced, last, out)
+  return (Dispatch.replay nodes picks s (.cards ch ids step), reached, forced, last, out)
 
-@[noinline] private def evalObservationTrace (prep : PreparedCorpus)
+@[noinline] private def evalObservationTrace (prep : PreparedCorpus) (watch : Monitors)
     (loadSchool : Frame → Results → Results) (nodes : Nodes)
     (events : EventFlags) (flags : List Nat) (endings : Std.HashMap String Nat)
     (resumesByStart : Std.HashMap String (Array Resume))
@@ -891,16 +911,16 @@ def prepare (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Gu
       written := {}
       reached := {}
       forced := {}
-      s := {regs, school := s.school}
+      s := Dispatch.replay nodes prep.picks s (.enter regs)
     | .global i v =>
-      s := {s with regs := s.regs.write ⟨.g, i⟩ v}
+      s := Dispatch.replay nodes prep.picks s (.global i v)
       if v == 1 then written := written.insert i
     | .transfer save =>
-      if save then s := {s with school := s.current}
+      if save then s := Dispatch.replay nodes prep.picks s (.transfer true)
       else out := loadSchool s out
     | .cards ch ids step =>
       let (s', reached', forced', last', out') :=
-        evalCardsRow prep nodes events flags endings resumesByStart trace ch ids step s reached forced last out
+        evalCardsRow prep watch nodes events flags endings resumesByStart trace ch ids step s reached forced last out
       s := s'
       reached := reached'
       forced := forced'
@@ -920,9 +940,10 @@ private def evalObservationRange (prep : PreparedCorpus) (g : Export) (nodes : N
     (resumesByStart : Std.HashMap String (Array Resume)) (start stop : Nat) : Results := Id.run do
   let events := eventFlagMap g
   let mut out : Results := {}
+  let watch := monitors prep nodes
   let loadSchool := transfer g events (schoolGates g.nodes)
   for trace in [start:stop] do
-    out := evalObservationTrace prep loadSchool nodes events flags endings resumesByStart trace out
+    out := evalObservationTrace prep watch loadSchool nodes events flags endings resumesByStart trace out
   return out
 
 /-- Walk forward from an award independently of the producer's reverse
@@ -1448,7 +1469,7 @@ private def pickTitleState (db : Corpus) (route : Array Gate) (events : EventFla
 
 private def replayTargetFrame (nodes : Nodes) (picks : Picks) (startRegs : Store)
     (taken : Array String) : Frame :=
-  taken.foldl (observe nodes picks) { regs := startRegs }
+  taken.foldl (Dispatch.observe nodes picks) { regs := startRegs }
 
 private def overrideRouteHistory (route : Array Gate)
     (overrides : Std.HashMap String (Array (Option String))) : Array Gate := Id.run do
@@ -2153,17 +2174,19 @@ def auditAfterRoot (nodes : Nodes) (root : String) (out : Results) : Results :=
 /-- A single success site and two distinct failure sites encode a
 short-circuit conjunction. The catalog supplies the arm polarity and
 expressions independently of the exported graph. -/
-private def chainAudit (p : Program) (nodes : Nodes) (src yes no : String)
-    (first : Observation) (expr : Expr) (success failures : Array Observation) (out : Results) :
-    Results := Id.run do
-  let #[last] := success | return out
-  let some (second,true) := last.branch | return out
-  if first.cursor == last.cursor then return out
-  unless failures.any (fun o => o.cursor == first.cursor && o.branch == some (expr,false)) &&
-      failures.any (fun o => o.cursor == last.cursor && o.branch == some (second,false)) do return out
-  if checkChain p first.cursor last.cursor expr second nodes src yes no then return out
-  return record out ("dispatch/" ++ src) false
-    s!"uncertified progress chain at {first.cursor.scene}@{first.cursor.pc} and {last.cursor.pc}"
+private def chainCheck (p : Program) (nodes : Nodes) (c : Catalog) (src : String)
+    (arms : Array String) : Option Bool := do
+  let #[a,b] := arms | none
+  let #[(first,expr)] ← c.conditionTests[src]? | none
+  let xs ← c.goals[a]?
+  let ys ← c.goals[b]?
+  let (yes,no,success,failures) := if xs.size == 1 then (a,b,xs,ys) else (b,a,ys,xs)
+  let #[last] := success | none
+  let some (second,true) := last.branch | none
+  guard (failures.size == 2 && first.cursor != last.cursor &&
+    failures.any (fun o => o.cursor == first.cursor && o.branch == some (expr,false)) &&
+    failures.any (fun o => o.cursor == last.cursor && o.branch == some (second,false)))
+  return checkChain p first.cursor last.cursor expr second nodes src yes no
 
 /-- Discover progress tests from the guide catalog, never from the candidate
 graph. A certificate adds no evidence of reachability. -/
@@ -2175,11 +2198,10 @@ def auditProgressForks (p : Program) (c : Catalog) (forks : Std.HashMap String (
     let some #[(site,expr)] := c.conditionTests[src]? | continue
     let some xs := c.goals[a]? | continue
     let some ys := c.goals[b]? | continue
-    if xs.size == 1 && ys.size == 2 then
-      out := chainAudit p nodes src a b site expr xs ys out
-      continue
-    if ys.size == 1 && xs.size == 2 then
-      out := chainAudit p nodes src b a site expr ys xs out
+    if let some ok := chainCheck p nodes c src arms then
+      unless ok do
+        out := record out ("dispatch/" ++ src) false
+          s!"uncertified progress chain at {site.cursor.scene}@{site.cursor.pc}"
       continue
     let .bin op (.read ⟨.g,i⟩) (.lit k) := expr | continue
     unless i == 0 || GlobalInvariants.isMonotoneSlot ⟨.g,i⟩ do continue
@@ -2262,43 +2284,65 @@ def auditDispatch (prep : PreparedCorpus) (nodes : Nodes) (school : Guide.School
   let p := prep.program
   let c := prep.catalog
   let ps := prep.picks
-  let vs := nodes.fold (fun m id a => if a.seen == some true && m.contains id then
-    m.insert id (id :: m[id]?.getD []) else m) (Dispatch.values ps)
+  let vs := writerValues nodes ps
   let skills := Dispatch.skillTests c
   let mut out : Results := {}
   for ch in prep.book do
     for a in ch.clearAwards.getD #[] do
-      let some n := nodes[a.cardId]? | continue
+      let some n := nodes[a.cardId]? | do
+        out := recordGap out ("gate/" ++ a.cardId) "missing planner award node"
+        continue
       unless Dispatch.light (n.gates.getD #[]).toList a.flag do
         out := record out ("gate/" ++ a.cardId) false "compiled light gate differs from the first-clear test"
+  for (src,arms) in prep.forks do
+    unless nodes.contains src && arms.all (fun a => nodes.contains a && !(sitesFor c a).isEmpty) do
+      out := recordGap out ("dispatch/" ++ src) "unmapped planner fork or arm"
   for (id,node) in nodes do
-    let some n := c.nodes[id]? | continue
-    let some os := c.goals[id]? | continue
-    if os.isEmpty then continue
+    let some n := c.nodes[id]? | do
+      out := recordGap out ("dispatch/" ++ id) "unmapped planner node"
+      continue
+    let os := c.goals[id]?.getD #[]
+    if os.isEmpty then
+      out := recordGap out ("dispatch/" ++ id) "no VM site for planner node"
+      continue
     let aligned := match ps[id]? with
       | some binding => Dispatch.pick p nodes id binding os
       | none => node.pick.isNone
     unless aligned do
       out := record out ("pick/" ++ id) false "compiled answer differs from the live VM binding"
     if let some rs := Dispatch.rules ps vs c n then
-      unless Dispatch.checkNode node.gates rs do
+      unless Dispatch.writes nodes ps (Dispatch.domain rs) && Dispatch.checkNode node.gates rs do
         out := record out ("gate/" ++ id) false "compiled history gate differs from the scoped choice"
+    else if n.choiceRef.isSome || n.unlessChoice.isSome then
+      out := recordGap out ("gate/" ++ id) "unsupported node history"
     if n.kind == "selection" then
       let ms := prep.table.bindings.filter fun m => m.role == "live-choice" && m.parentId == id
-      if Dispatch.variants ps vs nodes c n ms == some false then
+      let variants := Dispatch.variants ps vs nodes c n ms
+      if ms.size > 1 && ms.any (·.availability.isSome) && variants.isNone then
+        out := recordGap out ("dispatch/" ++ id) "unsupported menu variant history"
+      if variants == some false then
         out := record out ("dispatch/" ++ id) false "compiled options differ from the available menu"
-    if Dispatch.retry ps vs nodes c skills n == some false then
+    -- A terminal or unconditional return has no retry partition.
+    let retry := Dispatch.retry ps vs nodes c skills n
+    if retry.isNone && n.jumps.any (fun j => j.kind == .retry || j.kind == .menuReturn) &&
+        (node.edges.size > 1 || node.edges.any (fun e => !(e.gates.getD #[]).isEmpty)) then
+      out := recordGap out ("dispatch/" ++ id) "unsupported gated retry"
+    if retry == some false then
       out := record out ("dispatch/" ++ id) false "compiled retry differs from the room or skill threshold"
     let some arms := prep.forks[id]? | continue
     unless arms.all (fun a => nodes.contains a && !(sitesFor c a).isEmpty) do continue
-    let check := Id.run do
+    let check : Option Bool := Id.run do
       if n.kind != "condition" then
-        return Dispatch.table nodes id [] fun _ enabled =>
-          arms.all enabled.contains && enabled.all arms.contains
-      if let some ok := Dispatch.progress p nodes c n arms then return ok
+        return some (Dispatch.table nodes id [] fun _ enabled =>
+          arms.all enabled.contains && enabled.all arms.contains)
+      if let some ok := Dispatch.progress p nodes c n arms then return some ok
       if let some ok := Dispatch.branches ps vs nodes c n arms then
-        return ok && Dispatch.guards p c n
-      return (Dispatch.formula p school ps vs nodes c n).getD true
+        return some (ok && Dispatch.guards p c n)
+      if FormulaFork.progress c n then return chainCheck p nodes c id arms
+      return Dispatch.formula p school ps vs nodes c n
+    let some check := check | do
+      out := recordGap out ("dispatch/" ++ id) "unsupported planner dispatch"
+      continue
     unless check do
       out := record out ("dispatch/" ++ id) false "compiled dispatch disagrees with the VM history partition"
   return out

@@ -2307,6 +2307,46 @@ open Clannad.Verify.Planner in
 private def plannerDispatchTests : Test Unit := do
   -- The actual True End test, with independently bound arm names and no traces.
   let pos : Cursor := ⟨6801,2104⟩
+  -- One cursor, two stages. The gate itself is unchanged in all mutants.
+  let marker : CardSite := {id := "seen",site := {cursor := pos}}
+  let state : State := {cursor := some pos}
+  let log := fun k => Verify.FormulaTruth.collect (Verify.FormulaTruth.earlier [marker] k)
+    state .advance {} {}
+  let f := Guide.ConditionFormula.observed ⟨"ch","seen"⟩
+  let atom : Dispatch.Atom := ⟨⟨"seen",false,["seen"]⟩,"seen","seen",false⟩
+  let nodes : Nodes := Std.HashMap.ofList [("seen",⟨"seen",none,#[],none,some true,none⟩)]
+  let fold := fun (xs : List Verify.ReplayEvent) => xs.foldl (Dispatch.replay nodes {}) {}
+  let mark := Verify.ReplayEvent.cards "ch" #["seen"] 1
+  let before := fold [mark]
+  expect (Dispatch.faithful [atom] before f (log 1) &&
+    !Dispatch.faithful [atom] before f (log 0) &&
+    !Dispatch.faithful [atom] (fold []) f (log 1)) "same-cursor stage leak or missing earlier observation"
+  let saved := {atom with field := {atom.field with school := true}}
+  let loaded := (((log 1).transfer true).onEnter).transfer false
+  let reset := fold [mark,.transfer true,.enter [],.transfer false]
+  let stale := fold [mark,.transfer true,.transfer false]
+  expect (Dispatch.faithful [saved] reset f loaded && reset.current.isEmpty &&
+    !Dispatch.faithful [atom] stale f {} && !Dispatch.faithful [saved] (fold [mark,.enter []]) f loaded)
+    "forgotten current reset or incorrect saved bank"
+  expect (Dispatch.writes nodes {} [atom.field] &&
+    !Dispatch.writes nodes (Std.HashMap.ofList [("alias","seen","other")]) [atom.field])
+    "out-of-domain writer on an unvisited variant"
+  -- Two different answers to a retry, but the same missing prerequisite.
+  -- Losing the entire key, inventing a winner or changing the threshold
+  -- must not be justified by an unrelated losing attempt.
+  let choice := fun (id key : String) => Dispatch.Atom.mk ⟨key,false,["a","b","c"]⟩ id id true
+  let answers := [choice "a" "q",choice "b" "q",choice "c" "other"]
+  let ref := fun id => Guide.ConditionFormula.picked ⟨"ch",id⟩
+  let attempts := Guide.ConditionFormula.all #[.atLeast 2 #[ref "a",ref "b"],ref "c"]
+  let hits := (["a","b"] : List String).foldl (fun (h : Verify.FormulaEvents) id =>
+    h.record {id,site := {cursor := pos,action := some (.choose 0)}}) {}
+  let last : Frame := {current := Std.HashMap.ofList [("q","b")]}
+  expect (!Dispatch.faithful answers last attempts hits &&
+    Dispatch.compatibleLog answers last attempts hits &&
+    !Dispatch.compatibleLog answers {} attempts hits &&
+    !Dispatch.compatibleLog answers {current := last.current.insert "other" "c"} attempts hits &&
+    !Dispatch.compatibleLog answers last (.atLeast 2 #[ref "a",ref "b"]) hits)
+    "retry certificate ignored a missing writer, invented answer or changed result"
   let expr := Expr.bin .eq (.read ⟨.g,0⟩) (.lit 13)
   let site : Observation := {cursor := pos}
   let c : Verify.Catalog := {conditionTests := Std.HashMap.ofList [("fork",#[(site,expr)])]}
@@ -2636,6 +2676,13 @@ private def masteryTests (prep : PreparedCorpus) : IO Unit := do
     let nodes := #[src,{src with id := yes,edges := #[]},{src with id := no,edges := #[]},
       {src with id := seen,edges := #[],seen := some true}]
     let rows := evaluatePure ctx {(default : Export) with nodes} .observation
+    if !bad then
+      let old := ctx.catalog.nodes[id]!
+      let changed := {old with conditionFormula := some (.any #[.flag 2,.all groups])}
+      let cat := {ctx.catalog with nodes := ctx.catalog.nodes.insert id changed}
+      let unsupported := evaluatePure {ctx with catalog := cat} {(default : Export) with nodes} .observation
+      unless unsupported.any (fun r => r.id == "dispatch/" ++ id && r.status == "EVIDENCE_GAP") do
+        throw (IO.userError "unsupported mixed formula silently accepted")
     unless (rows.any fun r => r.id == "dispatch/" ++ id && r.status == "ERROR") == bad &&
         rows.any (fun r => r.id == id ++ "/" ++ yes && r.status == "EVIDENCE_GAP") do
       throw (IO.userError s!"unexpected empty-corpus mastery result, mutant={bad}")
