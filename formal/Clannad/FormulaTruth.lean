@@ -89,6 +89,7 @@ structure Query where
   cards : List CardSite
   arms : List (CardSite × Bool)
   keys : List Nat
+  counter : Option Slot := none
 
 private def scopeKeys (o : Observation) : List Nat :=
   (o.scope.toList ++ o.branch.toList).flatMap fun (guard, _) =>
@@ -101,7 +102,7 @@ def query (c : Catalog) (f : Guide.ConditionFormula) (arms : List (CardSite × B
     (extra : List Nat := []) : Query :=
   let cards := references c f
   let keys := (cards ++ arms.map Prod.fst).flatMap fun z => scopeKeys z.site
-  ⟨f,cards,arms,(1089 :: extra ++ keys).eraseDups⟩
+  {formula := f, cards, arms, keys := (1089 :: extra ++ keys).eraseDups}
 
 private abbrev Log := List (String × Bool)
 
@@ -175,12 +176,23 @@ private def note (q : Query) (f : Point) (pos : Cursor) (a : Action) (cards : Li
 def earlier (cards : List CardSite) (order : Nat) :=
   cards.filter (·.site.order < order)
 
+/-- Each top-level item earns one point, even if multiple alternatives match. -/
+def points (ev : FormulaEvents) (items : Array Guide.ConditionFormula) : Int :=
+  Int.ofNat (items.filter (evalFormula ev)).size
+
+private def scoreOK (q : Query) (f : Point) (ev : FormulaEvents) :=
+  match q.counter, q.formula with
+  | some k, .atLeast _ xs => read q.keys f.regs k == some (points ev xs)
+  | some _, _ => false
+  | none, _ => true
+
 private def safe (p : Program) (q : Query) (f : Point) (pos : Cursor) :=
   !schoolTransfer p pos false &&
   (q.cards.all fun z => !inScope q.keys f pos true z.site ||
     (inScope q.keys f pos false z.site && z.prior.isNone && z.excludedChoices.isEmpty)) &&
   q.arms.all fun (z,b) => !inScope q.keys f pos true z.site ||
-    evalFormula {current := events (note q f pos .advance (earlier q.cards z.site.order))} q.formula == b
+    let ev : FormulaEvents := {current := events (note q f pos .advance (earlier q.cards z.site.order))}
+    evalFormula ev q.formula == b && scoreOK q f ev
 
 private def pick (q : Query) (f : Point) (pos : Cursor) (pc : Nat) (k : Slot) (i : Nat) :=
   { f with pc, regs := write q.keys f.regs k (some i), log := note q f pos (.choose i) q.cards }
@@ -506,10 +518,12 @@ private theorem invariant (ok : closed p g q live fs = true) (run : Run p q.card
 
 /-- Both polarities use the actual observation and the exact replay fold,
 including any earlier-stage observations on the same VM instruction. -/
-theorem check_sound (ok : check p g q = true) (run : Run p q.cards s m es)
+theorem check_exact (ok : check p g q = true) (run : Run p q.cards s m es)
     {z : CardSite} {b : Bool} (arm : (z,b) ∈ q.arms) (hit : z.site.matches s .advance = true) :
-    evalFormula {collect (earlier q.cards z.site.order) s .advance m es with
-      regs := s.regs.filter (·.1.bank == .g)} q.formula = b := by
+    let ev : FormulaEvents := {collect (earlier q.cards z.site.order) s .advance m es with
+      regs := s.regs.filter (·.1.bank == .g)}
+    evalFormula ev q.formula = b ∧
+    ∀ k n xs, q.counter = some k → q.formula = .atLeast n xs → s.regs.read k = points ev xs := by
   unfold check at ok
   generalize predecessors g (goals g q) = l at ok
   cases get : search p g q l <;> simp [get] at ok
@@ -530,9 +544,29 @@ theorem check_sound (ok : check p g q = true) (run : Run p q.cards s m es)
   simp only [possible model pos hit,Bool.not_true,Bool.false_or,beq_iff_eq] at val
   have agree := collect_ok (m := m) (a := .advance) model pos good (by decide)
     (earlier q.cards z.site.order) (fun _ h => (List.mem_filter.mp h).1)
-  refine Eq.trans (local_eval _ _ _ ?_ ok.1.1.1.1) val
-  intro r _
-  exact ⟨agree.1 _,by simp [Same,agree.2]⟩
+  have localF := ok.1.1.1.1
+  obtain ⟨truth,score⟩ := Bool.and_eq_true_iff.mp val
+  refine ⟨(local_eval _ _ _ ?_ localF).trans (beq_iff_eq.mp truth), ?_⟩
+  · exact fun _ _ => ⟨agree.1 _,by simp [Same,agree.2]⟩
+  intro k n xs key shape
+  simp only [scoreOK,key,shape,beq_iff_eq] at score
+  rw [model.2.2.1.2 _ _ score]
+  rw [shape,localOnly,Array.all_eq_true'] at localF
+  unfold points
+  congr 2
+  apply Array.toList_inj.mp
+  rw [Array.toList_filter,Array.toList_filter]
+  symm
+  apply List.filter_congr
+  intro x hx
+  exact local_eval x _ _ (fun _ _ => ⟨agree.1 _,by simp [Same,agree.2]⟩)
+    (localF ⟨x,Array.mem_toList.mp hx⟩ (by simp))
+
+theorem check_sound (ok : check p g q = true) (run : Run p q.cards s m es)
+    {z : CardSite} {b : Bool} (arm : (z,b) ∈ q.arms) (hit : z.site.matches s .advance = true) :
+    evalFormula {collect (earlier q.cards z.site.order) s .advance m es with
+      regs := s.regs.filter (·.1.bank == .g)} q.formula = b :=
+  (check_exact ok run arm hit).1
 
 /-- A component may discard unrelated observations. Compare the physical
 sites for each referenced ID, including every variant and scope. -/

@@ -197,6 +197,7 @@ run_cmd do
     ``Clannad.Verify.Planner.checkDirectFork_sound,
     ``Clannad.Verify.Planner.guardChain_sound,
     ``Clannad.Verify.FormulaFork.check_sound,
+    ``Clannad.Verify.FormulaTruth.check_exact,
     ``Clannad.Verify.FormulaTruth.check_sound,
     ``Clannad.Verify.FormulaTruth.component_sound,
     ``Clannad.Verify.FormulaTruth.parts_sound,

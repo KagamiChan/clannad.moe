@@ -871,6 +871,22 @@ private def formulaTruthTests (c : Verify.Catalog) : Test Unit := do
   let some (.atLeast k groups) := score.conditionFormula | throw score.id
   expect (wrong score (.atLeast (k-1) groups) && wrong score (.atLeast (k+1) groups))
     "accepted a shifted group threshold without any score observations"
+  let some (Guide.ConditionFormula.any #[first,_]) := groups[0]? | throw score.id
+  expect (wrong score (.atLeast k (groups.push first))) "counted an alternative twice"
+  let q := Verify.FormulaTruth.directQuery c score (.atLeast k groups)
+  let slot := Slot.mk .f Verify.impressionCounter
+  -- The extra writer maps six to seven, leaving both threshold arms unchanged.
+  for (pc,delta) in [(144,Expr.lit 2),(339,.bin .eq (.read slot) (.lit 6))] do
+    let op := Op.set slot (.bin .add (.read slot) delta)
+    let bad := {program with sceneTable := program.sceneList.map fun sc =>
+      if sc.id != 4505 then sc else
+        {sc with stream := .flat (sc.code.set! pc {sc.code[pc]! with op})}}
+    let g := Solver.buildGraph bad #[]
+    expect (rejected bad score && !Verify.FormulaTruth.check bad g q)
+      s!"accepted a wrong Impression score at 4505:{pc}"
+    if pc == 339 then
+      expect (Verify.FormulaTruth.check bad g {q with counter := none})
+        "score-only mutant unexpectedly changed branch truth"
   let loop := c.nodes["nagisa_0390"]!
   let some (.observed visit) := loop.conditionFormula | throw loop.id
   expect (wrong loop (.not (.observed visit))) "inverted the previous visit at a repeated guard"
