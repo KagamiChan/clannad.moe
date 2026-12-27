@@ -330,3 +330,58 @@ test('rewind keeps the longest prefix extendible to a winning tape', () => {
         for (let i = n + 1; i <= 3; i++) assert.ok(!winning.some((t) => t.startsWith(tape.slice(0, i))))
       }
 })
+
+test('resume evidence constrains the old answer, while outgoing gates read the new frame', () => {
+  const card: PlannerNode = {
+    ...end,
+    pick: ['X', 'B'],
+    seen: true,
+    gates: [answer('X', null, 'A'), answer('X', 'A', 'B')],
+  }
+  const saved: Gate = { kind: 'history', school: true, key: 'X', accepts: [null] }
+  for (const mode of ['strict', 'history', 'all'] as const) {
+    for (const current of [{}, { X: null }, { X: 'A' }, { X: 'B' }] as History[]) {
+      const before = initialState(4, 8n, current, { X: null })
+      const missing: Gate[] = []
+      const after = step.enter(card, before, missing, mode)
+      const unknown = current.X === undefined
+      assert.equal(!!after, unknown ? mode !== 'strict' : current.X === 'A')
+      if (!after) continue
+      assert.deepEqual(missing, unknown ? [answer('X', null, 'A'), answer('X', 'A')] : [])
+      assert.deepEqual(after.current, { X: 'B', end: 'end' })
+      assert.deepEqual(after.school, { X: null })
+      const gates: Gate[] = [saved, answer('X', 'B'), answer('end', 'end')]
+      assert.deepEqual(step.leave({ to: 'next', gates }, after, [], mode), after)
+      assert.equal(step.leave({ to: 'next', gates: [answer('X', 'A')] }, after, [], mode), undefined)
+    }
+  }
+})
+
+test('wish eligibility precedes subtraction and a checked spend cannot be relaxed twice', () => {
+  const wish = data.nodes.find((n) => n.id === 'nagisa_1330')!
+  const spent = 1n << 32n
+  for (const mode of ['strict', 'history', 'all'] as const) {
+    const gain = { ...end, award: { flag: 2, orbs: 1 } }
+    const once = step.enter(gain, initialState(0, 8n), [], mode)!
+    assert.equal(once.orbs, 1)
+    assert.equal(once.clears, 12n)
+    assert.deepEqual(step.enter(gain, once, [], mode), once)
+    for (const flags of [0n, 4n, spent, spent | 4n]) {
+      for (const balance of [0, 1, 13]) {
+        const missing: Gate[] = []
+        const before = initialState(balance, flags | 8n)
+        const after = step.enter(wish, before, missing, mode)
+        // PlannerDispatch.light: G2 set, G32 unset, G0 positive.
+        assert.equal(!!after, mode === 'all' || (flags === 4n && balance > 0))
+        if (!after) continue
+        assert.equal(after.clears, spent | 4n | 8n)
+        assert.deepEqual(missing, [...(flags & 4n ? [] : [clear(2)]), ...(flags & spent ? [clear(32, false)] : [])])
+        if (mode === 'all') {
+          // Zero is excluded, even though a bare decrement clamps zero to zero.
+          assert.deepEqual(after.orbOptions, [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+        } else assert.equal(after.orbs, balance - 1)
+        assert.equal(step.enter(wish, after, [], mode), undefined)
+      }
+    }
+  }
+})
