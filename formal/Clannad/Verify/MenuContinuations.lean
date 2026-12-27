@@ -460,6 +460,8 @@ private def skillPanels (p : Program) (c : Catalog) (db : Corpus) (ch : Guide.Se
     unless q.checkAll p rs do throw (.error s!"{q.pos.scene}: invalid automatic skill continuation")
     jobs := jobs.push (q,rs,gate)
     rs := SkillPanels.extend q rs
+  unless SkillPanels.Itinerary.check p (Solver.buildGraph p #[]) do
+    throw (.error "skill panel order, caller or entry levels disagree with VM prefixes")
   let mut total := 0
   for (q,inputs,gate) in jobs do
     total := total + (← skillPanel p db q inputs gate nap)
