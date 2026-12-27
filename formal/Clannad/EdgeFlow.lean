@@ -23,7 +23,10 @@ theorem direct_sound {p idx src dst w} (ok : direct p idx src dst w) :
   ⟨(Bool.and_eq_true _ _ |>.mp ok).1, mappedSegment_sound
     (beq_iff_eq.mp (Bool.and_eq_true _ _ |>.mp ok).2)⟩
 
-def cross (p : Program) (src dst : CardSite) (w : Segment) :=
+/-- Include the source action: a chapter boundary can display both cards
+on the same step. Partial destination catalogs retain endpoint replay. -/
+def cross (p : Program) (idx : Option CardIndex) (src dst : CardSite) (w : Segment) :=
+  idx.all (fun cards => nextMapped p cards dst.id w.start w.mem w.acts == some w.stop) &&
   Epoch.sameRun.permits w.acts && w.acts.head?.any (fun a => src.matches w.start a w.mem) &&
     (withHistory p w.start w.mem w.acts.dropLast).any fun (s,m) =>
       w.acts.getLast?.any fun a => dst.matches s a m && transition p s a == some w.stop
@@ -31,14 +34,18 @@ def cross (p : Program) (src dst : CardSite) (w : Segment) :=
 private theorem any_ok {α} {f : α → Bool} {o : Option α} : o.any f = true ↔ ∃ a, o = some a ∧ f a := by
   cases o <;> simp
 
-theorem cross_sound {p src dst w} (ok : cross p src dst w) :
+theorem cross_sound {p idx src dst w} (ok : cross p idx src dst w) :
+    (∀ cards, idx = some cards → NextMapped p cards dst.id w.start w.mem w.stop) ∧
     Epoch.sameRun.permits w.acts ∧
     (∃ a, w.acts.head? = some a ∧ src.matches w.start a w.mem) ∧
     ∃ s m a, Recorded p w.start w.mem s m ∧ w.acts.getLast? = some a ∧
       dst.matches s a m ∧ transition p s a = some w.stop := by
   simp only [cross, Bool.and_eq_true, any_ok, Prod.exists, beq_iff_eq] at ok
-  obtain ⟨⟨run,first⟩,s,m,h,a,last,hit,step⟩ := ok
-  exact ⟨run,first,s,m,a,withHistory_sound h,last,hit,step⟩
+  obtain ⟨⟨⟨front,run⟩,first⟩,s,m,h,a,last,hit,step⟩ := ok
+  refine ⟨?_,run,first,s,m,a,withHistory_sound h,last,hit,step⟩
+  intro cards eq
+  subst idx
+  exact nextMapped_sound (beq_iff_eq.mp front)
 
 /-- Untrusted search. Try comparison boundaries for the two observations. -/
 private def seeds : Expr → List Store
@@ -120,7 +127,11 @@ private def stacks (cs : Callers) : Nat → Nat → List (List Cursor)
   | 0, _ => [[]]
   | n+1, id => [] :: (cs[id]?.getD []).flatMap fun c => (stacks cs n c.scene).map (c :: ·)
 
-def search (p : Program) (cs : Thunk Callers) (idx : CardIndex) (x y : CardSite) (jump : Bool)
+inductive Interval where
+  | within (chapter : CardIndex)
+  | handoff (destination : Option CardIndex)
+
+def search (p : Program) (cs : Thunk Callers) (interval : Interval) (x y : CardSite)
     (accept : Segment → Bool) : Bool := Id.run do
   let mem := prior (prior {} x) y
   let pos := x.site.cursor
@@ -143,10 +154,15 @@ def search (p : Program) (cs : Thunk Callers) (idx : CardIndex) (x y : CardSite)
           let some t := execute p s c ins.op a | continue
           if c == y.site.cursor && y.matches s a m then
             let w : Segment := ⟨start,mem,(a::rev).reverse,t⟩
-            if (if jump then cross p x y w else direct p idx x.id y.id w) && accept w then return true
-          unless jump do
+            let ok := match interval with
+              | .within idx => direct p idx x.id y.id w
+              | .handoff idx => cross p idx x y w
+            if ok && accept w then return true
+          match interval with
+          | .within idx =>
             let ls := layers idx s a m
             if !(if rev.isEmpty then ls.getLast? == some [x.id] else ls.isEmpty) then continue
+          | .handoff idx => if idx.any (fun tab => !(layers tab s a m).isEmpty) then continue
           todo := (t,recordChoice p m s a,a::rev)::todo
   return false
 
