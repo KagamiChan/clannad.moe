@@ -4,13 +4,42 @@ import {
   applySaveImport,
   applySchoolHistoryImport,
   describeSave,
+  isFreshSave,
   migrateProgress,
   reviewedSaveImport,
+  summarizeSaveSync,
 } from '@clannad/core/save'
 import { steamKeys } from './save-fixture.ts'
 
 const engines = ['siglus', 'reallive'] as const
 const read = (engine: (typeof engines)[number], G: number[]) => describeSave({ engine, kind: 'global', G }).import
+
+test('blank saves require known edition-specific progress, including add-only flags', () => {
+  const G = new Array<number>(1011).fill(0)
+  const report = (engine: (typeof engines)[number]) => describeSave({ engine, kind: 'global', G })
+  for (const engine of engines) assert.ok(isFreshSave(report(engine)))
+
+  G[101] = 2
+  const partial = report('siglus')
+  assert.equal(isFreshSave(partial), false)
+  const before = ['ach:ACH_PROLOGUE']
+  const after = applySaveImport(before, partial.import)
+  assert.deepEqual(after, before)
+  const sync = summarizeSaveSync(before, after, partial.import)
+  assert.equal(sync.orbsAfter, 0)
+  assert.equal(sync.schoolClearsCount, 0)
+  assert.ok(isFreshSave(report('reallive')))
+  G[101] = 0
+  for (const engine of engines) {
+    for (const flag of [1, 35, engine === 'reallive' ? 16 : 101]) {
+      for (const value of [1, 2]) {
+        G[flag] = value
+        assert.equal(isFreshSave(report(engine)), false, engine + ' G[' + flag + ']=' + value)
+      }
+      G[flag] = 0
+    }
+  }
+})
 
 test('all binary school snapshots project the restored answers in priority order', () => {
   // SchoolArchive.pairs, restricted to the 11 slots used by the guide.

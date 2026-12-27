@@ -3,7 +3,7 @@ import { activeSavePoints, alternativeRecoveryForStep } from '../../packages/web
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { verifyForks } from '../planner/generate-planner.ts'
-import { createPathPlanner, type RunHistory } from '@clannad/core/path-planner'
+import { createPathPlanner, type ChoiceStep } from '@clannad/core/path-planner'
 import type { Gate } from '@clannad/core/planner-types'
 import { plannerClearKey } from '@clannad/core/save'
 import { data } from './planner-snapshot.ts'
@@ -21,21 +21,16 @@ function admits(menu: string, choice: string, id: string, current: History) {
 
 test('save prerequisites allow omitted menus, alternate calls and later recovery', () => {
   const hints = saveHints()
-  const skipped = saveHints({ current: { apr15_0260: null } })
   for (const menu of ['apr18_0580', 'apr24_0380']) {
-    for (const points of [hints, skipped]) {
-      const yukine = points
-        .get(menu)!
-        .arms.flatMap((a) => a.destinations)
-        .find((d) => d.label === 'yukine')!
-      assert.doesNotMatch(JSON.stringify(yukine.prior), /apr15_0270/)
-    }
+    const yukine = hints
+      .get(menu)!
+      .arms.flatMap((a) => a.destinations)
+      .find((d) => d.label === 'yukine')!
+    assert.doesNotMatch(JSON.stringify(yukine.prior), /apr15_0270/)
   }
   const menu = 'apr24_0780'
   const hug = (points: typeof hints) => points.get(menu)!.arms.find((a) => a.choice === 'apr24_0800')!.destinations
-  for (const points of [hints, saveHints({ current: { apr23_1100: 'apr23_1110' } })]) {
-    assert.doesNotMatch(JSON.stringify(hug(points).find((d) => d.label === 'nagisa')!.prior), /apr23_1120/)
-  }
+  assert.doesNotMatch(JSON.stringify(hug(hints).find((d) => d.label === 'nagisa')!.prior), /apr23_1120/)
   const fuko = (points: typeof hints) => hug(points).find((d) => d.label === 'fuuko')
   assert.deepEqual(fuko(hints)!.outcome, ['apr23_0010 apr23_0940 / apr24_0010 apr24_0210'])
   const passed = { apr23_0930: 'apr23_0950' }
@@ -46,13 +41,46 @@ test('save prerequisites allow omitted menus, alternate calls and later recovery
   assert.ok(admits(menu, 'apr24_0790', 'fuuko_1700', missed))
 })
 
+test('resumed save reminders check conditional alternatives against the recorded prefix', () => {
+  // Isolate prefix filtering with a single resumed visit and real destination prerequisites.
+  function reminder(menu: string, choice: string, target: string, other: string, id: string) {
+    const fork = { target, alternatives: [{ choice: other, targets: [id], conditional: [id] }] }
+    const step: ChoiceStep = {
+      menu,
+      choice,
+      fork,
+      visit: 0,
+      kind: 'critical',
+      conditional: false,
+      free: [],
+      traps: [other],
+      unresolvedAlternatives: false,
+    }
+    return (current: History) => saveHints({ current }, { choices: [step] }).has(menu)
+  }
+  const fuko = reminder('apr18_0290', 'apr18_0300', 'kotomi_0950', 'apr18_0310', 'fuuko_1700')
+  const prior = {
+    apr15_0110: 'apr15_0120',
+    apr15_0140: 'apr15_0160',
+    apr16_0410: 'apr16_0420',
+    apr17_0360: 'apr17_0370',
+    apr17_0390: 'apr17_0400',
+    apr17_0420: 'apr17_0440',
+  }
+  assert.ok(fuko({ ...prior, apr15_0260: 'apr15_0270' }))
+  assert.ok(!fuko({ ...prior, apr15_0260: null }))
+
+  const sunohara = reminder('apr24_0380', 'apr24_0390', 'fujibayashi_0490', 'apr24_0400', 'sunohara_0550')
+  assert.ok(sunohara({ apr23_1100: 'apr23_1110' }))
+  assert.ok(!sunohara({ apr23_1100: 'apr23_1120' }))
+})
+
 test('the 64-hit save needs one prior Yukine encounter, even before entering Tomoyo’s route', () => {
-  const combo = (current: RunHistory['current']) =>
-    saveHints({ current })
-      .get('apr21_0080')!
-      .arms.flatMap((a) => a.destinations)
-      .find((d) => d.id === 'tomoyo_0520')
-  assert.ok(combo({})!.outcome.includes('apr18_0010 apr18_0560 / apr19_0010 apr19_0260'))
+  const combo = saveHints()
+    .get('apr21_0080')!
+    .arms.flatMap((a) => a.destinations)
+    .find((d) => d.id === 'tomoyo_0520')
+  assert.ok(combo!.outcome.includes('apr18_0010 apr18_0560 / apr19_0010 apr19_0260'))
   // Reaching this save and setting the later bonus are incompatible
   // with a confirmed absence at the first menu.
   const possible = (current: History) => admits('apr21_0080', 'apr21_0090', 'tomoyo_0520', current)
