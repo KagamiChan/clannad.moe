@@ -1,3 +1,4 @@
+import Clannad.Verify.SubEvent
 import Clannad.PromptAnchor
 import Clannad.MenuOutcome
 import Clannad.MenuPartition
@@ -414,6 +415,12 @@ def hiddenErrors (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide
     errors := errors.push (finding "hiddenOutcome" "6729/light/true/meeting/true" "ERROR"
       "uncertified wish, light binding or meeting" none)
   if needMenus then
+    for (sc,line,pc,q,paths) in SubEvent.bindings p do
+      let key := scriptKey sc line
+      if table.bindings.any (·.scriptMenuId == key) then
+        unless (atLine p sc line).toOption == some ⟨sc,pc⟩ && paths && SubEvent.check p graph q do
+          errors := errors.push (finding "hiddenMenu" key "ERROR"
+            "uncertified optional event or divergent continuation" none)
     let obs := localObservers c
     for j in localJoins do
       let key := scriptKey j.position.1 j.position.2

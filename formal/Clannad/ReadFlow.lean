@@ -426,8 +426,8 @@ theorem safeB_sound {tab : Cursor → Summary} {stk : List Cursor} (yes : safeB 
 
 /-- Produce summaries on the compressed graph. Check closure again at the
 original instruction positions, including the cues compressed out of the graph. -/
-def summaries (g : Graph) (obs : Observers) (k : Slot) (x y : Int) : Array Summary := Id.run do
-  let flows := g.nodes.map fun n => (flow obs k x y n.pos n.ins.op).map g.vertex
+def summarize (g : Graph) (atOp : Cursor → Op → Flow Cursor) : Array Summary := Id.run do
+  let flows := g.nodes.map fun n => (atOp n.pos n.ins.op).map g.vertex
   let mut rows : Array Summary := Array.mkArray (g.nodes.size+1) {}
   let mut queue : Array Nat := (Array.range g.nodes.size).reverse
   let mut head := 0
@@ -444,6 +444,9 @@ def summaries (g : Graph) (obs : Observers) (k : Slot) (x y : Int) : Array Summa
           queued := queued.set! p true
           queue := queue.push p
   return rows
+
+def summaries (g : Graph) (obs : Observers) (k : Slot) (x y : Int) :=
+  summarize g (flow obs k x y)
 
 def check (p : Program) (g : Graph) (obs : Observers) (k : Slot) (x y : Int) (stack : List Cursor) :=
   let rows := summaries g obs k x y

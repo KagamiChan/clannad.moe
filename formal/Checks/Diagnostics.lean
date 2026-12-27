@@ -181,7 +181,21 @@ private def replayMemoTest : IO Unit := do
 
 /-- A saved corpus arm group missing one option must keep the real seen/arity
 text, and the strategy gate must attach a checker error instead of discarding it. -/
+private def subEventTest : IO Unit := do
+  let answer := Slot.mk .f 1089
+  let flag := Slot.mk .f 126
+  let q : SubEvent.Episode := ⟨[],[answer],[(⟨3,0⟩,⟨3,3⟩)]⟩
+  let test := fun (effect nextOp : Op) =>
+    let code := Code.flat #[⟨1,.menu answer #[⟨1,none⟩,⟨2,none⟩]⟩,
+      ⟨2,.test (.read answer) 3⟩,⟨3,effect⟩,⟨4,nextOp⟩,⟨5,.returnmenu⟩]
+    let p : Program := ⟨[Scene.mk 3 #[] code],#[⟨1,3,.lit 1⟩],⟨.g,0⟩,#[],#[]⟩
+    SubEvent.check p (buildGraph p #[]) q
+  expect (test (.nar none) .returnmenu) "cosmetic answers should rejoin"
+  expect (!test (.set flag (.lit 1)) .returnmenu) "one answer changes a route flag"
+  expect (!test (.nar none) (.set flag (.read answer))) "a later writer observes the answer"
+
 private def menusDiagnosticsTest : IO Unit := do
+  subEventTest
   let menuCode := Code.flat #[⟨10,.menu ⟨.f,0⟩ #[⟨1,some 1⟩,⟨2,some 2⟩]⟩,⟨11,.returnmenu⟩]
   let p : Program := ⟨[Scene.mk 3 #[] menuCode],#[⟨1,3,.lit 1⟩],⟨.g,0⟩,#[],#[]⟩
   let some root := ({} : Path).step p (.enter 0) | throw (IO.userError "missing menu entry")

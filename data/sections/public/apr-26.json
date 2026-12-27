@@ -874,9 +874,7 @@
         "line": 0
       },
       "routeBadges": [],
-      "asideNoteIds": [
-        "node.apr26_0230.aside.0"
-      ],
+      "asideNoteIds": [],
       "scriptScopes": [
         [
           {
@@ -895,13 +893,6 @@
             "taken": false
           }
         ]
-      ],
-      "asideRefs": [
-        {
-          "kind": "node",
-          "sectionId": "public/apr-26",
-          "nodeId": "apr26_0260"
-        }
       ]
     },
     {

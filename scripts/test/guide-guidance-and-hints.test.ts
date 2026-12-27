@@ -203,3 +203,15 @@ test('path-scoped optionGroups menus keep empty header eventMarks', () => {
   }
   assert.ok(checked > 0, 'Expected at least one path-scoped menu')
 })
+
+test('optional episodes bind live questions and only the solo hallway links the bad ending', () => {
+  const rules = guide.routeRules.get('en')!
+  for (const id of ['fuuko_0940', 'apr22_0090', 'apr18_0550', 'gunfight_0300']) {
+    assert.ok(rules[id].aside?.length, id)
+  }
+  assert.equal(rules.tomoyo_0650?.aside, undefined)
+  const destinations = (id: string) =>
+    rules[id].aside!.flatMap((s) => (s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : []))
+  assert.deepEqual(destinations('apr26_0230'), ['apr26_0260'])
+  assert.deepEqual(destinations('gunfight_0300'), [])
+})
