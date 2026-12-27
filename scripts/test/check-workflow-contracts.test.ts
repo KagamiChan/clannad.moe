@@ -78,7 +78,11 @@ test('check.yml wires scope gate, non-web-checks, build-once dist artifact, brow
   const generateRuns = Object.values(jobs)
     .flatMap((job) => job.steps ?? [])
     .filter((step) => step.run?.includes('scripts/web/generate-guide.ts'))
-  assert.equal(generateRuns.length, 2, 'check.yml should run generate-guide.ts once in lint-build and once in non-web-checks')
+  assert.equal(
+    generateRuns.length,
+    2,
+    'check.yml should run generate-guide.ts once in lint-build and once in non-web-checks',
+  )
   assert.equal(
     lintBuildSteps.filter((step) => step.run?.includes('scripts/web/generate-guide.ts')).length,
     1,
