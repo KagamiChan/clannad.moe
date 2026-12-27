@@ -29,13 +29,28 @@ def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit 
   let visits := (db.promptVisits[menu]?.getD #[]).filter (·.source == alt)
   let hits := (db.availabilityGuardHits[gate]?.getD #[]).filter fun (regs,_,_) =>
     regs.read ⟨.f,1089⟩ != 0
-  if visits.isEmpty || hits.isEmpty then throw (IO.userError "missing positive availability controls")
+  let variant ← IO.ofExcept (atLine program 5422 404)
+  let positives := (db.availabilityGuardHits[variant]?.getD #[]).filter fun (regs,_,_) =>
+    regs.read ⟨.f,202⟩ == 1
+  if visits.isEmpty || hits.isEmpty || positives.isEmpty then throw (IO.userError "missing positive availability controls")
   let oneSided := {db with promptVisits := db.promptVisits.insert menu visits
-                           availabilityGuardHits := db.availabilityGuardHits.insert gate hits}
+                           availabilityGuardHits := (db.availabilityGuardHits.insert gate hits).insert variant positives}
   let rows := menuAvailabilityFindings program c table oneSided
-  for id in ["0417:446/apr17_0080/altPrompt/0", "apr20_0120"] do
+  for id in ["0417:446/apr17_0080/altPrompt/0", "apr20_0120", "5422:406/apr22_0530"] do
     unless rows.any (fun r => r.id == id && r.status == "EVIDENCE_GAP" && r.message.startsWith "missing negative") do
       throw (IO.userError s!"one-sided availability evidence accepted at {id}")
+  -- A tautology passes every menu visit. Isolate the binding so sibling
+  -- exclusivity cannot mask a missing decision-equivalence check.
+  let some m := table.bindings.find? (·.scriptMenuId == "5422:406")
+    | throw (IO.userError "missing conditional binding")
+  let some f := m.availability | throw (IO.userError "missing binding formula")
+  let bad := {m with availability := some (.any #[f,.not f])}
+  let isolated := {table with bindings := #[bad], nodeAvailability := {}}
+  for (evidence,why) in [(db,"trace "),(({} : Corpus),"cannot certify")] do
+    let findings := menuAvailabilityFindings program c isolated evidence
+    unless findings.any (fun r => r.id == "5422:406/apr22_0530" && r.status == "ERROR" &&
+        r.message.startsWith why) do
+      throw (IO.userError s!"weakened menu availability did not fail with {why}")
   let nodes := (book.flatMap (·.nodes)).filter (·.conditionFormula.isSome)
   unless nodes.size == 61 do throw (IO.userError s!"unexpected formula count {nodes.size}")
   for n in nodes do

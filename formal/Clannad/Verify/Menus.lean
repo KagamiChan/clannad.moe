@@ -1300,18 +1300,23 @@ private def checkAvailabilityGuard (p : Program) (db : Corpus) (kind id : String
 
 /-- Multi-step prerequisites bind each conjunct to its own decision. Checking
 the final state alone would make earlier choices redundant on every visit. -/
-private def nodeAvailabilityFinding (p : Program) (c : Catalog) (db : Corpus)
-    (nodeId : String) (spec : Guide.NodeAvailability) : Finding := Id.run do
-  let fail := fun why => finding "nodeAvailability" nodeId "ERROR" why none
-  if let .error why := validateFormulaRefs c spec.availability then return fail why
+private def availabilityClauses (spec : Guide.NodeAvailability) :
+    Option (Array (Guide.AvailabilityGuard × Guide.ConditionFormula)) := do
   let clauses := match spec.availability with
     | .all items => if spec.guards.size > 1 then items else #[spec.availability]
     | _ => #[spec.availability]
-  unless clauses.size == spec.guards.size do
+  guard (clauses.size == spec.guards.size)
+  return spec.guards.zip clauses
+
+private def availabilityFinding (p : Program) (c : Catalog) (db : Corpus)
+    (kind nodeId : String) (spec : Guide.NodeAvailability) : Finding := Id.run do
+  let fail := fun why => finding kind nodeId "ERROR" why none
+  if let .error why := validateFormulaRefs c spec.availability then return fail why
+  let some clauses := availabilityClauses spec |
     return fail s!"expected one prerequisite for each of {spec.guards.size} script guards"
   let mut witness := none
-  for g in spec.guards, f in clauses do
-    let row := checkAvailabilityGuard p db "nodeAvailability" nodeId g.source g.scope f
+  for (g,f) in clauses do
+    let row := checkAvailabilityGuard p db kind nodeId g.source g.scope f
     if row.status != "PASS" then return row
     witness := row.steps
   -- A target is additional evidence. Some notes describe necessary conditions
@@ -1319,12 +1324,12 @@ private def nodeAvailabilityFinding (p : Program) (c : Catalog) (db : Corpus)
   if let some target := spec.target then
     let hits := db.formulaHits[target]?.getD #[]
     if hits.isEmpty then
-      return finding "nodeAvailability" nodeId "EVIDENCE_GAP" s!"no replay reached target {target}" none
+      return finding kind nodeId "EVIDENCE_GAP" s!"no replay reached target {target}" none
     if let some bad := hits.find? fun h => !evalFormula h.events spec.availability then
-      return finding "nodeAvailability" nodeId "ERROR"
+      return finding kind nodeId "ERROR"
         s!"trace {bad.hit.trace} step {bad.hit.start} reached {target} with availability false" (some bad.hit.stop)
     witness := some hits[0]!.hit.stop
-  return finding "nodeAvailability" nodeId "PASS"
+  return finding kind nodeId "PASS"
     s!"checked both outcomes of {spec.guards.size} script guard(s)" witness
 
 /-- Check each physical menu once across all logical parents. The same
@@ -1404,13 +1409,10 @@ private def certifyPrompt (p : Program) (g : Graph) (c : Catalog) (positions : A
   return MenuAvailability.certify p g c (positions.toList ++ gate.toList.map Prod.fst)
     scope.toList a.availability (.prompt src room gate)
 
-private def certifyNode (p : Program) (g : Graph) (c : Catalog) (spec : Guide.NodeAvailability) :
+private def certifyAvailability (p : Program) (g : Graph) (c : Catalog) (spec : Guide.NodeAvailability) :
     Bool := Id.run do
-  let clauses := match spec.availability with
-    | .all items => if spec.guards.size > 1 then items else #[spec.availability]
-    | _ => #[spec.availability]
-  unless clauses.size == spec.guards.size do return false
-  for h in spec.guards, f in clauses do
+  let some clauses := availabilityClauses spec | return false
+  for (h,f) in clauses do
     unless certifyDecision p g c h.source h.scope f do return false
   if let some id := spec.target then
     let sites := sitesFor c id
@@ -1450,6 +1452,8 @@ def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (
   for m in table.bindings do
     let suffix := m.scope.map (fun g => s!"/{g.scene}:{g.line}/{g.taken}") |>.getD ""
     let id := s!"{m.scriptMenuId}/{m.parentId}{suffix}"
+    if m.availability.isNone && m.availabilityGuards.isSome then
+      rows := rows.push (finding "menuAvailability" id "ERROR" "guards without availability" none)
     let hasAvail := m.availability.isSome || !(m.alternatePrompts.getD #[]).isEmpty
     unless hasAvail do continue
     let .ok pos := declarationCursor p m | do
@@ -1460,20 +1464,21 @@ def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (
       continue
     let visits := (db.promptVisits[pos]?.getD #[]).filter fun v => scopeMatches scope v.regs
     if let some f := m.availability then
-      match validateFormulaRefs c f with
-      | .error why => rows := rows.push (finding "menuAvailability" id "ERROR" why none)
-      | .ok () =>
-        jobs := jobs.push (rows.size,fun p g =>
-          MenuAvailability.certify p g c [pos] scope.toList f)
-        if visits.isEmpty then
-          rows := rows.push (finding "menuAvailability" id "EVIDENCE_GAP"
-            "no scoped replay reached this menu binding" none)
-        else if let some bad := visits.find? fun v => !evalFormula v.events f then
-          rows := rows.push (finding "menuAvailability" id "ERROR"
-            s!"trace {bad.hit.trace} step {bad.hit.start} reached {id} with availability false" (some bad.hit.stop))
-        else
-          rows := rows.push (finding "menuAvailability" id "PASS"
-            s!"checked {visits.size} scoped replay(s), all satisfied availability" (visits[0]?.map (·.hit.stop)))
+      let spec : Guide.NodeAvailability := ⟨f,m.availabilityGuards.getD #[],none⟩
+      jobs := jobs.push (rows.size,fun p g =>
+        MenuAvailability.certify p g c [pos] scope.toList f && certifyAvailability p g c spec)
+      let decision := availabilityFinding p c db "menuAvailability" id spec
+      if let some bad := visits.find? fun v => !evalFormula v.events f then
+        rows := rows.push (finding "menuAvailability" id "ERROR"
+          s!"trace {bad.hit.trace} step {bad.hit.start} reached {id} with availability false" (some bad.hit.stop))
+      else if decision.status != "PASS" then
+        rows := rows.push decision
+      else if visits.isEmpty then
+        rows := rows.push (finding "menuAvailability" id "EVIDENCE_GAP"
+          "no scoped replay reached this menu binding" none)
+      else
+        rows := rows.push (finding "menuAvailability" id "PASS"
+          s!"checked {visits.size} scoped replay(s), all satisfied availability" (visits[0]?.map (·.hit.stop)))
     let alts := m.alternatePrompts.getD #[]
     if !alts.isEmpty then
       let mut altPositions : Array Cursor := #[pos]
@@ -1566,8 +1571,8 @@ def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (
   -- Node-level availability predicates (from menus.json nodes).
   let nodeEntries := table.nodeAvailability.toArray.qsort fun a b => a.1 < b.1
   for (nodeId, spec) in nodeEntries do
-    jobs := jobs.push (rows.size,fun p g => certifyNode p g c spec)
-    rows := rows.push (nodeAvailabilityFinding p c db nodeId spec)
+    jobs := jobs.push (rows.size,fun p g => certifyAvailability p g c spec)
+    rows := rows.push (availabilityFinding p c db "nodeAvailability" nodeId spec)
   -- Keep the hot PC directory local and avoid nested waits inside worker pools.
   unless jobs.isEmpty do
     let program := MenuAvailability.localIndex p

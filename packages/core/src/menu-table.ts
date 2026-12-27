@@ -14,6 +14,10 @@ export function menuSchema(zod: typeof z) {
   const promptSource = coordinate.extend({ serial, trailingSilence: serial.optional() })
   const scope = coordinate.extend({ taken: z.boolean() })
   const scriptGuard = scope.extend({ conjunct: line.optional(), disjunct: line.optional() })
+  const availabilityGuards = z
+    .array(scriptGuard.extend({ scope: scriptGuard.optional() }))
+    .min(1)
+    .optional()
   const formula = conditionFormulaSchema(z)
   const availabilityRole = z.enum(['condition-summary', 'side-effect', 'downstream-chain'])
   const alternatePrompt = z.strictObject({
@@ -70,6 +74,7 @@ export function menuSchema(zod: typeof z) {
     variantNoteId: id.optional(),
     variantNoteRefs: z.array(noteRef).min(1).optional(),
     availability: formula.optional(),
+    availabilityGuards,
     choiceNodes: z.array(id.nullable()),
     alternateScriptMenuIds: z.array(id).optional(),
     scope: scope.optional(),
@@ -88,10 +93,7 @@ export function menuSchema(zod: typeof z) {
         returnMenuId: id.optional(),
         availability: formula.optional(),
         availabilityRole: availabilityRole.optional(),
-        availabilityGuards: z
-          .array(scriptGuard.extend({ scope: scriptGuard.optional() }))
-          .min(1)
-          .optional(),
+        availabilityGuards,
         availabilityTarget: id.optional(),
         availabilityOutcomeId: id.optional(),
         menuRefs: z.array(id).optional(),

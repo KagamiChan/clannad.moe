@@ -86,6 +86,17 @@ test('save bindings reject invalid spend prerequisites, unbound events, and miss
   )
 })
 
+test('conditional menu bindings require paired availability and nonempty guards', () => {
+  for (const key of ['availability', 'availabilityGuards'] as const) {
+    const table = structuredClone(menuTable)
+    delete table.bindings.find((b) => b.availability)![key]
+    rejectGuide('menus.json', table, /missing availability or guards/)
+  }
+  const table = structuredClone(menuTable)
+  table.bindings.find((b) => b.availability)!.availabilityGuards = []
+  rejectGuide('menus.json', table, /availabilityGuards/)
+})
+
 test('menu table rejects missing prompts, unpaired promptSource, invalid roles, variant borrowing, and arity bugs', () => {
   const missingPrompt = structuredClone(menuTable)
   delete missingPrompt.menus[missingPrompt.bindings.find((b) => b.promptId)!.scriptMenuId].promptId

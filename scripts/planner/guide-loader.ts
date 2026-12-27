@@ -497,6 +497,10 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     }
   }
   for (const binding of menuTable.bindings) {
+    check(
+      Boolean(binding.availability) === Boolean(binding.availabilityGuards),
+      `missing availability or guards at ${binding.scriptMenuId}`,
+    )
     if (binding.availability) {
       for (const ref of formulaRefs(binding.availability)) resolve(ref, 'menu availability')
     }

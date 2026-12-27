@@ -417,6 +417,16 @@ structure AlternatePrompt where
   returnGuard : Option ScriptGuard := none
   deriving FromJson, Repr, Inhabited
 
+structure AvailabilityGuard where
+  source : ScriptGuard
+  scope : Option ScriptGuard := none
+  deriving Repr, Inhabited
+
+instance : FromJson AvailabilityGuard where
+  fromJson? j := do
+    let scope ← (j.getObjVal? "scope").toOption.mapM fromJson?
+    return ⟨← fromJson? j,scope⟩
+
 structure Menu where
   promptSource : Option PromptSource := none
   additionalScope : Option (Array ScriptGuard) := none
@@ -424,6 +434,7 @@ structure Menu where
   scope : Option ScriptGuard := none
   round : Option Round := none
   availability : Option ConditionFormula := none
+  availabilityGuards : Option (Array AvailabilityGuard) := none
   alternatePrompts : Option (Array AlternatePrompt) := none
   scriptMenuId : String
   parentId : String
@@ -442,16 +453,6 @@ structure HiddenMenu where
   menuLine : Nat
   choices : Array Choice
   deriving FromJson, Repr, Inhabited
-
-structure AvailabilityGuard where
-  source : ScriptGuard
-  scope : Option ScriptGuard := none
-  deriving Repr, Inhabited
-
-instance : FromJson AvailabilityGuard where
-  fromJson? j := do
-    let scope ← (j.getObjVal? "scope").toOption.mapM fromJson?
-    return ⟨← fromJson? j,scope⟩
 
 structure NodeAvailability where
   availability : ConditionFormula

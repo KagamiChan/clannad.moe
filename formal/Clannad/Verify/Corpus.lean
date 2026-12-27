@@ -140,6 +140,8 @@ def tags (p : Program) (book : Array Guide.Section) (c : Catalog) (table : Guide
   for m in table.bindings do
     if let some f := m.availability then
       for (r,_) in formulaRefs f do formulaAtoms := formulaAtoms.insert r.nodeId
+    for g in m.availabilityGuards.getD #[] do
+      if let .ok pos := guardSite g.source then availabilityGuards := availabilityGuards.insert pos
     for alt in m.alternatePrompts.getD #[] do
       for (r,_) in formulaRefs alt.availability do formulaAtoms := formulaAtoms.insert r.nodeId
       if let some g := alt.returnGuard then

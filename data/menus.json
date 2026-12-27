@@ -7050,7 +7050,14 @@
             }
           }
         ]
-      }
+      },
+      "availabilityGuards": [
+        {
+          "scene": "seen0418.ss",
+          "line": 369,
+          "taken": true
+        }
+      ]
     },
     {
       "scriptMenuId": "0418:389",
@@ -7105,7 +7112,14 @@
             }
           }
         ]
-      }
+      },
+      "availabilityGuards": [
+        {
+          "scene": "seen0418.ss",
+          "line": 387,
+          "taken": true
+        }
+      ]
     },
     {
       "scriptMenuId": "0418:406",
@@ -7120,18 +7134,23 @@
         "kind": "all",
         "items": [
           {
-            "kind": "picked",
-            "ref": {
-              "sectionId": "public/apr-15",
-              "nodeId": "apr15_0160"
-            }
-          },
-          {
-            "kind": "picked",
-            "ref": {
-              "sectionId": "public/apr-17",
-              "nodeId": "apr17_0240"
-            }
+            "kind": "all",
+            "items": [
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-15",
+                  "nodeId": "apr15_0160"
+                }
+              },
+              {
+                "kind": "picked",
+                "ref": {
+                  "sectionId": "public/apr-17",
+                  "nodeId": "apr17_0240"
+                }
+              }
+            ]
           },
           {
             "kind": "any",
@@ -7153,7 +7172,21 @@
             ]
           }
         ]
-      }
+      },
+      "availabilityGuards": [
+        {
+          "scene": "seen0418.ss",
+          "line": 364,
+          "taken": true,
+          "disjunct": 0
+        },
+        {
+          "scene": "seen0418.ss",
+          "line": 364,
+          "taken": true,
+          "disjunct": 1
+        }
+      ]
     },
     {
       "scriptMenuId": "2418:512",
@@ -7577,7 +7610,14 @@
             }
           }
         ]
-      }
+      },
+      "availabilityGuards": [
+        {
+          "scene": "seen0421.ss",
+          "line": 503,
+          "taken": true
+        }
+      ]
     },
     {
       "scriptMenuId": "0421:530",
@@ -7623,7 +7663,19 @@
             }
           }
         ]
-      }
+      },
+      "availabilityGuards": [
+        {
+          "scene": "seen0421.ss",
+          "line": 525,
+          "taken": true
+        },
+        {
+          "scene": "seen0421.ss",
+          "line": 503,
+          "taken": false
+        }
+      ]
     },
     {
       "scriptMenuId": "2422:57",
@@ -7757,7 +7809,14 @@
           "sectionId": "public/apr-16",
           "nodeId": "apr16_0210"
         }
-      }
+      },
+      "availabilityGuards": [
+        {
+          "scene": "seen5422.ss",
+          "line": 404,
+          "taken": true
+        }
+      ]
     },
     {
       "scriptMenuId": "0422:714",
@@ -7782,7 +7841,14 @@
             }
           }
         ]
-      }
+      },
+      "availabilityGuards": [
+        {
+          "scene": "seen0422.ss",
+          "line": 628,
+          "taken": true
+        }
+      ]
     },
     {
       "scriptMenuId": "5422:816",
@@ -7801,7 +7867,14 @@
             "nodeId": "apr16_0210"
           }
         }
-      }
+      },
+      "availabilityGuards": [
+        {
+          "scene": "seen5422.ss",
+          "line": 404,
+          "taken": false
+        }
+      ]
     },
     {
       "scriptMenuId": "0422:914",
@@ -7840,7 +7913,14 @@
             }
           }
         ]
-      }
+      },
+      "availabilityGuards": [
+        {
+          "scene": "seen0422.ss",
+          "line": 905,
+          "taken": true
+        }
+      ]
     },
     {
       "scriptMenuId": "0422:914",
@@ -7885,7 +7965,14 @@
             }
           }
         ]
-      }
+      },
+      "availabilityGuards": [
+        {
+          "scene": "seen0422.ss",
+          "line": 905,
+          "taken": true
+        }
+      ]
     },
     {
       "scriptMenuId": "1423:258",
@@ -7959,7 +8046,14 @@
             "nodeId": "apr21_0070"
           }
         }
-      }
+      },
+      "availabilityGuards": [
+        {
+          "scene": "seen0423.ss",
+          "line": 31,
+          "taken": false
+        }
+      ]
     },
     {
       "scriptMenuId": "0423:795",
@@ -7978,7 +8072,14 @@
             "nodeId": "apr21_0070"
           }
         }
-      }
+      },
+      "availabilityGuards": [
+        {
+          "scene": "seen0423.ss",
+          "line": 31,
+          "taken": false
+        }
+      ]
     },
     {
       "scriptMenuId": "6423:1073",
@@ -7994,7 +8095,14 @@
           "sectionId": "public/apr-21",
           "nodeId": "apr21_0070"
         }
-      }
+      },
+      "availabilityGuards": [
+        {
+          "scene": "seen0423.ss",
+          "line": 31,
+          "taken": true
+        }
+      ]
     },
     {
       "scriptMenuId": "6423:1113",
@@ -8010,7 +8118,14 @@
           "sectionId": "public/apr-21",
           "nodeId": "apr21_0070"
         }
-      }
+      },
+      "availabilityGuards": [
+        {
+          "scene": "seen0423.ss",
+          "line": 31,
+          "taken": true
+        }
+      ]
     },
     {
       "scriptMenuId": "0423:1344",
