@@ -27,6 +27,7 @@ private structure Binding where
   dateWrites : Option (Array SourceLine) := none
   round : Option Round := none
   availability : Option ConditionFormula := none
+  availabilityGuards : Option (Array AvailabilityGuard) := none
   deriving FromJson
 
 private def bindChoices (key : String) (choices : Array Choice) (b : Binding) :
@@ -49,6 +50,9 @@ private def decodeMenus (doc : Json) : Except String Menus := do
     let key := b.scriptMenuId
     let some m := table.find? key | throw s!"missing physical menu {key}"
     unless m.visibility.isNone do throw s!"{key}: expected visible menu"
+    unless b.availability.isSome == b.availabilityGuards.isSome &&
+        b.availabilityGuards.all (fun gs => !gs.isEmpty) do
+      throw s!"{key}: missing availability or guards"
     unless b.promptId.isSome == b.promptSource.isSome do throw s!"{key}: incomplete prompt override"
     let some source := m.promptSource | throw s!"{key}: missing prompt source"
     let source := b.promptSource.getD source
@@ -58,7 +62,8 @@ private def decodeMenus (doc : Json) : Except String Menus := do
       scriptMenuId := key, parentId := b.parentId, role := b.role,
       scene := m.scene, menuLine := m.menuLine, choices := ← bindChoices key m.choices b,
       promptSource := some source, variants := m.variants, scope := b.scope, additionalScope := b.additionalScope,
-      dateWrites := b.dateWrites, round := b.round, availability := b.availability, alternatePrompts := prompts.find? source.serial }
+      dateWrites := b.dateWrites, round := b.round, availability := b.availability,
+      availabilityGuards := b.availabilityGuards, alternatePrompts := prompts.find? source.serial }
     result := {result with bindings := result.bindings.push menu}
     for alt in b.alternateScriptMenuIds.getD #[] do
       unless b.role == "live-choice" && table.contains alt && !alternates.contains alt do
