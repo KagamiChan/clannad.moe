@@ -171,10 +171,10 @@ def edgeEvidence (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corp
   validateEndingFrom p c e cert (fun _ => some start)
   return ⟨cert.history.length+cert.actions.length⟩
 
-private def feasible (p : Program) (c : Catalog) (idx : CardIndex) (cs : Thunk EdgeFlow.Callers)
-    (src dst : String) (jump : Bool) (accept : EdgeFlow.Segment → Bool) :=
+private def feasible (p : Program) (c : Catalog) (interval : EdgeFlow.Interval) (cs : Thunk EdgeFlow.Callers)
+    (src dst : String) (accept : EdgeFlow.Segment → Bool) :=
   (sitesFor c src).any fun x => (sitesFor c dst).any fun y =>
-    EdgeFlow.search p cs idx x y jump accept
+    EdgeFlow.search p cs interval x y accept
 
 private def cueOK (p : Program) (c : Catalog) (e : Guide.Edge) (w : EdgeFlow.Segment) : Bool := Id.run do
   let mut entry := none
@@ -298,7 +298,7 @@ def graphFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Cor
         s!"duplicate edge id {e.id} in {ch.sectionId}: {e.fromId} → {e.to} conflicts with {detail}" none)
       continue
     let evidence := edgeEvidence p c ch corpus proved e cache
-    if !complete || feasible p c idx cs e.fromId e.to false (cueOK p c e) then
+    if !complete || feasible p c (.within idx) cs e.fromId e.to (cueOK p c e) then
       rows := rows.push (result "edge" key (evidence.map (·.steps)))
     else
       rows := rows.push (finding "edge" key "ERROR"
@@ -393,22 +393,37 @@ def jumpKey (n : Guide.Node) (index : Nat) : String :=
     s!"{n.id} → {dst} #{index}"
   else s!"{n.id} → {dst}"
 
+private def destinationIndex (c : Catalog) (target : Guide.Ref) : Option CardIndex := do
+  let ch ← c.chapters[target.sectionId]?
+  guard (missingCards c ch).isEmpty
+  return sectionIndex c ch
+
+private def handoffFrom (p : Program) (c : Catalog) (idx : Option CardIndex)
+    (src dst : String) (w : EdgeFlow.Segment) :=
+  (sitesFor c src).any fun x => (sitesFor c dst).any fun y => EdgeFlow.cross p idx x y w
+
+private def handoff (p : Program) (c : Catalog) (idx : Option CardIndex)
+    (src dst : String) (cert : Certificate) :=
+  checkCertificate p [] cert && (withHistory p {names := cert.names} {} cert.history).any fun (s,m) =>
+    handoffFrom p c idx src dst ⟨s,m,cert.actions,cert.target⟩
+
 def jumpClaim (p : Program) (c : Catalog) (db : Corpus)
-    (ch : Guide.Section) (n : Guide.Node) (j : Guide.Jump) : R Evidence := do
+    (ch : Guide.Section) (n : Guide.Node) (j : Guide.Jump) (cached : Option Hit := none) : R Evidence := do
   checkRefSection c j.target
   let dst := c.nodes[j.target.nodeId]!
   if j.kind != .transition then
     let (cert,_hit) ← edgeFromTrace p c ch db n.id dst.id
     return ⟨cert.history.length+cert.actions.length⟩
-  let hits := db.jumps[(n.id,dst.id)]?.getD #[]
+  let idx := destinationIndex c j.target
+  let hits := cached.toArray ++ db.jumps[(n.id,dst.id)]?.getD #[]
   if hits.isEmpty then throw "unobserved jump"
   let mut lastError : Option String := none
   for hit in hits do
     match extract db p hit with
     | .error err => lastError := some err
     | .ok cert =>
-      if checkEndpoints p c n.id dst.id cert then return ⟨hit.stop⟩
-      lastError := some "jump candidate rejected by the endpoint checker"
+      if handoff p c idx n.id dst.id cert then return ⟨hit.stop⟩
+      lastError := some "jump candidate failed the destination check"
   throw (appendLastError s!"all {hits.size} jump candidates rejected" lastError)
 
 def jumpFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corpus)
@@ -423,12 +438,16 @@ def jumpFindings (p : Program) (c : Catalog) (ch : Guide.Section) (corpus : Corp
         rows := rows.push (finding "jump" key "ERROR" "jump kind disagrees with its target section" none)
         continue
       let evidence : R Evidence := do
-        if let some hit := proved[("jump",key)]? then return ⟨hit.stop⟩
+        let cached := proved[("jump",key)]?
+        if j.kind != .transition then
+          if let some hit := cached then return ⟨hit.stop⟩
         unless c.goals.contains n.id do throw s!"missing jump source {n.id}"
         unless c.goals.contains j.target.nodeId do throw s!"missing jump target {j.target.nodeId}"
-        jumpClaim p c corpus ch n j
+        jumpClaim p c corpus ch n j cached
+      let interval := if j.kind == .transition then EdgeFlow.Interval.handoff (destinationIndex c j.target)
+        else .within idx
       if (checkRefSection c j.target).isOk &&
-          feasible p c idx cs n.id j.target.nodeId (j.kind == .transition) (fun _ => true) then
+          feasible p c interval cs n.id j.target.nodeId (fun _ => true) then
         rows := rows.push (result "jump" key (evidence.map (·.steps)))
       else
         rows := rows.push (finding "jump" key "ERROR" "no certified VM jump interval" none)
@@ -463,15 +482,16 @@ def jumpTasks (p : Program) (c : Catalog) (ch : Guide.Section)
     let covered : Corpus → Bool := fun db => (jumpClaim p c db ch n j).isOk
     let .ok goalPlans := objectives c [n.id,dst] | continue
     let idx := sectionIndex c ch
+    let dest := destinationIndex c j.target
     let check := if j.kind != .transition then acceptsEdge p c ch n.id dst idx
-      else checkEndpoints p c n.id dst
+      else handoff p c dest n.id dst
     let checkFrom : NameMode → EdgeStart → List Action → State → Bool :=
       if j.kind != .transition then
         fun names start actions target =>
           edgeTarget p c ch n.id dst idx names start.state start.choices actions == some target
       else
         fun names start actions target =>
-          checkEndpointsFrom p c n.id dst names start.state start.choices actions target
+          validProfile p names && handoffFrom p c dest n.id dst ⟨start.state,start.choices,actions,target⟩
     let indexed : Option (Corpus → Array Hit) := if j.kind != .transition then
       some (fun db => db.edgeHits ch.sectionId n.id dst)
       else some (fun db => db.jumps[(n.id,dst)]?.getD #[])

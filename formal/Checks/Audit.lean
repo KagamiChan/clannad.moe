@@ -1296,8 +1296,36 @@ private def annotationTest (c : Catalog) (table : Guide.Menus) : IO Unit := do
   let .error ("ERROR","possible write after the first observation") := RouteGuidance.Annotations.repeated bad |
     throw (IO.userError "missed an intervening F9 write")
 
+/-- A destination card inside the callee blocks a later handoff only when
+its guard fires. Replacing the call by a jump loses the return address. -/
+private def handoffTest : IO Unit := do
+  let link : Guide.Jump := {kind := .transition, target := ⟨"next","arrival"⟩}
+  let node := fun id scene line => ({(default : Guide.Node) with
+    id, kind := "date"
+    scriptPoints := some #[{scene,line}]} : Guide.Node)
+  let src := {node "exit" "seen1.ss" 1 with jumps := #[link]}
+  let ch := {(default : Guide.Section) with sectionId := "prev", nodes := #[src]}
+  let cue := {node "cue" "seen2.ss" 2 with
+    scriptPoints := some #[{scene := "seen2.ss",line := 2,branch := some true}]}
+  let dest := {(default : Guide.Section) with
+    sectionId := "next"
+    nodes := #[cue,node "arrival" "seen1.ss" 2]}
+  let k := Slot.mk .f 1
+  for (op,value,expected) in [(Op.call 2 0,0,"EVIDENCE_GAP"),(.call 2 0,1,"ERROR"),(.jump 2 0,0,"ERROR")] do
+    let p := Program.mk [
+      Scene.mk 1 #[] (.flat #[⟨1,op⟩,⟨2,.returnmenu⟩]),
+      Scene.mk 2 #[] (.flat #[⟨1,.set k (.lit value)⟩,⟨2,.test (.read k) 2⟩,⟨3,.ret⟩])]
+      #[⟨0,1,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+    let c ← IO.ofExcept (catalog p #[ch,dest] {})
+    let status := fun cat => (jumpFindings p cat ch {} {}).map (·.status)
+    unless status c == #[expected] do throw (IO.userError s!"wrong handoff verdict for {repr op}/{value}")
+    if value == 1 then
+      unless status {c with goals := c.goals.erase cue.id} == #["EVIDENCE_GAP"] do
+        throw (IO.userError "incomplete chapter treated as a closed destination index")
+
 def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) : IO Unit := do
   let c ← IO.ofExcept (catalog program sections table)
+  handoffTest
   sharedMenuTest sections c table
   storyFactsTest c
   annotationTest c table
