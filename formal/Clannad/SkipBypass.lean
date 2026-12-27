@@ -1,3 +1,4 @@
+import Clannad.AutoDag
 import Clannad.RouteExclusion
 
 namespace Clannad.Verify
@@ -454,11 +455,12 @@ theorem dead_step {goals : Array Nat} (layoutOK : layout p g = true)
   simp only [get,Option.any_some,op,nx,dst] at h
   cases o : i.op <;> simp [o,normalize,edges] at h ⊢ <;> exact h
 
-theorem move (vm : layout p g = true)
+private theorem detailed (vm : layout p g = true)
     (sh : q.watch.all (shape p) = true) (m : Models g q x s xs ids)
     (ok : safe g q x = true) (inside : s.cursor.isSome = true)
     (run : transition p s a = some t) (stay : t.cursor.isSome = true) :
-    ∃ y, (y = x ∨ y ∈ expand g q x) ∧ Models g q y t (visits s xs a) (log q s a xs ids) := by
+    ∃ y, ((y = x ∧ a = .advance) ∨ (y ∈ expand g q x ∧
+      ∃ n, g.nodes[x.pc]? = some n ∧ s.cursor = some n.pos)) ∧ Models g q y t (visits s xs a) (log q s a xs ids) := by
   cases pos : s.cursor <;> simp [pos] at inside
   rename_i c
   cases fetch : p.fetch c <;> simp [transition,pos,fetch] at run
@@ -476,7 +478,11 @@ theorem move (vm : layout p g = true)
   · have same : Models g q x {s with cursor := some (next c)} xs ids :=
       ⟨pc.trans (beq_iff_eq.mp (Bool.and_eq_true_iff.mp quiet).2),m.2⟩
     rw [idle (by cases op : i.op <;> simp [stutter,op] at quiet ⊢)]
-    refine ⟨x,.inl rfl,?_⟩
+    refine ⟨x,?_,?_⟩
+    · cases op : i.op <;> simp [stutter,op] at quiet
+      all_goals cases a <;> simp [op,execute,guard] at run ⊢
+      split at run <;> cases run
+      contradiction
     cases op : i.op <;> simp [stutter,op] at quiet
     all_goals cases a <;> simp [op,execute] at run <;> try (cases run; exact same)
     simp [guard] at run
@@ -492,7 +498,16 @@ theorem move (vm : layout p g = true)
   have e : observed q s a xs ids i.op = log q s a xs ids := by
     cases o : i.op <;> first | rfl | exact (idle (by rw [o])).symm
   rw [e] at model
-  exact ⟨y,.inr (by simpa [expand,pc,get,Option.map_some,Option.getD_some,loc,op,nx,dst] using mem),model⟩
+  exact ⟨y,.inr ⟨by simpa [expand,pc,get,Option.map_some,Option.getD_some,loc,op,nx,dst] using mem,
+    _,pc.symm ▸ get,by rw [loc]⟩,model⟩
+
+theorem move (vm : layout p g = true)
+    (sh : q.watch.all (shape p) = true) (m : Models g q x s xs ids)
+    (ok : safe g q x = true) (inside : s.cursor.isSome = true)
+    (run : transition p s a = some t) (stay : t.cursor.isSome = true) :
+    ∃ y, (y = x ∨ y ∈ expand g q x) ∧ Models g q y t (visits s xs a) (log q s a xs ids) := by
+  obtain ⟨y,h,m⟩ := detailed vm sh m ok inside run stay
+  exact ⟨y,h.imp And.left And.left,m⟩
 
 theorem inactive (m : Models g q x s xs ids) (off : active g live x = false) :
     Dead g live s := by
@@ -618,5 +633,213 @@ theorem save_sound (layoutOK : layout p g = true) (ok : check p g q = true) (all
   simp [Observation.matches,pos,save.1]
   cases c; simp_all
 
+namespace Rejoin
+
+/-- A plain continuation card must match every non-interrupt action at
+its vertex. Its scope and guard are checked on the projected registers. -/
+def atJoin (g : Graph) (js : List CardSite) (x : Point) :=
+  (g.nodes[x.pc]?).any fun n => js.any fun j =>
+    j.prior.isNone && j.excludedChoices.isEmpty && j.site.action.isNone &&
+    known n.pos x j.site && j.site.matches (view n.pos x) .advance
+
+/-- Unlike prefix reachability, a back edge is not a proof of progress.
+Insert a point only after checking every child, including every answer.
+An empty expansion is safe only because the simulation covers every
+non-title successor and the separate liveness check excludes deadlock. -/
+private def finish (g : Graph) (q : Spec) (js : List CardSite) :
+    Nat → List (Point × Bool) → Table → Table → Option Table
+  | 0,_,_,_ => none
+  | _+1,[],_,done => some done
+  | n+1,(x,back)::xs,path,done =>
+    if done.contains x then finish g q js n xs path done
+    else if !safe g q x then none
+    else if atJoin g js x || (expand g q x).all done.contains then
+      finish g q js n xs (path.erase x) (done.insert x)
+    else if back || path.contains x then none
+    else finish g q js n (((expand g q x).map (·,false)) ++ (x,true)::xs) (path.insert x) done
+
+private inductive Good (g : Graph) (q : Spec) (js : List CardSite) : Point → Prop where
+  | step {x} : safe g q x → (atJoin g js x = false → ∀ y ∈ expand g q x, Good g q js y) →
+      Good g q js x
+
+variable {js : List CardSite}
+
+private theorem finished {fuel todo path seen done}
+    (res : finish g q js fuel todo path seen = some done) (inv : ∀ x ∈ seen, Good g q js x) :
+    ∀ x ∈ done, Good g q js x := by
+  induction fuel generalizing todo path seen
+  · contradiction
+  cases todo with
+  | nil => cases res; exact inv
+  | cons pair xs =>
+    rename_i n ih
+    obtain ⟨x,back⟩ := pair
+    rw [finish] at res
+    split at res
+    · exact ih res inv
+    split at res <;> try contradiction
+    rename_i ok
+    split at res
+    · rename_i h
+      apply ih res
+      intro y mem
+      rcases Std.HashSet.mem_insert.mp mem with eq|old
+      · cases eq_of_beq eq
+        exact .step (by simpa using ok) (fun off z m =>
+          inv z (Std.HashSet.mem_iff_contains.mpr (List.all_eq_true.mp (by simpa [off] using h) z m)))
+      exact inv y old
+    split at res <;> first | contradiction | exact ih res inv
+
+/-- A hit starts a suffix obligation. Also follow a copy with an empty
+log so the proof covers subsequent hits, even after an earlier join. -/
+private def collect (g : Graph) (q : Spec) (live : Array Bool) : Nat → List Point → Table → Table
+  | 0,_,seen | _+1,[],seen => seen
+  | n+1,x::xs,seen =>
+    if seen.contains x || (x.seen.isEmpty && !active g live x) then collect g q live n xs seen
+    else collect g q live n (if x.seen.isEmpty then expand g q x ++ xs else {x with seen := []}::xs) (seen.insert x)
+
+private def accepts (g : Graph) (live : Array Bool) (pre post : Table) (x : Point) :=
+  (!active g live x || pre.contains {x with seen := []}) &&
+    (x.seen.isEmpty || post.contains x)
+
+def check (p : Program) (g : Graph) (q : Spec) (js : List CardSite) : Bool :=
+  let ws := watched g q
+  let live := predecessors g ws
+  let start := roots g p q
+  let pre := collect g q live 3000000 start {}
+  let todo := pre.toList.filterMap fun x => if x.seen.isEmpty then none else some (x,false)
+  (finish g q js 400000 todo {} {}).any fun post =>
+    q.watch.all (shape p) && mask g ws live &&
+    start.all (accepts g live pre post) && pre.toList.all fun x =>
+      !x.seen.isEmpty || (safe g q x && (expand g q x).all (accepts g live pre post))
+
+/-- Every continuing choice of action either observes a rejoin or has
+a strictly smaller proof tree. Title returns are absorbing. This rules
+out infinite plays, without any fairness assumption about retries. -/
+inductive Forced (p : Program) (js : List CardSite) : State → MenuVisits → Prop where
+  | step {s xs} : (∀ a t, transition p s a = some t → t.cursor.isSome = true →
+      (js.any fun j => j.matches s a {current := xs}) = false →
+      Forced p js t (visits s xs a)) → Forced p js s xs
+
+private theorem sound (vm : layout p g) (rank : AutoDag.check p AutoDag.certificate)
+    (sh : q.watch.all (shape p)) (good : Good g q js x) (m : Models g q x s xs ids)
+    (inside : s.cursor.isSome) : Forced p js s xs := by
+  induction good generalizing s xs ids with
+  | @step x ok _ ih =>
+    suffices ∀ n, AutoDag.rank AutoDag.certificate s = n → Forced p js s xs from this _ rfl
+    intro n
+    induction n using Nat.strongRecOn generalizing s xs ids with
+    | ind n lt =>
+      intro eq
+      apply Forced.step
+      intro a t run stay miss
+      obtain ⟨y,⟨rfl,rfl⟩|⟨child,nd,get,pos⟩,model⟩ := detailed vm sh m ok inside run stay
+      · exact lt _ (eq ▸ AutoDag.decreases rank run) model stay rfl
+      apply ih _ y child model stay
+      apply Bool.eq_false_iff.mpr
+      intro hit
+      simp [atJoin,get] at hit
+      obtain ⟨j,mem,⟨⟨⟨prior,ex⟩,act⟩,known'⟩,yes⟩ := hit
+      have ne : a ≠ .interrupt := by
+        rintro rfl
+        simp [AutoDag.interrupt_exit run,title] at stay
+      rw [exactObs (a := .advance) pos m.2.2.1 known'] at yes
+      have actual : j.matches s a {current := xs} = true := by
+        have empty : j.excludedChoices = #[] := by simpa [Array.isEmpty] using ex
+        rw [CardSite.matches,empty,prior]
+        simpa [allowsHistory,Observation.matches,act,ne] using yes
+      exact Bool.false_ne_true (miss.symm.trans (List.any_eq_true.mpr ⟨j,mem,actual⟩))
+
+private theorem logged {z : CardSite} (mem : z ∈ q.watch) (hit : z.matches s a {current := xs}) :
+    log q s a xs ids ≠ [] := by
+  unfold log
+  suffices ∀ zs : List CardSite, ids ≠ [] ∨ z ∈ zs →
+      zs.foldl (fun acc y => if y.matches s a {current := xs} then y.id :: acc else acc) ids ≠ [] from
+    this _ (.inr mem)
+  intro zs
+  induction zs generalizing ids with
+  | nil => simp
+  | cons y ys ih =>
+    intro h
+    rw [List.foldl_cons]
+    apply ih
+    split
+    · simp
+    · simp_all
+      rcases h with a|rfl|b <;> simp_all
+
+/-- Quantify over all entry prefixes ending in the bypass, including
+repeated occurrences. The monitor watches its physical sites.
+No tape, sampling bound or player strategy appears in the conclusion. -/
+theorem check_sound (vm : layout p g) (rank : AutoDag.check p AutoDag.certificate)
+    (ok : check p g q js) (play : Play p q s xs ids) (inside : s.cursor.isSome)
+    {z : CardSite} (mem : z ∈ q.watch) (hit : z.matches s a {current := xs})
+    (run : transition p s a = some t) (stay : t.cursor.isSome) :
+    Forced p js t (visits s xs a) := by
+  let live := predecessors g (watched g q)
+  let start := roots g p q
+  let pre := collect g q live 3000000 start {}
+  let todo := pre.toList.filterMap fun x => if x.seen.isEmpty then none else some (x,false)
+  simp only [check,Option.any] at ok
+  split at ok <;> try contradiction
+  rename_i post res
+  change finish g q js 400000 todo {} {} = some post at res
+  simp only [Bool.and_eq_true,List.all_eq_true,Std.HashSet.mem_toList] at ok
+  obtain ⟨⟨⟨sh,maskOK⟩,base⟩,closure⟩ := ok
+  have shapeOK := List.all_eq_true.mpr sh
+  have before {u ys seen} (path : Play p q u ys seen) :
+      Dead g live u ∨ ∃ x ∈ pre, Models g q x u ys [] := by
+    induction path with
+    | start e entry r names =>
+      let x : Point := {pc := g.vertex ⟨e.scene,0⟩,vs := q.keys.map fun i => (⟨.f,i⟩,0)}
+      have m : Models g q x {names,cursor := some ⟨e.scene,0⟩,regs := r.filter (·.1.bank == .g)} [] [] :=
+        ⟨rfl,rfl,RouteExclusion.initial q.keys r,fun _ _ _ _ => rfl,rfl⟩
+      have b := base x (List.mem_map.mpr ⟨e,by simpa using entry,rfl⟩)
+      simp [accepts,m.2.2.2.2,← Std.HashSet.mem_iff_contains] at b
+      exact b.elim (fun off => .inl (inactive m off)) (fun h => .inr ⟨x,h,m⟩)
+    | @step u v ys ids b path on step more ih =>
+      rcases ih with d|⟨x,hx,m⟩
+      · exact .inl (dead_step vm maskOK d on step)
+      have h := closure x hx
+      simp [m.2.2.2.2] at h
+      obtain ⟨y,edge,model⟩ := move vm shapeOK m h.1 on step more
+      have reset : Models g q {y with seen := []} v (visits u ys b) [] :=
+        ⟨model.1,model.2.1,model.2.2.1,model.2.2.2.1,rfl⟩
+      rcases edge with rfl|child
+      · exact .inr ⟨_,by rw [← m.2.2.2.2]; exact hx,reset⟩
+      have next := (Bool.and_eq_true_iff.mp (h.2 y child)).1
+      simp [← Std.HashSet.mem_iff_contains] at next
+      exact next.elim (fun off => .inl (inactive model off)) (fun hy => .inr ⟨_,hy,reset⟩)
+  have fired := logged (ids := []) mem hit
+  rcases before play with d|⟨x,hx,m⟩
+  · exact (fired (frozen maskOK (fun z hz => by simp [watched]; exact ⟨z,hz,rfl⟩) d inside)).elim
+  have h := closure x hx
+  simp [m.2.2.2.2] at h
+  obtain ⟨y,eq|child,model⟩ := move vm shapeOK m h.1 inside run stay
+  · exact (fired (model.2.2.2.2.symm.trans (eq ▸ m.2.2.2.2))).elim
+  have b := (Bool.and_eq_true_iff.mp (h.2 y child)).2
+  simp [model.2.2.2.2,fired,← Std.HashSet.mem_iff_contains] at b
+  exact sound vm rank shapeOK (finished res (by simp) y b) model stay
+
+/-- Supply only precision hints to the projection. The first menu can
+escape through the alternate story and the second through the twins'
+route. Check those continuations through to title as well. -/
+def certify (p : Program) (g : Graph) (c : Catalog) (cs : Guide.SkipCauses)
+    (menu bypass : String) (joins : Array String) :=
+  let watch := (sitesFor c bypass).toList
+  let js := joins.toList.flatMap fun id => (sitesFor c id).toList
+  let priorKeys := (watch.flatMap fun z =>
+    z.prior.toList.flatMap fun os => os.toList.flatMap keysFor).eraseDups
+  let hints := (sitesFor c menu).toList.flatMap fun z =>
+    extra z.site.cursor ++ match z.site.cursor with
+      | ⟨7100,96⟩ => [610,9,11,819,128]
+      | ⟨1004,107⟩ => [218]
+      | ⟨425,204⟩ => [839]
+      | _ => []
+  let keys := (hints ++ priorKeys ++ (watch ++ js).flatMap fun z => keysFor z.site).eraseDups
+  !watch.isEmpty && !js.isEmpty &&
+    check p g {menu,priorKeys,causes := cs,watch,targets := [],keys} js
+
+end Rejoin
 end SkipBypass
 end Clannad.Verify

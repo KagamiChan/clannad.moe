@@ -1,3 +1,5 @@
+import Clannad.Certificate
+import Clannad.FlagBits
 import Clannad.GlobalInvariants
 import Clannad.Generated.AutoRank
 
@@ -215,4 +217,174 @@ theorem automatic_total_or_stuck (s : State) :
   @total Generated.program certificate certified s
 
 end
+end Clannad.AutoDag
+
+namespace Clannad.AutoDag
+open GlobalInvariants
+
+/-! Five compiler-generated final tests have an out-of-range false arm.
+Check every incoming edge to the two stages of each dispatch. A first
+test consumes a binary answer or a globally binary volatile flag. Its
+false arm supplies the exact value required by the second test. -/
+
+private def watched (k : Slot) := k == ⟨.f,3⟩ || k == ⟨.f,224⟩
+
+private def stage : Cursor → Option (Slot × Bool)
+  | ⟨555,147⟩ | ⟨4418,494⟩ | ⟨4511,374⟩ => some (⟨.f,1089⟩,false)
+  | ⟨555,149⟩ | ⟨4418,564⟩ | ⟨4511,395⟩ => some (⟨.f,1089⟩,true)
+  | ⟨4418,492⟩ => some (⟨.f,3⟩,true)
+  | ⟨2503,474⟩ => some (⟨.f,224⟩,true)
+  | _ => none
+
+private def Holds (r : Store) (c : Cursor) :=
+  ∀ k b, stage c = some (k,b) → r.read k = 1 ∨ (b = false ∧ r.read k = 0)
+
+private def plain (p : Program) (c : Cursor) := (p.fetch c).isSome && (stage c).isNone
+
+private def branch (p : Program) (c d : Cursor) (e : Expr) :=
+  plain p d || match e with
+  | .bin .eq (.read k) (.lit v) =>
+    (v == 1 && stage c == some (k,true)) ||
+    (v == 0 && (watched k || stage c == some (k,false)) &&
+      (p.fetch d).isSome && stage d == some (k,true))
+  | _ => false
+
+private def legalPC (p : Program) (sc pc : Nat) (i : Instr) :=
+  let c := Cursor.mk sc pc
+  let n := Cursor.mk sc (pc+1)
+  match i.op with
+  | .test e j => plain p n && branch p c ⟨sc,j⟩ e
+  | .go j => plain p ⟨sc,j⟩
+  | .jump s j => plain p ⟨s,j⟩
+  | .call s j => plain p n && plain p ⟨s,j⟩
+  | .menu k os => !os.isEmpty && (p.fetch n).isSome &&
+      ((stage n).isNone || (stage n == some (k,false) && os.size ≤ 2))
+  | .ret | .returnmenu => true
+  | _ => plain p n
+
+private def packedPC (p : Program) (sc b n : Nat) :=
+  (List.range n).all fun i => plain p ⟨sc,b+i+1⟩
+
+def live (p : Program) :=
+  (p.entries[0]?).any (fun e => e.guard == .lit 1) &&
+  p.entries.toList.all (fun e => plain p ⟨e.scene,0⟩) &&
+  FlagBits.audit watched p && checkProgramAt p (legalPC p) (packedPC p)
+
+private def At (p : Program) (r : Store) (c : Cursor) :=
+  (p.fetch c).isSome = true ∧ Holds r c
+
+private theorem plain_at {p : Program} {c : Cursor} (ok : plain p c) (r : Store) : At p r c := by
+  simp [plain] at ok
+  exact ⟨ok.1,by simp [Holds,ok.2]⟩
+
+private theorem onFalse {p : Program} {c d : Cursor} {e : Expr} {r : Store}
+    (ok : branch p c d e) (bits : FlagBits.Bits watched r) (src : Holds r c)
+    (miss : (e.eval r != 0) = false) : At p r d := by
+  rcases Bool.or_eq_true_iff.mp ok with h|h
+  · exact plain_at h _
+  split at h <;> try contradiction
+  rename_i k v
+  simp only [Bool.or_eq_true,Bool.and_eq_true,beq_iff_eq] at h
+  rcases h with ⟨rfl,last⟩|⟨⟨⟨rfl,first⟩,f⟩,last⟩
+  · have one := (src _ _ last).resolve_right (by simp)
+    simp [Expr.eval,truth,one] at miss
+  · have bit : r.read k = 0 ∨ r.read k = 1 := by
+      rcases first with w|a
+      · exact bits _ w
+      · exact (src _ _ a).symm.imp_left And.right
+    have one := bit.resolve_left (fun z => by simp [Expr.eval,truth,z] at miss)
+    exact ⟨f,by simp [Holds,last,one]⟩
+
+private theorem localLive {p : Program} {c : Cursor} {i : Instr} (ok : live p)
+    (f : p.fetch c = some i) : legalPC p c.scene c.pc i :=
+  checkProgramAt_sound (Bool.and_eq_true_iff.mp ok).2 (by
+    intro sc b n q h l u _ _
+    have test := List.all_eq_true.mp h (q-b) (List.mem_range.mpr (by omega))
+    rw [Nat.add_sub_of_le l] at test
+    exact test) f
+
+private def Ready (p : Program) (s : State) :=
+  validProfile p s.names ∧ (∀ c, s.cursor = some c → At p s.regs c) ∧
+  ∀ d ∈ s.stack, plain p d = true
+
+private theorem advanceReady {p : Program} {s t : State} (ok : live p)
+    (bits : FlagBits.Bits watched s.regs) (step : Step p s t) (h : Ready p s) : Ready p t := by
+  obtain ⟨names,pos,stack⟩ := h
+  obtain ⟨a,run⟩ := step
+  have exit : Ready p (title p s) := by simp [Ready,title,names]
+  cases cur : s.cursor with
+  | none =>
+    cases a <;> simp [transition,cur,enterTitle] at run
+    obtain ⟨e,get,b⟩ := Option.bind_eq_some.mp run
+    obtain ⟨_,_,eq⟩ := Option.bind_eq_some.mp b
+    cases eq
+    have entries := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp
+      (Bool.and_eq_true_iff.mp ok).1).1).2
+    have h := List.all_eq_true.mp entries e (by simpa using Array.mem_of_getElem? get)
+    exact ⟨names,by rintro _ ⟨⟩; exact plain_at h _,by simp⟩
+  | some c =>
+    cases f : p.fetch c <;> simp [transition,cur,f] at run
+    have pass := localLive ok f
+    revert pass
+    apply execute_cases (motive := fun o _ u => legalPC p c.scene c.pc ⟨0,o⟩ → Ready p u) run
+    all_goals intros; rename_i h
+    all_goals try exact exit
+    all_goals try exact ⟨names,by rintro _ ⟨⟩; exact plain_at h _,stack⟩
+    case call =>
+      obtain ⟨back,dst⟩ := Bool.and_eq_true_iff.mp h
+      exact ⟨names,by rintro _ ⟨⟩; exact plain_at dst _,by simp [back]; exact stack⟩
+    case ret =>
+      cases st : s.stack
+      · exact exit
+      · rw [st] at stack
+        exact ⟨names,by rintro _ ⟨⟩; exact plain_at (stack _ (.head _)) _,fun _ m => stack _ (.tail _ m)⟩
+    case test =>
+      obtain ⟨more,dst⟩ := Bool.and_eq_true_iff.mp h
+      split
+      · exact ⟨names,by rintro _ ⟨⟩; exact plain_at more _,stack⟩
+      · exact ⟨names,by rintro _ ⟨⟩; exact onFalse dst bits (pos c cur).2 (by simp_all),stack⟩
+    case menuChoose =>
+      rename_i k os i lt
+      simp only [legalPC,Bool.and_eq_true,Bool.or_eq_true,Option.isNone_iff_eq_none,
+        beq_iff_eq,decide_eq_true_eq] at h
+      refine ⟨names,?_,stack⟩
+      rintro _ ⟨⟩
+      refine ⟨h.1.2,?_⟩
+      rcases h.2 with no|⟨st,sz⟩
+      · simp [Holds,no]
+      · simp [Holds,st,Store.read_write]; omega
+
+/-- Every reachable state has an ordinary legal input, even if interrupts
+are disabled. This includes a title entry and excludes invalid fetches. -/
+theorem deadlock_free {p : Program} {names : NameMode} {s : State}
+    (ok : live p) (valid : validProfile p names) (reach : Reachable p {names} s) :
+    ∃ a, a ≠ .interrupt ∧ ∃ t, transition p s a = some t := by
+  have bits := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp ok).1).2
+  have inv := reach.invariant (P := fun u => Reachable p {names} u ∧ Ready p u)
+    (fun _ _ step h => ⟨h.1.trans (.cons step (.refl _)),
+      advanceReady ok (FlagBits.binary bits h.1) step h.2⟩)
+    ⟨.refl _,valid,by simp,by simp⟩
+  obtain ⟨profile,here,_⟩ := inv.2
+  cases cur : s.cursor with
+  | none =>
+    have first := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp ok).1).1).1
+    cases get : p.entries[0]? <;> simp [get] at first
+    refine ⟨.enter 0,by decide,?_⟩
+    simp [transition,cur,enterTitle,get,first,Expr.eval,guard]
+  | some c =>
+    obtain ⟨i,f⟩ := Option.isSome_iff_exists.mp (here c cur).1
+    have pass := localLive ok f
+    cases op : i.op
+    case menu k os =>
+      have ne : 0 < os.size := by simp [legalPC,op,Array.isEmpty] at pass; exact Nat.pos_of_ne_zero (by simpa using pass.1.1)
+      refine ⟨.choose 0,by decide,?_⟩
+      simp [transition,cur,f,op,execute,guard,ne]
+    case dialog => exact ⟨.answer false,by decide,by simp [transition,cur,f,op,execute]⟩
+    all_goals refine ⟨.advance,by decide,?_⟩
+    all_goals simp [transition,cur,f,op,execute]
+    · cases s.stack <;> simp
+    · cases n : s.names <;> simp [validProfile,n] at profile ⊢
+      rename_i idx
+      cases get : p.nameProfiles[idx]? <;> simp at get ⊢ <;> omega
+
 end Clannad.AutoDag
