@@ -1623,12 +1623,48 @@ private def edgeFlowTests (c : Verify.Catalog) : Test Unit := do
       ("tomoyo","tomoyo_0810","tomoyo_0830"),
       ("after-story","after_story_0963","after_story_0980"),
       ("after-story","after_story_1260","after_story_1270"),
-      ("after-story","after_story_1560","after_story_1580")] do
+      ("after-story","after_story_1560","after_story_1580"),
+      -- Dominating guards, persistent bits and the clear/grant implication.
+      ("nagisa","nagisa_1310","nagisa_1330"),
+      ("nagisa","nagisa_1340","nagisa_1360"),
+      ("nagisa","nagisa_1790","nagisa_1810"),
+      ("tomoyo","tomoyo_0910","tomoyo_0921"),
+      ("yukine","yukine_0582","yukine_0590"),
+      -- Ordered history, both answers at one cursor and roster variants.
+      ("public/apr-23","apr23_0210","apr23_0220"),
+      ("fujibayashi","fujibayashi_0520","fujibayashi_0540"),
+      ("fujibayashi","fujibayashi_0530","fujibayashi_0670"),
+      ("nagisa","nagisa_1620","nagisa_1660")] do
     let some sectionData := c.chapters[sectionId]? | throw "missing frontier chapter"
     let edges := sectionData.edges.filter fun e => e.fromId != x || e.to != y
     expect (edges.size < sectionData.edges.size &&
       check program {sectionData with edges} "missingSuccessor" (x ++ " → " ++ y) "ERROR")
       s!"lost return, shared cursor or scoped successor from {x}"
+  for (sid,pc,op) in [(6429,117,Op.go 144),(6729,80,.go 107),(5430,2489,.go 2496)] do
+    let some sc := program.findScene? sid | throw "missing progress scene"
+    let code := sc.code.set! pc {sc.code[pc]! with op}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == sid then {sc with stream := .flat code} else s}
+    expect (!EdgeFlow.Progress.audit mutant) s!"unchecked progress entry {sid}:{pc}"
+  let some tomoyo := c.chapters["tomoyo"]? | throw "missing bit frontier"
+  let idx := Verify.sectionIndex c tomoyo
+  let some sc := program.findScene? 7500 | throw "missing bit writer"
+  let code := sc.code.set! 2869 {sc.code[2869]! with op := .set ⟨.g,13⟩ (.lit 2)}
+  let nonbit := {program with sceneTable := program.sceneList.map fun s =>
+    if s.id == 7500 then {sc with stream := .flat code} else s}
+  for (p,expected) in [(program,true),(nonbit,false)] do
+    let some cs := EdgeFlow.returns p (EdgeFlow.callers p) | throw "invalid return index"
+    let cone := EdgeFlow.cone p cs idx (EdgeDisplay.graph p)
+    let arbitrary := EdgeFlow.frontier p cs idx {} cone "tomoyo_0910" ⟨2511,668⟩
+    expect (arbitrary.any fun cut => cut.1.contains "tomoyo_0931") "assumed an imported bit"
+    let fresh := EdgeFlow.fresh p cs idx {} cone "tomoyo_0910" ⟨2511,668⟩
+    expect (fresh.isSome == expected) "ignored a non-binary writer"
+  let row := Verify.finding "choiceRef" "unmapped" "EVIDENCE_GAP" "" none
+  let fallback := Verify.HistoryCoverage.record {} row none
+  let counts := fallback.record {row with id := "witness", status := "PASS"} none
+  expect (counts.declared == 2 && counts.staticallyCertified == 0 &&
+    counts.replayOnly == #["witness"] && counts.unsupportedFallback == #["unmapped"])
+    "unsupported histories merged into static successes"
   for (chapter,sid,pc,dst,key) in [
       ("tomoyo",2511,408,589,"tomoyo_0810 → tomoyo_0840"),
       ("after-story",6800,7495,7492,"after_story_1560 → after_story_1570")] do
