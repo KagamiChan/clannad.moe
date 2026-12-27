@@ -20,9 +20,18 @@ export function addCastGuidance(ctx: GuidanceContext) {
     section(fake).nodes.filter((n) => n.conditionFormula?.kind === 'observed'),
     fake,
   )
-  const encountered = earlier(recovery.id)
+  const observed = recovery.conditionFormula
+  check(
+    observed?.kind === 'observed' && observed.ref.nodeId === earlier(recovery.id).id,
+    'Wrong spell encounter at ' + recovery.id,
+  )
+  const encountered = get(observed.ref.nodeId)
   const candidate = next(arms(recovery.id).yes.id)
-  const exit = pick(prev(recovery.id).id)
+  const lunchArm = prev(recovery.id)
+  const lunch = prev(lunchArm.id)
+  const picked = lunch.conditionFormula
+  check(picked?.kind === 'picked' && picked.ref.nodeId === pick(lunchArm.id).id, 'Wrong lunch choice at ' + lunch.id)
+  const exit = get(picked.ref.nodeId)
   const exited = exit.routeBadges.filter((b) => b.effect === 'exit').map((b) => b.key)
   const attempt = prev(spell)
   const meet = pick(prev(encountered.id).id)
@@ -77,6 +86,55 @@ export function addCastGuidance(ctx: GuidanceContext) {
       ...available.map(route),
       ...[spell, priority.id, encountered.id, storage, nagisa.id, akio.id, fake].map(ref),
     ],
+  })
+
+  // The first check selects the cafeteria answer. Its sibling leaves
+  // this route entirely. Only the second check can restore the candidate.
+  const window = ctx.sibling(exit.id)
+  const destinations = window.routeBadges.filter((b) => b.effect === 'enter')
+  check(
+    destinations.length === 2 && destinations.every((b) => exited.includes(b.key)),
+    'Wrong lunch routes at ' + window.id,
+  )
+  const entryDay = one(
+    [...nodes.values()].filter(({ node }) =>
+      node.jumps.some((j) => j.kind === 'transition' && j.target.sectionId === section(fake).sectionId),
+    ),
+    fake,
+  )
+  note(lunch.id, {
+    kind: 'summary',
+    key: 'lunchRoutes',
+    labels: { day: 'section.' + entryDay.sectionId + '.title' },
+    refs: [
+      ref(prev(exit.id).id),
+      ref(window.id),
+      ...destinations.map((b) => route(b.key)),
+      route(section(fake).route),
+      ref(exit.id),
+      ref(candidate.id),
+      ref(spell),
+      ref(encountered.id),
+    ],
+  })
+  // The storage check accepts another answer besides the spell encounter.
+  const either = test.conditionFormula
+  check(
+    either?.kind === 'any' &&
+      either.items.length === 2 &&
+      either.items.some((i) => i.kind === 'observed' && i.ref.nodeId === encountered.id),
+    'Wrong spell alternatives at ' + test.id,
+  )
+  const extra = either.items.find((i) => i.kind === 'picked')
+  check(extra, 'Missing alternative at ' + test.id)
+  note(recovery.id, {
+    kind: 'summary',
+    key: 'spellOnly',
+    labels: {
+      day: 'section.' + observed.ref.sectionId + '.title',
+      earlier: 'section.' + extra.ref.sectionId + '.title',
+    },
+    refs: [ref(spell), ref(encountered.id), route(store.route), ref(extra.ref.nodeId)],
   })
 
   // Follow the shared A/B gate backwards from the verified special scene.
@@ -160,6 +218,50 @@ export function addCastGuidance(ctx: GuidanceContext) {
     team.nodes.filter((n) => n.formulaRef?.nodeId === canWin.id),
     canWin.id,
   )
+  // Each first visit is the unobserved arm of its own room check.
+  const building = next(search.id)
+  const rooms = building.searchRooms
+  check(rooms?.length === 4, 'Expected four search rooms at ' + building.id)
+  const checks = rooms.map((id) => {
+    const gate = prev(id)
+    const f = gate.conditionFormula
+    check(f?.kind === 'observed' && f.ref.nodeId === id && arms(gate.id).no.id === id, 'Wrong first visit at ' + id)
+    return gate
+  })
+  const choices = checks.map((n) => prev(n.id))
+  const questions = [...new Set(choices.map((n) => prev(n.id)))]
+  const grouped = questions.flatMap((q) => {
+    const pair = choices.filter((n) => prev(n.id) === q)
+    check(pair.length === 2, 'Expected two locations at ' + q.id)
+    return pair
+  })
+  note(checks[0].id, {
+    kind: 'summary',
+    key: 'firstRoomVisit',
+    refs: [search, ...questions, ...grouped].map((n) => ref(n.id)),
+  })
+
+  // All exhausted search paths rejoin the same earlier invitation check.
+  const returns = team.nodes.filter((n) =>
+    n.jumps.some((j) => j.kind === 'menuReturn' && j.target.nodeId === building.id),
+  )
+  const recap = one([...new Set(returns.map((n) => next(n.id)))], building.id)
+  const invitation = earlier(recap.id)
+  const skip = ctx.skipCauses.causes[invitation.id]
+  check(skip && skip.bypasses === null, 'Missing invitation gate at ' + invitation.id)
+  const entrance = one(skip.expr.items, invitation.id)
+  check(
+    entrance.kind === 'observed' && related(recap.id).some((n) => n.includesSkipped),
+    'Invalid invitation recap at ' + recap.id,
+  )
+  const call = earlier(entrance.parentId)
+  const decline = pick(ctx.sibling(entrance.ref.nodeId).id)
+  note(recap.id, {
+    kind: 'summary',
+    key: 'skippedInvitation',
+    labels: { day: 'section.' + section(call.id).sectionId + '.title' },
+    refs: [call, decline, invitation].map((n) => ref(n.id)),
+  })
   const inviteArm = prev(partner('yoshino').id)
   const invite = pick(inviteArm.id)
   const hall = earlier(prev(inviteArm.id).id)

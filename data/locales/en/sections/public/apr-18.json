@@ -115,7 +115,6 @@
     "node.apr18_0140.comment.summary": "",
     "node.apr18_0140.comment.caution": "",
     "node.apr18_0140.comment.eventNote": "",
-    "node.apr18_0140.comment.select": "For {3}, choose {0}. See {2} and the April 20 check, {1}, for the other requirements.",
-    "node.apr18_0770.comment.summary": "You already chose {2} at {1} on April 16. If {0} never appeared, you keep eating with Nagisa."
+    "node.apr18_0140.comment.select": "For {3}, choose {0}. See {2} and the April 20 check, {1}, for the other requirements."
   }
 }
