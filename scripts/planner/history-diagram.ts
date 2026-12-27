@@ -3,6 +3,17 @@ import { countOrbs, MAX_ORBS, plannerClearKey } from '@clannad/core/progress-key
 import type { Gate, PlannerGraph } from '@clannad/core/planner-types'
 import { historyMasks } from '@clannad/core/history-sets'
 
+// A question has one MDD variable. Only the school transfer between
+// independent roots may change which bank that variable represents.
+function useBank(banks: Map<string, boolean>, key: string, school: boolean) {
+  if (banks.has(key) && banks.get(key) !== school) throw new Error(`Mixed history banks for ${key}`)
+  banks.set(key, school)
+}
+
+function checkBanks(banks: Map<string, boolean>, gates?: Gate[]) {
+  for (const g of gates ?? []) if (g.kind === 'history') useBank(banks, g.key, !!g.school)
+}
+
 export function historyDiagram(graph: PlannerGraph) {
   const { bits, written } = historyMasks(graph)
 
@@ -331,6 +342,24 @@ export function historyDiagram(graph: PlannerGraph) {
   }
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]))
 
+  const routes = new Map(graph.targets.map((t) => [t.id, t.routes]))
+  for (const root of Object.values(graph.roots)) {
+    const banks = new Map<string, boolean>()
+    const reachable = new Set([root])
+    for (const id of reachable) {
+      const n = nodes.get(id)
+      if (!n) continue
+      checkBanks(banks, n.gates)
+      for (const op of updates(n)) if (op.kind !== 'award') useBank(banks, op.key, false)
+      for (const route of routes.get(id) ?? []) checkBanks(banks, route)
+      for (const edge of n.edges) {
+        if (edge.unresolved) continue
+        checkBanks(banks, edge.gates)
+        reachable.add(edge.to)
+      }
+    }
+  }
+
   function gate(g: Gate) {
     const { key, accepts } = guard(g)
     const r = rank.get(key)!
@@ -351,6 +380,8 @@ export function historyDiagram(graph: PlannerGraph) {
     if (!gates) return 1
     let result = compiled.get(gates)
     if (result === undefined) {
+      // Callers can also supply conjunctions outside the graph.
+      if (gates.length > 1) checkBanks(new Map(), gates)
       result = 1
       for (let i = 0; i < gates.length; i++) result = and(result, gate(gates[i]))
       compiled.set(gates, result)

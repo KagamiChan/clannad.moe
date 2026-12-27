@@ -117,6 +117,68 @@ test('a first award clamps the balance and repeated visits never shift it again'
   }
 })
 
+test('single-bank diagrams separate school and current uses across roots only', () => {
+  const d = historyDiagram(data)
+  const saved = new Set<string>()
+  const current = new Set<string>()
+  for (const n of data.nodes) {
+    for (const g of [...(n.gates ?? []), ...n.edges.flatMap((e) => e.gates ?? [])]) {
+      if (g.kind === 'history') (g.school ? saved : current).add(g.key)
+    }
+  }
+  const dual = [...saved].filter((k) => current.has(k)).sort()
+  assert.deepEqual(dual, ['apr20_0210', 'apr23_1100', 'nagisa_0110', 'nagisa_0520', 'nagisa_0930'])
+  for (const key of dual) {
+    const school: Gate = { kind: 'history', key, school: true, accepts: [d.domains.get(key)![1]] }
+    const now = answer(key, null)
+    assert.ok(d.guards([school]) && d.guards([now]))
+    assert.throws(() => d.guards([school, now]), /Mixed history banks/)
+  }
+  const savedX: Gate = { kind: 'history', school: true, key: 'X', accepts: ['A'] }
+  const root: PlannerNode = { id: 'X', section: 0, menu: true, gates: [savedX], edges: [{ to: 'end' }] }
+  for (const exit of [
+    { ...end, gates: [answer('X', 'B')] },
+    { ...end, pick: ['X', 'B'] as [string, string] },
+  ]) {
+    assert.throws(() => historyDiagram(fixture([root, exit])), /Mixed history banks for X/)
+  }
+})
+
+type ExitState = { id: string; key: string; children: string[]; member: boolean }
+
+function certifyWinningSet(states: ExitState[]) {
+  const wins = new Set(states.filter((s) => s.member).map((s) => s.key))
+  const rank = new Map<string, number>()
+  for (const s of states) {
+    if (s.id === 'end' || s.children.some((k) => wins.has(k)))
+      assert.ok(s.member, `missing predecessor or goal: ${s.key}`)
+    if (s.id === 'end') rank.set(s.key, 0)
+  }
+  // Assign simultaneous layers from actual exits, never from a cycle.
+  for (let depth = 1; ; depth++) {
+    const layer = states.filter((s) => !rank.has(s.key) && s.children.some((k) => rank.has(k)))
+    if (!layer.length) break
+    for (const s of layer) rank.set(s.key, depth)
+  }
+  for (const s of states) {
+    if (!s.member || s.id === 'end') continue
+    const r = rank.get(s.key)
+    assert.ok(
+      r !== undefined && s.children.some((k) => wins.has(k) && (rank.get(k) ?? Infinity) < r),
+      `no finite exit: ${s.key}`,
+    )
+  }
+}
+
+test('winning certificates reject a missing predecessor and a self-supporting cycle', () => {
+  const goal = { id: 'end', key: 'end', children: [], member: true }
+  const loop = { id: 'X', key: 'X', children: ['X'], member: true }
+  const d = historyDiagram(fixture([{ id: 'X', section: 0, edges: [{ to: 'X' }] }, end]))
+  assert.equal(d.backward('end', 1).get('X') ?? 0, 0)
+  assert.throws(() => certifyWinningSet([goal, loop]), /no finite exit/)
+  assert.throws(() => certifyWinningSet([goal, { ...loop, children: ['end'], member: false }]), /missing predecessor/)
+})
+
 test('backward sets equal finite-exit reachability at every node of a retry loop', () => {
   for (const minimum of [0, 1, 4, 13]) {
     const graph = fixture([
@@ -165,14 +227,7 @@ test('backward sets equal finite-exit reachability at every node of a retry loop
             )
             states.push({ id, key: next(id), children, member })
           }
-    // Grow only from actual exits. Every addition has a strictly shorter witness.
-    const exits = new Set(states.filter((s) => s.id === 'end').map((s) => s.key))
-    for (;;) {
-      const layer = states.filter((s) => !exits.has(s.key) && s.children.some((k) => exits.has(k)))
-      if (!layer.length) break
-      for (const s of layer) exits.add(s.key)
-    }
-    for (const s of states) assert.equal(s.member, exits.has(s.key), s.key)
+    certifyWinningSet(states)
   }
 })
 
