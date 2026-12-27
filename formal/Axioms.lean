@@ -279,6 +279,7 @@ run_cmd do
     ``Clannad.Verify.checkChoiceGuardHistory_sound,
     ``Clannad.Verify.savedVisit_sound,
     ``Clannad.Verify.siblingChoiceCheck_sound,
+    ``Clannad.Verify.checkBadgeReachable_sound,
     ``Clannad.Verify.checkBadgeEnter_sound,
     ``Clannad.Verify.checkBadgeExit_sound,
     ``Clannad.Verify.checkOptionGroup_sound,
