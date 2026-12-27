@@ -218,13 +218,14 @@ The final two digits alone cannot identify the chapter. `seen5423` links
 to April 23, while `seen5424` links to Yukine’s route. `seen6800` through
 `seen6803` link to AFTER STORY.
 
-Three common-route encounters can occur a day late. For `seen4415`, `seen5418`
-and `seen5421`, a title dated April 16, 19 or 22 respectively selects that later
-day; otherwise the link uses the scene’s original day. Shared route scenes that
-also appear during April common-route encounters (`seen1005`, `seen4420`,
-`seen6426`, `seen6444`, `seen7100`, `seen7500` and `seen7600`) resolve to their
-route chapter by default and select the matching common-route day when the slot
-title carries that April date.
+Three common-route encounters can occur a day late (`seen4415`, `seen5418`, and
+`seen5421`), and seven shared route scenes also appear during April
+common-route encounters (`seen1005`, `seen4420`, `seen6426`, `seen6444`,
+`seen7100`, `seen7500`, and `seen7600`). For all ten reused scenes, the reader
+exposes the possible chapters in `slotSectionCandidates` and leaves
+`slotSectionId` unset unless the slot title disambiguates a unique chapter—a
+matching April date, `AFTER STORY`, or `<route> route`. When a slot remains
+ambiguous, the UI falls back to guide search instead of guessing a route link.
 
 For an absent, unknown or unmapped transition scene (such as `seen0444` or
 `seen9999`), the reader checks the normalized slot title for the same dates and

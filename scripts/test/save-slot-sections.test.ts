@@ -7,6 +7,7 @@ import {
   parseSaveBuffer,
   parseSaveFolder,
   slotSectionId,
+  slotSections,
 } from '@clannad/core/save'
 import { loadGuide } from '../planner/guide-loader.ts'
 import { syntheticGlobal, syntheticSlot } from './save-fixture.ts'
@@ -32,7 +33,7 @@ test('slot titles must identify a supported day or AFTER STORY', () => {
 const guide = loadGuide()
 
 test('scene aliases map to chapters and unknown scenes stay unresolved', () => {
-  for (const scene of ['seen0415', 'seen2415', 'seen3415', 'seen4415', 'SEEN3415.ss']) {
+  for (const scene of ['seen0415', 'seen2415', 'seen3415', 'SEEN3415.ss']) {
     assert.equal(slotSectionId(scene), 'public/apr-15')
   }
   const owners = new Map<string, Set<string>>()
@@ -48,7 +49,7 @@ test('scene aliases map to chapters and unknown scenes stay unresolved', () => {
   // A transition can also appear at the end of the preceding chapter.
   const unmapped = []
   for (const [scene, chapters] of owners) {
-    const section = slotSectionId(scene)
+    const [section] = slotSections(scene)
     if (section) assert.ok(chapters.has(section), scene + ' mapped to ' + section)
     else unmapped.push(scene)
   }
@@ -68,10 +69,48 @@ test('scene aliases map to chapters and unknown scenes stay unresolved', () => {
   }
   const menuScenes = new Set(Object.values(guide.menuTable.menus).map((menu) => menu.scene))
   for (const scene of menuScenes) {
-    const section = slotSectionId(scene)
+    const [section] = slotSections(scene)
     assert.ok(section, 'active menu scene ' + scene + ' did not resolve')
     assert.ok(owners.get(scene)?.has(section), scene + ' mapped to non-owning section ' + section)
   }
+})
+
+test('shared scenes expose all candidates without an unambiguous title', () => {
+  const shared = new Map<number, string[]>()
+  let mapped = 0
+  for (let id = 0; id < 10000; id++) {
+    const scene = 'seen' + String(id).padStart(4, '0')
+    const candidates = slotSections(scene)
+    if (candidates.length) mapped++
+    if (candidates.length > 1) {
+      shared.set(id, candidates)
+      assert.equal(slotSectionId(scene), undefined)
+      for (const title of ['', 'Town', id === 1005 ? 'April 24' : 'April 14', 'Tomoyo route']) {
+        const bytes = syntheticSlot(0, 0, scene, title)
+        const [slot] = parseSaveFolder([{ name: '0000.sav', bytes }]).slots
+        for (const report of [describeSave(parseSaveBuffer(bytes)), slot]) {
+          assert.equal(report.slotSectionId, undefined)
+          assert.deepEqual(report.slotSectionCandidates, candidates)
+        }
+      }
+    }
+  }
+  assert.equal(mapped, 192)
+  assert.deepEqual(
+    shared,
+    new Map([
+      [1005, ['kappei', 'public/apr-25']],
+      [4415, ['public/apr-15', 'public/apr-16']],
+      [4420, ['kotomi', 'public/apr-20']],
+      [5418, ['public/apr-18', 'public/apr-19']],
+      [5421, ['public/apr-21', 'public/apr-22']],
+      [6426, ['nagisa', 'public/apr-25', 'public/apr-26']],
+      [6444, ['nagisa', 'public/apr-26']],
+      [7100, ['after-story', 'public/apr-20', 'public/apr-21']],
+      [7500, ['misae', 'public/apr-20']],
+      [7600, ['kappei', 'public/apr-21', 'public/apr-22', 'public/apr-23', 'public/apr-24']],
+    ]),
+  )
 })
 
 test('slot dates disambiguate scene aliases in reports and folder imports', () => {
@@ -90,11 +129,11 @@ test('slot dates disambiguate scene aliases in reports and folder imports', () =
 
   for (const [scene, title, expected] of [
     ['seen1005', 'Kappei route', 'kappei'],
-    ['seen1005', 'April 24', 'kappei'],
+    ['seen4415', 'April 15', 'public/apr-15'],
     ['seen4420', 'Kotomi route', 'kotomi'],
     ['seen6426', 'Nagisa route', 'nagisa'],
     ['seen6444', 'Nagisa route', 'nagisa'],
-    ['seen7100', 'Town', 'after-story'],
+    ['seen7100', 'AFTER STORY', 'after-story'],
     ['seen7500', 'Misae route', 'misae'],
     ['seen7600', 'Kappei route', 'kappei'],
   ] as const) {
