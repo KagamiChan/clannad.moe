@@ -82,6 +82,7 @@ structure BadgeClaim where
   badge : Guide.Badge
   optionId : String
   sources : Array String
+  automatic : Bool
 
 def badgeClaims (ch : Guide.Section) : Array BadgeClaim := Id.run do
   let parents := fun id => (ch.edges.filter (·.to == id)).map (·.fromId)
@@ -92,12 +93,15 @@ def badgeClaims (ch : Guide.Section) : Array BadgeClaim := Id.run do
       -- A condition immediately below a single option inherits that intervention.
       let opt := if n.kind == "condition" && (parents n.id).size == 1 then
           (parents n.id)[0]! else n.id
-      let sources := if b.effect == "enter" then #[n.id] else
+      -- Only a condition below an automatic branch lacks a menu intervention.
+      let automatic := n.kind == "condition" && opt != n.id &&
+        ch.nodes.any (fun parent => parent.id == opt && parent.kind == "selection")
+      let sources := if b.effect == "enter" then #[if automatic then n.id else opt] else
         (ch.edges.filterMap fun e =>
           if e.to != opt && (parents opt).contains e.fromId &&
               ch.nodes.any (fun child => child.id == e.to && child.kind == "option")
           then some e.to else none)
-      claims := claims.push (⟨n.id,b,opt,sources⟩ : BadgeClaim)
+      claims := claims.push (⟨n.id,b,opt,sources,automatic⟩ : BadgeClaim)
   return claims
 
 def graduationStart := "after_story_1250"

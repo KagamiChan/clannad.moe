@@ -32,7 +32,16 @@ private def stillReaches (p : Program) (c : Catalog) (cert : Certificate) : Bool
       let endingOnly := {c with goals := c.goals.insert "kotomi_0650" c.goals["kotomi_0950"]!}
       let choices : Array Guide.GroupChoice := #[⟨"-", ⟨"kotomi", src⟩⟩]
       let some prefixState := replayStart p cert.names localCert.history false | return false
-      return checkEndpoints p c src "kotomi_0950" localCert &&
+      -- Both siblings reach Kotomi on this tape. A fabricated enter badge
+      -- must fail even when given the genuine positive endpoint directly.
+      let some ch := c.chapters["kotomi"]? | return false
+      let forged := {ch with nodes := ch.nodes.map fun n =>
+        if n.id == src then {n with routeBadges := #[⟨"right","enter","kotomi"⟩]} else n}
+      let some task := (badgeTasks p c forged).find? (·.key.2 == s!"{src}:enter:kotomi") | return false
+      let some cached := task.acceptsFrom | return false
+      return checkBadgeReachable p c src (routeTargets "kotomi") localCert &&
+        !task.accepts localCert && !cached cert.names prefixState localCert.actions cert.target &&
+        checkEndpoints p c src "kotomi_0950" localCert &&
         checkEndpoints p endingOnly src "kotomi_0650" localCert &&
         !checkOptionGroup p endingOnly choices impression localCert &&
         !checkOptionGroupFrom p endingOnly choices impression cert.names prefixState
@@ -234,6 +243,11 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let missed := {c with goals := c.goals.insert "apr20_0150" #[{site with scope := some (test,false)}]}
   unless check c && !check missed do
     throw (IO.userError "Yukine exit must observe the badged condition after the parent choice")
+  let inherited ← IO.ofExcept (extract db program proved[("badge","apr20_0150:enter:kotomi")]!)
+  let checkEnter := fun catalog => checkBadgeEnter program catalog "apr20_0150" "apr20_0140"
+    (routeTargets "kotomi") inherited
+  unless checkEnter c && !checkEnter missed do
+    throw (IO.userError "Kotomi enter must observe the scoped condition on the positive arm")
   let ch := c.chapters[c.sectionsByNode["apr18_0400"]!]!
   let change := fun (id : String) (badges : Array Guide.Badge) =>
     {ch with nodes := ch.nodes.map fun n => if n.id == id then {n with routeBadges := badges} else n}

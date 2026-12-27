@@ -222,7 +222,7 @@ theorem checkBadgeExit_sound {p : Program} {c : Catalog} {badge opt : String}
 def SameRun (p : Program) (s t : State) : Prop :=
   ∃ actions, Epoch.sameRun.permits actions = true ∧ replay p s actions = some t
 
-def BadgeEnter (p : Program) (c : Catalog) (src : String) (targets : Array String)
+def BadgeReachable (p : Program) (c : Catalog) (src : String) (targets : Array String)
     (cert : Certificate) : Prop :=
   validProfile p cert.names = true ∧ Epoch.sameRun.permits cert.actions = true ∧
   ∃ dst ∈ targets, checkEndpoints p c src dst cert = true ∧
@@ -232,8 +232,8 @@ def BadgeEnter (p : Program) (c : Catalog) (src : String) (targets : Array Strin
       SameRun p s t ∧ withHistory p s m cert.actions.dropLast = some (t,n) ∧
       cert.actions.getLast? = some z ∧ matchesCard c dst t z n = true
 
-private def enterProof (p : Program) (c : Catalog) (src : String) (targets : Array String)
-    (cert : Certificate) : Option (PLift (BadgeEnter p c src targets cert)) := do
+private def reachableProof (p : Program) (c : Catalog) (src : String) (targets : Array String)
+    (cert : Certificate) : Option (PLift (BadgeReachable p c src targets cert)) := do
   if hp : validProfile p cert.names then
     if he : Epoch.sameRun.permits cert.actions then
       if hs : Epoch.sameRun.permits cert.actions.dropLast then
@@ -257,12 +257,12 @@ private def enterProof (p : Program) (c : Catalog) (src : String) (targets : Arr
     else none
   else none
 
-def checkBadgeEnter (p : Program) (c : Catalog) (src : String) (targets : Array String)
-    (cert : Certificate) := (enterProof p c src targets cert).isSome
+def checkBadgeReachable (p : Program) (c : Catalog) (src : String) (targets : Array String)
+    (cert : Certificate) := (reachableProof p c src targets cert).isSome
 
-/-- Cached-prefix variant of `checkBadgeEnter` when `start` is already the
+/-- Cached-prefix variant of `checkBadgeReachable` when `start` is already the
 result of `withHistory` on the certificate's history prefix. -/
-def checkBadgeEnterFrom (p : Program) (c : Catalog) (src : String) (targets : Array String)
+def checkBadgeReachableFrom (p : Program) (c : Catalog) (src : String) (targets : Array String)
     (names : NameMode) (start : EdgeStart) (actions : List Action) (target : State) : Bool := Id.run do
   unless validProfile p names && Epoch.sameRun.permits actions &&
       Epoch.sameRun.permits actions.dropLast do return false
@@ -274,10 +274,90 @@ def checkBadgeEnterFrom (p : Program) (c : Catalog) (src : String) (targets : Ar
     matchesCard c dst t z n &&
       checkEndpointsFrom p c src dst names start.state start.choices actions target
 
-theorem checkBadgeEnter_sound {p : Program} {c : Catalog} {src : String} {targets : Array String}
-    {cert : Certificate} (h : checkBadgeEnter p c src targets cert = true) :
-    BadgeEnter p c src targets cert :=
-  ((enterProof p c src targets cert).get h).down
+theorem checkBadgeReachable_sound {p : Program} {c : Catalog} {src : String} {targets : Array String}
+    {cert : Certificate} (h : checkBadgeReachable p c src targets cert = true) :
+    BadgeReachable p c src targets cert :=
+  ((reachableProof p c src targets cert).get h).down
+
+/-- Replay both legal answers at one menu with the same subsequent inputs.
+An inherited badge must be observed on the positive arm before the grant. -/
+def EnterContrast (p : Program) (c : Catalog) (badge opt : String) (targets : Array String)
+    (s : State) (m : Choices) (actions : List Action) : Prop :=
+  ∃ good bad rest left right recorded pivot tape,
+    actions = .choose good :: rest ∧ good ≠ bad ∧
+    matchesCard c opt s (.choose good) m = true ∧
+    (targetSites c targets).any (·.matches s (.choose bad) m) = false ∧
+    transition p s (.choose good) = some left ∧ transition p s (.choose bad) = some right ∧
+    suffixTape p left rest = some recorded ∧ tape = completeTape p right recorded pivot ∧
+    BadgeRun p (targetSites c targets) tape true (requiredVisit c badge opt) {} left
+      (recordChoice p m s (.choose good)) ∧
+    BadgeRun p (targetSites c targets) tape false none {} right (recordChoice p m s (.choose bad))
+
+private def contrastProof (p : Program) (c : Catalog) (badge opt : String) (targets : Array String)
+    (s : State) (m : Choices) (actions : List Action) :
+    Option (PLift (EnterContrast p c badge opt targets s m actions)) := do
+  match acts : id actions with
+  | .choose good :: rest =>
+    let some pos := s.cursor | none
+    let some (.menu _ opts) := (p.fetch pos).map Instr.op | none
+    if hit : matchesCard c opt s (.choose good) m then
+      let sites := targetSites c targets
+      match l : transition p s (.choose good) with
+      | none => none
+      | some left =>
+        match ht : suffixTape p left rest with
+        | none => none
+        | some recorded =>
+          for bad in [:opts.size] do
+            if diff : good ≠ bad then
+              if clear : sites.any (·.matches s (.choose bad) m) = false then
+                match r : transition p s (.choose bad) with
+                | none => continue
+                | some right =>
+                  -- The default answer at a sibling-only menu can recover
+                  -- the route. Try a different answer at each such menu,
+                  -- without changing any input from the certificate.
+                  let base := completeTape p right recorded
+                  let pivots := base.toList.filterMap fun (k,_) =>
+                    if recorded.contains k then none else some (some k)
+                  for pivot in none :: pivots do
+                    let tape := completeTape p right recorded pivot
+                    let some no := runArm p sites tape false none right
+                      (recordChoice p m s (.choose bad)) | continue
+                    let some yes := runArm p sites tape true (requiredVisit c badge opt) left
+                      (recordChoice p m s (.choose good)) | continue
+                    return ⟨good,bad,rest,left,right,recorded,pivot,tape,acts,diff,hit,clear,
+                      l,r,ht,rfl,yes.down,no.down⟩
+          none
+    else none
+  | _ => none
+
+def BadgeEnter (p : Program) (c : Catalog) (badge opt : String) (targets : Array String)
+    (cert : Certificate) : Prop :=
+  BadgeReachable p c opt targets cert ∧
+    ∃ s m, withHistory p {names := cert.names} {} cert.history = some (s,m) ∧
+      EnterContrast p c badge opt targets s m cert.actions
+
+def checkBadgeEnter (p : Program) (c : Catalog) (badge opt : String) (targets : Array String)
+    (cert : Certificate) :=
+  checkBadgeReachable p c opt targets cert &&
+    (withHistory p {names := cert.names} {} cert.history).any fun (s,m) =>
+      (contrastProof p c badge opt targets s m cert.actions).isSome
+
+def checkBadgeEnterFrom (p : Program) (c : Catalog) (badge opt : String) (targets : Array String)
+    (names : NameMode) (start : EdgeStart) (actions : List Action) (target : State) :=
+  checkBadgeReachableFrom p c opt targets names start actions target &&
+    (contrastProof p c badge opt targets start.state start.choices actions).isSome
+
+theorem checkBadgeEnter_sound {p : Program} {c : Catalog} {badge opt : String}
+    {targets : Array String} {cert : Certificate}
+    (h : checkBadgeEnter p c badge opt targets cert = true) :
+    BadgeEnter p c badge opt targets cert := by
+  obtain ⟨reach,contrast⟩ := Bool.and_eq_true_iff.mp h
+  cases hist : withHistory p {names := cert.names} {} cert.history <;> rw [hist] at contrast
+  · contradiction
+  case some pair => exact ⟨checkBadgeReachable_sound reach, pair.1, pair.2, hist,
+    ((contrastProof p c badge opt targets pair.1 pair.2 cert.actions).get contrast).down⟩
 
 def BadgeClaim.key (q : BadgeClaim) := s!"{q.id}:{q.badge.effect}:{q.badge.key}"
 
@@ -289,9 +369,13 @@ def badgeTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Task := 
     let plans := pairs.toList.flatMap fun (src,dst) => (objectives c [src,dst]).toOption.getD []
     if plans.isEmpty then continue
     let hits := fun (db : Corpus) => pairs.flatMap fun pair => db.jumps[pair]?.getD #[]
-    let accepts := if q.badge.effect == "enter" then checkBadgeEnter p c q.id targets
+    let accepts := if q.badge.effect == "enter" then
+        if q.automatic then checkBadgeReachable p c q.id targets
+        else checkBadgeEnter p c q.id q.optionId targets
       else checkBadgeExit p c q.id q.optionId q.sources targets
-    let acceptsFrom := if q.badge.effect == "enter" then checkBadgeEnterFrom p c q.id targets
+    let acceptsFrom := if q.badge.effect == "enter" then
+        if q.automatic then checkBadgeReachableFrom p c q.id targets
+        else checkBadgeEnterFrom p c q.id q.optionId targets
       else checkBadgeExitFrom p c q.id q.optionId q.sources targets
     work := work.push {
       key := ("badge",q.key)
@@ -466,15 +550,15 @@ contradicted by a legal same-run replay. Observation offsets are hints only. -/
 def refuteEndingExclusion (p : Program) (c : Catalog) (db : Corpus) (src : String)
     (ex : Guide.EndingExclusion) (hit : Hit) : Bool :=
   ex.«when».isNone && (extract db p hit).toOption.any
-    (checkBadgeEnter p c src (ex.excludedTargets.map (·.nodeId)))
+    (checkBadgeReachable p c src (ex.excludedTargets.map (·.nodeId)))
 
 theorem refuteEndingExclusion_sound {p : Program} {c : Catalog} {db : Corpus} {src : String}
     {ex : Guide.EndingExclusion} {hit : Hit}
     (h : refuteEndingExclusion p c db src ex hit = true) :
-    ex.«when» = none ∧ ∃ cert, BadgeEnter p c src (ex.excludedTargets.map (·.nodeId)) cert := by
+    ex.«when» = none ∧ ∃ cert, BadgeReachable p c src (ex.excludedTargets.map (·.nodeId)) cert := by
   simp only [refuteEndingExclusion, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
   cases candidate : (extract db p hit).toOption <;> simp [candidate] at h
-  exact ⟨h.1, _, checkBadgeEnter_sound h.2⟩
+  exact ⟨h.1, _, checkBadgeReachable_sound h.2⟩
 
 /-- Only atoms in the activation condition can affect a later source visit. -/
 private def activationIds (ex : Guide.EndingExclusion) : List String :=
@@ -521,8 +605,8 @@ def endingExclusionTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Arra
           key := ("endingExclusionTarget", s!"{n.id}/{idx}:{srcId}:{dstId}")
           reportKey
           plans
-          accepts := checkBadgeEnter p c srcId #[dstId]
-          acceptsFrom := some (checkBadgeEnterFrom p c srcId #[dstId])
+          accepts := checkBadgeReachable p c srcId #[dstId]
+          acceptsFrom := some (checkBadgeReachableFrom p c srcId #[dstId])
           indexed := some hits
           covered := fun db => endingExclusionResolved p c db srcId dstId ex
           titleStateOnly := !((whenRefs.toArray ++ #[srcId, dstId]).any fun id =>
