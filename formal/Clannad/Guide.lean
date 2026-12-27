@@ -346,7 +346,7 @@ truth function. Never inherit scope from a nested branch of a group. -/
 private partial def formulaScope (j : Json) : Except String (Option (Array String)) := do
   match ← j.getObjValAs? String "kind" with
   | "not" => formulaScope (← j.getObjVal? "expr")
-  | "all" | "any" => j.getObjValAs? _ "routes"
+  | "all" | "any" => fromJson? ((j.getObjVal? "routes").toOption.getD Json.null)
   | _ => return none
 
 attribute [-instance] instFromJsonNode

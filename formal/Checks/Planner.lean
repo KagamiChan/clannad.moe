@@ -188,6 +188,10 @@ private def exportTests (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveB
     "jumps":[],"routeBadges":[],"conditionFormula":{"kind":"not","expr":{"kind":"any",
     "routes":["tomoyo"],"items":[{"kind":"flag","flag":2}]}}}"#)
   let card : Guide.Node ← IO.ofExcept (Lean.fromJson? raw)
+  let plainRaw ← IO.ofExcept (Lean.Json.parse r#"{"id":"apr20_0020","kind":"condition","asideNoteIds":[],
+    "jumps":[],"routeBadges":[],"conditionFormula":{"kind":"any","items":[{"kind":"flag","flag":2}]}}"#)
+  let plainCard : Guide.Node ← IO.ofExcept (Lean.fromJson? plainRaw)
+  if plainCard.formulaRoutes.isSome then throw (IO.userError "route-less formula invented route scope")
   let checkScope := checkExport {c with nodes := c.nodes.insert card.id card} table saves
   if (checkScope g).isOk then throw (IO.userError "scoped formula accepted aggregate basis")
   IO.ofExcept (checkScope {g with nodes := g.nodes.map fun n =>
