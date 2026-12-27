@@ -191,13 +191,9 @@ private theorem frozen_sound {k : Slot} (safe : frozen p k) (closed : afterStory
 
 private def source (u : Observation) := {u with cursor := archivePoint,action := none}
 
-private def copies (p : Program) := SchoolArchive.pairs.enum.all fun (i,x) =>
-  (p.fetch ⟨6514,351+i⟩).any (·.op == .set ⟨.g,x.2⟩ (.read ⟨.f,x.1⟩)) &&
-  (p.fetch ⟨6800,i⟩).any (·.op == .set ⟨.f,x.1⟩ (.read ⟨.g,x.2⟩))
-
 def certifySchool (p : Program) (g : Graph) (os : MenuStep) (skip : Bool) (gs : Array Observation) :=
   let valid := fun k => archived k && frozen p k
-  copies p && afterStory.check p &&
+  SchoolArchive.copies p && afterStory.check p &&
     gs.all (fun z => z.branch.all (fun x => Ending.readsOnly valid x.1) &&
       z.scope.all (fun x => Ending.readsOnly valid x.1)) &&
     certify p g os #[] skip (gs.map source)
@@ -253,6 +249,25 @@ theorem certifySchool_sound (ok : certifySchool p g os skip gs)
   exact certify_sound (Bool.and_eq_true_iff.mp ok).2 entry r names run
     (Array.mem_map.mpr ⟨z,mem,rfl⟩) (loaded ok pos start same suffix mem hit) (by simp [allowsHistory])
 
+/-- Pull an actual loaded guard back to the decision in the accepted
+school run. No adjacency of the school and AFTER STORY runs is needed. -/
+theorem school_session_sound (ok : certifySchool p g os skip gs)
+    {cards q m es l c} (inv : SchoolArchive.Consistent p cards q s m es l)
+    (pos : s.cursor = some c) (story : SchoolArchive.after c.scene)
+    (past : c.scene = 6800 → 14 ≤ c.pc)
+    (mem : u ∈ gs) (hit : u.matches s .advance) :
+    ∃ ys, m.loaded = some ys ∧
+      (match lastVisit os ys with
+       | none => skip
+       | some (w,i) => os.any fun o => o.matches w (.choose i)) = true := by
+  obtain ⟨r,ys,⟨v,h,f,w,_,_,_,origin,rfl,rfl,_,_⟩,eq,b,atB,_,_,same,suffix⟩ :=
+    (SchoolArchive.after_sound inv pos story past).2
+  obtain ⟨a,loc,⟨e,entry,regs,names,run⟩,agree⟩ := origin
+  exact ⟨_,eq,certify_sound (Bool.and_eq_true_iff.mp ok).2 entry regs names run
+    (Array.mem_map.mpr ⟨u,mem,rfl⟩)
+    (loaded ok loc atB (fun x hx => (same x hx).trans (agree x hx)) suffix mem hit)
+    (by simp [allowsHistory])⟩
+
 /-- One observation identity for a union of producers. Observe the flag
 before processing any events at the target instruction. -/
 def producers (sites : List Observation) (targets : List Cursor) (e : Expr) (on : Bool)
@@ -283,7 +298,7 @@ theorem producers_sound {sites : List Observation} {targets : List Cursor} {e : 
 /-- The same event observation can be pulled back to the accepted
 school save. The archive theorem supplies equality at restoration. -/
 def stableArchive (p : Program) (k : Slot) :=
-  copies p && archived k && afterStory.check p && frozen p k
+  SchoolArchive.copies p && archived k && afterStory.check p && frozen p k
 
 theorem stableArchive_sound {k : Slot} (ok : stableArchive p k) {start : State}
     (pos : start.cursor = some ⟨6800,14⟩) (path : Run p start xs s)

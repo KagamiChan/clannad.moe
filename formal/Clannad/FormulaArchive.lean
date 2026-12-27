@@ -1,3 +1,4 @@
+import Clannad.SchoolArchive
 import Clannad.FormulaTruth
 import Clannad.SkipBypass
 
@@ -92,6 +93,14 @@ inductive Session (p : Program) (xs : List CardSite) : State → Choices → For
       Session p xs {names,regs := r} {} {}
   | step {s t m es a} : Session p xs s m es → transition p s a = some t →
       Session p xs t (recordChoice p m s a) (record p xs s a m es)
+
+/-- Forget the skip log and project the very same choice/event folds.
+The more general G51-only initial-store theorem remains available. -/
+theorem of_session {q l} (path : SchoolArchive.Session p xs q s m es l) :
+    Session p xs s m es := by
+  induction path with
+  | fresh n => exact .start n [] (by decide)
+  | step _ act ih => exact .step ih act
 
 private inductive Phase where
   | free | copying | entry | loading | invalid
