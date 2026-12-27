@@ -89,7 +89,7 @@ def suffixTape (p : Program) (start : State) (actions : List Action) :
 menu can loop forever (e.g. basketball recruitment). This is a candidate
 generator only: both arms are checked again against the same completed tape.
 Appending a missing answer never changes an earlier visit. Thus a completed
-run ending without a school transfer cannot witness a Graduation difference.
+run without a school save can witness transfer loss, but not guest absence.
 On interrupted generation leave that question to the full replay. -/
 private def fillTape (p : Program) (start : State) (recorded : InputTape)
     (pivot : Option Cursor := none) : InputTape × Bool := Id.run do
@@ -967,107 +967,44 @@ private def mergeAnswerInputs (tape : InputTape) (inputs : List (Cursor × Actio
       out := out.insert pos ((out[pos]?.getD #[]).push a)
   return out
 
-private def runToGraduationStart (p : Program) (c : Catalog) (tape : InputTape) (sInit : State) :
-    Option State := Id.run do
-  let mut counts : VisitCounts := {}
-  let mut s := sInit
-  let starts := (sitesFor c graduationStart).map (·.site)
-  let mut progress := RunProgress.start s.cursor s.stack
-  repeat
-    if matchesCard c graduationStart s .advance {} then return some s
-    let some pos := s.cursor | return none
-    let room := starts.foldl (fun n site => PackedReplay.before pos site.cursor n) (p.narrationRoom pos)
-    if room > 0 then
-      s := s.afterNarrations pos room
-      progress := progress.skip room
-      continue
-    let some (act, next) := inputAt p tape counts pos | return none
-    let some t := transition p s act | return none
-    let some more := progress.input pos s.stack act t.cursor tape counts | return none
-    progress := more
-    counts := next
-    s := t
-  return none
-
-private def runSchoolToTransferTitle (p : Program) (tape : InputTape) (sInit : State) :
-    Option State := Id.run do
-  let mut counts : VisitCounts := {}
-  let mut s := sInit
-  let mut transferred := false
-  let mut progress := RunProgress.start s.cursor s.stack
-  repeat
-    match s.cursor with
-    | none => return if transferred then some s else none
-    | some pos =>
-      let room := p.narrationRoom pos
-      if room > 0 then
-        s := s.afterNarrations pos room
-        progress := progress.skip room
-        continue
-      if schoolTransfer p pos true then transferred := true
-      let some (act, next) := inputAt p tape counts pos | return none
-      let some t := transition p s act | return none
-      let some more := progress.input pos s.stack act t.cursor tape counts | return none
-      progress := more
-      counts := next
-      s := t
-  return none
-
 private def companionCard (guest : Guide.GraduationEffect) : Option String :=
   if guest == .meiAndMisae then some Graduation.companion else none
 
-/-- Complete the ceremony through the first subsequent menu. Neither a
-failed transfer nor a premature return to the title establishes absence. -/
-private def ceremony (p : Program) (c : Catalog) (guest : Guide.GraduationEffect) (tape : InputTape)
-    (sInit : State) : Option (Bool × Bool) := do
-  let start ← runToGraduationStart p c tape sInit
-  let flags := guest.flags.all fun (n, v) => start.regs.read ⟨.f, n⟩ == v
-  let mut s := start
-  let mut present := false
-  let mut companion := false
-  let other := companionCard guest
-  let mut progress := RunProgress.start s.cursor s.stack
-  repeat
-    let pos ← s.cursor
-    let ins ← p.fetch pos
-    if ins.op matches .menu .. then
-      guard (matchesCard c graduationEnd s (.choose 0) {})
-      guard (other.isNone || companion == present)
-      return (flags, present)
-    if matchesCard c guest.card s .advance {} then present := true
-    if other.any (fun card => matchesCard c card s .advance {}) then companion := true
-    let next ← transition p s .advance
-    progress ← progress.step pos s.stack .advance next.cursor false
-    s := next
-  none
-
-/-- Both arms use the same inputs by position and visit count, including
-any new menus encountered after the intervention. -/
+/-- The two legs restart their visit counts at the same entry boundary.
+The negative school-transfer arm must finish normally without the save. -/
 def guestDifference (p : Program) (c : Catalog) (guest : Guide.GraduationEffect) (story : Bool)
-    (left right : State) (schoolTape storyTape : InputTape) : Bool := Id.run do
-  let run := fun (s : State) => do
-    let init ← if story then some s else do
-      let title ← runSchoolToTransferTitle p schoolTape s
-      transition p title (.enter 1)
-    ceremony p c guest storyTape init
-  return run right == some (false, false) && run left == some (true, true)
+    (left right : State) (schoolTape storyTape : InputTape) : Bool :=
+  (Graduation.outcomeProof p c guest story schoolTape storyTape right false).isSome &&
+  (Graduation.outcomeProof p c guest story schoolTape storyTape left true).isSome
+
+theorem guestDifference_sound {p c guest story left right schoolTape storyTape}
+    (ok : guestDifference p c guest story left right schoolTape storyTape = true) :
+    Graduation.Outcome p c guest story schoolTape storyTape left true ∧
+    Graduation.Outcome p c guest story schoolTape storyTape right false :=
+  ⟨((Graduation.outcomeProof _ _ _ _ _ _ _ _).get (Bool.and_eq_true_iff.mp ok).2).down,
+   ((Graduation.outcomeProof _ _ _ _ _ _ _ _).get (Bool.and_eq_true_iff.mp ok).1).down⟩
 
 /-- A new menu may call for a non-default answer. A recorded later choice
 may also need changing to keep both routes open. Any such change applies
 to *both* arms and cannot serve as the intervention. -/
 private def findGuestDifference (p : Program) (c : Catalog) (guest : Guide.GraduationEffect) (story : Bool)
-    (left right : State) (recorded storyTape : InputTape) : Bool := Id.run do
-  let compare := guestDifference p c guest story left right
-  if story then return compare {} storyTape
+    (left right : State) (recorded storyTape : InputTape) :
+    Option {t // guestDifference p c guest story left right t storyTape = true} := Id.run do
+  let compare := fun t => guestDifference p c guest story left right t storyTape
+  if story then
+    if h : compare {} then return some ⟨{},h⟩
+    return none
   let tryTape := fun (recorded : InputTape) => Id.run do
     let (base, possible) := fillTape p right recorded
-    if possible && compare base storyTape then return true
+    if possible || guest == .schoolTransfer then
+      if h : compare base then return some (⟨base,h⟩ : Subtype fun t => compare t = true)
     for (pos, _) in base.toList do
       if recorded.contains pos then continue
       let (alt, possible) := fillTape p right recorded (some pos)
-      if possible && compare alt storyTape then return true
-    return false
-  if tryTape recorded then return true
+      if possible || guest == .schoolTransfer then
+        if h : compare alt then return some ⟨alt,h⟩
+    return none
+  if let some t := tryTape recorded then return some t
   let mut edits : Array (Cursor × Array Action) := #[]
   for (pos, acts) in recorded.toList do
     if acts.size != 1 then continue
@@ -1077,46 +1014,96 @@ private def findGuestDifference (p : Program) (c : Catalog) (guest : Guide.Gradu
       if i != orig then edits := edits.push (pos, #[.choose i])
   for (idx, (pos, acts)) in edits.toList.enum do
     let changed := recorded.insert pos acts
-    if tryTape changed then return true
+    if let some t := tryTape changed then return some t
     for (q, alt) in edits.extract 0 idx do
-      if tryTape (changed.insert q alt) then return true
-  return false
+      if let some t := tryTape (changed.insert q alt) then return some t
+  return none
 
-private def graduationEffectWitness (p : Program) (c : Catalog) (claim : OptionGroupClaim)
-    (guest : Guide.GraduationEffect) (start : EdgeStart) : Bool := Id.run do
+/-- Intervene on the terminal answer of the ordered group, at a recorded
+school or story visit. Both continuations must use the very same tapes. -/
+def GraduationContrast (p : Program) (c : Catalog) (claim : OptionGroupClaim)
+    (guest : Guide.GraduationEffect) (start : EdgeStart) : Prop :=
+  let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
+  let visits := if story then start.choices.current else start.choices.loaded.getD []
+  claim.group.graduationGuest = some guest ∧
+  ∃ choice s good bad i left right schoolTape storyTape,
+    claim.group.choices.back? = some choice ∧ visits[i]? = some (s,good) ∧
+    (∀ initial, Recorded p initial {} start.state start.choices → Reachable p initial s) ∧
+    matchesCard c choice.choiceRef.nodeId s (.choose good) {current := visits.drop (i+1)} = true ∧
+    selectedInOrder c claim.group.choices.pop (visits.drop (i+1)) = true ∧
+    (guest = .schoolTransfer → start.state.cursor = some ⟨6800,7369⟩ ∧
+      ∃ path, Graduation.Tour p start.state [] path) ∧
+    good ≠ bad ∧ transition p s (.choose good) = some left ∧ transition p s (.choose bad) = some right ∧
+    Graduation.Outcome p c guest story schoolTape storyTape left true ∧
+    Graduation.Outcome p c guest story schoolTape storyTape right false
+
+/-- Keep the local invitation test separate from the later attendance
+contrast. The transfer case instead requires the original ceremony, which
+can occur several title entries after the school save. -/
+private def localInvitation (p : Program) (claim : OptionGroupClaim)
+    (guest : Guide.GraduationEffect) (s : State) (good : Nat) : Bool :=
+  if guest == .schoolTransfer then contributes p (eventTargets "Graduation") s (.choose good)
+  else
+    let direct := match guest with
+      | .twins => some 14
+      | .meiAndMisae => some 21
+      | .koukoSchool => some 26
+      | .koukoStory => some 615
+      | _ => none
+    (guest == .twins || (claim.group.appearances.getD #[]).contains "Graduation") ==
+      direct.any (fun flag => changesEffect p s good (.increment flag) true)
+
+private def contrastWitness (p : Program) (c : Catalog) (claim : OptionGroupClaim)
+    (guest : Guide.GraduationEffect) (start : EdgeStart) : Option (PLift (GraduationContrast p c claim guest start)) := do
   let story := c.sectionsByNode[claim.nodeId]? == some "after-story"
   let visits := if story then start.choices.current else start.choices.loaded.getD []
   let storyTape := mergeAnswerInputs (tapeFromVisits start.choices.current) start.inputs
-  let some choice := claim.group.choices.back? | return false
-  let mut afterVisits : MenuVisits := []
-  let mut history := visits
-  for (s, good) in visits do
-    history := history.tail
-    if matchesCard c choice.choiceRef.nodeId s (.choose good) {current := history} then
-      if guest == .schoolTransfer then
-        return !story && contributes p (eventTargets "Graduation") s (.choose good)
-      -- A direct invitation must set the relevant flag before the next
-      -- player input, in addition to changing the actual attendance.
-      let direct := match guest with
-        | .twins => some 14
-        | .meiAndMisae => some 21
-        | .koukoSchool => some 26
-        | .koukoStory => some 615
-        | _ => none
-      if (guest == .twins || (claim.group.appearances.getD #[]).contains "Graduation") !=
-          direct.any (fun flag => changesEffect p s good (.increment flag) true) then return false
-      let some pos := s.cursor | return false
-      let some ⟨_, .menu _ opts⟩ := p.fetch pos | return false
-      let some left := transition p s (.choose good) | return false
-      let afterTape := tapeFromVisits afterVisits.reverse
-      let afterStoryTape := if story then mergeAnswerInputs afterTape start.inputs else storyTape
-      for bad in [:opts.size] do
-        if bad == good then continue
-        let some right := transition p s (.choose bad) | continue
-        if findGuestDifference p c guest story left right afterTape afterStoryTape then return true
-      return false
-    afterVisits := (s, good) :: afterVisits
-  return false
+  if bound : claim.group.graduationGuest = some guest then
+    match last : claim.group.choices.back? with
+    | none => none
+    | some choice =>
+      for i in [:visits.length] do
+        match atVisit : visits[i]? with
+        | none => continue
+        | some (s,good) =>
+          let history := visits.drop (i+1)
+          if hit : matchesCard c choice.choiceRef.nodeId s (.choose good) {current := history} then
+            if prior : selectedInOrder c claim.group.choices.pop history then
+              guard (localInvitation p claim guest s good)
+              let ceremony ← (show Option (PLift (guest = .schoolTransfer →
+                  start.state.cursor = some ⟨6800,7369⟩ ∧ ∃ path, Graduation.Tour p start.state [] path)) from do
+                if transfer : guest = .schoolTransfer then
+                  if pos : start.state.cursor = some ⟨6800,7369⟩ then
+                    let path ← Graduation.tour p start.state
+                    return ⟨fun _ => ⟨pos,path.val,path.property⟩⟩
+                  else none
+                else return ⟨fun h => absurd h transfer⟩)
+              let some pos := s.cursor | none
+              let some ⟨_, .menu _ opts⟩ := p.fetch pos | none
+              let afterTape := tapeFromVisits (visits.take i)
+              let afterStoryTape := if story then mergeAnswerInputs afterTape start.inputs else storyTape
+              for bad in [:opts.size] do
+                if diff : good ≠ bad then
+                  match l : transition p s (.choose good), r : transition p s (.choose bad) with
+                  | some left, some right =>
+                    let some tape := findGuestDifference p c guest story left right afterTape afterStoryTape | continue
+                    return ⟨⟨bound,choice,s,good,bad,i,left,right,tape.val,afterStoryTape,last,
+                      atVisit,fun _ run => Graduation.visit_reachable (story := story) (visit := (s,good))
+                        run (List.mem_of_getElem? atVisit),hit,prior,ceremony.down,diff,l,r,guestDifference_sound tape.property⟩⟩
+                  | _, _ => continue
+              none
+            else none
+      none
+  else none
+
+def checkGraduationContrast (p : Program) (c : Catalog) (claim : OptionGroupClaim)
+    (guest : Guide.GraduationEffect) (start : EdgeStart) :=
+  (contrastWitness p c claim guest start).isSome
+
+theorem checkGraduationContrast_sound {p c claim guest start}
+    (ok : checkGraduationContrast p c claim guest start = true) :
+    GraduationContrast p c claim guest start :=
+  ((contrastWitness p c claim guest start).get ok).down
 
 def graduationTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
     (guest : Guide.GraduationEffect) : Task :=
@@ -1134,7 +1121,7 @@ def graduationTask (p : Program) (c : Catalog) (claim : OptionGroupClaim)
     guest.flags.all (fun (n,v) => start.state.regs.read ⟨.f,n⟩ == v) &&
     checkOptionGroupRun p c #[guest.card] (fun _ _ => true) required
       start.state start.choices actions target &&
-    graduationEffectWitness p c claim guest start
+    checkGraduationContrast p c claim guest start
   let accepts := fun (cert : Certificate) =>
     (replayStart p cert.names cert.history false).any fun start =>
       check cert.names start cert.actions cert.target
@@ -1227,7 +1214,7 @@ private def graduationBypassTasks (p : Program) (c : Catalog)
       unless matchesCard c graduationStart start.state .advance start.choices &&
           checkOptionGroupRun p c #[guest.card] (fun _ _ => true) required
             start.state start.choices cert.actions cert.target &&
-          ceremony p c guest {} start.state == some (true, true) do return false
+          (Graduation.outcomeProof p c guest true {} {} start.state true).isSome do return false
       if guest == .meiAndMisae then return invitesWithMei p c via school
       let some facts := formulaHistory p c arm cert.names cert.history start.state start.choices 0
         | return false

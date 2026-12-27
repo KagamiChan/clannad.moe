@@ -74,6 +74,29 @@ private def guestAttributionTests (c : Catalog) (s : State) : IO Unit := do
   if guestDifference p c .twins true (together left) (together without) {} {} then
     throw (IO.userError "Tomoyo's invitation was credited to the co-attending twins")
 
+  -- Change the answer at the same fork. An unconditional invitation, or
+  -- a second writer restoring it after the fork, must not get credit.
+  let contrast := fun (first : Expr) (second : Op) => Id.run do
+    let test : Scene := ⟨9999,#[],.flat #[
+      ⟨1,.menu ⟨.f,1089⟩ #[⟨2,none⟩,⟨3,none⟩]⟩,
+      ⟨4,.set ⟨.f,826⟩ first⟩, ⟨5,second⟩, ⟨6,.jump pos.scene pos.pc⟩]⟩
+    let vm := {program with sceneTable := SceneTable.ofList (test :: program.sceneList)}
+    let some yes := transition vm before (.choose 1) | return false
+    let some no := transition vm before (.choose 0) | return false
+    return guestDifference vm c .tomoyo true yes no {} {}
+  let answer := Expr.read ⟨.f,1089⟩
+  unless contrast answer (.go 3) && !contrast (.lit 1) (.go 3) &&
+      !contrast answer (.set ⟨.f,826⟩ (.lit 1)) do
+    throw (IO.userError "Graduation accepted identical attendance or a superseded invitation")
+
+  -- A completed school run on each side is insufficient when both
+  -- execute the final archive write. Use the two real save paths.
+  let save : State := {cursor := some ⟨6514,351⟩}
+  let skip : State := {cursor := some ⟨6514,368⟩}
+  unless guestDifference program c .schoolTransfer false save skip {} {} &&
+      !guestDifference program c .schoolTransfer false save save {} {} do
+    throw (IO.userError "Graduation did not distinguish the school transfer milestone")
+
 private def eventRequirementTests (sections : Array Guide.Section) (c : Catalog)
     (tasks : Array Task) (proved : Proved) (db : Corpus) : IO Unit := do
   let graph := (tags program sections c).graph program
@@ -298,6 +321,8 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
   let ogRows := sections.flatMap (optionGroupFindings program c · ogProved)
   unless ogRows.size == 103 && ogRows.all (·.status == "PASS") do
     throw (IO.userError s!"unexpected optionGroup results: count={ogRows.size}, failed={(ogRows.filter (·.status != "PASS")).map (·.id)}")
+  unless (ogRows.filter (fun r => r.kind == "optionGroup" && r.id.endsWith ":Graduation")).size == 18 do
+    throw (IO.userError "missing Graduation intervention row")
   -- Keep the real school save and cut the replay before Tomoyo's appearance.
   let key := ("optionGroup", "nagisa_0300/0:Graduation")
   let some tomoyo := ogTasks.find? (·.key == key) | throw (IO.userError "missing Tomoyo task")
@@ -374,6 +399,11 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
       | throw (IO.userError s!"missing event task at {node}")
     if task.accepts cert then throw (IO.userError s!"accepted incorrect event metadata at {node}")
   let tomoyoGroup := getGroup "apr15_0170" 0
+  let unbound := setGroups c.chapters[c.sectionsByNode["apr15_0170"]!]! "apr15_0170"
+    #[{tomoyoGroup with graduationGuest := none}]
+  unless (optionGroupFindings program c unbound ogProved).any (fun r =>
+      r.status == "ERROR" && r.message == "missing or extraneous Graduation effect") do
+    throw (IO.userError "a replay masked a missing Graduation effect")
   rejectMetadata "apr15_0170" "Graduation" {tomoyoGroup with graduationGuest := some .twins}
   rejectMetadata "apr15_0170" "Baseball" {tomoyoGroup with participants := some #["fuko"]}
   rejectMetadata "apr15_0170" "Spell" {tomoyoGroup with spellScene := some "storage"}
