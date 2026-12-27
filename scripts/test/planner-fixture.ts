@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import type { History } from '@clannad/core/planner-transition'
-import { createPathPlanner, isKeyChoice, type RunHistory } from '@clannad/core/path-planner'
+import { createPathPlanner, isKeyChoice, type Plan, type RunHistory } from '@clannad/core/path-planner'
 import type { PlannerNode, PlannerGraph } from '@clannad/core/planner-types'
 import { plannerClearKey, setOrbCount } from '@clannad/core/progress-keys'
 import { activeSavePoints } from '../../packages/web/src/save-points.ts'
@@ -14,14 +14,15 @@ export function sharedHistorySets() {
   return (cachedHistorySets ??= historySets(data))
 }
 
-export function saveHints(history: RunHistory = {}, plan?: ReturnType<typeof planner.plan>) {
+export function saveHints(history: RunHistory = {}, plan?: Pick<Plan, 'choices'>) {
+  assert.ok(plan || !history.current, 'current history requires a planned visit')
   const points = activeSavePoints(
     data,
     () => false,
     (id, route) => route ?? id,
     JSON.stringify,
     String,
-    plan ?? planner.requirements([], history.school),
+    plan ? { choices: plan.choices, current: history.current } : planner.requirements([], history.school),
   )
   return new Map(
     [...points].map(([menu, point]) => [

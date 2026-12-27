@@ -271,6 +271,7 @@ export type SaveFactKey = 'orbs' | 'master' | 'hit64' | 'savedAt' | 'title' | 's
 
 export type SaveReport = {
   kind: ParsedSave['kind']
+  targetsKnown?: boolean
   slotSectionId?: string
   slotSectionCandidates?: string[]
   facts: { key: SaveFactKey; value: string }[]
@@ -567,9 +568,15 @@ export function describeSave(save: ParsedSave): SaveReport {
         const unlocked = achievement(save.G[flag])
         return unlocked === undefined ? [] : [{ key, unlocked }]
       })
+  // A verified add-only zero and an unknown flag both omit an import row.
+  let targetsKnown = true
   const targets = bindings.targets.flatMap(({ id, both, steam, realLive: pc, addOnly }) => {
     const flags = [...(both ?? []), ...(realLive ? (pc ?? []) : steam ? [steamFlag(id)] : [])]
-    if (!flags.length || !flags.every((i) => save.G[i] === 0 || save.G[i] === 1)) return []
+    if (!flags.length) return []
+    if (!flags.every((i) => save.G[i] === 0 || save.G[i] === 1)) {
+      targetsKnown = false
+      return []
+    }
     const cleared = flags.some((i) => save.G[i] === 1)
     return realLive && addOnly && !cleared ? [] : [{ id, cleared }]
   })
@@ -595,6 +602,7 @@ export function describeSave(save: ParsedSave): SaveReport {
   })
   return {
     kind: 'global',
+    targetsKnown,
     facts: [{ key: 'orbs', value: orbs === undefined ? '—' : String(orbs) }, ...facts],
     import: {
       inspectOnly: false,
@@ -713,6 +721,8 @@ export function isFreshSave(report: SaveReport): boolean {
     report.kind === 'global' &&
     report.import.orbs === 0 &&
     report.import.clears?.length === PLANNER_CLEAR_FLAGS.length &&
+    report.targetsKnown === true &&
+    (!report.import.achievements || report.import.achievements.length === SIGLUS_ACHIEVEMENT_FLAG_KEYS.length) &&
     !report.import.achievements?.some((entry) => entry.unlocked) &&
     !report.import.targets?.some((entry) => entry.cleared) &&
     report.import.clears.every((entry) => !entry.cleared) &&

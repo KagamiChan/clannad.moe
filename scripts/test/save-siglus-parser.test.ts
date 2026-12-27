@@ -224,7 +224,7 @@ test('verified zero clears held orbs and prior route marks', () => {
     [],
     'a verified zero import clears the current count',
   )
-  assert.ok(isFreshSave(zeroReport))
+  assert.equal(isFreshSave(zeroReport), false, 'flags at and above G[120] are absent')
 })
 
 test('rejects overlapping Siglus payloads', () => {
