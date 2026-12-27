@@ -1450,6 +1450,45 @@ def menuStructureErrors (p : Program) (c : Catalog) (table : Guide.Menus) :
     rows := rows.push (finding "hiddenMenu" "shrinkingQuiz" "ERROR" why none)
   return rows
 
+/-- The reference-room prompt also runs on April 19. Only its April 18
+refusal selects the replacement menu. Track the date at the choice. -/
+private def lunchHistory (replacement : Bool) : RunMonitor.Spec where
+  goal := ⟨419,if replacement then 137 else 123⟩
+  keys := [1089,500,501,1110]
+  watch c := if c == ⟨5418,140⟩ then some ⟨.f,1110⟩ else none
+  update h c day i := {h with first := h.first || (c == ⟨5418,140⟩ && day == 18 && i == 0)}
+  accept h := h.first == replacement
+
+/-- Compare continuations, not message serials. Even the two unchanged
+answers have different serials in the two versions of the question. -/
+def lunchSubstitution (p : Program) (graph : Graph) (c : Catalog) (table : Guide.Menus) :
+    Except String Unit := do
+  unless FlagBits.audit (fun k => k == ⟨.f,500⟩) p do throw "invalid reference-room flag"
+  for (key,replaced) in [("0419:369",false),("0419:403",true)] do
+    let #[m] := table.bindings.filter (fun m => m.scriptMenuId == key && m.role == "live-choice")
+      | throw s!"missing live lunch menu {key}"
+    let q := lunchHistory replaced
+    let k ← declarationCursor p m
+    let some (.menu _ opts) := (p.fetch k).map Instr.op | throw "missing lunch choices"
+    unless k == q.goal && opts.size == 3 && m.choices.size == 3 do throw s!"wrong lunch menu {key}"
+    for choice in m.choices, i in [:3] do
+      let _ ← optionFromDeclared p m choice
+      let some id := choice.nodeId | throw s!"missing lunch choice {i}"
+      unless choice.index == i && (c.goals[id]?.getD #[]).any (fun o =>
+          o.cursor == k && o.action == some (.choose i)) do throw s!"wrong lunch slot {key}/{i}"
+    for (i,pc) in [(0,139),(1,157)] do
+      unless GuidanceDispatch.check p k (some i) [] [] {dst := {cursor := ⟨419,pc⟩}} do
+        throw s!"changed common lunch answer {key}/{i}"
+    if replaced then
+      for pc in [186,195] do
+        unless GuidanceDispatch.check p k (some 2) [] [] {dst := {cursor := ⟨419,pc⟩}} do
+          throw "missing go-home branch"
+    else
+      for (v,scene) in [(0,5418),(1,5419)] do
+        unless GuidanceDispatch.check p k (some 2) [(⟨.f,500⟩,v)] [] {dst := {cursor := ⟨scene,0⟩}} do
+          throw "missing reference-room branch"
+    unless RunMonitor.check p graph q do throw s!"incorrect April 18 prerequisite for {key}"
+
 /-- Certify prerequisites and exclusive variants on all VM plays.
 Keep concrete contradictions and both sides of every replay obligation. -/
 def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (db : Corpus) :
@@ -1581,9 +1620,12 @@ def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (
     jobs := jobs.push (rows.size,fun p g => certifyAvailability p g c spec)
     rows := rows.push (availabilityFinding p c db "nodeAvailability" nodeId spec)
   -- Keep the hot PC directory local and avoid nested waits inside worker pools.
-  unless jobs.isEmpty do
+  unless jobs.isEmpty && table.optionLinks.isNone do
     let program := MenuAvailability.localIndex p
     let graph := buildGraph program #[]
+    if table.optionLinks.isSome then
+      if let .error why := lunchSubstitution program graph c table then
+        rows := rows.push (finding "menuAvailability" "lunchSubstitution" "ERROR" why none)
     for (i,job) in jobs do
       let row := rows[i]!
       if row.status != "ERROR" && !job program graph then

@@ -471,36 +471,12 @@ export function compileRouteGuidance(...args: Parameters<typeof guidanceContext>
   addCastGuidance(ctx)
   // The same physical prompts are checked by SubEvent in the VM audit.
   // Historical copies of a question do not start another episode.
-  for (const { role, scriptMenuId, parentId, choiceNodes } of ctx.menuTable.bindings) {
+  for (const { role, scriptMenuId, parentId } of ctx.menuTable.bindings) {
     if (role !== 'live-choice') continue
     if (scriptMenuId === '1503:1063' || scriptMenuId === '0422:141') {
       note(ctx.prev(parentId).id, { kind: 'aside', key: 'optionalEpisode', refs: [] })
     }
     if (scriptMenuId === '0418:456') note(parentId, { kind: 'aside', key: 'referenceVisit', refs: [] })
-    if (scriptMenuId !== '0426:271') continue
-    const scopes = get(parentId).scriptScopes
-    if (!scopes) {
-      note(parentId, { kind: 'aside', key: 'sameContinuation', refs: [] })
-      continue
-    }
-    check(
-      scopes.length > 0 &&
-        scopes.every((arm) => arm.some((g) => g.scene === 'seen0425.ss' && g.line === 27 && g.taken)),
-      'Missing walk-alone guard at ' + parentId,
-    )
-    const ends = choiceNodes.map((id) => {
-      check(id, 'Missing hallway answer at ' + parentId)
-      return ctx.next(id)
-    })
-    const end = ends[0]
-    check(
-      ends.length === 2 &&
-        end.endingKind === 'bad' &&
-        ends.every((n) => n.id === end.id) &&
-        end.scriptPoints?.some((p) => p.scene === 'seen0444.ss' && p.line === 164),
-      'Invalid walk-alone ending at ' + parentId,
-    )
-    note(parentId, { kind: 'aside', key: 'aloneEnding', refs: [ref(end.id)] })
   }
   addEndingGuidance(ctx)
   return { rules: result, counts }
