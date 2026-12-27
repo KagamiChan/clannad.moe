@@ -1308,10 +1308,37 @@ private def EndingPaths.checkAlternatives (p : EndingPaths) (alts : Array (Array
     errs := errs.push s!"no single path witnesses an alternative to {p.ending}"
   return errs
 
+private abbrev ObservedLayers := List (Array (String × Edge))
+
+/-- Search backwards through consecutive observed layers, starting at the
+actual ending. Keep obligations together at joins so that two parallel
+predecessors cannot jointly discharge a single conjunction. -/
+private def observedSegment (nodes : Nodes) (s : EndingSummary)
+    (layers : ObservedLayers) (gates : Array EndingSummaryGate) : Bool := Id.run do
+  let mut checks : Array (String → Edge → Bool) := s.conditionCards.map fun c src e =>
+    src == c.cardId && e.to == c.branchId
+  for gt in gates do
+    if gt.kind == "clear" || gt.kind == "orbs" then
+      let (np,ep) := gateMatchers gt
+      checks := checks.push fun _ e => ep e || nodes[e.to]?.any np
+  if checks.isEmpty then return true
+  let mut pending := [(s.id, List.range checks.size)]
+  for layer in layers do
+    let mut next := []
+    for (src,e) in layer do
+      for (dst,needed) in pending do
+        if e.to != dst then continue
+        let rest := needed.filter fun i => !checks[i]! src e
+        if rest.isEmpty then return true
+        unless next.contains (src,rest) do next := (src,rest) :: next
+    if next.isEmpty then return false
+    pending := next
+  return false
+
 /-- One replay prefix per alternative. Choice facts come from the VM menu
 bindings. Persistent tests must hold at the observed dispatch, before any
 later award or spend. A title entry discards all local evidence. -/
-private def summaryWitnesses (db : Corpus) (ps : Picks) (g : Export) (nodes : Nodes) :
+def summaryWitnesses (db : Corpus) (ps : Picks) (g : Export) (nodes : Nodes) :
     Std.HashMap String (Std.HashSet Nat) := Id.run do
   let summaries := Std.HashMap.ofList (g.endingSummaries.toList.map fun s => (s.id,s))
   let events := eventFlagMap g
@@ -1321,24 +1348,22 @@ private def summaryWitnesses (db : Corpus) (ps : Picks) (g : Export) (nodes : No
         | .cards _ ids _ => ids.any (summaries.contains ·)
         | _ => false) do continue
     let mut frame : Frame := {}
-    let mut last : Std.HashMap String (Array String × Frame) := {}
-    let mut steps : Std.HashSet (String × String) := {}
-    let mut tests : Array (String × Edge) := #[]
+    let mut last : Std.HashMap String (Array String × Frame × ObservedLayers) := {}
     for row in rows do
+      let after := Dispatch.replay nodes ps frame row
       match row with
-      | .enter _ =>
-        last := {}
-        steps := {}
-        tests := #[]
+      | .enter _ => last := {}
       | .cards ch ids _ =>
-        if let some (prev,before) := last[ch]? then
+        let mut layers := []
+        if let some (prev,before,earlier) := last[ch]? then
+          let mut layer := #[]
           for src in prev do
             let some n := nodes[src]? | continue
             for e in n.edges do
               if ids.contains e.to && (destination nodes before events e).isSome then
-                steps := steps.insert (src,e.to)
-                if (e.gates.getD #[]).any (·.kind != "history") then tests := tests.push (ch,e)
-        last := last.insert ch (ids,frame)
+                layer := layer.push (src,e)
+          unless layer.isEmpty do layers := layer :: earlier
+        last := last.insert ch (ids,after,layers)
         for id in ids do
           let some s := summaries[id]? | continue
           let holds := fun (gt : EndingSummaryGate) =>
@@ -1346,13 +1371,16 @@ private def summaryWitnesses (db : Corpus) (ps : Picks) (g : Export) (nodes : No
             match gt.kind with
             | "choice" => gt.menuId.any fun k => gt.choiceIds.any (·.contains h[k]?)
             | "observed" => gt.nodeId.any fun k => gt.present == some (h.contains k)
-            | _ => tests.any fun (sid,e) => sid == s.sectionId && (gateMatchers gt).2 e
-          unless s.gates.all holds && s.conditionCards.all (fun c => steps.contains (c.cardId,c.branchId)) do continue
+            | "orbs" | "clear" => true
+            | _ => false
+          unless s.sectionId == ch do continue
           let alts := s.alternatives.getD #[#[]]
           for i in [:alts.size] do
-            if alts[i]!.all holds then hits := hits.insert id ((hits[id]?.getD {}).insert i)
+            let gates := s.gates ++ alts[i]!
+            if gates.all holds && observedSegment nodes s layers gates then
+              hits := hits.insert id ((hits[id]?.getD {}).insert i)
       | _ => pure ()
-      frame := Dispatch.replay nodes ps frame row
+      frame := after
   return hits
 
 private def evalEndingSummaries (db : Corpus) (ps : Picks) (book : Array Guide.Section) (g : Export) (nodes : Nodes)

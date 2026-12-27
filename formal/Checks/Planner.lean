@@ -5,6 +5,34 @@ import Clannad.Verify.Planner
 namespace Clannad.Verify
 open Planner
 
+/-- The observed layer can contain several co-located cards. Only one
+predecessor continues to the ending. The pick happens before dispatch. -/
+private def summarySegmentTest : IO Unit := do
+  let clear : Gate := ⟨"clear",none,none,none,some 43,some false,none⟩
+  let history : Gate := ⟨"history",some "menu",some #[some "yes"],none,none,none,none⟩
+  let edge := fun to gates => (⟨to,some gates,none⟩ : Planner.Edge)
+  let node := fun id edges => (⟨id,none,edges,none,none,none⟩ : Planner.Node)
+  let summary : EndingSummary := {
+    id := "end", sectionId := "section", endingKind := "ending", gates := #[],
+    conditionCards := #[], awards := #[],
+    alternatives := some #[#[{kind := "clear",flag := some 43,«matches» := some false}]] }
+  let graph := {(default : Export) with endingSummaries := #[summary]}
+  let card := fun ids => ReplayEvent.cards "section" ids 1
+  let db : Corpus := {observations := #[#[.enter [], card #["earlier"], card #["unrelated"],
+    card #["pick"], card #["dead","live"], card #["end"]]]}
+  let check := fun (answer : String) (onNode onEdge : Bool) =>
+    let nodes := #[node "earlier" #[edge "unrelated" #[clear]], node "unrelated" #[],
+      node "pick" #[edge "dead" #[clear],edge "live" (if onEdge then #[history,clear] else #[history])],
+      node "dead" #[], {node "live" #[edge "end" #[]] with gates := if onNode then some #[clear] else none},
+      node "end" #[]]
+    let hits := summaryWitnesses db (Std.HashMap.ofList [("pick",("menu",answer))]) graph
+      (Std.HashMap.ofList (nodes.toList.map fun n => (n.id,n)))
+    hits["end"]?.any (·.contains 0)
+  unless check "yes" true false && check "yes" false true do
+    throw (IO.userError "dispatch missed a destination or edge gate after the source pick")
+  if check "yes" false false || check "no" true true then
+    throw (IO.userError "unrelated segment, sibling or disabled transition supplied ending evidence")
+
 /-- Two reverse paths meet at one node with different active requirements.
 The last predecessor is visited first, but only the other one can be met. -/
 private def reverseHistoryTest : IO Unit := do
@@ -122,6 +150,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     (db : Corpus) (g : Export) : IO Unit := do
   reverseHistoryTest
   saveMetadataTest c table g
+  summarySegmentTest
   let forkFaultId := "fork/after_story_1680/after_story_1700/after_story_1860/after_story_1690/after_story_1760"
   let faults : Array (String × String × EvalScope) := #[
     ("fork", forkFaultId, .fork forkFaultId),
