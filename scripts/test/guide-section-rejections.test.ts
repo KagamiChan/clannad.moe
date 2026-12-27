@@ -43,6 +43,13 @@ test('checked section resolution rejects conflicting rule and ending declaration
     )
     rejectGuide(file, raw, pattern)
   }
+  for (const id of 'nagisa_0390 nagisa_0950 apr18_0770 sunohara_0180 sunohara_0210'.split(' ')) {
+    reject(
+      id,
+      { comment: { summaryId: 'node.' + id + '.comment.summary', optionGroups: [] } },
+      /Derived summary has a manual owner/,
+    )
+  }
   const guard = guide.nodeIndex.get('tomoyo_0900')!.node.persistentGuard!
   const misaeBase = {
     titleId: 'node.misae_0020.comment.title',

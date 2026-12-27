@@ -115,7 +115,6 @@
     "node.apr18_0140.comment.summary": "",
     "node.apr18_0140.comment.caution": "",
     "node.apr18_0140.comment.eventNote": "",
-    "node.apr18_0140.comment.select": "想触发{3}，请选{0}。其余限制见{2}和4月20日的{1}。",
-    "node.apr18_0770.comment.summary": "4月16日在{1}已选{2}。若{0}未出现，就继续和渚吃午饭。"
+    "node.apr18_0140.comment.select": "想触发{3}，请选{0}。其余限制见{2}和4月20日的{1}。"
   }
 }

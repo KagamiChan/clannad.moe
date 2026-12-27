@@ -1422,24 +1422,6 @@
         "contextChoice": "apr18_0530"
       },
       "comment": {
-        "summaryId": "node.apr18_0770.comment.summary",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-18",
-            "nodeId": "apr18_0520"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0410"
-          },
-          {
-            "kind": "node",
-            "sectionId": "public/apr-16",
-            "nodeId": "apr16_0420"
-          }
-        ],
         "optionGroups": []
       }
     },

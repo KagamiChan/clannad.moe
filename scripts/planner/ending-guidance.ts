@@ -77,6 +77,41 @@ function forbidden(ctx: GuidanceContext) {
     gate.id,
   )
   const lunch = earlier(lunchCheck.id)
+  // On the earlier lunch card, the hidden alternative combines the
+  // menu entrance with the negation of a choice from a previous day.
+  const recap = one(
+    ctx
+      .section(lunch.id)
+      .nodes.filter((n) => n.conditionFormula?.kind === 'any' && n.conditionFormula.contextChoice === lunch.id),
+    lunch.id,
+  )
+  const rule = recap.conditionFormula
+  check(rule?.kind === 'any' && rule.items.length === 2, 'Missing lunch alternatives at ' + recap.id)
+  const hidden = rule.items.find((i) => i.kind === 'all')
+  const question = prev(lunch.id)
+  const skip = ctx.skipCauses.causes[question.id]
+  check(hidden?.items.length === 2 && skip && skip.bypasses === null, 'Missing lunch gate at ' + question.id)
+  const entrance = one(skip.expr.items, question.id)
+  const excluded = hidden.items.find((i) => i.kind === 'not')?.expr
+  const fallback = arms(recap.id).no
+  check(
+    entrance.kind === 'picked' &&
+      hidden.items.some((i) => i.kind === 'picked' && i.ref.nodeId === entrance.ref.nodeId) &&
+      excluded?.kind === 'picked' &&
+      fallback.includesSkipped,
+    'Wrong lunch prerequisite at ' + recap.id,
+  )
+  note(recap.id, {
+    kind: 'summary',
+    key: 'skippedLunch',
+    labels: { day: 'section.' + excluded.ref.sectionId + '.title' },
+    refs: [
+      ref(prev(excluded.ref.nodeId).id),
+      ref(excluded.ref.nodeId),
+      ref(question.id),
+      ref(ctx.pick(fallback.id).id),
+    ],
+  })
   const later = one(
     dates.filter((r) => r.sectionId !== ctx.section(lunch.id).sectionId),
     gate.id,

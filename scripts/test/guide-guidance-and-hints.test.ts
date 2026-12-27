@@ -1,7 +1,8 @@
 import { formulaOutcomes } from '@clannad/core/condition-formula'
 import { languageFromPrefix } from '@clannad/core/language'
 import { buildOptionAttribution } from '@clannad/core/option-events'
-import type { Section } from '@clannad/core/types'
+import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
+import type { NeutralSection, Section } from '@clannad/core/types'
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { selectSegmentText } from '../../packages/web/src/comment-template.ts'
@@ -20,6 +21,31 @@ function localize(sectionId: string, lang: (typeof searchLocales)[number]) {
     liveMenuIds,
   })
 }
+
+test('lunch and invitation summaries follow changes to the formula and skip entrance', () => {
+  const day = readGuideJson('sections/public/apr-18.json') as NeutralSection
+  const rule = day.nodes.find((n) => n.id === 'apr18_0770')!.conditionFormula
+  assert.ok(rule?.kind === 'any')
+  const excluded = rule.items.find((i) => i.kind === 'all')?.items.find((i) => i.kind === 'not')?.expr
+  assert.ok(excluded?.kind === 'picked')
+  excluded.ref.nodeId = 'apr16_0430'
+  const skips = structuredClone(guide.skipCauses)
+  skips.causes.nagisa_0110.expr.items[0].ref.nodeId = 'nagisa_0100'
+  const changed = loadGuide((file) => {
+    if (file === 'sections/public/apr-18.json') return day
+    if (file === 'skip-causes.json') return skips
+    return readGuideJson(file)
+  })
+  for (const [id, before, after] of [
+    ['apr18_0770', 'apr16_0420', 'apr16_0430'],
+    ['nagisa_0950', 'apr23_1120', 'apr23_1110'],
+  ]) {
+    const summary = changed.routeRules.get('en')![id].summary!
+    const refs = summary.flatMap((s) => (s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : []))
+    assert.ok(refs.includes(after) && !refs.includes(before))
+    assert.ok(selectSegmentText(summary).includes(changed.buildNodeIndex('en')[after].text))
+  }
+})
 
 test('route hints only bind the committing answer when a sibling can enter another route automatically', () => {
   const apr24 = localize('public/apr-24', 'en')
