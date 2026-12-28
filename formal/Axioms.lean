@@ -33,6 +33,7 @@ run_cmd do
     ``Clannad.PromptAnchor.plan_sound,
     ``Clannad.PromptAnchor.check_sound,
     ``Clannad.PromptAnchor.reverse_sound,
+    ``Clannad.Verify.MenuAvailability.latest_sound,
     ``Clannad.Verify.RouteExclusion.certifyExits_sound,
     ``Clannad.EdgeFlow.direct_sound,
     ``Clannad.EdgeFlow.cross_sound,

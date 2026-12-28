@@ -9,6 +9,7 @@ abbrev Guard := Expr × Bool
 /-- The formula is tested before the current action. A return prompt is
 compared only against other returns from the same room. -/
 inductive Demand where
+  | latest (sources : List (Cursor × Option Nat))
   | required
   | decision (test : Guard)
   | prompt (source : Cursor) (room : List Cursor) (gate : Option (Cursor × Guard))
@@ -24,6 +25,8 @@ structure Spec where
 structure Log where
   hits : List (String × Bool) := []
   last : Option Cursor := none
+  -- Previous numbered cursor paired with the newest serial.
+  previous : Option (Cursor × Nat) := none
   arm : Option Bool := none
   deriving DecidableEq, Hashable, Inhabited
 
@@ -46,8 +49,9 @@ def decideArm (d : Demand) (c : Cursor) (l : Log) (taken : Bool) : Log :=
     if pos == c then {l with arm := some (taken == u.2)} else l
   | _ => l
 
-def message (d : Demand) (c : Cursor) (l : Log) : Log :=
+def message (d : Demand) (c : Cursor) (serial : Nat) (l : Log) : Log :=
   match d with
+  | .latest _ => {l with last := some c, previous := l.last.map (·,serial)}
   | .prompt src room _ => {l with last := if src == c || room.contains c then some c else none}
   | _ => l
 
@@ -63,6 +67,9 @@ def record (q : Spec) (get : Slot → Option Int) (c : Cursor) (a : Action) (l :
 
 def expected (d : Demand) (l : Log) (get : Slot → Option Int) (b : Bool) :=
   match d with
+  | .latest sources => sources.any fun (c,silence) => match silence with
+    | none => l.last == some c
+    | some n => l.previous == some (c,n)
   | .required => b
   | .decision x => holds get x == some b
   | .prompt src room gate => (!room.isEmpty && !l.last.any room.contains) ||
@@ -104,7 +111,7 @@ def successors (q : Spec) (x : Point) (op : Op) : List Point :=
   | .menu k os => (List.range os.size).map fun i =>
       {n with vs := write q.keys x.vs k (some (Int.ofNat i)), log := record q get c (.choose i) x.log}
   | .dialog k | .nameCheck k .. => [{n with vs := write q.keys x.vs k none}]
-  | .nar (some _) => [{n with log := message q.demand c x.log}]
+  | .nar (some serial) => [{n with log := message q.demand c serial x.log}]
   | _ => [n]
 
 def roots (p : Program) (q : Spec) : List Point :=
@@ -193,7 +200,7 @@ an archive load or rely on a prior-choice filter. -/
 def observe (q : Spec) (s : State) (c : Cursor) (op : Op) (a : Action) (l : Log) :=
   match op with
   | .test e _ => decideArm q.demand c l (e.eval s.regs != 0)
-  | .nar (some _) => message q.demand c l
+  | .nar (some serial) => message q.demand c serial l
   | .menu .. | .set .. =>
     q.cards.foldl (fun acc (z : CardSite) => if z.site.matches s a then remember acc z else acc) l
   | _ => l
@@ -271,6 +278,9 @@ private theorem simulate {o : Op} (m : Models q x s l) (ok : safe q x = true)
 
 def Valid (d : Demand) (s : State) (l : Log) (b : Bool) : Prop :=
   match d with
+  | .latest sources => ∃ pair ∈ sources, match pair.2 with
+    | none => l.last = some pair.1
+    | some n => l.previous = some (pair.1,n)
   | .required => b = true
   | .decision u => test s u = b
   | .prompt src room gate => (room = [] ∨ ∃ c ∈ room, l.last = some c) →
@@ -336,6 +346,8 @@ theorem check_sound (ok : check p g q = true) (play : Play p q s l)
   · have eq := known agr bad
     simp [scope u mem] at eq
   cases d : q.demand.atSite x.pos <;> simp [expected,Valid,d] at want ⊢
+  · obtain ⟨a,b,mem,h⟩ := want
+    exact ⟨a,b,mem,by cases b <;> exact eq_of_beq h⟩
   · exact want
   · exact known agr want
   · intro hit
@@ -360,6 +372,30 @@ private def slice (c : Cursor) : List Nat :=
   | 5424 => if c.pc == 172 then [410,507] else [410,306,307]
   | 1517 => if c.pc == 64 then [136] else [136,126,410,320,9,11]
   | _ => []
+
+/-- The backward live slice includes saved continuations. Within it, track the
+last two numbered messages across all steps, including calls and returns. -/
+def latestSpec (goal : Cursor) (scope : Option Guard) (sources : List (Cursor × Option Nat)) : Spec :=
+  -- Projection hints only. In particular, track both sides of the April 21
+  -- route split to distinguish the two scoped April 22 prompts.
+  let keys := match goal.scene with
+    | 417 => [203,205,206]
+    | 422 => [1089,9,11,212,213,214,814,320,128]
+    | 1427 => [133,1089]
+    | 6428 => [1089,500,630,21]
+    | _ => []
+  let guards := scope.toList.flatMap fun (e,_) =>
+    (readSlots e).filterMap fun k => if k.bank == .f then some k.index else none
+  ⟨[goal],scope.toList,.all #[],.latest sources,[],(keys ++ guards).eraseDups⟩
+
+theorem latest_sound {goal : Cursor} {scope : Option Guard} {sources : List (Cursor × Option Nat)}
+    (ok : check p g (latestSpec goal scope sources))
+    (play : Play p (latestSpec goal scope sources) s l)
+    (pos : s.cursor = some goal) (sc : ∀ u ∈ scope.toList, test s u = true) :
+    ∃ pair ∈ sources, match pair.2 with
+      | none => l.last = some pair.1
+      | some n => l.previous = some (pair.1,n) :=
+  check_sound ok play pos (List.mem_singleton_self _) sc
 
 private def historyOnly : Guide.ConditionFormula → Bool
   | .picked _ | .observed _ => true
