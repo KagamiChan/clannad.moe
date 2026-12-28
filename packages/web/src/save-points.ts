@@ -22,7 +22,7 @@ type RecoveryArm = {
     followUp: boolean
   }[]
 }
-export type ActiveSavePoint = Omit<SavePoint, 'arms'> & { arms: RecoveryArm[]; missing: string[] } & (
+export type ActiveSavePoint = Omit<SavePoint, 'arms' | 'tests'> & { arms: RecoveryArm[]; missing: string[] } & (
     | { kind: 'reference' }
     | { kind: 'reminder'; step: ChoiceStep }
     | { kind: 'return'; step: ChoiceStep }
@@ -51,14 +51,6 @@ export function activeSavePoints(
   const requirements = 'choices' in source ? undefined : source
   const current = 'choices' in source ? source.current : undefined
   const visits = new Map<string, number>()
-  const prefix = {
-    has(choice: string) {
-      if (visits.has(choice)) return true
-      if (!current) return false
-      const pick = saveChoices[choice]?.pick
-      return Boolean(pick && current[pick[0]] === pick[1])
-    },
-  }
   const returns: ActiveSavePoint[] = []
   const active = Object.assign(new Map<string, ActiveSavePoint>(), { returns })
   const labels = new Map<string, Set<string>>()
@@ -85,6 +77,16 @@ export function activeSavePoints(
   const persistent = (id: string) => requirements?.missing.get(id) ?? []
 
   function project(point: SavePoint, step?: ChoiceStep, fork?: ChoiceStep['fork']) {
+    const { menu, section: chapter, scope, replay } = point
+    const info = { menu, section: chapter, scope, replay }
+    // A compiled visit also knows forced picks missing from the UI list.
+    const prefix = {
+      has(choice: string) {
+        const pick = saveChoices[choice]?.pick
+        if (fork?.current && pick) return fork.current[pick[0]] === pick[1]
+        return visits.has(choice) || Boolean(current && pick && current[pick[0]] === pick[1])
+      },
+    }
     const menuGates = persistent(point.menu)
     const missing = menuGates.map(requirementLabel)
     if (!step && point.section === 'after-story' && requirements?.locked !== undefined) {
@@ -113,9 +115,16 @@ export function activeSavePoints(
           .map(requirementLabel)
         const existing = grouped.get(key)
         if (existing && existing.missing.length <= needs.length) continue
-        const reasons = (example ?? prior).map((c) => [[c]])
-        if (selected) {
-          for (const c of path.implied) if (!example?.includes(c)) reasons.push([[c]])
+        // A reference can illustrate any witness. A live plan should
+        // never describe a different witness as the player's prefix.
+        const shown = step && example ? example.filter((id) => prefix.has(id)) : (example ?? prior)
+        const reasons = shown.map((c) => [[c]])
+        if (step) {
+          if (!alternatives.some((group) => group.every((c) => shown.includes(c)))) {
+            const actual = alternatives.find((group) => group.every((c) => prefix.has(c)))
+            for (const c of actual ?? []) if (!shown.includes(c)) reasons.push([[c]])
+          }
+          if (selected) for (const c of path.implied) if (!shown.includes(c)) reasons.push([[c]])
           // A resumed plan can omit the prefix, or follow another example.
           // Never compare path offsets and graph ranks on the same scale.
           const complete = reasons.every(([[id]]) => visits.has(id))
@@ -153,9 +162,9 @@ export function activeSavePoints(
     if (step) {
       const current = arms.find((arm) => arm.choice === step.choice)
       if (!current) return
-      if (full) returns.unshift({ ...point, arms: [current], missing, kind: 'return', step })
-      if (arms.length >= 2) active.set(point.menu, { ...point, arms, missing, kind: 'reminder', step })
-    } else if (arms.length >= 2) active.set(point.menu, { ...point, arms, missing, kind: 'reference' })
+      if (full) returns.unshift({ ...info, arms: [current], missing, kind: 'return', step })
+      if (arms.length >= 2) active.set(point.menu, { ...info, arms, missing, kind: 'reminder', step })
+    } else if (arms.length >= 2) active.set(point.menu, { ...info, arms, missing, kind: 'reference' })
   }
   if ('choices' in source) {
     for (const step of source.choices) {

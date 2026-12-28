@@ -6,6 +6,7 @@ import Checks.Formula
 import Checks.SkipCauses
 import Checks.SkipCauseSufficiency
 import Checks.SaveBindings
+import Checks.SavePoints
 import Checks.SchoolGraduation
 import Checks.SaveCompleteness
 import Checks.Badges
@@ -207,6 +208,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
         safeTagTests table
         indexedWorkerTests
         plannerObservationTests
+        savePointTests
         scopeSelectionTests
         nameEquivTests
         schoolGraduationTests

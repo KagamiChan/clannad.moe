@@ -58,23 +58,26 @@ wires that reconnect terminated April 20 side stories do not advance the run.
 ### Save points
 
 Save points default off (`clannad:saveHints`). The lazy planner payload
-contains a reference catalog and separate verified associations. The catalog
-groups positive outcomes by menu and option. Discovery may explore unlocked
-starts and replay progress. These runs supply walkthrough examples only.
+contains a reference catalog, verified fork associations and a continuation
+decision DAG for each save point. The catalog groups positive outcomes by
+menu and option. Discovery may explore unlocked starts and replay progress.
+These runs supply walkthrough examples only.
 Identical partitions retain the earliest mandatory split in the chapter.
 
 At build time, `historySets` computes each option’s visible, winning states
-by backward substitution over shared transitions. For selected goal A,
-the scope is the reachable states at this menu where its option can lead
-to A and the other option is visible. For an unconditional association,
-`verifyForks` requires a nonempty scope where every state admits a
-continuation from the other option to goal B. For cross-route destinations
-grouped by route, it can also prove this implication over the nonempty
-subset matching B’s displayed save prefix. The canonical plan for A must
+by backward substitution over shared transitions. The compiler encodes
+these sets as shared `SaveTest` rows in `point.tests`. Each option and
+destination pair has a root in this DAG.
+
+For a selected goal A, `verifyForks` considers the reachable states at the
+menu where the selected option can lead to A and the other option is visible.
+For an unconditional association, this scope must be nonempty and every
+state in it must admit a continuation from the other option to goal B.
+For cross-route destinations grouped by route, `verifyForks` can also
+prove this implication over the nonempty subset matching B’s displayed
+save prefix. The canonical plan for A must
 visit every choice in `prior` before the menu and, if `alternatives` is
-nonempty, every choice in at least one alternative group. At runtime,
-`matchesSavePrefix` checks the actual plan’s visits against the same
-requirements before showing a conditional alternative.
+nonempty, every choice in at least one alternative group.
 
 Both proofs quantify over persistent progress, including
 first-award writes and orb changes. AFTER STORY uses a single compatible
@@ -83,11 +86,19 @@ and remain references. Unresolved edges cannot witness a continuation.
 This is a guide-graph implication. The independent VM comparison below
 checks concrete executions and does not prove every possible playthrough.
 
-The planner attaches associations to critical visits by choice and target
-identity, restricted to the options visible on that visit. A simulated
-first award or unresolved transition cannot authorize advice. Each step
-carries its path offset so repeated visits remain distinct. No decision
-diagram or search is needed to project these results in the browser.
+At a critical visit with a fork entry for the selected choice and target,
+the browser’s `recovery` function reconstructs the current run from resumed
+answers and history writes before the visit’s path offset, including forced
+choices. It evaluates `point.tests` once against that history, inherited
+School Life answers and the checkpoint’s clear flags and orb count, before
+either option writes. An unknown history test requires both branches to
+succeed. A simulated first award or unresolved transition cannot authorize advice.
+
+The selected root must succeed. For each visible, resolved alternative,
+`recovery` retains every destination whose root succeeds at that same
+checkpoint, including destinations absent from the published fork witness.
+For destinations marked conditional by `verifyForks`, `activeSavePoints`
+also checks the actual prefix with `matchesSavePrefix` before display.
 
 Without a target the drawer lists conditional references with planner-supplied
 prerequisites. With a target, even an empty plan limits the display to its

@@ -627,6 +627,7 @@ function deriveSavePoints(graph: PlannerGraph) {
         const choices = splits.get(step.menu) ?? new Map<string, Record<string, SavePath>>()
         const paths = choices.get(step.choice) ?? {}
         paths[target.id] = {
+          root: 0,
           section,
           individual:
             target.kind === 'event' ||
@@ -656,7 +657,7 @@ function deriveSavePoints(graph: PlannerGraph) {
     // Identical partitions share a target path, so retaining the first
     // critical menu in traversal order preserves the earliest mandatory split.
     const key = JSON.stringify([section, arms.map((arm) => arm.targets).sort()])
-    if (!points.has(key)) points.set(key, { menu, section, scope, arms })
+    if (!points.has(key)) points.set(key, { menu, section, scope, arms, tests: [] })
   }
   const savePoints = [...points.values()]
   const sets = historySets(graph)
@@ -843,6 +844,39 @@ function deriveSavePoints(graph: PlannerGraph) {
           saveChoices[id] = { pick: nodes.get(id)!.pick!, order: order.get(id)! }
         }
       }
+  // Fork rows supply joint VM replay witnesses. They cannot decide what
+  // another playthrough can recover. Retain the exact continuation sets.
+  for (const point of savePoints) {
+    const { tests } = point
+    const roots = new Map<number, number>()
+    function emit(id: number): number {
+      if (id < 2) return id
+      if (roots.has(id)) return roots.get(id)!
+      const { key, children } = sets.table[id - 2]
+      const values = sets.domains.get(key)!
+      let result = emit(children[0])
+      for (const child of new Set(children.slice(1))) {
+        if (child === children[0]) continue
+        const yes = emit(child)
+        const accepts = values.filter((_, i) => children[i] === child)
+        const push = (gate: Gate) => {
+          result = tests.push({ gate, yes, no: result }) + 1
+        }
+        if (key === 'orbs') {
+          for (const value of accepts)
+            push({ kind: 'progress', matches: true, requirement: { kind: 'orbs', exact: Number(value) } })
+        } else if (key.startsWith('clear:')) push(clear(Number(key.slice(6))))
+        else {
+          const school = point.section === 'after-story' && planner.sectionOf(key) !== point.section
+          push({ kind: 'history', key, accepts, ...(school && { school }) })
+        }
+      }
+      roots.set(id, result)
+      return result
+    }
+    for (const arm of point.arms)
+      for (const id of arm.targets) arm.paths[id].root = emit(sets.analyze(point.menu, arm.choice, id, []).success)
+  }
   const forks = verifyForks(graph, savePoints, sets, runs)
   return { savePoints, saveRequirements, fullOrbRequirements, saveDates, saveChoices, forks }
 }
@@ -853,7 +887,7 @@ function deriveSavePoints(graph: PlannerGraph) {
 // canonical run checks applicability, never the implication itself.
 export function verifyForks(
   graph: PlannerGraph,
-  points: SavePoint[],
+  points: Omit<SavePoint, 'tests'>[],
   sets = historySets(graph),
   runs?: ReadonlyMap<string, { plan: { path: string[] } }>,
 ) {
@@ -1291,6 +1325,8 @@ export function historySets(graph: PlannerGraph) {
     return history
   }
   return {
+    table,
+    domains,
     schoolTransfers,
     reachable,
     witness,

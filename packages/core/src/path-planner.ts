@@ -22,6 +22,7 @@ import type {
   PlannerEdge,
   PlannerNode,
   SavePath,
+  SavePoint,
 } from './planner-types.ts'
 
 export type RunHistory = {
@@ -38,7 +39,7 @@ export function matchesSavePrefix(path: SavePath, visits: { has(choice: string):
 export type ChoiceStep = {
   variable?: boolean
   visit: number
-  fork?: { target: string; alternatives: ForkAlternative[] }
+  fork?: { target: string; alternatives: ForkAlternative[]; current?: History }
   menu: string
   choice: string
   date?: string
@@ -47,22 +48,6 @@ export type ChoiceStep = {
   free: string[]
   unresolvedAlternatives: boolean
   traps: string[]
-}
-
-// Keep the selected visit independent of the search workspace. Only readers
-// of the fork result need to join the two arm identities. On a critical
-// step the traps are exactly the other visible, resolved options.
-function choiceVisit(graph: PlannerGraph, target: string, node: PlannerNode, step: ChoiceStep): ChoiceStep {
-  return {
-    ...step,
-    get variable() {
-      return node.edges.some((e) => e.gates?.length)
-    },
-    get fork() {
-      const approved = graph.forks?.[step.choice]?.[target]
-      return approved && { target, alternatives: approved.filter((arm) => step.traps.includes(arm.choice)) }
-    },
-  }
 }
 
 export function isKeyChoice(step: ChoiceStep) {
@@ -1884,7 +1869,40 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           overlay.trapEdges.add(node.id + '--' + trap)
         }
       }
-      choices.push(kind === 'critical' && !simulated ? choiceVisit(data, targetId, node, step) : step)
+      if (kind === 'critical' && !simulated) {
+        step.variable = node.edges.some((e) => e.gates?.length)
+        const approved = data.forks?.[step.choice]?.[targetId]
+        if (approved) {
+          const point = data.savePoints?.find((p) => p.menu === node.id)
+          if (point) step.fork = recovery(point, step, item.state, approved)
+          else step.fork = { target: targetId, alternatives: approved.filter((a) => traps.includes(a.choice)) }
+        }
+      }
+      choices.push(step)
+    }
+
+    function recovery(point: SavePoint, step: ChoiceStep, checkpoint: State, approved: ForkAlternative[]) {
+      // Search prunes writes dead for the selected goal. Restore them
+      // before either arm writes, including visits with a single option.
+      const answers = { ...current }
+      for (let i = 0; i < step.visit; i++)
+        for (const op of updates(nodes.get(path[i])!)) if (op.kind !== 'award') answers[op.key] = op.value
+      const state = { ...checkpoint, current: answers, school }
+      const wins = [false, true]
+      for (const { gate, yes, no } of point.tests) {
+        // Missing resume evidence is not a known skip.
+        const unknown = gate.kind === 'history' && valueOf(gate, state) === undefined
+        wins.push(unknown ? wins[yes] && wins[no] : wins[permits([gate], state, [], 'strict') ? yes : no])
+      }
+      const selected = point.arms.find((a) => a.choice === step.choice)?.paths[targetId]
+      if (!selected || !wins[selected.root]) return
+      const alternatives = point.arms.flatMap(({ choice, targets, paths }) => {
+        if (!step.traps.includes(choice)) return []
+        const live = targets.filter((id) => wins[paths[id].root])
+        const conditional = approved.find((a) => a.choice === choice)?.conditional?.filter((id) => live.includes(id))
+        return live.length ? [{ choice, targets: live, ...(conditional?.length && { conditional }) }] : []
+      })
+      return { target: targetId, alternatives, current: answers }
     }
 
     for (const step of choices.filter(isKeyChoice)) {

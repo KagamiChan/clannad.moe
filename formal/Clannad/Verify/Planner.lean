@@ -1,5 +1,5 @@
 import Clannad.SafeTagSemantics
-import Clannad.Verify.SaveReach
+import Clannad.SavePoints
 import Clannad.PlannerDispatch
 import Clannad.PlannerResume
 import Clannad.PlannerTarget
@@ -37,17 +37,6 @@ structure Binding where
   round : Option Guide.Round
   deriving FromJson, Inhabited
 
-structure SavePath where
-  prior : Array String
-  alternatives : Array (Array String)
-  implied : Array String
-  outcome : Array String
-  «example» : Option (Array String) := none
-  followUp : Bool
-  «section» : String
-  individual : Bool
-  deriving FromJson, Inhabited
-
 structure SaveArm where
   choice : String
   targets : Array String
@@ -55,6 +44,7 @@ structure SaveArm where
   deriving FromJson, Inhabited
 
 structure SavePoint where
+  tests : Array Save.Test
   menu : String
   «section» : String
   scope : String
@@ -456,85 +446,6 @@ private def answers (table : Guide.Menus) : Std.HashMap String (String × String
   return picks
 
 namespace Save
-
-/-- All requirements refer to positive choices on the complete replayed
-prefix. Neither an omitted observation nor a skipped menu supplies one. -/
-def allows (path : SavePath) (has : String → Bool) :=
-  path.prior.all has && path.implied.all has &&
-    (path.alternatives.isEmpty || path.alternatives.any (·.all has))
-
-structure Destination where
-  choice : String
-  target : String
-  path : SavePath
-  option : Nat
-  sites : Array CardSite
-  flag : Option Nat
-  orb : Bool
-  deriving Inhabited
-
-def observed (c : Catalog) (m : Choices) (id : String) :=
-  m.current.any fun (u,i) => (sitesFor c id).any (·.site.matches u (.choose i))
-
-def ready (c : Catalog) (s : State) (m : Choices) (d : Destination) :=
-  (sitesFor c d.choice).any (·.matches s (.choose d.option) m) &&
-  allows d.path (observed c m) &&
-  d.flag.all (fun f => s.regs.read ⟨.g,f⟩ == 0) &&
-  (d.path.outcome.isEmpty || d.path.outcome.any (observed c m))
-
-def granted (d : Destination) (u v : State) :=
-  d.flag.all (fun f => v.regs.read ⟨.g,f⟩ == 1) &&
-    (!d.orb || v.regs.read ⟨.g,0⟩ == u.regs.read ⟨.g,0⟩ + 1)
-
-structure Suffix where
-  moves : Solver.Moves
-  last : Action
-
-/-- Only the intervening actions and the final observation are supplied.
-There is deliberately no state, profile or history in a suffix. -/
-def accepts (p : Program) (c : Catalog) (s : State) (m : Choices) (d : Destination)
-    (w : Suffix) : Bool :=
-  ready c s m d && Epoch.sameRun.permits (Solver.expand w.moves ++ [w.last]) &&
-    (withHistoryMoves p s m (w.moves ++ [(.choose d.option,1)])).any fun (u,h) =>
-      d.sites.any (·.matches u w.last h) &&
-      (transition p u w.last).any (granted d u)
-
-def shared (p : Program) (c : Catalog) (names : NameMode) (moves : Solver.Moves)
-    (ds : Array Destination) (suggest : State → Choices → Destination → Option Suffix) :=
-  validProfile p names && (withHistoryMoves p {names} {} moves).any fun (s,m) =>
-    ds.all fun d => (suggest s m d).any (accepts p c s m d)
-
-theorem shared_sound {p : Program} {c : Catalog} {names moves ds suggest}
-    (ok : shared p c names moves ds suggest) :
-    validProfile p names ∧ ∃ s m, Recorded p {names} {} s m ∧ Reachable p {names} s ∧
-      ∀ d ∈ ds, ready c s m d ∧
-        (d.path.outcome.isEmpty ∨ ∃ id ∈ d.path.outcome, observed c m id) ∧ ∃ xs u h a v,
-        Epoch.sameRun.permits (xs ++ [a]) ∧
-        withHistory p s m (.choose d.option :: xs) = some (u,h) ∧
-        d.sites.any (·.matches u a h) ∧ transition p u a = some v ∧ granted d u v := by
-  obtain ⟨prof,h⟩ := Bool.and_eq_true_iff.mp ok
-  cases start : withHistoryMoves p {names} {} moves with
-  | none => simp [start] at h
-  | some sm =>
-    obtain ⟨s,m⟩ := sm
-    simp only [start,Option.any_some,Array.all_eq_true_iff_forall_mem] at h
-    rw [withHistoryMoves_eq] at start
-    refine ⟨prof,s,m,withHistory_sound start,replay_sound (withHistory_replay start),?_⟩
-    intro d mem
-    specialize h d mem
-    cases e : suggest s m d <;> simp only [e,Option.any_none,Option.any_some] at h
-    · contradiction
-    rename_i w
-    obtain ⟨⟨r,stay⟩,last⟩ := Bool.and_eq_true_iff.mp h |>.imp_left Bool.and_eq_true_iff.mp
-    cases run : withHistoryMoves p s m (w.moves ++ [(.choose d.option,1)]) with
-    | none => simp [run] at last
-    | some pair =>
-      obtain ⟨u,b⟩ := pair
-      simp only [run,Option.any_some,Bool.and_eq_true] at last
-      cases step : transition p u w.last <;> simp [step] at last
-      rw [withHistoryMoves_eq] at run
-      exact ⟨r,by simpa only [Bool.or_eq_true, Array.any_eq_true'] using (Bool.and_eq_true_iff.mp r).2,
-        _,u,b,w.last,_,stay,by simpa [Solver.expand] using run,by simpa using last.1,step,last.2⟩
 
 /-- Fast search is untrusted. Recheck the successful tape from the shared
 state with full choice memory before recording any result. -/
@@ -3270,17 +3181,26 @@ private def progress (dom : Domains) (base : Array Nat) (school : Array String)
 
 open Reach in
 private def verifyPath (idx : TargetIndex) (dom : Domains) (point : SavePoint)
-    (choice : String) (t : Target) (goal : Nat) (run : Progress) (path : SavePath) : M Bool := do
+    (choice : String) (t : Target) (goal : Nat) (run : Progress) (path : SavePath)
+    (roots : Array Nat) : M Bool := do
   let wins ← backward idx dom t.id goal (some point.menu)
   let some menu := idx.nodes[point.menu]? | return false
   let visible ← disjunction dom ((menu.edges.filter fun e =>
     e.to == choice && e.unresolved != some true).map (·.gates.getD #[]))
   let success ← both visible (wins[choice]?.getD 0)
+  unless exactRoot roots path.root success do return false
+  if point.section == "after-story" then
+    return path.prior.isEmpty && path.alternatives.isEmpty && path.implied.isEmpty && path.outcome.isEmpty
   let mut allowed ← clause idx dom (path.prior ++ path.implied)
   if !path.alternatives.isEmpty then
     let mut anyGroup := 0
     for group in path.alternatives do anyGroup ← either anyGroup (← clause idx dom group)
     allowed ← both allowed anyGroup
+  -- A conditional filter may never discard a winning arm, even outside
+  -- the canonical progress used for the reference page. Implied picks
+  -- strengthen the display contract, so this also covers matchesSavePrefix.
+  let dropped ← backward idx dom point.menu (← both success (← diff 1 allowed))
+  if ← initial (dropped[idx.root]?.getD 0) #[] 0 #[] true then return false
   -- Symmetric difference catches both insufficient and excessive prerequisites.
   let wrong ← backward idx dom point.menu (← diff allowed success)
   for n in run.balances do
@@ -3332,6 +3252,13 @@ private def semanticAudit (g : Export) (idx : TargetIndex) : M Results := do
   let mut out : Results := {}
   let mut inventory : Std.HashSet String := {}
   let unlocked := ((idx.nodes[g.roots.after]?.bind (·.gates)).getD #[]).filterMap (·.flag)
+  let mut circuits : Std.HashMap String (Array Nat) := {}
+  for point in g.savePoints do
+    let school := if point.section == "after-story" then g.transfers.keys else #[]
+    let some roots ← compile dom school point.tests | do
+      out := record out ("save/" ++ point.menu) false "invalid continuation decision or history bank"
+      continue
+    circuits := circuits.insert point.menu roots
   let archive ← disjunction dom g.transfers.runs
   for point in g.savePoints do
     if point.section != "after-story" then continue
@@ -3360,22 +3287,28 @@ private def semanticAudit (g : Export) (idx : TargetIndex) : M Results := do
     for point in g.savePoints do
       for arm in point.arms do
         let some path := arm.paths.find? t.id | continue
-        let ok ← if after then pure (path.prior.isEmpty && path.alternatives.isEmpty &&
-          path.implied.isEmpty && path.outcome.isEmpty) else verifyPath idx dom point arm.choice t goal run path
+        let ok ← verifyPath idx dom point arm.choice t goal run path (circuits[point.menu]?.getD #[])
         unless ok do
-          out := record out ("save/" ++ point.menu) false s!"incorrect prerequisites or outcome for {t.id}"
+          out := record out ("save/" ++ point.menu) false s!"incorrect continuation, prerequisites or outcome for {t.id}"
+  for point in g.savePoints do
+    for arm in point.arms do
+      unless arm.targets.all inventory.contains do
+        out := record out ("save/" ++ point.menu) false "unchecked save destination"
   for (id,_) in g.saveRequirements.toList do
     unless inventory.contains id do
       out := record out ("save/requirements/" ++ id) false "unexpected save gate"
   return out
 
 def audit (p : Program) (c : Catalog) (g : Export) (table : Guide.Menus)
-    (db extra : Corpus) (base : BaseSuggestions) : Results := Id.run do
+    (db extra : Corpus) (base : BaseSuggestions) (checkpointTags : Tags := {}) : Results := Id.run do
   let goals := Std.HashSet.ofList (g.savePoints.toList.flatMap fun z =>
     z.arms.toList.flatMap fun a => a.targets.toList)
   let mut tapes := mergeSuggestions extra base goals
   let idx := buildTargetIndex g (buildNodes g)
-  let mut out : Results := (semanticAudit g idx).run' (Reach.setup idx)
+  -- A skipped current-run writer is absent at joins in either chapter.
+  -- School transfers have no writer in the AFTER STORY graph.
+  let starts := descendantsOfMany idx.nodes #[idx.root,g.roots.after]
+  let mut out : Results := (semanticAudit g idx).run' (Reach.setup {idx with fromRoot := starts})
   let picks := answers table
   let choices := g.savePoints.flatMap fun z => z.arms.map (·.choice)
   let orders := g.saveChoices.toList.map (·.2.order)
@@ -3405,14 +3338,20 @@ def audit (p : Program) (c : Catalog) (g : Export) (table : Guide.Menus)
         if pending.isEmpty then break
         let names := path.state.names
         let some (s,m) := withHistoryMoves p {names} {} path.moves | continue
+        let some (_,events) := traceFrameEvents p checkpointTags names (Solver.expand path.moves) | continue
+        let frame := replayFrame idx.nodes picks s.regs events
+        let live := evaluate point.tests frame
+        let enabled := fun (d : Destination) =>
+          live[d.path.root]? == some true && d.flag.all (fun f => frame.g f == 0)
+        let covered := ds.filter enabled
+        unless pending.any (fun group => group.all fun k =>
+            covered.any fun d => (d.choice,d.target) == k) do continue
         let mut wins : Std.HashMap (String × String) Suffix := {}
-        for d in ds do
+        for d in covered do
           let k := (d.choice,d.target)
-          unless pending.any (·.contains k) do continue
           if let some w := candidate p c tapes s m d then wins := wins.insert k w
-        if wins.isEmpty then continue
-        let covered := ds.filter fun d => wins.contains (d.choice,d.target)
-        unless shared p c names path.moves covered (fun _ _ d => wins[(d.choice,d.target)]?)
+        if wins.size != covered.size then continue
+        unless shared p c names path.moves ds (fun _ _ d => wins[(d.choice,d.target)]?) enabled
           do continue
         pending := pending.filter fun group => !group.all wins.contains
     let note := match conflict picks point with
@@ -3441,7 +3380,7 @@ private def evalForksPure (prep : PreparedCorpus) (g : Export) (claims : Array F
   let goals := Std.HashSet.ofList (claims.toList.flatMap fun f => [f.goal,f.target])
   let extra := Save.guidedCorpus prep g
   if allPoints then
-    out := mergeResults out (Save.audit prep.program prep.catalog g prep.table prep.db extra prep.baseSuggestions)
+    out := mergeResults out (Save.audit prep.program prep.catalog g prep.table prep.db extra prep.baseSuggestions prep.idx)
   let tapes := mergeSuggestions extra prep.baseSuggestions goals
   for group in groupForkMenus prep.table claims do
     out := mergeResults out (evalForkGroup prep.program prep.catalog g prep.clearAwards extra prep.db tapes group)
@@ -3464,7 +3403,7 @@ private def evalForksIO (prep : PreparedCorpus) (g : Export) (claims : Array For
     IO.asTask (IO.lazyPure fun _ =>
       evalForkGroup prep.program prep.catalog g prep.clearAwards extra prep.db tapes group)
   if allPoints then
-    out := mergeResults out (Save.audit prep.program prep.catalog g prep.table prep.db extra prep.baseSuggestions)
+    out := mergeResults out (Save.audit prep.program prep.catalog g prep.table prep.db extra prep.baseSuggestions prep.idx)
   for task in forkTasks do
     out := mergeResults out (← IO.wait task >>= IO.ofExcept)
   return mergeResults out (auditPrefixes prep.program prep.catalog prep.table #[] claims)
@@ -3896,7 +3835,7 @@ def advanceComparePhase2 (ph1 : ComparePhase1) : IO ComparePhase2 := do
     let goals := Std.HashSet.ofList (ph1.claims.toList.flatMap fun f => [f.goal,f.target])
     let tapes := mergeSuggestions extra baseSuggestions goals
     let save ← IO.asTask (IO.lazyPure fun _ =>
-      Save.audit ph1.program ph1.catalog ph1.exportData ph1.table ph1.db extra baseSuggestions)
+      Save.audit ph1.program ph1.catalog ph1.exportData ph1.table ph1.db extra baseSuggestions ph1.idx)
     let jobs ← (groupForkMenus ph1.table ph1.claims).mapM fun group =>
       IO.asTask (IO.lazyPure fun _ =>
         evalForkGroup ph1.program ph1.catalog ph1.exportData ph1.clearAwards extra ph1.db tapes group)
