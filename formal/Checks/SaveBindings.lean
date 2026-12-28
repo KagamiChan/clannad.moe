@@ -1,3 +1,4 @@
+import Clannad.Gamebook
 import Clannad.Generated.Program
 import Clannad.Verify.SaveBindings
 
@@ -28,6 +29,24 @@ def nameEquivTests : IO Unit := do
   reject 5418 128 (.set ⟨.g,1⟩ (.read ⟨.f,1090⟩))
   reject 6514 346 (.nar none)
   reject 6514 345 (.call 6514 350)
+
+def gamebookTests : IO Unit := do
+  unless Gamebook.check program do throw (IO.userError "rejected the original Gamebook")
+  let reject := fun (pc : Nat) (op : Op) => do
+    let changed := program.sceneList.map fun sc =>
+      if sc.id == 555 then {sc with stream := .flat (sc.code.set! pc ⟨0,op⟩)} else sc
+    if Gamebook.check {program with sceneTable := changed} then
+      throw (IO.userError s!"accepted invalid Gamebook operation at 555:{pc}: {repr op}")
+  reject 97 (.set ⟨.g,120⟩ (.lit 1))
+  reject 80 (.go 146)
+  reject 87 (.go 135)
+  reject 134 (.event .epilogue)
+  reject 135 (.test (.bin .eq (.read ⟨.g,120⟩) (.lit 0)) 137)
+  reject 137 (.nar none)
+  reject 140 (.event .epilogue)
+  reject 148 (.call 555 0)
+  reject 148 (.syscom false)
+  reject 151 (.set ⟨.g,123⟩ (.lit 1))
 
 def masterTests : IO Unit := do
   unless Master.closed program do throw (IO.userError "rejected the original Master program")
