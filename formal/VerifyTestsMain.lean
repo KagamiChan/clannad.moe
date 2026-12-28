@@ -200,6 +200,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
         plannerObservationTests
         scopeSelectionTests
         nameEquivTests
+        kotomiScoreTests
         masterTests
         trueEndTests
         slotSceneTests (← requireLoaded "catalog" c) saveData

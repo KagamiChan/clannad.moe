@@ -6,6 +6,27 @@ import Clannad.Verify.Menus
 namespace Clannad.Verify
 open Generated Lean Guide
 
+def kotomiScoreTests : IO Unit := do
+  unless KotomiScore.check program do
+    throw (IO.userError "Impression certificate rejected the generated VM")
+  let k : Slot := ⟨.f,416⟩
+  for (id,pc,op) in [
+      (4505,145,Op.go 144), (4505,145,.set k (.lit 0)),
+      (4419,237,.set k (.bin .sub (.read k) (.lit 1))),
+      (4419,237,.set k (.bin .add (.read k) (.lit 1))),
+      (4415,218,.set ⟨.f,400⟩ (.lit 0)), (416,177,.go 178),
+      (419,198,.call 4419 0), (4512,614,.go 615),
+      (4505,145,.test (.read k) 156),
+      (4505,340,.test (.bin .or (.bin .eq (.read ⟨.f,414⟩) (.lit 1))
+        (.bin .le (.read k) (.lit 6))) 386)] do
+    let some sc := program.sceneList.find? (·.id == id)
+      | throw (IO.userError s!"missing scene {id}")
+    let changed := {sc with stream := Code.flat (sc.code.set! pc ⟨sc.code[pc]!.line,op⟩)}
+    let mutant := {program with sceneTable := program.sceneList.map fun s =>
+      if s.id == id then changed else s}
+    if KotomiScore.closed mutant then
+      throw (IO.userError s!"accepted Impression mutation at {id}:{pc} ({repr op})")
+
 def formulaTests (book : Array Section) (table : Menus) (db : Corpus) : IO Unit := do
   for kind in ["all","any","unknown"] do
     let json := Json.mkObj [("kind",toJson kind),("items",.arr #[])]
