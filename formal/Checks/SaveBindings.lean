@@ -1,5 +1,6 @@
 import Clannad.Gamebook
 import Clannad.Generated.Program
+import Clannad.Quiz
 import Clannad.Verify.SaveBindings
 
 namespace Clannad.Verify
@@ -48,7 +49,24 @@ def gamebookTests : IO Unit := do
   reject 148 (.syscom false)
   reject 151 (.set ⟨.g,123⟩ (.lit 1))
 
+private def quizTests : IO Unit := do
+  unless Quiz.bridge program do throw (IO.userError "rejected the original Misae grant")
+  let reject := fun (scene pc : Nat) (op : Op) => do
+    let changed := program.sceneList.map fun sc =>
+      if sc.id == scene then {sc with stream := .flat (sc.code.set! pc ⟨0,op⟩)} else sc
+    if Quiz.bridge {program with sceneTable := changed} then
+      throw (IO.userError s!"accepted invalid Misae settlement at {scene}:{pc}: {repr op}")
+  reject 7500 1488 (.set ⟨.g,13⟩ (.lit 0))
+  reject 7500 1488 (.set ⟨.g,13⟩ (.lit 1))
+  reject 414 0 (.dialog ⟨.g,109⟩)
+  reject 7500 2868 (.go 2871)
+  reject 7500 2870 (.go 2871)
+  reject 7500 2871 (.nar none)
+  reject 7500 2872 (.set ⟨.g,123⟩ (.lit 1))
+  reject 9999 36 (.nar none)
+
 def masterTests : IO Unit := do
+  quizTests
   unless Master.closed program do throw (IO.userError "rejected the original Master program")
   let reject := fun (scene pc : Nat) (op : Op) => do
     let changed := program.sceneList.map fun sc =>

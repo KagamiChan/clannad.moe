@@ -1,6 +1,6 @@
 import Clannad.HiddenOutcome
 import Clannad.HiddenDispatch
-import Clannad.Quiz
+import Clannad.QuizRetry
 import Clannad.Verify
 import Clannad.ReadFlow
 
@@ -182,6 +182,7 @@ def certifyQuiz (p : Program) (c : Catalog) (table : Guide.Menus) : R Unit := do
     unless (← atLine p 7500 line) == ⟨7500,pc⟩ && m.scriptMenuId == scriptKey 7500 line && exactOptions opts m.choices do
       throw s!"incorrect hidden quiz choices at {line}"
   unless Quiz.check p do throw "uncertified quiz dispatch or ending"
+  unless Quiz.bridge p do throw "uncertified Misae clear, achievement or title settlement"
 
 /-- Match the remaining hidden prompts against the physical dispatch
 certificate. The quiz inventory is checked separately by certifyQuiz. -/
