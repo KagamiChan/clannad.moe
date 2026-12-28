@@ -93,7 +93,7 @@
     "node.kotomi_0873.text": "否",
     "node.kotomi_0880.text": "琴美的光玉",
     "node.kotomi_0890.text": "琴美 Bad Ending 1",
-    "node.kotomi_0890.safeTag": "4/30 · 看看情况",
+    "node.kotomi_0890.safeTag": "{keepWatching}",
     "node.kotomi_0900.text": "琴美 Bad Ending 2",
     "node.kotomi_0900.safeTag": "5/3 · 绅士的提问",
     "node.kotomi_0910.text": "琴美 Bad Ending 3",
@@ -105,7 +105,7 @@
     "node.kotomi_0940.text": "琴美 Bad Ending 6",
     "node.kotomi_0940.safeTag": "分支 6 · 庭院（2）",
     "node.kotomi_0950.text": "琴美 Good Ending",
-    "node.kotomi_0950.safeTag": "庭院 · 继续",
+    "node.kotomi_0950.safeTag": "{keepGoing}",
     "node.kotomi_0490.text": "5月4日回顾 · 4月30日，琴美在男子面前僵住",
     "node.kotomi_0520.text": "5月3日，绅士问朋也是不是琴美的男友",
     "node.kotomi_0441.text": "4月30日，琴美在男子面前僵住"

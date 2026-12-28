@@ -107,7 +107,17 @@ export function buildPlannerExport(
       ? { flag: achievementFlags.get(t.id) }
       : {}),
   }))
-  return { ...graph, targets: exportTargets, events, hints, menus, school: guide.saves.school, endings, resumes }
+  return {
+    ...graph,
+    safeTags: guide.safeTags,
+    targets: exportTargets,
+    events,
+    hints,
+    menus,
+    school: guide.saves.school,
+    endings,
+    resumes,
+  }
 }
 
 const selfUrl = new URL(import.meta.url)

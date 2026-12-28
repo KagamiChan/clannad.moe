@@ -1,3 +1,4 @@
+import Clannad.SafeTagSemantics
 import Clannad.Verify.SaveReach
 import Clannad.PlannerDispatch
 import Clannad.PlannerResume
@@ -136,6 +137,41 @@ structure EndingSummary where
   replayBranchFlag : Option Nat := none
   deriving FromJson, Inhabited
 
+/-- A slot describes a discriminant within its ending family. Match the
+complete answer set (including a bypass) at the physical menu. The
+remaining approach conditions still belong to the full summary. -/
+def tagAgrees (table : Guide.Menus) (s : EndingSummary) (tag : SafeTag.Label) : Bool :=
+  let picked := fun (site : String) (i : Nat) (skip : Bool) => table.bindings.any fun m =>
+    m.role == "live-choice" && m.scriptMenuId == site && m.choices.any fun opt =>
+      opt.index == i && opt.nodeId.isSome && s.gates.any fun gt =>
+        gt.kind == "choice" && gt.menuId == some m.parentId && gt.school != some true &&
+        gt.choiceIds.any fun cs => cs.size == (if skip then 2 else 1) &&
+          cs.contains opt.nodeId && cs.contains none == skip
+  let held := fun (low full : Option Int) => s.gates.any fun gt =>
+    gt == {kind := "orbs", minimum := low, exact := full, «matches» := some true}
+  let roster := fun (f y : Bool) =>
+    picked "0428:867" (if f then 0 else 1) (!f) && picked "0428:1261" (if y then 0 else 1) (!y)
+  match tag.slot with
+  | "withMei" | "withoutMei" =>
+    let solo := tag.slot == "withoutMei"
+    s.endingKind == "wish" && held (some 1) none && picked "6426:1929" solo.toNat solo
+  | "minimum" => tag.count.isSome && held tag.count none
+  | "exact" => tag.count.isSome && held none tag.count
+  | "firstClear" => s.awards.any (fun a => a.flag == 9 && a.firstClearOnly == some true)
+  | "repeatClear" => s.repeatOnlyFlag == some 9
+  | "noEmbrace" => picked "6424:651" 0 true
+  | "embrace" => picked "6424:651" 1 false
+  | "kiss" => picked "1516:860" 0 false
+  | "noCarving" => picked "1418:288" 0 true
+  | "bothRecruits" => roster true true
+  | "fukoOnly" => roster true false
+  | "yoshinoOnly" => roster false true
+  | "skipCourtyard" | "visitCourtyard" =>
+    roster false false && picked "0415:1341" (tag.slot == "skipCourtyard").toNat false
+  | "site" | "presentation" => true
+  | _ => SafeTag.picks.any fun x => x.slot == tag.slot &&
+      (Generated.program.fetch x.menu).any fun ins => picked (scriptKey x.menu.scene ins.line) x.index false
+
 structure Preferences where
   preferred : Array String
   explore : Array String
@@ -168,6 +204,7 @@ structure Export where
   completionKeys : Option (RBMap String (Array String) compare) := none
   resumes : Array Resume
   replayClear : Nat
+  safeTags : RBMap String SafeTag.Label compare
   endingSummaries : Array EndingSummary
   deriving FromJson, Inhabited
 
@@ -2857,6 +2894,10 @@ Sections are indices, so check ownership on every card. Preferences may
 choose any order but cannot invent a goal or rank two answers to one question. -/
 def checkExport (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveBindings)
     (g : Export) : Except String Unit := do
+  SafeTag.checkLabels c g.safeTags
+  for s in g.endingSummaries do
+    unless (g.safeTags.find? s!"node.{s.id}.safeTag").any (tagAgrees table s) do
+      throw s!"safe tag disagrees with ending summary at {s.id}"
   unless g.sections.qsort (· < ·) == c.chapters.keys.toArray.qsort (· < ·) &&
       g.nodes.size == c.nodes.size && (buildNodes g).size == c.nodes.size do throw "wrong section or node inventory"
   unless g.schoolClear == saves.school.requires && g.school == saves.school do throw "incorrect school clear or archive"

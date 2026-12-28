@@ -24,7 +24,7 @@
     "node.yukine_0610.text": "Common Bad Ending 2",
     "node.yukine_0610.safeTag": "Branch 2 · Yukine sleeps through the bell",
     "node.yukine_0620.text": "Yukine’s Good Ending",
-    "node.yukine_0620.safeTag": "Yukine sleeps through the bell · Let her sleep",
+    "node.yukine_0620.safeTag": "{letSleep}",
     "node.yukine_0060.text": "The coin-stacking challenge",
     "node.yukine_0070.text": "Give it a try",
     "node.yukine_0080.text": "Give the coins to Sunohara",

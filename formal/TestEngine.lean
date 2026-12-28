@@ -1951,6 +1951,7 @@ private def verifyBatchMutationsTest : IO Unit := do
       "  \"saveDates\": {},",
       "  \"saveRequirements\": {},",
       "  \"replayClear\": 0,",
+      "  \"safeTags\": {},",
       "  \"endingSummaries\": []",
       "}"
     ] ++ "\n")
