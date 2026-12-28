@@ -156,16 +156,17 @@ def backward (idx : TargetIndex) (dom : Domains) (target : String) (goal : Nat)
     return (wins,d)
 
 /-- At entry no current-run answers exist. Retain transferred variables
-when checking AFTER STORY against the certified school archive. -/
+when checking AFTER STORY against the certified school archive. For a
+counterexample independent of initial progress, quantify over every store. -/
 partial def initial (x : Nat) (flags : Array Nat) (orbs : Nat)
-    (school : Array String := #[]) : M Bool := do
+    (school : Array String := #[]) (anyProgress := false) : M Bool := do
   if x < 2 then return x == 1
   let (k,xs) := (← get).table[x]!
-  if school.contains k then
+  if school.contains k || (anyProgress && k.startsWith "@") then
     for y in xs do
-      if ← initial y flags orbs school then return true
+      if ← initial y flags orbs school anyProgress then return true
     return false
   let i := if k == "@0" then orbs else if flags.any (clearKey · == k) then 1 else 0
-  initial xs[i]! flags orbs school
+  initial xs[i]! flags orbs school anyProgress
 
 end Clannad.Verify.Planner.Save.Reach

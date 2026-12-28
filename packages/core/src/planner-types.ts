@@ -99,6 +99,7 @@ export type EndingSummaryProjection = {
 export type PlannerGraph = {
   preferences?: Pick<PlannerPreferences, 'preferred'>
   transfers?: { keys: string[]; runs: HistoryGate[][] }
+  savePoints?: SavePoint[]
   forks?: Record<string, Record<string, ForkAlternative[]>>
   fullOrbRequirements?: Record<string, Gate[]>
   saveRequirements?: Record<string, Gate[]>
@@ -126,7 +127,12 @@ export type PathOverlay = {
 
 export type ForkAlternative = { choice: string; targets: string[]; conditional?: string[] }
 
+// Local decision DAG. Terminals 0/1 reject/accept. Each test can only
+// refer to earlier rows, so one evaluation serves all destinations.
+export type SaveTest = { gate: Gate; yes: number; no: number }
+
 export type SavePoint = {
+  tests: SaveTest[]
   menu: string
   section: string
   scope: 'cross-route' | 'in-route'
@@ -135,6 +141,7 @@ export type SavePoint = {
 }
 
 export type SavePath = {
+  root: number
   section: string
   individual: boolean
   example?: string[]

@@ -225,7 +225,9 @@ test('joint April 18 witness retains both visible options and both named continu
   for (const key of Object.keys(data.questions)) if (planner.canHaveHistory(key, start)) current[key] ??= null
   const visit = planner.plan('fuuko_1700', [], { start, current })
   assert.equal(visit.path.at(-1), 'fuuko_1700')
-  assert.deepEqual(visit.choices[0].fork?.alternatives, [{ choice: 'apr18_0300', targets: ['kotomi_0950'] }])
+  assert.deepEqual(visit.choices[0].fork?.alternatives, [
+    { choice: 'apr18_0300', targets: ['kotomi_0880', 'kotomi_0950'] },
+  ])
   assert.equal(planner.plan('kotomi_0950', [], { start, current }).path.at(-1), 'kotomi_0950')
   const combo = planner.plan('tomoyo_0520', [plannerClearKey(15)])
   const step = combo.choices.find((s) => s.menu === start)!
