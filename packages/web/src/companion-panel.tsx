@@ -18,7 +18,7 @@ import type { PersistentGate, PlannerTarget } from '@clannad/core/planner-types'
 import { MAX_ORBS, plannerClearKey } from '@clannad/core/save'
 import { linkClass, pivotClass, type PlannerControls, type PlannerTabProps } from './companion-model'
 import { AFTER_STORY_CLEAR_SET, requirementKey, resolveTargetId, routeNotes } from './planner-domain'
-import { getSteamAchievement } from './steam-achievements'
+import { getSteamAchievement, isAchievementUnlocked } from './steam-achievements'
 import { AchievementOverviewView, AchievementSummary } from './achievement-panel'
 import { ChapterGoals, OrbRoute, SmartRecommendations, TargetPicker } from './target-picker'
 import { HistoryQuestions, PlanChecklist } from './plan-checklist'
@@ -191,7 +191,9 @@ function ActivePlanView({ model, planner, chosen, activePlan }: ActiveProps) {
 
   const decisions = activePlan.choices.filter(isKeyChoice)
   const isAfterTarget = pathPlanner.sectionOf(chosen.id) === 'after-story'
-  const achieved = activePlan.status === 'collected' || isCompleted(chosen, progress)
+  const achieved = achievement
+    ? isAchievementUnlocked(achievement, progress)
+    : activePlan.status === 'collected' || isCompleted(chosen, progress)
   const effectiveAchieved = achieved && !showReplay
   const ready = activePlan.status === 'reachable'
   const conditional = activePlan.status === 'conditional'

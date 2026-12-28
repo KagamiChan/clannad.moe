@@ -361,6 +361,18 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
       for f in failures do IO.println s!"{f.status} {f.id}: {f.message}"
       throw (IO.userError "planner baseline failed")
     let summaryPrereqs := Planner.endingSummaryPrereqs baselineFindings
+    -- Keep both projections in agreement so only the one-orb spend check rejects them.
+    let wish := "nagisa_1360"
+    let doubleSpend := {g with
+      nodes := g.nodes.map fun n =>
+        if n.id == wish then {n with award := n.award.map fun a => {a with orbs := -2}} else n
+      endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == wish then {s with awards := s.awards.map fun a => {a with orbs := -2}} else s}
+    let some finding := (Planner.evaluateEndingSummaries prep doubleSpend summaryPrereqs).find?
+        (·.id == "endingSummary/" ++ wish)
+      | throw (IO.userError s!"missing ending summary for {wish}")
+    unless finding.status == "ERROR" && finding.message == s!"missing wish spend award on {wish}" do
+      throw (IO.userError s!"unexpected double spend result: {finding.status} {finding.message}")
     -- Move a shared pick into every conjunction, then omit it from just
     -- the last one. Both variants retain all routes and nonempty arms.
     let distributed := fun (omitLast : Bool) => Id.run do
@@ -661,11 +673,6 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
         "endingSummary/tomoyo_0950", .endingSummary),
       ({g with completionKeys := g.completionKeys.map (·.insert "nagisa_1330" #["clear:32"])},
         "endingSummary/nagisa_1330", .endingSummary),
-      ({g with endingSummaries := g.endingSummaries.map fun s =>
-        if s.id == "nagisa_1360" then
-          {s with awards := s.awards.map fun a => {a with orbs := -2}}
-        else s},
-        "endingSummary/nagisa_1360", .endingSummary),
       -- Reject missing completionKeys map
       ({g with completionKeys := none},
         "endingSummary/tomoyo_0950", .endingSummary),
