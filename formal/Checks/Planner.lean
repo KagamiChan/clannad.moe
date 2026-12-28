@@ -5,6 +5,59 @@ import Clannad.Verify.Planner
 namespace Clannad.Verify
 open Planner
 
+/-- A source snapshot and the independent VM strict prefix.
+A later good occurrence must not hide an earlier contradiction. -/
+def plannerObservationTests : IO Unit := do
+  let pos : Cursor := ⟨1,0⟩
+  let v : State := {cursor := some pos}
+  let f := Guide.ConditionFormula.observed ⟨"ch","seen"⟩
+  let source := {(default : Guide.Node) with id := "src", conditionFormula := some f}
+  let seen := {(default : Guide.Node) with id := "seen"}
+  let c := ({nodes := Std.HashMap.ofList [("src",source),("seen",seen)]} : Catalog).add "seen" {cursor := pos}
+  let atom : Dispatch.Atom := ⟨⟨"seen",false,["seen"]⟩,"seen","seen",false⟩
+  let node := fun id => {(default : Planner.Node) with id}
+  let nodes : Nodes := Std.HashMap.ofList [("seen",{node "seen" with seen := some true}),
+    ("src",{node "src" with edges := #[{(default : Planner.Edge) with to := "yes"}]}),("yes",node "yes")]
+  let card := fun ids => ReplayEvent.cards "ch" ids 0
+  let earlier := card #["seen"]
+  let snapshot := Dispatch.replay nodes {} {} earlier
+  unless Dispatch.checkStage {} [atom] c f v {} {} false [earlier] 1 snapshot &&
+      !Dispatch.checkStage {} [atom] c f v {} {} false [earlier] 0 snapshot do
+    throw (IO.userError "same-stage card leaked into the strict prefix")
+  let corrupt : Dispatch.Picks := Std.HashMap.ofList [("other",("seen","wrong"))]
+  let write := fun ps => Dispatch.checkBlock Generated.program nodes ps [atom] c f v .advance {}
+    {} false [earlier,card #["other"]]
+  unless write {} && !write corrupt do
+    throw (IO.userError "non-local overwrite escaped the dispatch block check")
+  let interrupted := fun rows => Dispatch.checkBlock Generated.program nodes {} [atom] c f v .interrupt {}
+    {school := snapshot.current} false rows
+  unless interrupted [] && !interrupted [.transfer false] do
+    throw (IO.userError "interruption exposed an uncommitted restore")
+  let answer := fun id => (⟨⟨"menu",false,["a","b"]⟩,id,id,true⟩ : Dispatch.Atom)
+  let replacement : CardSite := {id := "b",site := {cursor := pos,action := some (.choose 1)}}
+  let retry := fun key => Dispatch.checkRetry nodes (.ofList [("b",(key,"b"))]) [answer "a",answer "b"]
+    [replacement] v (.choose 1) {} {current := .ofList [("menu","a")]} [card #["b"]]
+  unless retry "menu" && !retry "different" do
+    throw (IO.userError "retry failed to require a replacement on the same question")
+  let log : FormulaHit := ⟨⟨0,1,0⟩,pos,none,{current := {observed := .ofList ["seen"]}},0⟩
+  let run := fun rows picks =>
+    let db : Corpus := {observations := #[rows],formulaHits := .ofList [("yes",#[log])]}
+    let prep := {(default : PreparedCorpus) with
+      catalog := c, db, picks,
+      forks := .ofList [("src",#["yes","no"]),("otherFork",#["no"])]}
+    evalObservationRange prep default nodes [] {} {} 0 1
+  let src := card #["src"]
+  let dst := card #["yes"]
+  let good := #[earlier,src,dst]
+  let baseline := run good {}
+  unless baseline["src/yes"]?.any (·.status == "PASS") && !baseline.contains "frame/src" do
+    throw (IO.userError "missing unambiguous arm witness")
+  for (rows,ps) in #[(#[card #["seen","src"],dst],{}), (#[earlier,card #["other"],src,dst],corrupt),
+      (#[earlier,src,card #["yes","no"]],{}), (#[earlier,src,card #["unrelated"]],{}),
+      (#[earlier,card #["src","otherFork"],dst],{})] do
+    unless (run (rows ++ good) ps)["frame/src"]?.any (·.status == "ERROR") do
+      throw (IO.userError "ambiguous, dropped or corrupted arm escaped observation audit")
+
 /-- The observed layer can contain several co-located cards. Only one
 predecessor continues to the ending. The pick happens before dispatch. -/
 private def summarySegmentTest : IO Unit := do
