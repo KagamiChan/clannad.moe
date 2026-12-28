@@ -7,6 +7,28 @@ open Generated Guide
 private def isRejected (r : Finding) : Bool :=
   r.status == "ERROR" || r.status == "EVIDENCE_GAP"
 
+def nameEquivTests : IO Unit := do
+  let mutate := fun (scene pc : Nat) (op : Op) =>
+    let changed := program.sceneList.map fun sc =>
+      if sc.id == scene then
+        {sc with stream := .flat (sc.code.set! pc {sc.code[pc]! with op})}
+      else sc
+    NameEquiv.check {program with sceneTable := changed}
+  unless mutate 2417 157 (.nar none) do
+    throw (IO.userError "rejected a cosmetic narration change")
+  let reject := fun (scene pc : Nat) (op : Op) => do
+    if mutate scene pc op then
+      throw (IO.userError s!"accepted name-dependent effect at {scene}:{pc}: {repr op}")
+  reject 2417 157 (.set ⟨.g,1⟩ (.lit 1))
+  reject 2417 157 (.set ⟨.f,8⟩ (.lit 1))
+  reject 2417 157 (.menu ⟨.f,1089⟩ #[])
+  reject 2417 157 (.syscom false)
+  reject 2417 158 (.go 168)
+  reject 2417 158 (.go 155)
+  reject 5418 128 (.set ⟨.g,1⟩ (.read ⟨.f,1090⟩))
+  reject 6514 346 (.nar none)
+  reject 6514 345 (.call 6514 350)
+
 def masterTests : IO Unit := do
   unless Master.closed program do throw (IO.userError "rejected the original Master program")
   let reject := fun (scene pc : Nat) (op : Op) => do

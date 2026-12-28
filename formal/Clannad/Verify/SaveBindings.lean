@@ -1,3 +1,4 @@
+import Clannad.NameEquiv
 import Clannad.TrueEndCells
 import Clannad.Master
 import Clannad.GuideLoader
@@ -1060,6 +1061,9 @@ def saveBindingsFindings (p : Program) (c : Catalog) (saveData : Guide.SaveData)
   -- Check the complete declarations before indexing witnesses. A
   -- certificate failure must survive even if a matching trace exists.
   let mut errors := #[]
+  unless NameEquiv.check p do
+    errors := errors.push (finding "saveClear" "name-equivalence" "ERROR"
+      "Name checks must rejoin without changing gameplay or leaking scratch values" none)
   -- Conservation alone cannot detect a permutation of the same set of flags.
   -- Check the source of each orb against its own VM guard, write and card.
   let awards := c.chapters.toList.flatMap fun (_,ch) =>

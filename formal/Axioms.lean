@@ -1,3 +1,4 @@
+import Clannad.NameEquiv
 import Clannad.TrueEndCells
 import Clannad.Master
 import Clannad.PlannerDispatch
@@ -32,6 +33,13 @@ import Checks.AxiomAudit
 
 run_cmd do
   let roots := [
+    ``Clannad.NameEquiv.verified,
+    ``Clannad.NameEquiv.generatedCensus,
+    ``Clannad.NameEquiv.census,
+    ``Clannad.NameEquiv.bisimulation,
+    ``Clannad.NameEquiv.interrupt,
+    ``Clannad.NameEquiv.interruptPCs,
+    ``Clannad.NameEquiv.boundary,
     ``Clannad.PromptAnchor.plan_sound,
     ``Clannad.PromptAnchor.check_sound,
     ``Clannad.PromptAnchor.reverse_sound,
