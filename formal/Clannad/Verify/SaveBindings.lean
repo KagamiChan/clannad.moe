@@ -10,7 +10,7 @@ import Clannad.RapCounter
 import Clannad.AchievementRoute
 import Clannad.AutoDag
 import Clannad.SaveMeta
-import Clannad.SchoolGraduation
+import Clannad.SaveCompleteness
 import Clannad.Verify.Task
 
 namespace Clannad.Verify
@@ -1075,6 +1075,12 @@ def saveBindingsFindings (p : Program) (c : Catalog) (saveData : Guide.SaveData)
   -- Check the complete declarations before indexing witnesses. A
   -- certificate failure must survive even if a matching trace exists.
   let mut errors := #[]
+  unless SaveCompleteness.partition p saveData do
+    errors := errors.push (finding "saveClear" "persistent-coverage" "ERROR"
+      "Steam fields and verified presentation/output slots must partition all VM globals" none)
+  unless SaveCompleteness.school saveData.bindings.school do
+    errors := errors.push (finding "saveClear" "school/decoder" "ERROR"
+      "School Life answers disagree with the certified AFTER STORY projection" none)
   unless NameEquiv.check p do
     errors := errors.push (finding "saveClear" "name-equivalence" "ERROR"
       "Name checks must rejoin without changing gameplay or leaking scratch values" none)

@@ -24,7 +24,7 @@ there is neither a valid global save nor a valid slot.
 
 ## Binding ownership
 
-`data/save-bindings.json` links physical registers to clear roles, unlocks, school answers, events and engine-specific marks. Steam-only registers are resolved through the achievement catalog. Section awards identify the script writes, while persistent guards bind their tests to script points. A shared ending clear cannot identify the individual ending. The browser reads the small register catalog independently of the lazy planner graph.
+`data/save-bindings.json` links physical registers to clear roles, unlocks, school answers, events and engine-specific marks. Steam achievement registers are resolved through the achievement catalog. Section awards identify the script writes, while persistent guards bind their tests to script points. A shared ending clear cannot identify the individual ending. The browser reads the small register catalog independently of the lazy planner graph.
 Guide generation projects the localized save labels and first dated node of
 each chapter into `save-index.json`. The installed reader can show those
 values offline before the full planner has loaded.
@@ -61,6 +61,17 @@ The planner maps the AFTER STORY unlock flags from the title promotion at
 It also reads `G[43]` for the repeat True Ending branch at `seen6803.ss:46`.
 These are separate from visited cards and the current orb total. The target
 panel shows the recorded awards and the remaining unlock requirements.
+For Steam build 6751983, the VM uses 76 global registers. The reader covers 68.
+Six are write-only in the VM (`G[41]`, `G[1004..1006]`, `G[1600..1601]`).
+The remaining reads select narration (`G[21]`) or movie playback (`G[40]`).
+Both branches rejoin before the next gameplay operation.
+
+The report exposes all 22 local achievement flags in `steamAchievements`.
+Its `steamState` keeps the current combo flag and best score, True End state,
+achievement count, title mode and the three archive fields restored to
+`F[23]`, `F[610]` and `F[831]` outside the ten school answers.
+These observations do not create progress marks or imply Steamworks delivery.
+
 Siglus saves also sync seven dedicated Steam achievement keys independently
 of flowchart visits. Achievements outside the mapped clears, events, targets
 and seven keys remain untouched. Gallery, music and voice unlock tables and
@@ -175,6 +186,10 @@ Missing or invalid values for `G[1]` or, on a cleared save, any required
 field leave the stored answers unchanged.
 
 A dash represents a skipped choice stored as `null`.
+On every accepted archive, `G[57] = 1` holds exactly when one of `G[60]`
+and `G[61]` is set. The positive answer must take precedence over the
+`G[57]` fallback. This makes it equivalent to the ceremony test
+`F[17] = 1` and `F[18] = 0` for Mei.
 The first matching answer wins. At least one of its `flags` must be set,
 every `require` flag must be 1 and every `absent` flag must be 0.
 Both `G[51]` and `G[60]` must be binary even when `G[51]` is 0 and

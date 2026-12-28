@@ -20,7 +20,7 @@ import Clannad
 import Clannad.Report
 import Clannad.Certificate
 import Clannad.SaveProgress
-import Clannad.SchoolGraduation
+import Clannad.SaveCompleteness
 import Clannad.SkipCut
 import Clannad.SkipCauseSufficiency
 import Clannad.AfterStory
@@ -312,6 +312,11 @@ run_cmd do
     ``Clannad.Verify.SchoolGraduation.image_sound,
     ``Clannad.Verify.SchoolGraduation.equivalent,
     ``Clannad.Verify.SchoolGraduation.priority,
+    ``Clannad.Verify.SaveCompleteness.partition_sound,
+    ``Clannad.Verify.SaveCompleteness.access_sound,
+    ``Clannad.Verify.SaveCompleteness.decode_sound,
+    ``Clannad.Verify.SaveCompleteness.attendance_sound,
+    ``Clannad.Verify.SaveCompleteness.ceremony_sound,
     ``Clannad.Verify.SchoolGraduation.contrast_sound,
     ``Clannad.Verify.Graduation.check_sound,
     ``Clannad.Verify.Graduation.visit_reachable,

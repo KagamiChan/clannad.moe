@@ -257,6 +257,18 @@ const preferencesSchema = z.strictObject({
 const slots = z.array(flag).min(1)
 const clear = { flag, unlock: z.literal(true).optional() }
 const saveSchema = z.strictObject({
+  steamState: z.strictObject({
+    comboCurrent: flag,
+    extra: flag,
+    ending: flag,
+    finalFlag: flag,
+    schoolF23: flag,
+    schoolF610: flag,
+    schoolF831: flag,
+    achievementCount: flag,
+    mode: flag,
+    comboBest: flag,
+  }),
   slotScenes: z.array(z.strictObject({ scene: z.int().min(0).max(9999), sections: z.array(id).min(1) })).min(1),
   clears: z.array(
     z.discriminatedUnion('kind', [

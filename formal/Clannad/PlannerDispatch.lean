@@ -1,4 +1,4 @@
-import Clannad.SchoolArchive
+import Clannad.SaveCompleteness
 import Clannad.Verify.Formula
 
 namespace Clannad.Verify.Planner.Dispatch
@@ -1169,11 +1169,7 @@ def guards (p : Program) (c : Catalog) (n : Guide.Node) : Bool :=
       valid.toOption == some true
 
 def answer (s : Frame) (r : Guide.SchoolRecord) :=
-  let a := r.answers.find? fun a =>
-    (a.flags.any fun i => s.g i != 0) &&
-    ((a.require.getD #[]).all fun i => s.g i != 0) &&
-    ((a.absent.getD #[]).all fun i => s.g i == 0)
-  (a.map (·.value)).orElse fun _ => r.fallback
+  SaveCompleteness.answer s.g r
 
 /-- A saved observation has no alternative answer. Bind its decoder
 to the register restored for the actual projected VM guard. -/
@@ -1198,7 +1194,7 @@ theorem archived_sound {r : Guide.SchoolRecord} {term : Expr} (ok : archived r t
   have eq : u.regs.read ⟨.f,i⟩ = t.regs.read ⟨.g,j⟩ := restored (i,j) mem
   rw [h.1,h.2]
   rcases bits j (by rw [h.2]; simp) with val|val <;>
-    simp [answer,Frame.g,Expr.eval,eq,truth,val,Option.orElse]
+    simp [answer,SaveCompleteness.answer,Frame.g,Expr.eval,eq,truth,val,Option.orElse]
 
 def bitRecord (r : Guide.SchoolRecord) :=
   (r.answers.toList.flatMap (·.flags.toList)).all fun j => [58,63].contains j

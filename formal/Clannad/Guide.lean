@@ -663,7 +663,21 @@ structure SlotScene where
   sections : Array String
   deriving FromJson, Repr, Inhabited, DecidableEq
 
+structure SteamState where
+  comboCurrent : Nat
+  extra : Nat
+  ending : Nat
+  finalFlag : Nat
+  schoolF23 : Nat
+  schoolF610 : Nat
+  schoolF831 : Nat
+  achievementCount : Nat
+  mode : Nat
+  comboBest : Nat
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
 structure SaveBindings where
+  steamState : SteamState
   slotScenes : Array SlotScene
   clears : Array SaveClear
   targets : Array SaveTarget
