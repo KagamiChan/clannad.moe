@@ -28,6 +28,19 @@ def saveBindingsTests (book : Array Section) (table : Menus) (saveData : SaveDat
     unless row.status == "PASS" do
       throw (IO.userError s!"{row.kind} {row.id}: expected PASS, got {row.status}: {row.message}")
 
+  -- Each invalid declaration must fail before replay evidence is consulted.
+  let wrongDay := saveData.achievements.map fun a =>
+    if a.kind == .prologue then {a with nodeId := some "apr15_0010"} else a
+  let wrongFlags := saveData.bindings.events.map fun ev =>
+    if ev.key == "Master" then {ev with both := some #[23,117]}
+    else {ev with realLive := some #[]}
+  let invalid := saveBindingsFindings program c
+    {achievements := wrongDay, bindings := {saveData.bindings with events := wrongFlags}} {}
+  for (kind,id) in [("steamAchievement","ACH_PROLOGUE/G101"), ("saveEvent","Master/G23"),
+      ("saveEvent","Master/G117"), ("saveEvent","64HIT")] do
+    unless invalid.any (fun r => r.kind == kind && r.id == id && r.status == "ERROR") do
+      throw (IO.userError s!"accepted invalid {kind} {id} without a corpus")
+
   -- Keep the same orb inventory but swap two real award sites.
   let swap := fun (a : ClearAward) =>
     {a with flag := if a.flag == 3 then 5 else if a.flag == 5 then 3 else a.flag}

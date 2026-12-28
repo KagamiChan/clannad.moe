@@ -1,3 +1,5 @@
+import Clannad.GuideLoader
+import Clannad.PlannerTarget
 import Clannad.ComboCounter
 import Clannad.RapCounter
 import Clannad.AchievementRoute
@@ -371,6 +373,13 @@ private def verifySteamAchievements (writes : FlagWrites) (p : Program) (c : Cat
           s!"no audited Steamworks achievement ID binding for G[{a.flag}]" none)
       else
         rows.push row
+    if a.flag == 101 || a.kind == .prologue then
+      unless a.flag == 101 && a.kind == .prologue &&
+          SaveMeta.writers p a.flag #[⟨6900,28⟩] &&
+          a.nodeId.any (fun id => AchievementRoute.checkPrologue p (sitesFor c id) id) do
+        rows := rows.push (finding "steamAchievement" rowId "ERROR"
+          "cannot certify the prologue grant and return to the declared card" none)
+        continue
     if AchievementCard.required a.flag || a.flag == 118 || a.flag == 121 then
       let certified := fun id =>
         let cards := sitesFor c id
@@ -683,6 +692,8 @@ private def verifySaveEvents (writes : FlagWrites) (p : Program) (c : Catalog) (
       rows := rows.push (finding "saveEvent" expectedKey "ERROR"
         s!"missing expected save event {expectedKey} in save-bindings.json" none)
   for ev in saveData.bindings.events do
+    unless ev.hasFlags do
+      rows := rows.push (finding "saveEvent" ev.key "ERROR" "missing or empty event flags" none)
     if !c.nodes.contains ev.target then
       rows := rows.push (finding "saveEvent" ev.key "ERROR" s!"unknown guide target {ev.target}" none)
       continue
@@ -702,13 +713,17 @@ private def verifySaveEvents (writes : FlagWrites) (p : Program) (c : Catalog) (
           (checkCoOccurrence scan a.flag ev.target true))
     for f in ev.both.getD #[] ++ ev.realLive.getD #[] do
       let rowId := s!"{ev.key}/G{f}"
-      let sites := flagOneWriteSites writes f
-      if sites.isEmpty then
-        rows := rows.push (finding "saveEvent" rowId "ERROR" s!"no VM write-site setting G[{f}] := 1" none)
-      else
-        rows := rows.push (coOccurrenceFinding "saveEvent" rowId
-          (fun n => s!"verified G[{f}] := 1 ({sites.size} site(s)) and {n} exact joint run(s) with {ev.target}")
-          (checkCoOccurrence scan f ev.target true))
+      if (steamAchievementId? f).isSome || saveData.achievements.any (·.flag == f) then
+        rows := rows.push (finding "saveEvent" rowId "ERROR" "Steam achievement used as an event flag" none)
+        continue
+      unless [PlannerTarget.Award.master, .combo].any (fun a =>
+          a.event == some ev.key && a.flag == f && PlannerTarget.grant p a &&
+          PlannerTarget.bound p c ev.target a) do
+        rows := rows.push (finding "saveEvent" rowId "ERROR" s!"cannot certify G[{f}] grant for {ev.target}" none)
+        continue
+      rows := rows.push (coOccurrenceFinding "saveEvent" rowId
+        (fun n => s!"verified unique G[{f}] grant and {n} exact joint run(s) with {ev.target}")
+        (checkCoOccurrence scan f ev.target true))
     match ev.counter with
     | none =>
       if ev.fact == "hit64" then

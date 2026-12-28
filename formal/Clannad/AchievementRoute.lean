@@ -143,6 +143,23 @@ def checkCombo (p : Program) (cards : Array CardSite) (writes : Array Observatio
 variable {p : Program} {cards : Array CardSite} {writes : Array Observation}
   {s t : State} {names : NameMode}
 
+/-- The April 14 entry calls the prologue before setting the date. Follow
+both fresh and repeat plays through the return to the date card. -/
+def checkPrologue (p : Program) (cards : Array CardSite) (id : String) :=
+  decide (cards = #[{id,site := {cursor := ⟨414,4⟩}}]) &&
+  (p.fetch ⟨414,1⟩).map Instr.op == some (.call 6900 0) &&
+  oldBits.all fun v => walk p ⟨.g,101⟩ [] [⟨414,4⟩] 1 40 ⟨414,1⟩ [] v
+
+theorem prologue_sound {id : String} (ok : checkPrologue p cards id = true)
+    (mono : checkMonotone p = true) (reach : Reachable p {names} s)
+    (pos : s.cursor = some ⟨414,1⟩) :
+    ∃ n t, replay p s (List.replicate n .advance) = some t ∧ t.stack = s.stack ∧
+      (∃ z ∈ cards, z.id = id ∧ t.cursor = some z.site.cursor) ∧ t.regs.read ⟨.g,101⟩ = 1 := by
+  simp only [checkPrologue,Bool.and_eq_true,decide_eq_true_eq] at ok
+  have bits := old_mem (k := ⟨.g,101⟩) mono reach (by decide)
+  obtain ⟨n,t,d,run,stk,mem,cur,bit⟩ := walk_sound (List.all_eq_true.mp ok.2 _ bits) pos (by simp [Valid]) rfl (base := s.stack) rfl
+  exact ⟨n,t,run,stk,by simp [ok.1.1,cur,List.mem_singleton.mp mem],bit⟩
+
 theorem combo_prior (ok : checkCombo p cards writes = true)
     (idle : s.cursor = none) (path : SkipCut.Avoid p cards.toList s t ∨ SkipCut.Avoid p [attempt] s t) :
     t.cursor ≠ some ⟨2511,436⟩ := by

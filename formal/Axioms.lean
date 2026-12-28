@@ -177,6 +177,7 @@ run_cmd do
     ``Clannad.Verify.SaveProgress.checkOrbs_sound,
     ``Clannad.Verify.SaveProgress.checkAggregate_sound,
     ``Clannad.Verify.AchievementCard.check_sound,
+    ``Clannad.Verify.AchievementRoute.prologue_sound,
     ``Clannad.Verify.AchievementRoute.combo_prior,
     ``Clannad.Verify.AchievementRoute.combo_sound,
     ``Clannad.Verify.AchievementRoute.jet_prior,
