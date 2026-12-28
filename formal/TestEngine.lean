@@ -20,6 +20,7 @@ import Checks.Segment
 import Checks.DenseVM
 import Checks.WorklistHistory
 import Checks.GlobalInvariants
+import Checks.Baseball
 import Lean.Data.Json.Elab
 
 open Clannad Clannad.Generated
@@ -3032,6 +3033,7 @@ def main (_args : List String) : IO Unit := do
   Checks.checkBatchThreeCorrectness
   Checks.DenseVM.run
   Checks.GlobalInvariants.run
+  Checks.Baseball.run
   Clannad.Verify.diagnosticsTest
   let (sections, table, skipCauses, saveData) ← loadGuide "../data"
   scopedHistoryTests sections table
