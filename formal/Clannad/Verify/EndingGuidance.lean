@@ -17,6 +17,7 @@ def directSite (ev : Evidence) (n : Guide.Node) (k : Cursor)
 
 def dispatch (ev : Evidence) (k : Cursor) (pick : Option Nat) (flags : List (Nat × Int))
     (g : GuidanceDispatch.Goal) (ks : List Cursor := []) : Check Unit := do
+  unless ev.certify do return
   unless GuidanceDispatch.check ev.p k pick (flags.map fun (i,v) => (⟨.f,i⟩,v)) ks g do
     invalid s!"automatic dispatch failed at {k.scene}:{k.pc} for {pick} with {flags}"
 
@@ -91,7 +92,7 @@ def baseballGate (ev : Evidence) (table : Guide.Menus) : Check Unit := do
   dispatch ev ⟨444,0⟩ none [] {dst := {cursor := ⟨444,76⟩}}
 
 private def baseball (ev : Evidence) (table : Guide.Menus) : Check String := do
-  baseballGate ev table
+  if ev.certify then baseballGate ev table
   let c := ev.c
   let first ← role ev "selection" 428 867
   let recruit ← parent c first
@@ -183,8 +184,8 @@ private def confession (ev : Evidence) : Check String := do
     terminal := fun k => (k.scene == 3507 && k.pc > 249) ||
       (3508 ≤ k.scene && k.scene ≤ 3514) || k.scene == 444
     helper := fun sc => [9078,9079,9999].contains sc }
-  unless ran.check ev.p && !ran.terminal start && !ran.helper start.scene &&
-      FlagBits.audit (fun k => k.bank == .f && [308,309,310,312].contains k.index) ev.p do
+  if ev.certify && !(ran.check ev.p && !ran.terminal start && !ran.helper start.scene &&
+      FlagBits.audit (fun k => k.bank == .f && [308,309,310,312].contains k.index) ev.p) then
     invalid "invalid May 7 flag domain"
   let fail ← directSite ev bad (← pos ev 444 164)
   let pass ← directSite ev test (← pos ev 3514 4252)
@@ -363,7 +364,7 @@ private def hallway (ev : Evidence) : Check String := do
     index := 145, writer := (· == ⟨1517,75⟩), jumps := true
     terminal := fun k => (k.scene == 1517 && k.pc > 75) || k.scene == 1518
     helper := fun sc => [9600,9999].contains sc }
-  unless latch.check ev.p && !latch.terminal finish && !latch.helper finish.scene do
+  if ev.certify && !(latch.check ev.p && !latch.terminal finish && !latch.helper finish.scene) then
     invalid "invalid hallway failure latch"
   for count in [0,1,2] do
     for (a,b) in [(0,0),(1,0),(0,1),(1,1)] do

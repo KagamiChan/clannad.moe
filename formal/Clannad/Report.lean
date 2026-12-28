@@ -111,7 +111,7 @@ private structure DomainPhase1 where
   opts : VerifyOptions
   lights : Bool
   prefixJobs : PrefixCacheJobs
-  badgesTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  badgeJobs : Array (_root_.Task (Except IO.Error (Array Finding)))
   formulaTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   skipCausesTask : Option (_root_.Task (Except IO.Error (Array Finding)))
   persistentTask : Option (_root_.Task (Except IO.Error (Array Finding)))
@@ -131,7 +131,7 @@ private structure DomainPhase2 where
   d : Discovery
   opts : VerifyOptions
   lights : Bool
-  badgesTask : Option (_root_.Task (Except IO.Error (Array Finding)))
+  badgeJobs : Array (_root_.Task (Except IO.Error (Array Finding)))
   graphWorkers : Array (_root_.Task (Except IO.Error (Array Finding)))
   historyJobs : Array (_root_.Task (Except IO.Error (Array Finding)))
   formulaTask : Option (_root_.Task (Except IO.Error (Array Finding)))
@@ -146,12 +146,14 @@ private structure DomainPhase2 where
   jumpWorkers : Array (_root_.Task (Except IO.Error (Array Finding)))
   downstreamJobs : Option DownstreamJobs
 
-private def badgeRows (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array Guide.Section)
-    (table : Guide.Menus) (db : Corpus) (proved : Proved) (opts : VerifyOptions) : Array Finding :=
-  routeGuidanceFindings p graph c book table db opts.sectionId ++ chapters.flatMap fun ch =>
-    badgeFindings ch proved (some (p, graph, c)) ++ commitExclusivityFindings p graph c ch db ++
-      endingExclusionFindings p graph c ch db ++ optionGroupFindings p c ch proved ++
-      eventRoleFindings p graph c ch proved
+/-- Discovery needs replay obligations only. Always certify the final rows,
+including when reporting against an empty or preloaded corpus. -/
+private def badgeRows (p : Program) (graph : Graph) (c : Catalog) (chapters : Array Guide.Section)
+    (db : Corpus) (proved : Proved) (certify : Bool := true) : Array Finding :=
+  chapters.flatMap fun ch =>
+    badgeFindings ch proved (if certify then some (p, graph, c) else none) ++
+      commitExclusivityFindings p graph c ch db certify ++ endingExclusionFindings p graph c ch db certify ++
+      optionGroupFindings p c ch proved certify ++ eventRoleFindings p graph c ch proved certify
 
 /-- Launch all domain leaf tasks that do not depend on `TracePrefixCache`,
 concurrently with `launchPrefixCache`. Always passes an empty `{}` `Downstream`
@@ -167,8 +169,12 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
   let lights := opts.lights book
   let launch := fun (enabled : Bool) (rows : Unit → Array Finding) =>
     if enabled then some <$> IO.asTask (IO.lazyPure rows) else pure none
-  let badgesTask ← launch (opts.includes .badges) fun _ =>
-    exitExclusionFindings p graph c chapters ++ badgeRows p graph c book chapters table d.db d.proved opts
+  let badgeJobs ← if opts.includes .badges then do
+    let exits ← IO.asTask (IO.lazyPure fun _ => exitExclusionFindings p graph c chapters)
+    let guidance ← IO.asTask (IO.lazyPure fun _ => routeGuidanceFindings p graph c book table d.db opts.sectionId)
+    let badges ← IO.asTask (IO.lazyPure fun _ => badgeRows p graph c chapters d.db d.proved)
+    pure #[exits, guidance, badges]
+  else pure #[]
   let formulaTask ← launch (opts.includes .history) fun _ =>
     chapters.flatMap fun ch => ch.nodes.flatMap fun n => formulaFindings p c n d.db
   let skipCausesTask ← match skipCauses with
@@ -193,7 +199,7 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
   let downstreamJobs ← if opts.includes .menus || lights then
     some <$> launchDownstream p graph c book table d.db (opts.includes .menus) lights {}
   else pure none
-  return ⟨p, c, chapters, table, menus, d, opts, lights, prefixJobs, badgesTask, formulaTask,
+  return ⟨p, c, chapters, table, menus, d, opts, lights, prefixJobs, badgeJobs, formulaTask,
     skipCausesTask, persistentTask, saveBindingsTask, promptTask, menuAvailabilityTask, menuOutcomeTask, menuLoopTask, jumpWorkers, choiceJobs, downstreamJobs⟩
 
 /-- Join `TracePrefixCache` on the main thread and immediately launch
@@ -211,7 +217,7 @@ private def advanceDomainPhase2 (ph1 : DomainPhase1) : IO DomainPhase2 := do
     let choices ← joinChapterChoices ph1.choiceJobs
     launchChapterHistory ph1.p ph1.c ph1.chapters ph1.d.db ph1.d.proved choices cache
   else pure #[]
-  return ⟨ph1.c, ph1.chapters, ph1.table, ph1.d, ph1.opts, ph1.lights, ph1.badgesTask,
+  return ⟨ph1.c, ph1.chapters, ph1.table, ph1.d, ph1.opts, ph1.lights, ph1.badgeJobs,
     graphWorkers, historyJobs, ph1.formulaTask, ph1.skipCausesTask, ph1.persistentTask, ph1.saveBindingsTask, ph1.promptTask,
     ph1.menuAvailabilityTask, menuOptionJobs, ph1.menuOutcomeTask, ph1.menuLoopTask, ph1.jumpWorkers, ph1.downstreamJobs⟩
 
@@ -223,9 +229,7 @@ private def joinDomains (ph2 : DomainPhase2) : IO Report := do
       let (_,_,rows) ← joinDownstream jobs
       pure rows
     | none => pure #[]
-  let mut rows := #[]
-  if let some task := ph2.badgesTask then
-    rows := rows ++ (← IO.wait task >>= IO.ofExcept)
+  let mut rows ← collectRows ph2.badgeJobs
   if ph2.opts.includes .graph then
     let edges ← collectRows ph2.graphWorkers
     rows := rows ++ edges ++ presentationFindings ph2.c ph2.chapters edges ph2.opts.sectionId.isSome
@@ -342,7 +346,8 @@ def openGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array 
   let mut jobs : Array (_root_.Task (Except IO.Error (Array (String × String)))) := #[]
   if opts.includes .badges then
     jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ =>
-      gapKeys (badgeRows p graph c book chapters table db proved opts)))
+      gapKeys (routeGuidanceFindings p graph c book table db opts.sectionId (certify := false) ++
+        badgeRows p graph c chapters db proved (certify := false))))
   if opts.includes .graph then
     jobs := jobs.push (← IO.asTask do
       let workers ← chapters.mapM fun ch => IO.asTask (IO.lazyPure fun _ => graphOpenGaps p c ch db proved)
@@ -374,14 +379,14 @@ def openGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array 
       return gaps))
   if opts.includes .menus then
     jobs := jobs.push (← IO.asTask (IO.lazyPure fun _ => Id.run do
-      let mut gaps := gapKeys (promptFindings p table db)
+      let mut gaps := gapKeys (promptFindings p table db (certify := false))
       for m in menus do
         for i in [:m.choices.size] do
           unless db.choiceHits.contains (m.cursor, i) do
             gaps := gaps.push ("menuOption", s!"{scriptKey m.cursor.scene m.line}/{i}")
-      gaps := gapKeys (menuOutcomeFindings p table db locale languages) gaps
-      gaps := gapKeys (menuLoopFindings p c book table db opts.sectionId menus) gaps
-      gaps := gapKeys (menuAvailabilityFindings p c table db) gaps
+      gaps := gapKeys (menuOutcomeFindings p table db locale languages (certify := false)) gaps
+      gaps := gapKeys (menuLoopFindings p c book table db opts.sectionId menus (certify := false)) gaps
+      gaps := gapKeys (menuAvailabilityFindings p c table db (certify := false)) gaps
       for f in downstreamRows do
         if f.kind != "hiddenOutcome" && f.status == "EVIDENCE_GAP" then
           gaps := gaps.push (f.kind, f.id)
@@ -557,21 +562,24 @@ def refreshOpenGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters :
     match skipCauses with
     | some causes => keys (skipCausesFindings p c book chapters causes db opts.sectionId.isSome)
     | none => {}
-  let commitExclusivityGaps := Thunk.mk fun _ => ids (chapters.flatMap fun ch => commitExclusivityFindings p graph c ch db)
-  let endingExclusionGaps := Thunk.mk fun _ => ids (chapters.flatMap fun ch => endingExclusionFindings p graph c ch db)
-  let eventRoleGaps := Thunk.mk fun _ => ids (chapters.flatMap fun ch => eventRoleFindings p graph c ch proved)
+  let commitExclusivityGaps := Thunk.mk fun _ =>
+    ids (chapters.flatMap fun ch => commitExclusivityFindings p graph c ch db (certify := false))
+  let endingExclusionGaps := Thunk.mk fun _ =>
+    ids (chapters.flatMap fun ch => endingExclusionFindings p graph c ch db (certify := false))
+  let eventRoleGaps := Thunk.mk fun _ =>
+    ids (chapters.flatMap fun ch => eventRoleFindings p graph c ch proved (certify := false))
   let guidanceGaps := Thunk.mk fun _ =>
     let openIds := previous.foldl (fun acc (kind, id) =>
       if kind == "routeGuidance" then acc.insert id else acc) ({} : Std.HashSet String)
-    ids (routeGuidanceFindings p graph c book table db opts.sectionId openIds.contains)
+    ids (routeGuidanceFindings p graph c book table db opts.sectionId openIds.contains (certify := false))
   let saveBindingsGaps := Thunk.mk fun _ =>
     match opts.sectionId, saveData with
     | none, some sd => keys (saveBindingsFindings p c sd db)
     | _, _ => {}
-  let promptGaps := Thunk.mk fun _ => ids (promptFindings p table db)
-  let menuOutcomeGaps := Thunk.mk fun _ => ids (menuOutcomeFindings p table db locale languages)
-  let menuLoopGaps := Thunk.mk fun _ => ids (menuLoopFindings p c book table db opts.sectionId menus)
-  let menuAvailabilityGaps := Thunk.mk fun _ => keys (menuAvailabilityFindings p c table db)
+  let promptGaps := Thunk.mk fun _ => ids (promptFindings p table db (certify := false))
+  let menuOutcomeGaps := Thunk.mk fun _ => ids (menuOutcomeFindings p table db locale languages (certify := false))
+  let menuLoopGaps := Thunk.mk fun _ => ids (menuLoopFindings p c book table db opts.sectionId menus (certify := false))
+  let menuAvailabilityGaps := Thunk.mk fun _ => keys (menuAvailabilityFindings p c table db (certify := false))
   let lookup := historyLookup db
   return previous.filter fun (kind, id) =>
     isGapStillOpen p c chapters menus claims db proved lookup downstreamGaps skipCausesGaps saveBindingsGaps
