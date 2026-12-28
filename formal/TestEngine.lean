@@ -231,13 +231,15 @@ private def guideReloadTest : IO Unit := IO.FS.withTempDir fun dir => do
   let links := mkObj (["Spell","Storage","FakeGF","Graduation","64HIT","Master"].map fun k => (k, link))
   let manifest := json% {assets: {eventMarks: $(Guide.eventMarkNames), optionLinks: $(links)}}
   IO.FS.writeFile (dir / "manifest.json") manifest.compress
+  let steamState := json% {comboCurrent: 23, extra: 34, ending: 44, finalFlag: 45,
+    schoolF23: 50, schoolF610: 53, schoolF831: 54, achievementCount: 123, mode: 1007, comboBest: 1010}
   for id in ["first", "edited"] do
     let chapter := json% {schemaVersion: 2, sectionId: $(id), route: "route", subgraphs: [], nodes: [], edges: []}
     let table := json% {schemaVersion: 2, nodes: {}, bindings: [], alternatePrompts: {}, menus: {
       "0001:1": {scene: "seen0001.ss", menuLine: 1, choices: [], visibility: "hidden", sectionId: $(id)}}}
     let skips := json% {causes: {}}
     let achievements := json% []
-    let bindings := json% {slotScenes: [{scene: 414, sections: [$(id)]}], clears: [], targets: [], events: [],
+    let bindings := json% {steamState: $(steamState), slotScenes: [{scene: 414, sections: [$(id)]}], clears: [], targets: [], events: [],
       school: {requires: 0, overwriteAnswer: true, records: []}}
     IO.FS.writeFile (sectionDir / "chapter.json") chapter.compress
     IO.FS.writeFile (dir / "menus.json") table.compress
@@ -256,7 +258,7 @@ private def guideReloadTest : IO Unit := IO.FS.withTempDir fun dir => do
     throw (IO.userError "guide loader accepted reordered event marks")
   -- Restore valid manifest and verify manual orb endings are rejected.
   IO.FS.writeFile (dir / "manifest.json") manifest.compress
-  let orbBindings := json% {slotScenes: [], clears: [{flag: 3, kind: "orb", endings: ["tomoyo_0950"]}], targets: [], events: [],
+  let orbBindings := json% {steamState: $(steamState), slotScenes: [], clears: [{flag: 3, kind: "orb", endings: ["tomoyo_0950"]}], targets: [], events: [],
     school: {requires: 0, overwriteAnswer: true, records: []}}
   IO.FS.writeFile (dir / "save-bindings.json") orbBindings.compress
   if (← (loadGuide dir).toBaseIO).isOk then

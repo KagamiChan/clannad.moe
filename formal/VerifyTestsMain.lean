@@ -5,6 +5,7 @@ import Checks.Formula
 import Checks.SkipCauses
 import Checks.SaveBindings
 import Checks.SchoolGraduation
+import Checks.SaveCompleteness
 import Checks.Badges
 import Checks.RoutePartition
 import Checks.Guide
@@ -206,6 +207,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
         scopeSelectionTests
         nameEquivTests
         schoolGraduationTests
+        saveCompletenessTests saveData
         kotomiScoreTests
         masterTests
         basketballTests Generated.program

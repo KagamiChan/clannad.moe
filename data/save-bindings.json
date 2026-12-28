@@ -1,4 +1,16 @@
 {
+  "steamState": {
+    "comboCurrent": 23,
+    "extra": 34,
+    "ending": 44,
+    "finalFlag": 45,
+    "schoolF23": 50,
+    "schoolF610": 53,
+    "schoolF831": 54,
+    "achievementCount": 123,
+    "mode": 1007,
+    "comboBest": 1010
+  },
   "slotScenes": [
     {"scene": 414, "sections": ["public/apr-14"]},
     {"scene": 415, "sections": ["public/apr-15"]},

@@ -44,10 +44,7 @@ export const STEAM_ACHIEVEMENTS = catalog as readonly SteamAchievement[]
 const replay = bindings.clears.find((c) => c.replay)!
 export const hasSeparateAchievement = (a: SteamAchievement) =>
   a.kind !== 'target' || a.independent || replay.endings!.includes(a.targetId)
-const SIGLUS_ACHIEVEMENT_FLAG_KEYS = STEAM_ACHIEVEMENTS.filter(hasSeparateAchievement).map((a) => ({
-  flag: a.flag,
-  key: achievementKey(a.id),
-}))
+const separateAchievements = STEAM_ACHIEVEMENTS.filter(hasSeparateAchievement)
 
 export class SaveFormatError extends Error {
   constructor(message: string) {
@@ -290,6 +287,9 @@ export type SaveFactKey = 'orbs' | 'master' | 'hit64' | 'savedAt' | 'title' | 's
 
 export type SaveReport = {
   kind: ParsedSave['kind']
+  // Raw VM observations stay separate from reversible progress imports.
+  steamAchievements?: Partial<Record<SteamAchievementId, boolean | undefined>>
+  steamState?: { [K in keyof typeof bindings.steamState]: number | undefined }
   targetsKnown?: boolean
   slotSectionId?: string
   slotSectionCandidates?: string[]
@@ -581,12 +581,15 @@ export function describeSave(save: ParsedSave): SaveReport {
     values.includes(1) ? true : values.every((value) => value === 0) ? false : undefined
   // RealLive uses G[100..127] for CG and Dangopedia bitmasks.
   const realLive = save.engine === 'reallive'
-  const achievements = realLive
+  const steamAchievements = realLive
     ? undefined
-    : SIGLUS_ACHIEVEMENT_FLAG_KEYS.flatMap(({ flag, key }) => {
-        const unlocked = achievement(save.G[flag])
-        return unlocked === undefined ? [] : [{ key, unlocked }]
-      })
+    : Object.fromEntries(STEAM_ACHIEVEMENTS.map(({ id, flag }) => [id, achievement(save.G[flag])]))
+  const achievements =
+    steamAchievements &&
+    separateAchievements.flatMap(({ id }) => {
+      const unlocked = steamAchievements[id]
+      return unlocked === undefined ? [] : [{ key: achievementKey(id), unlocked }]
+    })
   // A verified add-only zero and an unknown flag both omit an import row.
   let targetsKnown = true
   const targets = bindings.targets.flatMap(({ id, both, steam, realLive: pc, addOnly }) => {
@@ -621,6 +624,12 @@ export function describeSave(save: ParsedSave): SaveReport {
   })
   return {
     kind: 'global',
+    steamAchievements,
+    steamState: realLive
+      ? undefined
+      : (Object.fromEntries(
+          Object.entries(bindings.steamState).map(([key, flag]) => [key, save.G[flag]]),
+        ) as SaveReport['steamState']),
     targetsKnown,
     facts: [{ key: 'orbs', value: orbs === undefined ? '—' : String(orbs) }, ...facts],
     import: {
@@ -759,7 +768,7 @@ export function isFreshSave(report: SaveReport): boolean {
     report.import.orbs === 0 &&
     report.import.clears?.length === PLANNER_CLEAR_FLAGS.length &&
     report.targetsKnown === true &&
-    (!report.import.achievements || report.import.achievements.length === SIGLUS_ACHIEVEMENT_FLAG_KEYS.length) &&
+    (!report.import.achievements || report.import.achievements.length === separateAchievements.length) &&
     !report.import.achievements?.some((entry) => entry.unlocked) &&
     !report.import.targets?.some((entry) => entry.cleared) &&
     report.import.clears.every((entry) => !entry.cleared) &&

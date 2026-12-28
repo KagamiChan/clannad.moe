@@ -87,11 +87,13 @@ private def april20 := Expr.bin .or (.bin .and (bit 611) (bit 610))
   (.bin .and (.bin .or (bit 613) (bit 831)) (absent 610))
 
 private def april26 := Expr.bin .or (.bin .and (bit 21) (.bin .or (bit 18) (bit 23)))
-  (.bin .and (.bin .or (bit 21) (bit 18)) (absent 17))
+  (.bin .or (.bin .and (.bin .or (bit 21) (bit 18)) (absent 17))
+    (.bin .and (bit 17) (.bin .and (absent 18) (absent 21))))
 
 def factors (p : Program) (g : Solver.Graph) :=
   excludes p g [610,611,612,613,831] april20 &&
-  excludes p g [17,18,21,23] april26
+  -- Preserve the menu result through both tests at the April 26 fork.
+  excludes p g [17,18,21,23,1089] april26
 
 def Binary (g : Nat → Int) := ∀ x ∈ pairs, g x.2 = 0 ∨ g x.2 = 1
 
@@ -101,7 +103,7 @@ def Image (g : Nat → Int) : Prop :=
   (g 55 = 1 → g 53 = 1) ∧ (g 54 = 1 → g 53 = 1) ∧
   (g 53 = 1 → g 62 ≠ 1) ∧ (g 55 = 1 → g 62 ≠ 1) ∧
   (g 60 = 1 → g 61 ≠ 1 ∧ g 50 ≠ 1) ∧
-  (g 60 = 1 ∨ g 61 = 1 → g 57 = 1)
+  (g 60 = 1 ∨ g 61 = 1 ↔ g 57 = 1)
 
 theorem image_sound {graph r xs ev ids cards q} (ok : factors p graph)
     (accepted : Accepted p cards q r xs ev ids) (bank : Bank r s 0) :
@@ -116,7 +118,8 @@ theorem image_sound {graph r xs ev ids cards q} (ok : factors p graph)
   simp only [Image,eq]
   exact ⟨fun a => h.2 (fun no => (no a).elim),fun a => h.2 (fun _ => a),
     fun a b => h.1 b a,fun a b => h.1 b (h.2 (fun no => (no a).elim)),j.1,
-    fun a => j.2 (fun no => a.resolve_left no)⟩
+    ⟨fun a => j.2.1 (fun no => a.resolve_left no),
+      fun a => Classical.byCases (fun b => .inr b) (fun b => .inl (j.2.2 a b))⟩⟩
 
 /-- A sufficient statistic for every ceremony. The two school sources of
 Kouko (G51 with or without G60) merge before the story invitation. -/
@@ -310,8 +313,8 @@ theorem priority {g : Nat → Int} (bits : Binary g) (image : Image g) (b : Bool
     (bits (18,61) (by decide)).resolve_right (exclusive h).1
   rcases bits (21,60) (by decide) with no | yes
   · simp [schoolRoster,Roster.invite,show g 60 = 0 from no]
-    exact ⟨fun h => ⟨requires (.inr h),fun _ => by omega⟩,fun h => .inl h⟩
-  · simp [schoolRoster,Roster.invite,show g 60 = 1 from yes,zero yes,requires (.inl yes)]
+    exact ⟨fun h => ⟨requires.mp (.inr h),fun _ => by omega⟩,fun h => .inl h⟩
+  · simp [schoolRoster,Roster.invite,show g 60 = 1 from yes,zero yes,requires.mp (.inl yes)]
     exact fun h => .inl h
 
 end Clannad.Verify.SchoolGraduation
