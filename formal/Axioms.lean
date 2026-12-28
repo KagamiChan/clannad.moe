@@ -22,7 +22,7 @@ import Clannad.Certificate
 import Clannad.SaveProgress
 import Clannad.SchoolGraduation
 import Clannad.SkipCut
-import Clannad.SkipBypass
+import Clannad.SkipCauseSufficiency
 import Clannad.AfterStory
 import Kanon.Catalog
 import Air.Catalog
@@ -366,6 +366,8 @@ run_cmd do
     ``Clannad.Verify.Quiz.title_pair,
     ``Clannad.Verify.Quiz.retry,
     ``Clannad.Verify.SkipBypass.check_sound,
+    ``Clannad.Verify.SkipCauseSufficiency.bypass_sound,
+    ``Clannad.Verify.SkipCauseSufficiency.excluded_sound,
     ``Clannad.Verify.SkipBypass.Rejoin.check_sound,
     ``Clannad.Verify.SkipBypass.save_sound,
     ``Clannad.Verify.SkipCut.check_sound,

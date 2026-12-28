@@ -1,4 +1,4 @@
-import Clannad.SkipBypass
+import Clannad.SkipCauseSufficiency
 import Clannad.Verify.EventNecessity
 import Clannad.Verify.Task
 import Clannad.SkipCut
@@ -615,7 +615,7 @@ def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.
     else if refuteSkippedOnly p c n then
       rows := rows.push (finding "skippedOnly" n.id "ERROR"
         "no reachable state can satisfy a mapped skipped-only guard" none)
-    else if !layoutOK || isCrossRun c n menuId || !SkipBypass.certify p graph c causes menuId #[n] true false then
+    else if !layoutOK || isCrossRun c n menuId || !SkipCauseSufficiency.certify p graph c causes menuId #[n] true false then
       rows := rows.push (finding "skippedOnly" n.id "ERROR"
         "cannot exclude a prior menu visit on all VM paths to this branch" none)
     else
@@ -644,10 +644,10 @@ def skipCausesFindings (p : Program) (c : Catalog) (book chapters : Array Guide.
       else if !certifiedEntrance p graph c menuId cause then
         rows := rows.push (finding "skipCause" menuId "ERROR"
           "cannot certify that every VM path to this menu requires a declared entrance observation" none)
-      else if !layoutOK || !SkipBypass.certify p graph c causes menuId (ns.filter fun n => !isCrossRun c n menuId)
+      else if !layoutOK || !SkipCauseSufficiency.certify p graph c causes menuId (ns.filter fun n => !isCrossRun c n menuId)
           false (ns.any fun n => isCrossRun c n menuId) then
         rows := rows.push (finding "skipCause" menuId "ERROR"
-          "cannot certify bypass separation and skipped-branch coverage on all VM paths" none)
+          "cannot certify bypass separation, entrance sufficiency and skipped-branch coverage on all VM paths" none)
       else if !cause.bypasses.isEmpty && !progress then
         rows := rows.push (finding "skipCause" menuId "ERROR"
           "cannot certify VM input availability and automatic progress" none)

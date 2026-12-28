@@ -3,6 +3,7 @@ import Checks.Basketball
 import Checks.Planner
 import Checks.Formula
 import Checks.SkipCauses
+import Checks.SkipCauseSufficiency
 import Checks.SaveBindings
 import Checks.SchoolGraduation
 import Checks.Badges
@@ -214,6 +215,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
         trueEndStrategyTests
         slotSceneTests (← requireLoaded "catalog" c) saveData
         criteriaTests sections table
+        skipCauseSufficiencyTests (← requireLoaded "catalog" c) skipCauses
         skipBypassTests sections (← requireLoaded "catalog" c) skipCauses
       | .conditionRetirement => conditionRetirementTest
       | .diagnostics => diagnosticsTest
