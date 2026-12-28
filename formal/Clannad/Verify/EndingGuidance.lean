@@ -1,4 +1,4 @@
-import Clannad.FreshFlag
+import Clannad.Baseball
 import Clannad.Verify.GuidanceEvidence
 import Clannad.Verify.GuidanceDispatch
 
@@ -91,6 +91,44 @@ def baseballGate (ev : Evidence) (table : Guide.Menus) : Check Unit := do
           (if a == 1 && b == 1 && d == 0 then play else fail)
   dispatch ev ⟨444,0⟩ none [] {dst := {cursor := ⟨444,76⟩}}
 
+/-- Bind the two roster questions to all five ending observations.
+Require an ordered, single-run witness for every leaf in addition to
+the universal VM law. The courtyard bit matters only on cancellation. -/
+private def baseballOutcomes (ev : Evidence) : Check Unit := do
+  if ev.certify && !Baseball.check ev.p then invalid "baseball VM contract failed"
+  let c := ev.c
+  let start ← role ev "option" 428 10
+  let gate ← role ev "condition" 429 674
+  for fuko in [false,true] do
+    let first ← branch c gate fuko
+    let next ← child c first
+    atSite ev next 429 924
+    for yoshino in [false,true] do
+      let r : Baseball.Roster := ⟨yoshino,fuko⟩
+      let second ← branch c next (!yoshino)
+      let dst ← child c second
+      if r.cancel then atSite ev dst 429 2050
+      for zero in (if r.cancel then [false,true] else [false]) do
+        let last ← if r.cancel then child c (← branch c dst zero) else pure dst
+        if r.exit.scene == 9999 then
+          atSite ev last 9999 1002
+          atSite ev last 9999 1012
+          unless last.endingKind == some .good do invalid "wrong baseball win"
+        else
+          let o ← one (c.goals[last.id]?.getD #[]) "baseball ending observation"
+          unless last.endingKind == some .bad && o.cursor == r.exit do
+            invalid s!"wrong baseball exit at {last.id}"
+          -- The catalog conjoins the gunfight scope with each local guard.
+          -- F838 is one on entry and the VM frame preserves it through the match.
+          let some (guard,taken) := o.scope | invalid s!"missing baseball scope at {last.id}"
+          let slot := if r.cancel then 0 else 851
+          for v in (if r.cancel then [0,1] else [1,2] : List Int) do
+            let regs : Store := [(⟨.f,838⟩,1),(⟨.f,slot⟩,v)]
+            let expected := if r.cancel then (v == 0) == zero else v == r.deficit
+            unless (EventNecessity.eval regs.lookup guard).any (fun n => ((n != 0) == taken) == expected) do
+              invalid s!"wrong baseball scope at {last.id}"
+        witness ev #[start.id,first.id,second.id] #[last.id]
+
 private def baseball (ev : Evidence) (table : Guide.Menus) : Check String := do
   if ev.certify then baseballGate ev table
   let c := ev.c
@@ -110,7 +148,8 @@ private def baseball (ev : Evidence) (table : Guide.Menus) : Check String := do
       invalid s!"missing refusal or skipped question at {missed.id}"
   required ev #[watch.id,recruit.id] first none #[[128]]
   required ev #[help.id] second none #[[610]]
-  return "checked both April 28 invitations, the earlier choices and the skipped alternatives"
+  baseballOutcomes ev
+  return "checked invitations, substitutions, all five endings and first-grant accounting"
 
 /-- A single physical question has two dates. The April 20 library visit
 forces the lunch choice, which prevents the earlier reference-room visit. -/

@@ -9,13 +9,13 @@ open EventNecessity (eval eval_sound)
 The remainder of the stack, names and all omitted registers are arbitrary. -/
 def Knows (r regs : Store) := ∀ k v, r.lookup k = some v → regs.read k = v
 
-private def put (r : Store) (k : Slot) (v : Option Int) : Store :=
+def put (r : Store) (k : Slot) (v : Option Int) : Store :=
   let rest := r.filter (·.1 != k)
   match v with
   | none => rest
   | some n => (k,n) :: rest
 
-private theorem put_sound {r regs : Store} (h : Knows r regs) (k : Slot) {v : Option Int}
+theorem put_sound {r regs : Store} (h : Knows r regs) (k : Slot) {v : Option Int}
     {n : Int} (ok : ∀ m, v = some m → n = m) : Knows (put r k v) (regs.write k n) := by
   intro x m hx
   rw [Store.read_write]
@@ -58,7 +58,7 @@ inductive Arrives (p : Program) (g : Goal) : State → Prop where
   | more {s t} : s.cursor ≠ some g.dst.cursor → s.cursor.all (fun c => g.avoid ≠ some c) →
       transition p s .advance = some t → Arrives p g t → Arrives p g s
 
-@[inline] private def follow (rec : Cursor → List Cursor → Store → Bool)
+@[inline] def follow (rec : Cursor → List Cursor → Store → Bool)
     (c : Cursor) (ks : List Cursor) (r : Store) : Op → Bool
   | .nar .. | .event .. | .syscom .. => rec ⟨c.scene,c.pc+1⟩ ks r
   | .set k e => rec ⟨c.scene,c.pc+1⟩ ks (put r k (eval r.lookup e))
@@ -74,6 +74,37 @@ inductive Arrives (p : Program) (g : Goal) : State → Prop where
     | some n => arm (n != 0)
     | none => arm true && arm false
   | _ => false
+
+/-- One automatic instruction, independent of the continuation's stopping rule. -/
+theorem follow_sound {rec : Cursor → List Cursor → Store → Bool} {p : Program} {s : State}
+    {c : Cursor} {ks base : List Cursor} {r : Store} {i : Instr}
+    (fetch : p.fetch c = some i) (ok : follow rec c ks r i.op)
+    (cur : s.cursor = some c) (stack : s.stack = ks ++ base) (h : Knows r s.regs) :
+    ∃ t, transition p s .advance = some t ∧
+      ∃ d us v, rec d us v ∧ t.cursor = some d ∧ t.stack = us ++ base ∧ Knows v t.regs := by
+  cases op : i.op <;> simp [op,follow] at ok
+  case ret =>
+    cases ks with
+    | nil => contradiction
+    | cons k tail =>
+      exact ⟨{s with cursor := some k,stack := tail ++ base},
+        by simp [transition,cur,fetch,op,execute,stack],_,_,_,ok,rfl,rfl,h⟩
+  case test e j =>
+    let d := Cursor.mk c.scene (if e.eval s.regs = 0 then j else c.pc+1)
+    have pass : rec d ks r := by
+      split at ok
+      · rename_i bound
+        unfold d; rw [eval_sound h bound]
+        exact ok
+      · simp at ok
+        unfold d
+        split <;> simp [ok]
+    exact ⟨{s with cursor := some d},
+      by simp [transition,cur,fetch,op,execute,d]; split <;> simp [*],_,_,_,pass,rfl,stack,h⟩
+  all_goals
+    simp [transition,cur,fetch,op,execute,stack]
+    first | exact ⟨_,_,_,ok,rfl,rfl,h⟩
+          | exact ⟨_,_,_,ok,rfl,rfl,put_sound h _ (fun _ b => eval_sound h b)⟩
 
 private def walk (p : Program) (g : Goal) : Nat → Cursor → List Cursor → Store → Bool
   | 0, _, _, _ => false
@@ -106,37 +137,8 @@ private theorem walk_sound {p : Program} {g : Goal} {n : Nat} {c : Cursor}
       obtain ⟨⟨a,op⟩,b⟩ := ok
       exact .jump (t := {s with cursor := some g.dst.cursor}) via (accepts_sound cur h a)
         (by simp [transition,cur,fetch,op,execute]) (accepts_sound rfl h b)
-    have go {d us v} (pass : walk p g n d us v) (t : State)
-        (step : transition p s .advance = some t) (pos : t.cursor = some d)
-        (stk : t.stack = us ++ base) (reg : Knows v t.regs) : Arrives p g s :=
-      .more (by simpa [cur] using miss) (by simpa [cur] using clear) step (ih pass pos stk reg)
-    cases op : i.op <;> simp [op,follow] at ok
-    case ret =>
-      cases ks with
-      | nil => contradiction
-      | cons k tail =>
-        exact go ok {s with cursor := some k,stack := tail ++ base}
-          (by simp [transition,cur,fetch,op,execute,stack]) rfl rfl h
-    case test e j =>
-      let d := Cursor.mk c.scene (if e.eval s.regs = 0 then j else c.pc+1)
-      have pass : walk p g n d ks r := by
-        split at ok
-        · rename_i bound
-          unfold d; rw [eval_sound h bound]
-          exact ok
-        · simp at ok
-          unfold d
-          split <;> simp [ok]
-      exact go pass {s with cursor := some d}
-        (by simp [transition,cur,fetch,op,execute,d]; split <;> simp [*]) rfl stack h
-    all_goals
-      have step : ∃ t, transition p s .advance = some t ∧
-          ∃ d us v, walk p g n d us v ∧ t.cursor = some d ∧ t.stack = us ++ base ∧ Knows v t.regs := by
-        simp [transition,cur,fetch,op,execute,stack]
-        first | exact ⟨_,_,_,ok,rfl,rfl,h⟩
-              | exact ⟨_,_,_,ok,rfl,rfl,put_sound h _ (fun _ b => eval_sound h b)⟩
-      obtain ⟨t,a,d,us,v,b,x,y,z⟩ := step
-      exact go b t a x y z
+    obtain ⟨t,step,_,_,_,pass,pos,stk,reg⟩ := follow_sound fetch ok cur stack h
+    exact .more (by simpa [cur] using miss) (by simpa [cur] using clear) step (ih pass pos stk reg)
 
 /-- Fuel bounds the longest automatic segment, including helper calls. -/
 def check (p : Program) (c : Cursor) (pick : Option Nat) (r : Store) (ks : List Cursor)

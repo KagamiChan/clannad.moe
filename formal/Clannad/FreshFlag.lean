@@ -96,6 +96,7 @@ end Fence
 structure FreshFlag extends Fence where
   index : Nat
   writer : Cursor → Bool
+  value : Expr := .lit 1
 
 namespace FreshFlag
 open GlobalInvariants
@@ -109,7 +110,7 @@ private def Safe (s : State) :=
 private def legal (sc pc : Nat) (op : Op) :=
   let c := Cursor.mk sc pc
   (op.destination != some q.key ||
-    (q.writer c && op == .set q.key (.lit 1) && q.terminal ⟨sc,pc+1⟩)) &&
+    (q.writer c && op == .set q.key q.value && q.terminal ⟨sc,pc+1⟩)) &&
   q.toFence.legal c op
 
 def check (p : Program) :=
