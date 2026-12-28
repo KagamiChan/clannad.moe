@@ -189,7 +189,7 @@ def Arrives (p : Program) (tape : InputTape) (start : State) (goal : Option Curs
     (saved : Bool) (s : State) :=
   s.cursor = goal ∧ ∃ counts, Leg p tape start counts saved s
 
-private def follow (p : Program) (tape : InputTape) (start : State) (goal : Option Cursor)
+def follow (p : Program) (tape : InputTape) (start : State) (goal : Option Cursor)
     (saved : Bool) : Option {s // Arrives p tape start goal saved s} := do
   let mut run : Progress p tape start := ⟨{},false,start,.beginRun⟩
   let mut fuel := RunProgress.start start.cursor start.stack

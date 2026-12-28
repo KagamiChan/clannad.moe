@@ -9,7 +9,7 @@ import Clannad.RapCounter
 import Clannad.AchievementRoute
 import Clannad.AutoDag
 import Clannad.SaveMeta
-import Clannad.SchoolArchive
+import Clannad.SchoolGraduation
 import Clannad.Verify.Task
 
 namespace Clannad.Verify
@@ -820,6 +820,10 @@ private def verifySchoolEnding (p : Program) (c : Catalog) (db : Corpus)
     | invalidSave "expected one mode-gated title entry"
   unless SchoolArchive.check p school site.cursor entry.guard do
     invalidSave "School Life overwrite policy or AFTER STORY archive transfer disagrees with the VM"
+  unless SchoolGraduation.frame p do
+    invalidSave "AFTER STORY changes the restored archive or the Kouko invitation"
+  unless SchoolGraduation.factors p (Solver.buildGraph p #[]) do
+    invalidSave "School Life archive branch constraints failed"
   let flags := SchoolArchive.fields school
   let mut auto := 0
   let mut prompt := 0
@@ -832,7 +836,9 @@ private def verifySchoolEnding (p : Program) (c : Catalog) (db : Corpus)
         checkSchoolEnding p path.state (some yes) (yes == school.overwriteAnswer) flags
       prompt := prompt + 1
   if auto == 0 || prompt == 0 then missingSave "need both locked and unlocked School Life endings"
-  return s!"{ending}: {auto} automatic saves and both prompt answers on {prompt} unlocked endings"
+  unless SchoolGraduation.contrast p c db do
+    missingSave "missing continuous refusal and overwrite replay through both Graduations"
+  return s!"{ending}: {auto} automatic saves and both prompt answers on {prompt} unlocked endings, verified archive projection and twins contrast at Graduation"
 
 /-- From the recording choice to the first message after the complaint.
 Try both answers to the intervening morning menu. An interrupt during the

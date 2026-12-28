@@ -313,7 +313,7 @@ theorem restored_of_session {p cards q s m es l c}
     (inv : SchoolArchive.Consistent p cards q s m es l)
     (pos : s.cursor = some c) (story : SchoolArchive.after c.scene)
     (past : c.scene = 6800 → 14 ≤ c.pc) : Prefix p s m ∧ Restored p s m := by
-  obtain ⟨cur,r,xs,⟨u,h,f,w,pre,pc,_,_,rfl,rfl,_,_⟩,loaded,v,atV,stk,z,same,path⟩ :=
+  obtain ⟨cur,r,xs,⟨u,h,f,w,pre,pc,_,_,rfl,rfl,_,_⟩,loaded,v,atV,stk,z,same,path,_⟩ :=
     SchoolArchive.after_sound inv pos story past
   refine ⟨cur.choices,u,h,v,pre.choices,pc,loaded,atV,stk,z,?_,path⟩
   rintro ⟨bank,j⟩ ok
