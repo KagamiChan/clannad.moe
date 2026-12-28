@@ -1,3 +1,4 @@
+import Clannad.Verify.SaveReach
 import Clannad.PlannerDispatch
 import Clannad.PlannerResume
 import Clannad.PlannerTarget
@@ -433,11 +434,14 @@ structure Destination where
   orb : Bool
   deriving Inhabited
 
+def observed (c : Catalog) (m : Choices) (id : String) :=
+  m.current.any fun (u,i) => (sitesFor c id).any (·.site.matches u (.choose i))
+
 def ready (c : Catalog) (s : State) (m : Choices) (d : Destination) :=
   (sitesFor c d.choice).any (·.matches s (.choose d.option) m) &&
-  allows d.path (fun id => m.current.any fun (u,i) =>
-    (sitesFor c id).any (·.site.matches u (.choose i))) &&
-  d.flag.all (fun f => s.regs.read ⟨.g,f⟩ == 0)
+  allows d.path (observed c m) &&
+  d.flag.all (fun f => s.regs.read ⟨.g,f⟩ == 0) &&
+  (d.path.outcome.isEmpty || d.path.outcome.any (observed c m))
 
 def granted (d : Destination) (u v : State) :=
   d.flag.all (fun f => v.regs.read ⟨.g,f⟩ == 1) &&
@@ -464,7 +468,8 @@ def shared (p : Program) (c : Catalog) (names : NameMode) (moves : Solver.Moves)
 theorem shared_sound {p : Program} {c : Catalog} {names moves ds suggest}
     (ok : shared p c names moves ds suggest) :
     validProfile p names ∧ ∃ s m, Recorded p {names} {} s m ∧ Reachable p {names} s ∧
-      ∀ d ∈ ds, ready c s m d ∧ ∃ xs u h a v,
+      ∀ d ∈ ds, ready c s m d ∧
+        (d.path.outcome.isEmpty ∨ ∃ id ∈ d.path.outcome, observed c m id) ∧ ∃ xs u h a v,
         Epoch.sameRun.permits (xs ++ [a]) ∧
         withHistory p s m (.choose d.option :: xs) = some (u,h) ∧
         d.sites.any (·.matches u a h) ∧ transition p u a = some v ∧ granted d u v := by
@@ -489,7 +494,8 @@ theorem shared_sound {p : Program} {c : Catalog} {names moves ds suggest}
       simp only [run,Option.any_some,Bool.and_eq_true] at last
       cases step : transition p u w.last <;> simp [step] at last
       rw [withHistoryMoves_eq] at run
-      exact ⟨r,_,u,b,w.last,_,stay,by simpa [Solver.expand] using run,by simpa using last.1,step,last.2⟩
+      exact ⟨r,by simpa only [Bool.or_eq_true, Array.any_eq_true'] using (Bool.and_eq_true_iff.mp r).2,
+        _,u,b,w.last,_,stay,by simpa [Solver.expand] using run,by simpa using last.1,step,last.2⟩
 
 /-- Fast search is untrusted. Recheck the successful tape from the shared
 state with full choice memory before recording any result. -/
@@ -2976,13 +2982,151 @@ def conflict (picks : Picks) (point : SavePoint) : Option (String × String) := 
         seen := seen.insert q v
   return none
 
+open Reach in
+private def disjunction (dom : Domains) (routes : Array (Array Gate)) : M Nat :=
+  routes.foldlM (fun r gs => do either r (← guards dom gs)) 0
+
+open Reach in
+private def clause (idx : TargetIndex) (dom : Domains) (ids : Array String) : M Nat := do
+  let mut r := 1
+  for id in ids do
+    let some (k,v) := idx.nodes[id]?.bind (·.pick) | return 0
+    r ← both r (← picked dom k v)
+  return r
+
+/- A public-route outcome is checked inside the destination chapter
+or in the target rule. Alternative groups may also directly determine
+whether the arm wins, even before entering that chapter. -/
+open Reach in
+private def outcomes (idx : TargetIndex) (t : Target) (wins : Std.HashMap String Nat)
+    (success : Nat) (path : SavePath) : M Bool := do
+  let mut keys : Std.HashSet String := {}
+  for gate in (t.routes.getD #[]).flatten do
+    if let some k := gate.key then keys := keys.insert k
+  for (id,_) in wins do
+    let some n := idx.nodes[id]? | continue
+    if some n.section != idx.nodes[t.id]?.map (·.section) then continue
+    for gate in n.gates.getD #[] ++ n.edges.flatMap (fun e =>
+        if wins.contains e.to then e.gates.getD #[] else #[]) do
+      if let some k := gate.key then keys := keys.insert k
+  let key := fun id => ((idx.nodes[id]?.bind (·.pick)).map Prod.fst).getD ""
+  let mut expected := path.prior.filter (keys.contains ∘ key)
+  let alts := path.alternatives.flatten
+  if !alts.isEmpty then
+    let mut todo := [success]
+    let mut visited : Std.HashSet Nat := {}
+    while !todo.isEmpty do
+      let i := todo.head!
+      todo := todo.tail!
+      if i < 2 || visited.contains i then continue
+      visited := visited.insert i
+      let (k,xs) := (← get).table[i]!
+      keys := keys.insert k
+      todo := xs.toList ++ todo
+    if alts.all (keys.contains ∘ key) then expected := expected ++ alts
+  return expected.qsort (· < ·) == path.outcome.qsort (· < ·)
+
+open Reach in
+private def verifyPath (idx : TargetIndex) (dom : Domains) (point : SavePoint)
+    (choice : String) (t : Target) (goal : Nat) (flags : Array Nat) (path : SavePath) : M Bool := do
+  let wins ← backward idx dom t.id goal (some point.menu)
+  let some menu := idx.nodes[point.menu]? | return false
+  let visible ← disjunction dom ((menu.edges.filter fun e =>
+    e.to == choice && e.unresolved != some true).map (·.gates.getD #[]))
+  let success ← both visible (wins[choice]?.getD 0)
+  let mut allowed ← clause idx dom (path.prior ++ path.implied)
+  if !path.alternatives.isEmpty then
+    let mut anyGroup := 0
+    for group in path.alternatives do anyGroup ← either anyGroup (← clause idx dom group)
+    allowed ← both allowed anyGroup
+  -- Symmetric difference catches both insufficient and excessive prerequisites.
+  let wrong ← backward idx dom point.menu (← diff allowed success)
+  if ← initial (wrong[idx.root]?.getD 0) flags 0 then return false
+  if !point.section.startsWith "public/" then return path.outcome.isEmpty
+  outcomes idx t wins success path
+
+/-- Test the advertised minimum on every balance, including those
+where only some transferred histories can earn enough orbs en route. -/
+def threshold (m : Nat) (wins : Nat → Bool) :=
+  (List.range 14).all fun n => wins n == decide (m ≤ n)
+theorem threshold_sound {m wins} (ok : threshold m wins) :
+    ∀ n < 14, wins n = decide (m ≤ n) := by
+  simpa [threshold,List.all_eq_true] using ok
+
+open Reach in
+private def requirements (g : Export) (dom : Domains) (archive start : Nat)
+    (base : Array Nat) (school : Array String) (id : String) : M Bool := do
+  let gates := g.saveRequirements.find? id
+  let miss ← both archive (← diff 1 start)
+  if !(← initial miss base 0 school) then return gates.isNone
+  let some #[a] := gates | return false
+  if a.kind == "history" then
+    let some k := a.key | return false
+    let some #[some v] := a.accepts | return false
+    unless school.contains k && a.school == some true && a.flag.isNone &&
+        a.matches.isNone && a.requirement.isNone do return false
+    let condition ← picked dom k v
+    unless ← initial (← both archive condition) base 0 school do return false
+    return !(← initial (← both archive (← diff condition start)) base 0 school)
+  unless a.key.isNone && a.school.isNone && a.accepts.isNone && a.matches == some true do return false
+  if a.kind == "clear" && a.requirement.isNone then
+    let some f := a.flag | return false
+    return !(← initial miss (base.push f) 0 school)
+  unless a.kind == "progress" && a.flag.isNone do return false
+  let some r := a.requirement | return false
+  let some m := r.minimum | return false
+  unless r.kind == "orbs" && r.key.isNone && r.maximum.isNone && r.exact.isNone &&
+      m > 0 && m ≤ 13 do return false
+  let d ← get
+  return threshold m.toNat fun n => !((initial miss base n school).run' d)
+
+open Reach in
+private def semanticAudit (g : Export) (idx : TargetIndex) : M Results := do
+  let mut dom := Std.HashMap.ofList g.questions.toList
+  for n in g.nodes do
+    if n.seen == some true then dom := dom.insertIfNew n.id #[n.id]
+  let mut out : Results := {}
+  let mut inventory : Std.HashSet String := {}
+  let unlocked := ((idx.nodes[g.roots.after]?.bind (·.gates)).getD #[]).filterMap (·.flag)
+  let archive ← disjunction dom g.transfers.runs
+  for point in g.savePoints do
+    if point.replay == some true then inventory := inventory.insert point.menu
+  for t in g.targets do
+    let some n := idx.nodes[t.id]? | continue
+    let sectionId := g.sections[n.section]?.getD ""
+    let after := sectionId == "after-story"
+    if t.kind == "bad" || t.kind == "achievement" || sectionId.startsWith "public/" ||
+        (t.kind == "event" && t.eventKey.isNone && !after) then continue
+    let goal ← disjunction dom (t.routes.getD #[#[]])
+    let root := if after then g.roots.after else idx.root
+    let wins ← backward idx dom t.id goal
+    let start := wins[root]?.getD 0
+    let base := if after then unlocked else #[]
+    let school := if after then g.transfers.keys else #[]
+    inventory := inventory.insert t.id
+    let valid ← requirements g dom (if after then archive else 1) start base school t.id
+    let flags := ((g.saveRequirements.find? t.id).getD #[]).filterMap (·.flag)
+    unless valid do
+      out := record out ("save/requirements/" ++ t.id) false "save gate differs from target reachability"
+    for point in g.savePoints do
+      for arm in point.arms do
+        let some path := arm.paths.find? t.id | continue
+        let ok ← if after then pure (path.prior.isEmpty && path.alternatives.isEmpty &&
+          path.implied.isEmpty && path.outcome.isEmpty) else verifyPath idx dom point arm.choice t goal flags path
+        unless ok do
+          out := record out ("save/" ++ point.menu) false s!"incorrect prerequisites or outcome for {t.id}"
+  for (id,_) in g.saveRequirements.toList do
+    unless inventory.contains id do
+      out := record out ("save/requirements/" ++ id) false "unexpected save gate"
+  return out
+
 def audit (p : Program) (c : Catalog) (g : Export) (table : Guide.Menus)
     (db extra : Corpus) (base : BaseSuggestions) : Results := Id.run do
-  let mut out : Results := {}
   let goals := Std.HashSet.ofList (g.savePoints.toList.flatMap fun z =>
     z.arms.toList.flatMap fun a => a.targets.toList)
   let mut tapes := mergeSuggestions extra base goals
   let idx := buildTargetIndex g (buildNodes g)
+  let mut out : Results := (semanticAudit g idx).run' (Reach.setup idx)
   let picks := answers table
   let choices := g.savePoints.flatMap fun z => z.arms.map (·.choice)
   let orders := g.saveChoices.toList.map (·.2.order)

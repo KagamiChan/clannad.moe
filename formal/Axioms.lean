@@ -79,6 +79,7 @@ run_cmd do
     ``Clannad.Verify.Planner.Dispatch.archived_sound,
     ``Clannad.Verify.PlannerResume.excludes_sound,
     ``Clannad.Verify.Planner.Save.shared_sound,
+    ``Clannad.Verify.Planner.Save.threshold_sound,
     ``Clannad.Verify.PlannerTarget.grant_sound,
     ``Clannad.Verify.PlannerTarget.unique_grant,
     ``Clannad.Verify.PlannerTarget.necessity_sound,

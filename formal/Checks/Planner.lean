@@ -144,6 +144,9 @@ private def saveMetadataTest (c : Catalog) (table : Guide.Menus) (g : Export) : 
         | none => paths
         | some old =>
           let changed := match point.menu,id with
+            -- Both edits still satisfy the structural path contract.
+            | "apr18_0290","kotomi_0880" => {old with prior := #[], «example» := none}
+            | "apr18_0580","gunfight_0760" => {old with outcome := #["apr15_0190"]}
             | "apr24_0780","fuuko_1870" => {old with prior := old.prior.push "apr24_0220"}
             | "apr21_0080","tomoyo_0520" => {old with alternatives := #[#["apr18_0560"]]}
             | "fujibayashi_0200","fujibayashi_0680" => {old with followUp := false}
@@ -152,7 +155,18 @@ private def saveMetadataTest (c : Catalog) (table : Guide.Menus) (g : Export) : 
   let some rows := g.forks.find? "apr16_0420" | throw (IO.userError "missing April 16 forks")
   let some alts := rows.find? "fuuko_1700" | throw (IO.userError "missing conditional fork")
   let forks := g.forks.insert "apr16_0420" (rows.insert "fuuko_1700" (alts.map fun a => {a with conditional := none}))
-  let results := Save.audit Generated.program c {g with savePoints := points, forks} table {} {} {}
+  let some clear := g.saveRequirements.find? "after_story_1830" | throw (IO.userError "missing clear gate")
+  let some full := g.saveRequirements.find? "after_story_1740" | throw (IO.userError "missing orb gate")
+  -- Eleven orbs suffice on some transfers, but cannot guarantee the ending.
+  let saveRequirements := (g.saveRequirements.erase "after_story_0630").erase "after_story_0560"
+    |>.insert "after_story_1830" (clear.map fun k => {k with flag := some 15})
+    |>.insert "after_story_1740" (full.map fun k =>
+      {k with requirement := k.requirement.map fun r => {r with minimum := some 11}})
+  let results := Save.audit Generated.program c {g with savePoints := points, forks, saveRequirements} table {} {} {}
+  for id in ["requirements/after_story_0630", "requirements/after_story_0560", "requirements/after_story_1830",
+      "requirements/after_story_1740", "apr18_0290", "apr18_0580"] do
+    unless results["save/" ++ id]?.any (·.status == "ERROR") do
+      throw (IO.userError s!"accepted incorrect save semantics at {id}")
   for id in ["apr24_0780","apr21_0080","fujibayashi_0200","apr16_0410"] do
     unless results["save/" ++ id]?.any (·.status == "ERROR") do
       throw (IO.userError s!"accepted corrupted save metadata at {id}")
