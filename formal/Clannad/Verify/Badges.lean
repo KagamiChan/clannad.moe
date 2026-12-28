@@ -493,14 +493,14 @@ def badgeFindings (ch : Guide.Section) (proved : Proved)
 /-- Verify that every route-commit option in `public/*` reaches its declared target route
 and never reaches any target of any other School Life route in the same run. -/
 def commitExclusivityFindings (p : Program) (graph : Solver.Graph) (c : Catalog)
-    (ch : Guide.Section) (db : Corpus) : Array Finding := Id.run do
+    (ch : Guide.Section) (db : Corpus) (certify : Bool := true) : Array Finding := Id.run do
   let mut rows := #[]
   for claim in commitClaims ch do
     let key := s!"{claim.menuId}:{claim.optionId}:{claim.targetSection}"
     let ownKeys := sectionRouteKeys claim.targetSection
     let ownTargets := Std.HashSet.ofList (ownKeys.flatMap routeTargets).toList
     let excluded := (schoolRouteKeys.filter (!ownKeys.contains ·)).flatMap routeTargets
-    unless RouteExclusion.certify p graph c claim.optionId excluded do
+    if certify && !RouteExclusion.certify p graph c claim.optionId excluded then
       rows := rows.push (finding "commitExclusivity" key "ERROR"
         "cannot certify exclusion of the other School Life routes" none)
       continue
@@ -615,7 +615,7 @@ def endingExclusionTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Arra
   return work
 
 def endingExclusionFindings (p : Program) (graph : Solver.Graph) (c : Catalog)
-    (ch : Guide.Section) (db : Corpus) : Array Finding := Id.run do
+    (ch : Guide.Section) (db : Corpus) (certify : Bool := true) : Array Finding := Id.run do
   let mut rows := #[]
   for n in ch.nodes do
     for (idx, ex) in (n.endingExclusions.getD #[]).toList.enum do
@@ -628,8 +628,8 @@ def endingExclusionFindings (p : Program) (graph : Solver.Graph) (c : Catalog)
         | some (.picked ref) => some ref.nodeId
         | _ => none
       let excluded := ex.excludedTargets.map (·.nodeId)
-      unless !(sitesFor c srcId).isEmpty &&
-          trigger.any (fun id => RouteExclusion.certify p graph c id excluded) do
+      if certify && ((sitesFor c srcId).isEmpty ||
+          !trigger.any (fun id => RouteExclusion.certify p graph c id excluded)) then
         rows := rows.push (finding "endingExclusion" key "ERROR"
           "cannot certify same-run exclusion of the declared endings" none)
         continue
@@ -1292,7 +1292,7 @@ private def bypassTasks (p : Program) (c : Catalog) (claim : OptionGroupClaim)
   return #[bypassTask p claim event via 0 plans hits (comboBypass p c claim viaSites)]
 
 def eventRoleFindings (p : Program) (graph : Solver.Graph) (c : Catalog)
-    (ch : Guide.Section) (proved : Proved) : Array Finding := Id.run do
+    (ch : Guide.Section) (proved : Proved) (certify : Bool := true) : Array Finding := Id.run do
   let mut rows := #[]
   for claim in optionGroupClaims ch do
     let mut seen : Std.HashSet String := {}
@@ -1324,7 +1324,7 @@ def eventRoleFindings (p : Program) (graph : Solver.Graph) (c : Catalog)
             stop := witness.stop
           pure stop
         else
-          unless EventNecessity.check p graph c claim.group.choices r.event (r.role == "requiredIfVisited") do
+          if certify && !EventNecessity.check p graph c claim.group.choices r.event (r.role == "requiredIfVisited") then
             throw "a bypass remains possible in the VM analysis"
           pure h.stop
       let scope := if school then "School Life transfer" else if event == "Graduation" && !alt then
@@ -1393,7 +1393,8 @@ def optionGroupTasks (p : Program) (c : Catalog) (ch : Guide.Section) : Array Ta
           (sitesFor c id).any (·.fromSave)) }
   return work
 
-def optionGroupFindings (p : Program) (c : Catalog) (ch : Guide.Section) (proved : Proved) : Array Finding := Id.run do
+def optionGroupFindings (p : Program) (c : Catalog) (ch : Guide.Section) (proved : Proved)
+    (certify : Bool := true) : Array Finding := Id.run do
   let mut rows := #[]
   let ceremonyOK := Thunk.mk fun _ => Graduation.check p c
   for claim in optionGroupClaims ch do
@@ -1416,16 +1417,16 @@ def optionGroupFindings (p : Program) (c : Catalog) (ch : Guide.Section) (proved
         if (eventTargets evName).isEmpty then
           rows := rows.push (finding "optionGroup" k "ERROR" "unknown event mark" none)
         else
-          if evName == "Graduation" && !ceremonyOK.get then
+          if certify && evName == "Graduation" && !ceremonyOK.get then
             rows := rows.push (finding "optionGroup" k "ERROR"
               "the graduation roster disagrees with the ceremony or its saved flags" none)
             continue
-          if evName != "Graduation" && invalidContrast p c claim (eventTargets evName) then
+          if certify && evName != "Graduation" && invalidContrast p c claim (eventTargets evName) then
             rows := rows.push (finding "optionGroup" k "ERROR"
               "cannot certify the event effect and its opposite before the next input" none)
             continue
           let steps := (proved[("optionGroup", k)]?).map (·.stop)
-          if steps.isNone && evName != "Graduation" &&
+          if certify && steps.isNone && evName != "Graduation" &&
               refuteContributions p c (eventTargets evName) (claim.group.choices.toList.map (·.choiceRef.nodeId)) then
             rows := rows.push (finding "optionGroup" k "ERROR"
               "a required answer cannot produce its event effect before the next input" none)

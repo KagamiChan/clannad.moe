@@ -224,7 +224,7 @@ private def conditionalEntry (ev : Evidence) (owner : Guide.Node) (viaRef : Guid
     let dest ← resolve c jump.target
     unless jump.kind == .transition && dest.id == target.id && enters n == #[key] do
       invalid s!"{n.id} does not commit to {key}"
-  certifyArms ev yes no via decline manual auto target
+  if ev.certify then certifyArms ev yes no via decline manual auto target
   for f in formulaFindings ev.p c condition ev.db do
     unless f.status == "PASS" do throw (f.status, f.message)
   required ev #[trigger.id] target
@@ -319,11 +319,11 @@ private def reentry (ev : Evidence) : Check Unit := do
   let via ← pos ev 4418 1027
   let sandwich ← pos ev 416 588
   dispatch ev sandwich (some 1) [] {dst := {cursor := ⟨416,761⟩}, avoid := some start}
-  unless RunMonitor.check ev.p ev.graph {
+  if ev.certify && !RunMonitor.check ev.p ev.graph {
       goal, keys := [1089,3,405,9,212,213,214,215]
       update := fun h k _ i => {h with first := h.first || (k == start && i == 0)
                                        second := h.second || (k == via && i == 0)}
-      accept := fun h => !h.first || h.second } do invalid "Tomoyo re-entry bypasses lunch"
+      accept := fun h => !h.first || h.second } then invalid "Tomoyo re-entry bypasses lunch"
   witness ev #[help.id,lunch.id] #[target.id]
   for key in ["tomoyo","misae","kappei"] do
     let dst ← entry c key
@@ -416,18 +416,18 @@ private def hallwayFork (ev : Evidence) (owner : Guide.Node) (a b : Guide.Ref) :
   dispatch ev fork (some 0) [] {dst := {cursor := ⟨1426,0⟩}, via := some {cursor := ⟨6444,182⟩}}
   -- The later light-orb transfer at 6444:773 is a different approach.
   dispatch ev fork (some 1) [] {dst := {cursor := ⟨6444,319⟩}}
-  unless (ev.p.fetch ⟨6444,319⟩).map Instr.op ==
+  if ev.certify && !((ev.p.fetch ⟨6444,319⟩).map Instr.op ==
       some (.test (.bin .eq (.read ⟨.f,29⟩) (.lit 1)) 321) &&
       RunMonitor.check ev.p ev.graph {
         goal := ⟨6444,320⟩, keys := [1089,29,19,136]
         update := fun h k _ _ => {h with missed := h.missed || k == fork}
-        accept := fun h => !h.missed } do invalid "hallway exit can transfer to the orb scene"
+        accept := fun h => !h.missed }) then invalid "hallway exit can transfer to the orb scene"
   dispatch ev ⟨6444,321⟩ none [] {dst := {cursor := ← pos ev 6444 791}}
   let stay ← role ev "option" 6424 651 (some 0)
   let watch ← role ev "option" 1418 288 (some 1)
   for (n,conditional,keys) in [(stay,true,[19,136]),(watch,false,[128])] do
-    unless EventNecessity.requiresSequence ev.p ev.graph c #[n.id] #[ev.graph.vertex fork]
-        conditional #[keys] do invalid s!"missing hallway prerequisite {n.id}"
+    if ev.certify && !EventNecessity.requiresSequence ev.p ev.graph c #[n.id] #[ev.graph.vertex fork]
+        conditional #[keys] then invalid s!"missing hallway prerequisite {n.id}"
     witness ev #[n.id] #[owner.id]
   witness ev #[watch.id] #[owner.id] #[(← parent c stay).id]
   for dst in [first,second] do witness ev #[ask.id] #[dst.id]
@@ -473,10 +473,10 @@ private def schoolMenu (ev : Evidence) (m : Guide.Menu) : Check Unit := do
     atSite ev door 417 1835 (some 0)
     atSite ev speak 1417 75 (some 1)
     let wait ← pos ev 417 1821
-    unless RunMonitor.check ev.p ev.graph {
+    if ev.certify && !RunMonitor.check ev.p ev.graph {
         goal := ← pos ev 1417 75, keys := [1089,3]
         update := fun h k _ i => {h with missed := h.missed || (k == wait && i == 1)}
-        accept := fun h => !h.missed } do invalid "waiting did not skip the classroom encounter"
+        accept := fun h => !h.missed } then invalid "waiting did not skip the classroom encounter"
     dispatch ev (← pos ev 417 1821) (some 0) []
       {dst := {cursor := ← pos ev 417 1835},action := .choose 0}
     dispatch ev (← pos ev 417 1835) (some 0) []
@@ -496,10 +496,10 @@ private def schoolMenu (ev : Evidence) (m : Guide.Menu) : Check Unit := do
     atSite ev (← earlier c clear) 7500 7985
     let orb ← child c (← branch c (← child c (← branch c clear false)) true)
     atSite ev orb 2511 1773
-    unless RunMonitor.check ev.p ev.graph {
+    if ev.certify && !RunMonitor.check ev.p ev.graph {
         goal := ← pos ev 2511 1773, keys := [1089], absent := some 13
-        update := fun h _ _ _ => h, accept := fun _ => false } do invalid "orb without a Misae clear"
-  | "5422:49" => deferral ev
+        update := fun h _ _ _ => h, accept := fun _ => false } then invalid "orb without a Misae clear"
+  | "5422:49" => if ev.certify then deferral ev else pure ()
   | "6444:392" =>
     let some (.routeFork a b) := n.routeGuidance | invalid "missing hallway destinations"
     hallwayFork ev n a b
@@ -510,15 +510,15 @@ end RouteGuidance
 open RouteGuidance in
 def routeGuidanceFindings (p : Program) (g : Solver.Graph) (c : Catalog)
     (book : Array Guide.Section) (table : Guide.Menus) (db : Corpus) (sectionId : Option String)
-    (wanted : String → Bool := fun _ => true) : Array Finding := Id.run do
-  let ev : RouteGuidance.Evidence := {p, graph := g, c, db}
+    (wanted : String → Bool := fun _ => true) (certify : Bool := true) : Array Finding := Id.run do
+  let ev : RouteGuidance.Evidence := {p, graph := g, c, db, certify}
   let mut rows := EventCast.findings ev table sectionId wanted ++ EndingGuidance.findings ev table sectionId wanted
   if table.optionLinks.isSome then rows := rows ++ StoryFacts.findings ev sectionId wanted
-  if table.optionLinks.isSome && wanted "annotations" then
+  if certify && table.optionLinks.isSome && wanted "annotations" then
     if let .error (_,why) := Annotations.check ev table sectionId then
       rows := rows.push (finding "routeGuidance" "annotations" "ERROR" why none)
   if let some m := table.bindings.find? (·.scriptMenuId == scriptKey 420 279) then
-    if wanted m.parentId && sectionId.all (fun id => c.sectionsByNode[m.parentId]? == some id) then
+    if certify && wanted m.parentId && sectionId.all (fun id => c.sectionsByNode[m.parentId]? == some id) then
       if let .error (_,why) := gamebook ev then
         rows := rows.push (finding "routeGuidance" m.parentId "ERROR" why none)
   if table.optionLinks.isSome then
@@ -533,7 +533,7 @@ def routeGuidanceFindings (p : Program) (g : Solver.Graph) (c : Catalog)
       if e.endingWitness.any (fun w => (sceneId w.scene).toOption == some 444)
       then ids.insert e.to else ids
     for n in ch.nodes do
-      if sectionId.all (· == ch.sectionId) && wanted n.id then
+      if certify && sectionId.all (· == ch.sectionId) && wanted n.id then
         if let some key := n.presentation then
           if let .error why := checkPresentation p c ch n key then
             rows := rows.push (finding "endingPresentation" n.id "ERROR" why none)

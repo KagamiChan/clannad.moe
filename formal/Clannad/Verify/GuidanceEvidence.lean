@@ -28,6 +28,7 @@ structure Evidence where
   graph : Solver.Graph
   c : Catalog
   db : Corpus
+  certify : Bool := true
   private positions : Thunk (Array (Nat × Positions)) := Thunk.mk fun _ => runs db
 
 abbrev Check := Except (String × String)
@@ -92,6 +93,7 @@ private def slices : Array (List Nat) :=
 def required (ev : Evidence) (steps : Array String) (target : Guide.Node)
     (unlessPicked : Option String := none) (registers : Array (List Nat) := slices) : Check Unit := do
   witness ev steps #[target.id] unlessPicked.toArray true
+  unless ev.certify do return
   let goals := (ev.c.goals[target.id]?.getD #[]).map fun o => ev.graph.vertex o.cursor
   unless EventNecessity.requiresSequence ev.p ev.graph ev.c steps goals false registers unlessPicked do
     gap s!"could not rule out a path to {target.id} bypassing {steps}"

@@ -882,7 +882,8 @@ private def localeSemantics (allLangs : Std.HashSet String) (row : ExpectedOutco
   return found
 
 def menuOutcomeFindings (p : Program) (table : Guide.Menus) (db : Corpus)
-    (locale : Array LocaleOutcome) (languages : Array String := #[]) : Array Finding := Id.run do
+    (locale : Array LocaleOutcome) (languages : Array String := #[])
+    (certify : Bool := true) : Array Finding := Id.run do
   let mut rows := #[]
   let allLangs :=
     if languages.isEmpty then locale.foldl (fun s row => s.insert row.lang) ({} : Std.HashSet String)
@@ -897,7 +898,7 @@ def menuOutcomeFindings (p : Program) (table : Guide.Menus) (db : Corpus)
         let row := map[key]?.getD ⟨menu.scriptMenuId,serial,outcome.textId.getD "",none,{}⟩
         map := map.insert key {row with declaration := some (menu,choice,outcome)}
     return map
-  let contextOK := Outcome.context p
+  let contextOK := certify && Outcome.context p
   for (id,want) in expected.toList do
     let some (menu,choice,outcome) := want.declaration | do
       rows := rows.push (finding "menuOutcome" id "ERROR" s!"missing outcome declaration for {id}" none)
@@ -923,10 +924,9 @@ def menuOutcomeFindings (p : Program) (table : Guide.Menus) (db : Corpus)
     | .error message =>
       rows := rows.push (finding "menuOutcome" id "ERROR" message none)
     | .ok (cursor,index) =>
-      let certified := contextOK && Outcome.check p cursor index outcome.kind
       let rowsForOption := optionContinuations db cursor index
       let (status,message,steps) := judgeOutcome outcome.kind rowsForOption
-      if !certified then
+      if certify && !(contextOK && Outcome.check p cursor index outcome.kind) then
         let reason := if contextOK then s!"uncertified {outcome.kind} at {cursor.scene}:{cursor.pc}#{index}"
           else "uncertified panel caller or room entry guard"
         let detail := if status == "ERROR" then s!"{reason}; VM: {message}" else reason
@@ -1026,7 +1026,7 @@ scan is exact over the VM call stack; it is still candidate discovery and never 
 universal guarantee, so a corpus retry witness is required. Full unscoped runs
 enumerate every VM loop; scoped runs filter by the selected section. -/
 def menuLoopFindings (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
-    (db : Corpus) (sectionId : Option String := none) (menus : Array GameMenu := gameMenus p) :
+    (db : Corpus) (sectionId : Option String := none) (menus : Array GameMenu := gameMenus p) (certify : Bool := true) :
     Array Finding := Id.run do
   -- Share the exact physical inventory used by the menu checks. A recap can
   -- name a historical menu in a scene whose other menus belong to another chapter.
@@ -1044,7 +1044,7 @@ def menuLoopFindings (p : Program) (c : Catalog) (book : Array Guide.Section) (t
   -- Check the whole feedback inventory, including components with intervening
   -- menus that directLoopSites cannot see. Keep independent retry evidence below.
   let regions := KleeneLoop.MenuCycles.regions
-  if regions.any (fun r => (p.findScene? r.site.scene).isSome) then
+  if certify && regions.any (fun r => (p.findScene? r.site.scene).isSome) then
     unless KleeneLoop.MenuCycles.globalCheck p && AutoDag.check p AutoDag.certificate do
       rows := rows.push (finding "menuLoop" "condensation" "ERROR"
         "VM control flow violates the global menu component order" none)
@@ -1059,7 +1059,7 @@ def menuLoopFindings (p : Program) (c : Catalog) (book : Array Guide.Section) (t
           "direct retry has no certified feedback region" none)
   let loops := Std.HashSet.ofList (sites.toList.map fun s => (s.menu,s.index))
   let chapters := book.filter fun ch => sectionId.all (· == ch.sectionId)
-  rows := rows ++ MenuContinuations.findings p c chapters table db parents loops
+  rows := rows ++ MenuContinuations.findings p c chapters table db parents loops certify
   for (menu,options) in entries do
     let line := options[0]!.line
     let id := scriptKey menu.scene line
@@ -1178,7 +1178,7 @@ private def anchorOK (p : Program) (pos : Cursor) (menu : Observation)
 /-- A displayed anchor needs a legal choice with this exact last numbered
 message and scope, allowing only an explicitly identified trailing silence. -/
 def promptFinding (p : Program) (db : Corpus) (id : String) (menu : Observation)
-    (source : Guide.PromptSource) : Finding := Id.run do
+    (source : Guide.PromptSource) (certify : Bool := true) : Finding := Id.run do
   let key := s!"{source.scene}:{source.line}/{source.serial}"
   let pos := do atLine p (← sceneId source.scene) source.line
   let .ok pos := pos | return finding "prompt" id "ERROR" s!"invalid prompt coordinate {key}" none
@@ -1197,13 +1197,14 @@ def promptFinding (p : Program) (db : Corpus) (id : String) (menu : Observation)
       scriptKey v.source.scene (((p.fetch v.source).map Instr.line).getD 0)).eraseDups
     finding "prompt" id status s!"no scoped replay with {key} as the last message, observed {seen}" none
   if witness.isNone && !visits.isEmpty then return missing "ERROR"
-  unless anchorOK p pos menu source do
+  if certify && !anchorOK p pos menu source then
     return finding "prompt" id "ERROR" s!"uncertified VM prompt segment from {key}" none
   if let some v := witness then
     return finding "prompt" id "PASS" s!"{key} before choice in trace {v.hit.trace}" (some v.hit.stop)
   return missing "EVIDENCE_GAP"
 
-def promptFindings (p : Program) (table : Guide.Menus) (db : Corpus) : Array Finding := Id.run do
+def promptFindings (p : Program) (table : Guide.Menus) (db : Corpus)
+    (certify : Bool := true) : Array Finding := Id.run do
   let mut rows := #[]
   let actual := gameMenus p
   let mut fence : PromptAnchor.Fence := {}
@@ -1220,33 +1221,35 @@ def promptFindings (p : Program) (table : Guide.Menus) (db : Corpus) : Array Fin
     let some src := m.promptSource | do
       rows := rows.push (finding "prompt" id "ERROR" "missing prompt source" none)
       continue
-    rows := rows.push (promptFinding p db id {cursor := pos, scope} src)
-    if (m.alternatePrompts.getD #[]).isEmpty then
-      if let .ok c := locate src then fence := PromptAnchor.protect p fence c pos
-    else
-      -- An alternate can address a hidden physical copy of this question.
-      let parents := (table.bindings.filter fun b =>
-        b.scriptMenuId == m.scriptMenuId && b.role == "live-choice").map (·.parentId)
-      let copies := table.hidden.filterMap fun h => do
-        let parent ← h.parentId
-        guard (parent == m.parentId || parents.contains parent)
-        (declarationCursor p {m with
-          scriptMenuId := h.scriptMenuId, scene := h.scene,
-          menuLine := h.menuLine, choices := h.choices}).toOption
-      for (i,alt) in (m.alternatePrompts.getD #[]).toList.enum do
-        unless (locate alt.promptSource).toOption.any (fun c =>
-            (copies.push pos).any fun cursor => anchorOK p c {cursor,scope} alt.promptSource) do
-          rows := rows.push (finding "prompt" s!"{id}/altPrompt/{i}" "ERROR"
-            "uncertified alternate VM prompt segment" none)
+    rows := rows.push (promptFinding p db id {cursor := pos, scope} src certify)
+    if certify then
+      if (m.alternatePrompts.getD #[]).isEmpty then
+        if let .ok c := locate src then fence := PromptAnchor.protect p fence c pos
+      else
+        -- An alternate can address a hidden physical copy of this question.
+        let parents := (table.bindings.filter fun b =>
+          b.scriptMenuId == m.scriptMenuId && b.role == "live-choice").map (·.parentId)
+        let copies := table.hidden.filterMap fun h => do
+          let parent ← h.parentId
+          guard (parent == m.parentId || parents.contains parent)
+          (declarationCursor p {m with
+            scriptMenuId := h.scriptMenuId, scene := h.scene,
+            menuLine := h.menuLine, choices := h.choices}).toOption
+        for (i,alt) in (m.alternatePrompts.getD #[]).toList.enum do
+          unless (locate alt.promptSource).toOption.any (fun c =>
+              (copies.push pos).any fun cursor => anchorOK p c {cursor,scope} alt.promptSource) do
+            rows := rows.push (finding "prompt" s!"{id}/altPrompt/{i}" "ERROR"
+              "uncertified alternate VM prompt segment" none)
     for v in m.variants.getD #[] do
       let some src := v.promptSource | continue
       let #[site] := actual.filter (fun a => a.cursor.scene == pos.scene && exactOptions a.choices v.choices)
         | do
           rows := rows.push (finding "prompt" (id ++ "/" ++ v.id) "ERROR" "expected a unique variant menu" none)
           continue
-      rows := rows.push (promptFinding p db (id ++ "/" ++ v.id) {cursor := site.cursor, scope} src)
-      if let .ok c := locate src then fence := PromptAnchor.protect p fence c site.cursor
-  unless PromptAnchor.checkFence p fence do
+      rows := rows.push (promptFinding p db (id ++ "/" ++ v.id) {cursor := site.cursor, scope} src certify)
+      if certify then
+        if let .ok c := locate src then fence := PromptAnchor.protect p fence c site.cursor
+  if certify && !PromptAnchor.checkFence p fence then
     rows := rows.push (finding "prompt" "approaches" "ERROR" "unexpected VM entry inside a prompt segment" none)
   return rows
 
@@ -1491,10 +1494,10 @@ def lunchSubstitution (p : Program) (graph : Graph) (c : Catalog) (table : Guide
 
 /-- Certify prerequisites and exclusive variants on all VM plays.
 Keep concrete contradictions and both sides of every replay obligation. -/
-def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (db : Corpus) :
+def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (db : Corpus) (certify : Bool := true) :
     Array Finding := Id.run do
   let mut jobs : Array (Nat × (Program → Graph → Bool)) := #[]
-  let mut rows := menuStructureErrors p c table
+  let mut rows := if certify then menuStructureErrors p c table else #[]
   for m in table.bindings do
     let suffix := m.scope.map (fun g => s!"/{g.scene}:{g.line}/{g.taken}") |>.getD ""
     let id := s!"{m.scriptMenuId}/{m.parentId}{suffix}"
@@ -1619,6 +1622,7 @@ def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (
   for (nodeId, spec) in nodeEntries do
     jobs := jobs.push (rows.size,fun p g => certifyAvailability p g c spec)
     rows := rows.push (availabilityFinding p c db "nodeAvailability" nodeId spec)
+  unless certify do return rows
   -- Keep the hot PC directory local and avoid nested waits inside worker pools.
   unless jobs.isEmpty && table.optionLinks.isNone do
     let program := MenuAvailability.localIndex p

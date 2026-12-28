@@ -400,7 +400,7 @@ private def skillPanel (p : Program) (db : Corpus) (q : SkillPanels.Panel)
   return checked
 
 private def skillPanels (p : Program) (c : Catalog) (db : Corpus) (ch : Guide.Section)
-    (table : Guide.Menus) (condition : String) (room : Guide.Ref) : Check String := do
+    (table : Guide.Menus) (condition : String) (room : Guide.Ref) (certify : Bool) : Check String := do
   let some (.all clauses) := c.nodes[condition]?.bind (·.conditionFormula)
     | throw (.error "missing Master condition")
   let nap ← pickSite c room
@@ -427,7 +427,7 @@ private def skillPanels (p : Program) (c : Catalog) (db : Corpus) (ch : Guide.Se
   unless skills.toList.all (fun (pos,_) => panels.any (·.cursor == pos)) do
     throw (.error "non-panel choice included as a skill")
   unless panels.size == SkillPanels.panels.length && nap == (⟨5418,218⟩,0) &&
-      FlagBits.audit SkillPanels.watched p && SkillPanels.sources p do
+      (!certify || (FlagBits.audit SkillPanels.watched p && SkillPanels.sources p)) do
     throw (.error "invalid panel inventory or historical flag producers")
   -- Finish every static obligation before a missing checkpoint can yield a gap.
   let mut rs := [SkillPanels.initial]
@@ -457,10 +457,10 @@ private def skillPanels (p : Program) (c : Catalog) (db : Corpus) (ch : Guide.Se
           else back.isEmpty) do throw (.error s!"{m.parentId}/{i}: wrong retry binding")
     if let some m := binding then
       if q.last || q.pos.scene == 1006 then gate := some (← panelGate p c ch m q)
-    unless q.checkAll p rs do throw (.error s!"{q.pos.scene}: invalid automatic skill continuation")
+    if certify && !q.checkAll p rs then throw (.error s!"{q.pos.scene}: invalid automatic skill continuation")
     jobs := jobs.push (q,rs,gate)
     rs := SkillPanels.extend q rs
-  unless SkillPanels.Itinerary.check p (Solver.buildGraph p #[]) do
+  if certify && !SkillPanels.Itinerary.check p (Solver.buildGraph p #[]) then
     throw (.error "skill panel order, caller or entry levels disagree with VM prefixes")
   let mut total := 0
   for (q,inputs,gate) in jobs do
@@ -468,7 +468,7 @@ private def skillPanels (p : Program) (c : Catalog) (db : Corpus) (ch : Guide.Se
   return s!"checked {panels.size} panels and {total} sibling replays against the four skills, locations and class change"
 
 def findings (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus) (db : Corpus)
-    (menus : Std.HashMap String Cursor) (loops : Std.HashSet (Cursor × Nat)) : Array Finding := Id.run do
+    (menus : Std.HashMap String Cursor) (loops : Std.HashSet (Cursor × Nat)) (certify : Bool := true) : Array Finding := Id.run do
   let mut out := #[]
   for ch in book do
     let nodes := Std.HashMap.ofList (ch.nodes.toList.map fun n => (n.id,n))
@@ -477,7 +477,7 @@ def findings (p : Program) (c : Catalog) (book : Array Guide.Section) (table : G
     for n in ch.nodes do
       if let some (.skills condition room _) := n.targetRule then
         hasSkills := true
-        out := out.push (row ("skills/" ++ n.id) (skillPanels p c db ch table condition room))
+        out := out.push (row ("skills/" ++ n.id) (skillPanels p c db ch table condition room certify))
       for jump in n.jumps do
         if jump.kind != .menuReturn then continue
         let dst := jump.target.nodeId

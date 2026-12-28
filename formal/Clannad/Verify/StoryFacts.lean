@@ -282,14 +282,14 @@ def findings (ev : RouteGuidance.Evidence) (sectionId : Option String) (wanted :
     Array Finding := Id.run do
   let mut rows := #[]
   let mut audit := false
-  for (key,owner,verify) in [("world","public/apr-15",chapters),("rooms","nagisa",rooms),
-      ("bread","public/apr-25",bread),("orbs","after-story",tags)] do
+  let staticChecks := [("rooms","nagisa",rooms),("bread","public/apr-25",bread),("orbs","after-story",tags)]
+  for (key,owner,verify) in ("world","public/apr-15",chapters) :: (if ev.certify then staticChecks else []) do
     let id := "story/" ++ key
     unless wanted id && sectionId.all (· == owner) do continue
     if key == "world" || key == "orbs" then audit := true
     if let .error (status,why) := verify ev then
       rows := rows.push (finding "routeGuidance" id status why none)
-  if audit && !check ev.p then
+  if ev.certify && audit && !check ev.p then
     rows := rows.push (finding "routeGuidance" "story" "ERROR" "invalid chapter order or Akio entrance" none)
   return rows
 

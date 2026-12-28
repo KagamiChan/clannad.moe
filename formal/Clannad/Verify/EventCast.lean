@@ -60,12 +60,13 @@ private def spell (ev : Evidence) (links : Guide.OptionLinks) : Check String := 
   atSite ev (← earlier c (← parent c test)) 2418 697 (some 0)
   unless high.includesSkipped == some true do invalid "skipping the later question must preserve priority"
   let gate ← pos ev 7400 673
-  unless checkFlags ev.p [214,507] do invalid "nonbinary spell flag"
-  nomination ev attempt (.fork (.bin .and (flagTest 209) (flagTest 214 0))
-    (.hit (← site ev tomoyo)) (.fork (flagTest 2) (.hit (← site ev nagisa)) .unclaimed))
-  unless CastDispatch.check ev.p gate (.fork (.bin .and (flagTest 10) (flagTest 507 0))
-      (.hit (← site ev blocked)) (.hit (← site ev offered))) do
-    invalid "uncertified recovery dispatch"
+  if ev.certify then
+    unless checkFlags ev.p [214,507] do invalid "nonbinary spell flag"
+    nomination ev attempt (.fork (.bin .and (flagTest 209) (flagTest 214 0))
+      (.hit (← site ev tomoyo)) (.fork (flagTest 2) (.hit (← site ev nagisa)) .unclaimed))
+    unless CastDispatch.check ev.p gate (.fork (.bin .and (flagTest 10) (flagTest 507 0))
+        (.hit (← site ev blocked)) (.hit (← site ev offered))) do
+      invalid "uncertified recovery dispatch"
   required ev #[meeting.id] offered none #[[2]]
   let girlfriend ← role ev "option" 7400 1058
   witness ev #[leave.id,attempt.id,nagisa.id,offered.id] #[girlfriend.id]
@@ -126,13 +127,14 @@ private def storage (ev : Evidence) (links : Guide.OptionLinks) : Check String :
   let watched ← earlier c (← parent c menu)
   atSite ev watched 1418 288 (some 1)
   atSite ev fuko 5424 1283 (some 0)
-  unless checkFlags ev.p [508] do invalid "nonbinary storage flag"
-  nomination ev name (.fork (.bin .or (flagTest 507) (flagTest 8))
-    (.hit (← site ev nagisa)) (.hit (← site ev akio)))
-  let substitute := Plan.hit (← site ev backup)
-  nomination ev kyou (.fork (flagTest 508 0) substitute
-    (.fork (flagTest 306) (.hit (← site ev special)) (.hit (← site ev standard))))
-  nomination ev fuko substitute
+  if ev.certify then
+    unless checkFlags ev.p [508] do invalid "nonbinary storage flag"
+    nomination ev name (.fork (.bin .or (flagTest 507) (flagTest 8))
+      (.hit (← site ev nagisa)) (.hit (← site ev akio)))
+    let substitute := Plan.hit (← site ev backup)
+    nomination ev kyou (.fork (flagTest 508 0) substitute
+      (.fork (flagTest 306) (.hit (← site ev special)) (.hit (← site ev standard))))
+    nomination ev fuko substitute
 
   required ev #[met.id] offer none #[[2]]
   for target in [nagisa,akio] do witness ev #[met.id,name.id] #[target.id]
