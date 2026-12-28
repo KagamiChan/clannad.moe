@@ -7,6 +7,22 @@ open Generated Guide
 private def isRejected (r : Finding) : Bool :=
   r.status == "ERROR" || r.status == "EVIDENCE_GAP"
 
+def masterTests : IO Unit := do
+  unless Master.closed program do throw (IO.userError "rejected the original Master program")
+  let reject := fun (scene pc : Nat) (op : Op) => do
+    let changed := program.sceneList.map fun sc =>
+      if sc.id == scene then {sc with stream := .flat (sc.code.set! pc ⟨0,op⟩)} else sc
+    if Master.closed {program with sceneTable := changed} then
+      throw (IO.userError s!"accepted invalid Master operation at {scene}:{pc}: {repr op}")
+  reject 1430 0 (.set ⟨.g,22⟩ (.lit 1))
+  reject 1430 0 (.dialog ⟨.g,117⟩)
+  reject 1430 0 (.set ⟨.f,0⟩ (.read ⟨.g,22⟩))
+  reject 1430 545 (.nar none)
+  reject 1430 545 (.test (.bin .eq (.read ⟨.g,117⟩) (.lit 0)) 547)
+  for (scene,pc) in [(1430,539),(1430,542),(1430,546),(1430,547),(2508,170),(2513,97),(2513,96)] do
+    reject scene pc (.event .epilogue)
+  reject 2513 87 (.test (.bin .eq (.read ⟨.g,117⟩) (.lit 1)) 98)
+
 def trueEndTests : IO Unit := do
   let rows := scene6803.code
   let replace := fun (changed : Array Instr) =>

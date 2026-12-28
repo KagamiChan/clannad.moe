@@ -1,4 +1,5 @@
 import Clannad.TrueEndCells
+import Clannad.Master
 import Clannad.GuideLoader
 import Clannad.PlannerTarget
 import Clannad.Verify.SlotScenes
@@ -700,6 +701,11 @@ private def verifySaveEvents (writes : FlagWrites) (p : Program) (c : Catalog) (
       rows := rows.push (finding "saveEvent" ev.key "ERROR" s!"unknown guide target {ev.target}" none)
       continue
     let steamAch? := saveData.achievements.find? fun a => a.kind == .target && a.targetId == some ev.target
+    if ev.key == "Master" then
+      unless ev.fact == "master" && ev.both == some #[22] && steamAch?.any (·.flag == 117) &&
+          Master.check p do
+        rows := rows.push (finding "saveEvent" "Master/records" "ERROR"
+          "cannot certify G22 as the resettable record and G117 as the lifetime achievement" none)
     match steamAch? with
     | none =>
       rows := rows.push (finding "saveEvent" s!"{ev.key}/steam" "ERROR"
