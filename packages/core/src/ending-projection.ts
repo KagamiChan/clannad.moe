@@ -260,12 +260,7 @@ export function projectEndingSummaries(
     return true
   }
 
-  function summaryGateHoldsOnEveryPath(
-    targetId: string,
-    canReachTarget: ReadonlySet<string>,
-    entries: readonly string[],
-    gate: EndingSummaryGate,
-  ): boolean {
+  function gateMatcher(gate: EndingSummaryGate) {
     const matchPlannerGate = (pg: Gate): boolean => {
       if (gate.kind === 'choice') {
         return (
@@ -296,24 +291,25 @@ export function projectEndingSummaries(
       }
       return pg.kind === 'clear' && pg.flag === gate.flag && pg.matches === gate.matches
     }
-    return holdsOnEveryPath(
-      targetId,
-      canReachTarget,
-      entries,
-      (pn) => {
-        if (
-          gate.kind === 'choice' &&
+    return {
+      node: (pn: PlannerNode) =>
+        (gate.kind === 'choice' &&
           !gate.school &&
-          pn.pick &&
-          pn.pick[0] === gate.menuId &&
-          gate.choiceIds.includes(pn.pick[1])
-        ) {
-          return true
-        }
-        return (pn.gates ?? []).some(matchPlannerGate)
-      },
-      (_from, edge) => (edge.gates ?? []).some(matchPlannerGate),
-    )
+          pn.pick?.[0] === gate.menuId &&
+          gate.choiceIds.includes(pn.pick[1])) ||
+        (pn.gates ?? []).some(matchPlannerGate),
+      edge: (edge: PlannerEdge) => (edge.gates ?? []).some(matchPlannerGate),
+    }
+  }
+
+  function summaryGateHoldsOnEveryPath(
+    targetId: string,
+    canReachTarget: ReadonlySet<string>,
+    entries: readonly string[],
+    gate: EndingSummaryGate,
+  ): boolean {
+    const match = gateMatcher(gate)
+    return holdsOnEveryPath(targetId, canReachTarget, entries, match.node, (_, edge) => match.edge(edge))
   }
 
   const summaries: EndingSummaryProjection[] = []
@@ -775,6 +771,42 @@ export function projectEndingSummaries(
       gates.splice(next < 0 ? gates.length : next, 0, { kind: 'choice', menuId, choiceIds: [null, viable[0].to] })
     }
 
+    // A branch is decisive for an alternative if removing the transition
+    // eliminates every path satisfying that conjunction, including bypasses.
+    for (const [alternative, arm] of (alternatives ?? []).entries()) {
+      const tests = arm.map(gateMatcher)
+      const canAvoid = (card: string, branch: string) => {
+        const queue = entries.map((at) => ({ at, pending: tests.map((_, i) => i) }))
+        const seen = new Set<string>()
+        for (const { at, pending } of queue) {
+          const node = nodeMap.get(at)!
+          const rest = pending.filter((i) => !tests[i].node(node))
+          const key = JSON.stringify([at, rest])
+          if (seen.has(key)) continue
+          seen.add(key)
+          if (at === id) {
+            if (!rest.length) return true
+            continue
+          }
+          for (const edge of node.edges) {
+            if (!onPath.has(edge.to) || (at === card && edge.to === branch)) continue
+            queue.push({ at: edge.to, pending: rest.filter((i) => !tests[i].edge(edge)) })
+          }
+        }
+        return false
+      }
+      for (const cardId of [...conditionCardSet].sort()) {
+        if (conditionCards.some((c) => c.cardId === cardId && c.alternative === undefined)) continue
+        const branches = new Set(nodeMap.get(cardId)!.edges.map((e) => e.to))
+        if (branches.size < 2) continue
+        for (const branchId of branches) {
+          if (onPath.has(branchId) && !canAvoid(cardId, branchId)) {
+            conditionCards.push({ cardId, branchId, alternative })
+          }
+        }
+      }
+    }
+
     summaries.push({
       id,
       sectionId,
@@ -913,7 +945,8 @@ export function formatEndingSummary(
     if (
       gate.kind === 'orbs' &&
       gate.matches &&
-      summary.conditionCards.some(({ cardId }) => {
+      summary.conditionCards.some(({ cardId, alternative }) => {
+        if (alternative !== undefined) return false
         const formula = index.get(cardId)?.conditionFormula
         return (
           formula?.kind === 'orbs' &&
@@ -931,17 +964,28 @@ export function formatEndingSummary(
     const variant = gate.kind === 'choice' && index.get(gate.menuId)?.variantNote
     if (variant) lines.push([textSeg(variant)])
   }
-  for (const { cardId, branchId } of summary.conditionCards) {
+  for (const { cardId, branchId, alternative } of summary.conditionCards) {
+    if (alternative !== undefined) continue
     lines.push(template('conditionBranch', { card: ref(cardId), branch: ref(branchId) }))
   }
   if (summary.alternatives) {
-    const branches = replay
-      ? [...summary.alternatives].sort(
-          (a, b) => Number(a.some((g) => g.kind === 'choice')) - Number(b.some((g) => g.kind === 'choice')),
-        )
-      : summary.alternatives
-    const paths = branches.map((branch) => {
-      const path = joinSegments(branch.map(formatGate), core['formula.and'])
+    const branches = [...summary.alternatives.entries()]
+    if (replay) {
+      branches.sort(
+        ([, a], [, b]) => Number(a.some((g) => g.kind === 'choice')) - Number(b.some((g) => g.kind === 'choice')),
+      )
+    }
+    const paths = branches.map(([alternative, branch]) => {
+      const conditions = summary.conditionCards.filter((c) => c.alternative === alternative)
+      const path = joinSegments(
+        [
+          ...branch.map(formatGate),
+          ...conditions.map(({ cardId, branchId }) =>
+            template('conditionBranch', { card: ref(cardId), branch: ref(branchId) }),
+          ),
+        ],
+        core['formula.and'],
+      )
       if (!replay || !branch.some((g) => g.kind === 'choice')) return path
       return replay === summary
         ? template('onReplay', { path })

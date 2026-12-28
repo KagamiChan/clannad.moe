@@ -103,7 +103,7 @@ structure EndingSummaryGate where
   flag : Option Nat := none
   targetIds : Option (Array String) := none
   «matches» : Option Bool := none
-  deriving FromJson, Inhabited
+  deriving FromJson, Inhabited, BEq
 
 structure EndingSummaryAward where
   cardId : String
@@ -117,9 +117,10 @@ structure EndingSummaryAward where
   deriving FromJson, Inhabited
 
 structure EndingSummaryConditionCard where
+  alternative : Option Nat := none
   cardId : String
   branchId : String
-  deriving FromJson, Inhabited
+  deriving FromJson, Inhabited, BEq
 
 structure EndingSummary where
   id : String
@@ -1282,8 +1283,103 @@ private def EndingPaths.checkGate (p : EndingPaths) (g : Export)
   | other => gErrs := gErrs.push s!"unknown gate kind {other}"
   return gErrs
 
-private def EndingPaths.checkAlternatives (p : EndingPaths) (alts : Array (Array EndingSummaryGate))
+-- Only facts expressible in the summary are candidates for a path cut.
+-- Repeat, replay and collection guards have dedicated summary fields.
+private def summaryFact (g : Export) (s : EndingSummary) (pg : Gate) : Option EndingSummaryGate := do
+  match pg.kind with
+  | "clear" =>
+    let flag ← pg.flag
+    if flag == g.replayClear || (pg.matches == some true && s.repeatOnlyFlag == some flag) ||
+        (pg.matches == some false && s.awards.any (·.flag == flag)) then failure
+    return {kind := "clear", flag := some flag, «matches» := pg.matches}
+  | "progress" =>
+    let r ← pg.requirement
+    guard (r.kind == "orbs")
+    return {kind := "orbs", minimum := r.minimum, maximum := r.maximum, exact := r.exact, «matches» := pg.matches}
+  | "history" =>
+    let key ← pg.key
+    let cs ← pg.accepts
+    guard (!cs.isEmpty)
+    if let some domain := g.questions.find? key then
+      guard (!(cs.contains none && domain.all fun c => cs.contains (some c)))
+      return {kind := "choice", menuId := some key, choiceIds := some cs, school := pg.school}
+    let present := !cs.contains none
+    guard (cs.all (·.isSome == present))
+    return {kind := "observed", nodeId := some key, present := some present, school := pg.school}
+  | _ => none
+
+private def EndingPaths.checkCompleteness (p : EndingPaths) (g : Export) (s : EndingSummary) :
+    Array String := Id.run do
+  let mut errs := #[]
+  let mut facts : Array EndingSummaryGate := #[]
+  let mut formulas : Std.HashSet String := {}
+  let mut boundary : Std.HashSet (String × String) := {}
+  let basin := p.onPath.filter fun id => id == p.ending ||
+    (s.endingKind != "wish" && exclusiveToEnding p.nodes p.onPath id p.ending)
+  for id in p.onPath.toList do
+    let some n := p.nodes[id]? | continue
+    let viable := n.edges.filter fun e => p.onPath.contains e.to
+    if let some (m,c) := n.pick then
+      facts := facts.push {kind := "choice", menuId := some m, choiceIds := some #[some c]}
+    -- Parallel history clauses are represented by the condition card. Do
+    -- not count those clauses as independent menu checks in a path cut.
+    if viable.size > 1 && viable.all (fun e => e.basis.isSome && e.to == viable[0]!.to) then
+      formulas := formulas.insert id
+    -- Entry guards select the section itself.
+    unless p.entries.contains id do
+      facts := facts ++ (n.gates.getD #[]).filterMap (summaryFact g s)
+    for e in viable do
+      for pg in e.gates.getD #[] do
+        if formulas.contains id && pg.kind == "history" then continue
+        if let some gt := summaryFact g s pg then facts := facts.push gt
+      -- Parallel clauses of one condition are a single transition.
+      if !basin.contains id && basin.contains e.to then boundary := boundary.insert (id,e.to)
+    if let some e := viable[0]? then
+      if n.menu == some true && n.edges.size > 1 && viable.size == 1 &&
+          n.edges.all (fun ed => p.nodes[ed.to]?.bind (·.pick) == some (id,ed.to)) &&
+          !p.every (·.id == id) (fun _ => false) then
+        let shown := (s.alternatives.getD #[]).flatten.any fun gt =>
+          gt.kind == "choice" && gt.menuId == some id && gt.choiceIds.any (·.contains (some e.to))
+        unless shown || s.gates.any (fun gt => gt.kind == "choice" && gt.menuId == some id &&
+            gt.school != some true && gt.choiceIds.any fun cs => cs.contains none && cs.contains (some e.to)) do
+          errs := errs.push s!"missing optional choice {id} -> {e.to}"
+  for gt in facts.toList.eraseDups do
+    let covered := fun (br : Array EndingSummaryGate) => br.any fun other =>
+      other.kind == gt.kind && match gt.kind with
+      | "choice" => other.menuId == gt.menuId && other.school.getD false == gt.school.getD false &&
+        other.choiceIds.any fun cs => gt.choiceIds.any fun want => want.all cs.contains
+      | "observed" => other.nodeId == gt.nodeId && other.present == gt.present &&
+        other.school.getD false == gt.school.getD false
+      | "clear" => other.flag == gt.flag && other.matches == gt.matches
+      | _ => other.minimum == gt.minimum && other.maximum == gt.maximum && other.exact == gt.exact &&
+        other.matches == gt.matches
+    unless covered s.gates || s.alternatives.any (fun alts => !alts.isEmpty && alts.all covered) do
+      let (np,ep) := gateMatchers gt
+      let history := gt.kind == "choice" || gt.kind == "observed"
+      if p.holdsUntil p.ending np (fun n e => !(history && formulas.contains n.id) && ep e) then
+        errs := errs.push s!"missing required {gt.kind} gate {gt.menuId.orElse (fun _ => gt.nodeId) |>.getD ""}"
+  if boundary.size > 1 && s.alternatives.isNone then
+    errs := errs.push s!"missing alternatives for {boundary.size} transitions into {p.ending}"
+  return errs
+
+private def EndingPaths.checkAlternatives (p : EndingPaths) (s : EndingSummary)
+    (abstracted : Std.HashSet String) (replay : Nat)
     (initial : Array String) : Array String := Id.run do
+  let alts := s.alternatives.getD #[#[]]
+  -- Track the taken condition transitions alongside the matched gates.
+  -- Intersect at the terminal separately for each satisfied conjunction.
+  let mut cards : Array EndingSummaryConditionCard := #[]
+  for id in abstracted.toList do
+    unless p.onPath.contains id do continue
+    let some n := p.nodes[id]? | continue
+    let branches := (n.edges.toList.map (·.to)).eraseDups
+    if branches.length < 2 then continue
+    let guardOnly := n.edges.all fun ed => (ed.gates.getD #[]).all fun pg =>
+      pg.kind == "clear" && pg.flag.any fun f => f == replay ||
+        s.repeatOnlyFlag == some f || s.awards.any (·.flag == f)
+    unless guardOnly do
+      for dst in branches do
+        if p.onPath.contains dst then cards := cards.push {cardId := id, branchId := dst}
   let mut errs := initial
   -- Keep matched gates path-local at joins. Each advertised conjunction
   -- needs a single witness, and every terminal path must satisfy one.
@@ -1293,35 +1389,59 @@ private def EndingPaths.checkAlternatives (p : EndingPaths) (alts : Array (Array
   for br in alts do
     masks := masks.push (((1 <<< br.size) - 1) <<< offset)
     offset := offset + br.size
-  let mut queue : Array (String × Nat) := p.entries.map (·, 0)
-  let mut visited : Std.HashSet (String × Nat) := {}
-  let mut witnessed : Std.HashSet Nat := {}
+  let mut queue : Array (String × Nat × Nat) := p.entries.map (·, 0, 0)
+  let mut visited : Std.HashMap (String × Nat) Nat := {}
+  let mut common : Std.HashMap Nat Nat := {}
   let mut index := 0
   let mut covered := true
   while index < queue.size do
-    let (id, prev) := queue[index]!
+    let (id, prev, taken) := queue[index]!
     index := index + 1
     let some pn := p.nodes[id]? | continue
     let mut here := prev
     for (i, (np, _)) in matchers.toList.enum do
       if np pn then here := here ||| (1 <<< i)
-    if visited.contains (id, here) then continue
-    visited := visited.insert (id, here)
+    -- Equal gate histories admit identical suffixes. Propagate only
+    -- conditions still compulsory after joining those histories.
+    let old := visited[(id,here)]?
+    let shared := (old.getD taken) &&& taken
+    if old == some shared then continue
+    visited := visited.insert (id,here) shared
     if id == p.ending then
       let satisfied := masks.filter fun mask => here &&& mask == mask
       if satisfied.isEmpty then covered := false
-      for mask in satisfied do witnessed := witnessed.insert mask
+      for mask in satisfied do
+        common := common.insert mask ((common[mask]?.getD shared) &&& shared)
       continue
     for ed in pn.edges do
       if !p.onPath.contains ed.to then continue
       let mut next := here
       for (i, (_, ep)) in matchers.toList.enum do
         if ep ed then next := next ||| (1 <<< i)
-      queue := queue.push (ed.to, next)
+      let mut taken := shared
+      for (i,c) in cards.toList.enum do
+        if c.cardId == id && c.branchId == ed.to then taken := taken ||| (1 <<< i)
+      queue := queue.push (ed.to, next, taken)
   unless covered do
     errs := errs.push s!"alternatives do not cover all paths to {p.ending}"
-  unless masks.all witnessed.contains do
+  unless masks.all common.contains do
     errs := errs.push s!"no single path witnesses an alternative to {p.ending}"
+  let mut required := #[]
+  for (i,c) in cards.toList.enum do
+    let uses := fun mask => common[mask]?.any fun bits => bits.testBit i
+    if masks.all uses then
+      if cards.any (fun other => other.cardId == c.cardId && other.branchId != c.branchId) then
+        errs := errs.push s!"ambiguous conditionCard polarity for {c.cardId}"
+      required := required.push c
+    else
+      for (j,mask) in masks.toList.enum do
+        if uses mask then required := required.push {c with alternative := some j}
+  for c in required do
+    unless s.conditionCards.contains c do
+      errs := errs.push s!"missing decisive condition {c.cardId} -> {c.branchId} (arm {c.alternative})"
+  for c in s.conditionCards do
+    unless required.contains c do
+      errs := errs.push s!"invalid conditionCard {c.cardId} -> {c.branchId} (arm {c.alternative})"
   return errs
 
 private abbrev ObservedLayers := List (Array (String × Edge))
@@ -1330,8 +1450,9 @@ private abbrev ObservedLayers := List (Array (String × Edge))
 actual ending. Keep obligations together at joins so that two parallel
 predecessors cannot jointly discharge a single conjunction. -/
 private def observedSegment (nodes : Nodes) (s : EndingSummary)
-    (layers : ObservedLayers) (gates : Array EndingSummaryGate) : Bool := Id.run do
-  let mut checks : Array (String → Edge → Bool) := s.conditionCards.map fun c src e =>
+    (layers : ObservedLayers) (gates : Array EndingSummaryGate) (arm : Nat) : Bool := Id.run do
+  let applicable := s.conditionCards.filter fun c => c.alternative.all (· == arm)
+  let mut checks : Array (String → Edge → Bool) := applicable.map fun c src e =>
     src == c.cardId && e.to == c.branchId
   for gt in gates do
     if gt.kind == "clear" || gt.kind == "orbs" then
@@ -1396,7 +1517,7 @@ def summaryWitnesses (db : Corpus) (ps : Picks) (g : Export) (nodes : Nodes) :
           let alts := s.alternatives.getD #[#[]]
           for i in [:alts.size] do
             let gates := s.gates ++ alts[i]!
-            if gates.all holds && observedSegment nodes s layers gates then
+            if gates.all holds && observedSegment nodes s layers gates i then
               hits := hits.insert id ((hits[id]?.getD {}).insert i)
       | _ => pure ()
       frame := after
@@ -1585,33 +1706,19 @@ private def evalEndingSummaries (db : Corpus) (ps : Picks) (book : Array Guide.S
     if expKind == "wish" then
       unless s.awards.any (fun a => a.cardId == s.id && a.spend == some true) do
         errs := errs.push s!"missing wish spend award on {s.id}"
+    errs := errs ++ paths.checkCompleteness g s
     for gt in s.gates do
       errs := errs ++ paths.checkGate g endingsByFlag gt true
     if let some alts := s.alternatives then
       if alts.size < 2 then
         errs := errs.push s!"alternatives for {s.id} must have at least 2 branches"
       else
-        let mut allBranchesNonEmpty := true
         for br in alts do
           if br.isEmpty then
-            allBranchesNonEmpty := false
             errs := errs.push s!"empty alternative branch in {s.id}"
           for gt in br do
             errs := errs ++ paths.checkGate g endingsByFlag gt false
-        if allBranchesNonEmpty then
-          errs := paths.checkAlternatives alts errs
-    for cc in s.conditionCards do
-      if !abstractedCards.contains cc.cardId || !onPath.contains cc.cardId ||
-          !paths.every (fun pn => pn.id == cc.cardId) (fun _ => false) then
-        errs := errs.push s!"invalid conditionCard {cc.cardId} for {s.id}"
-      else
-        let edges := (nodes[cc.cardId]?.map (·.edges)).getD #[]
-        let hasBranch := edges.any (·.to == cc.branchId)
-        let branchOnPath := onPath.contains cc.branchId
-        let otherOnPath := edges.any fun ed => ed.to != cc.branchId && onPath.contains ed.to
-        let hasExcludedBranch := edges.any fun ed => ed.to != cc.branchId && !onPath.contains ed.to
-        if !hasBranch || !branchOnPath || otherOnPath || !hasExcludedBranch then
-          errs := errs.push s!"invalid conditionCard polarity {cc.cardId} -> {cc.branchId} for {s.id}"
+    errs := paths.checkAlternatives s abstractedCards g.replayClear errs
     if let some f := s.repeatOnlyFlag then
       match g.clears.find? (toString f) with
       | none => errs := errs.push s!"unknown repeatOnlyFlag {f}"
