@@ -7,6 +7,26 @@ open Generated Guide
 private def isRejected (r : Finding) : Bool :=
   r.status == "ERROR" || r.status == "EVIDENCE_GAP"
 
+def slotSceneTests (c : Catalog) (data : SaveData) : IO Unit := do
+  let scenes := data.bindings.slotScenes
+  let rows := SlotScenes.findings program c scenes
+  unless rows.size == 1 && rows.all (·.status == "PASS") do
+    throw (IO.userError s!"slot inventory: {rows.map fun r => (r.id,r.message)}")
+  -- 2416 has no guide anchor. 4422 is called from April 22 under the
+  -- route gate. 6426 and 7600 lose all and one alternative respectively.
+  let changed := (scenes.filter (·.scene != 4999)).map fun row =>
+    match row.scene with
+    | 2416 => {row with sections := #["tomoyo"]}
+    | 4422 => {row with sections := #["public/apr-22"]}
+    | 6426 => {row with sections := #["nagisa"]}
+    | 7600 => {row with sections := row.sections.pop}
+    | _ => row
+  let bad := {data with bindings := {data.bindings with slotScenes := changed}}
+  let errors := saveBindingsFindings program c bad {}
+  for scene in [2416,4422,4999,6426,7600] do
+    unless errors.any (fun r => r.kind == "slotScene" && r.id == toString scene && r.status == "ERROR") do
+      throw (IO.userError s!"accepted invalid slot binding for {scene} without a corpus")
+
 def saveBindingsTests (book : Array Section) (table : Menus) (saveData : SaveData) (db : Corpus) : IO Unit := do
   let c ← IO.ofExcept (catalog program book table)
 

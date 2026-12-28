@@ -257,6 +257,7 @@ const preferencesSchema = z.strictObject({
 const slots = z.array(flag).min(1)
 const clear = { flag, unlock: z.literal(true).optional() }
 const saveSchema = z.strictObject({
+  slotScenes: z.array(z.strictObject({ scene: z.int().min(0).max(9999), sections: z.array(id).min(1) })).min(1),
   clears: z.array(
     z.discriminatedUnion('kind', [
       z.strictObject({

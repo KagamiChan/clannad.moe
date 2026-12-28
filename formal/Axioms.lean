@@ -171,6 +171,7 @@ run_cmd do
     ``Clannad.Verify.SaveMeta.absent_sound,
     ``Clannad.Verify.SaveMeta.generated_absent,
     ``Clannad.Verify.SaveMeta.wish_sound,
+    ``Clannad.Verify.SlotScenes.check_sound,
     ``Clannad.Verify.SaveMeta.repeat_sound,
     ``Clannad.Verify.SaveMeta.ending_sound,
     ``Clannad.Verify.SaveMeta.target_sound,

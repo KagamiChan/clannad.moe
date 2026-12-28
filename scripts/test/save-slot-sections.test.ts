@@ -96,21 +96,12 @@ test('shared scenes expose all candidates without an unambiguous title', () => {
     }
   }
   assert.equal(mapped, 192)
-  assert.deepEqual(
-    shared,
-    new Map([
-      [1005, ['kappei', 'public/apr-25']],
-      [4415, ['public/apr-15', 'public/apr-16']],
-      [4420, ['kotomi', 'public/apr-20']],
-      [5418, ['public/apr-18', 'public/apr-19']],
-      [5421, ['public/apr-21', 'public/apr-22']],
-      [6426, ['nagisa', 'public/apr-25', 'public/apr-26']],
-      [6444, ['nagisa', 'public/apr-26']],
-      [7100, ['after-story', 'public/apr-20', 'public/apr-21']],
-      [7500, ['misae', 'public/apr-20']],
-      [7600, ['kappei', 'public/apr-21', 'public/apr-22', 'public/apr-23', 'public/apr-24']],
-    ]),
-  )
+  assert.equal(shared.size, 10)
+  for (const { scene, sections } of guide.saves.slotScenes) {
+    const name = 'seen' + String(scene).padStart(4, '0')
+    assert.deepEqual(slotSections(name), sections)
+    for (const section of sections) assert.equal(slotSectionId(name, section), section)
+  }
 })
 
 test('slot dates disambiguate scene aliases in reports and folder imports', () => {

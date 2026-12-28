@@ -1,5 +1,6 @@
 import Clannad.GuideLoader
 import Clannad.PlannerTarget
+import Clannad.Verify.SlotScenes
 import Clannad.ComboCounter
 import Clannad.RapCounter
 import Clannad.AchievementRoute
@@ -1111,6 +1112,6 @@ def saveBindingsFindings (p : Program) (c : Catalog) (saveData : Guide.SaveData)
   let targetRows := verifySaveTargets p writes c saveData scan
   let eventRows := verifySaveEvents writes p c saveData db scan
   let clearRows := verifySaveClears writes p c saveData db scan
-  return errors ++ achRows ++ targetRows ++ eventRows ++ clearRows
+  return SlotScenes.findings p c saveData.bindings.slotScenes ++ errors ++ achRows ++ targetRows ++ eventRows ++ clearRows
 
 end Clannad.Verify
