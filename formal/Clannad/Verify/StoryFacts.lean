@@ -1,3 +1,4 @@
+import Clannad.SafeTagSemantics
 import Clannad.FormulaTruth
 import Clannad.Verify.EndingGuidance
 
@@ -241,7 +242,8 @@ def tags (ev : RouteGuidance.Evidence) : Check Unit := do
   let some (.orbs (some 11) none none) := low.conditionFormula | invalid "expected eleven held orbs"
   let some (.orbs none none (some 13)) := high.conditionFormula | invalid "expected thirteen held orbs"
   unless low.conditionMatch == some .inverted && high.conditionMatch != some .inverted &&
-      atOp ev.p ⟨6800,4326⟩ (.test (.bin .lt (.read balance) (.lit 11)) 4350) &&
+      atOp ev.p ⟨6800,4326⟩ (.test (SafeTag.orbTest 11 false) 4350) &&
+      atOp ev.p ⟨6801,2104⟩ (.test (SafeTag.orbTest 13 true) 2106) &&
       atOp ev.p guardPC guardOp && atOp ev.p redirect (.jump 7200 0) &&
       GlobalInvariants.checkEndings ev.p do invalid "incorrect held-orb gates"
 
@@ -289,6 +291,9 @@ def findings (ev : RouteGuidance.Evidence) (sectionId : Option String) (wanted :
     if key == "world" || key == "orbs" then audit := true
     if let .error (status,why) := verify ev then
       rows := rows.push (finding "routeGuidance" id status why none)
+  if ev.certify && sectionId.all (["nagisa","fuuko","yukine","kotomi"].contains ·) &&
+      wanted "story/qualifiers" && !SafeTag.histories ev.p ev.graph ev.c then
+    rows := rows.push (finding "routeGuidance" "story/qualifiers" "ERROR" "incorrect ending choice history" none)
   if ev.certify && audit && !check ev.p then
     rows := rows.push (finding "routeGuidance" "story" "ERROR" "invalid chapter order or Akio entrance" none)
   return rows

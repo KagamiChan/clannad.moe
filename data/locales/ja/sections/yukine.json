@@ -24,7 +24,7 @@
     "node.yukine_0610.text": "共通バッドエンド 2",
     "node.yukine_0610.safeTag": "分岐2・予鈴が鳴っても眠る有紀寧",
     "node.yukine_0620.text": "有紀寧グッドエンド",
-    "node.yukine_0620.safeTag": "予鈴が鳴っても眠る有紀寧・寝かせる",
+    "node.yukine_0620.safeTag": "{letSleep}",
     "node.yukine_0060.text": "硬貨を積む試練",
     "node.yukine_0070.text": "試してみる",
     "node.yukine_0080.text": "春原にやる",

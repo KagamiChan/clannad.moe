@@ -1,3 +1,4 @@
+import Checks.SafeTagSemantics
 import Checks.TrueEndStrategy
 import Checks.Basketball
 import Checks.Planner
@@ -203,6 +204,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
       match suite with
       | .criteria =>
         routePartitionTests
+        safeTagTests table
         indexedWorkerTests
         plannerObservationTests
         scopeSelectionTests

@@ -4,7 +4,7 @@
 
 Use these terms in `data/locales/{zh,en,ja}/`, `packages/web/messages/{zh-CN,en,ja}.json` and `packages/web/src/content/*.mdx`. Steam menus and verbatim Steam achievement titles and descriptions are exempt from the glossary rules. The columns give Simplified Chinese, English and Japanese in that order.
 
-Translate each short ending tag (`node.<id>.safeTag`) in `data/locales/{zh,en,ja}/sections/**/*.json`. The section's `endingMeta.safeTagId` points to that key. The build generates [ending notes](node-schema.md) from the verified planner summaries, localized card labels and `endingSummary.*` templates in `data/locales/{zh,en,ja}/core.json`. Edit the shared templates for wording changes. Section files reject `node.<id>.guideNote` entries.
+Translate short location captions (`node.<id>.safeTag`) in `data/locales/{zh,en,ja}/sections/**/*.json`. Preserve qualifier slots and translate their `safeTag.*` phrases in the core catalogs. The section's `endingMeta.safeTagId` points to that key. The build generates [ending notes](node-schema.md) from the verified planner summaries, localized card labels and `endingSummary.*` templates in `data/locales/{zh,en,ja}/core.json`. Edit the shared templates for wording changes. Section files reject `node.<id>.guideNote` entries.
 
 When quoting a Steam choice or its single-line prompt, preserve the exact wording in `data/locales/*/menus.json`. Reviewed outcome phrases in `formal/Clannad/Locale.lean` also take precedence over editorial conventions. Keep published titles in their official case, including the TV anime *CLANNAD ~After Story~*.
 

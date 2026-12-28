@@ -811,6 +811,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
         'Missing comment summary at ' + node.id,
       )
   }
+  const safeTags: Record<string, { slot: string; count?: number }> = {}
   const routeRules = new Map<string, Record<string, RouteGuidance>>()
   for (const lang of languages) {
     function loadChunk(name: string, sectionId?: string) {
@@ -850,7 +851,8 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     )
     for (const id of Object.keys(catalog.eventAliases)) check(owners.has(id), 'unknown alias owner ' + id)
     parity('eventAliases', catalog.eventAliases)
-    parity('core', loadChunk('core'))
+    const core = loadChunk('core')
+    parity('core', core)
     parity('manual', loadChunk('manual'))
     const menus = loadChunk('menus')
     parity('menus', menus)
@@ -859,6 +861,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     for (const [sectionId, section] of sections) {
       const name = 'sections/' + sectionId
       const values = loadChunk(name, sectionId)
+      const tags = new Set<string>()
       const owned = new Set<string>()
       for (const node of section.nodes) {
         const prefix = 'node.' + node.id + '.'
@@ -868,13 +871,32 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
             meta.safeTagId === prefix + 'safeTag' && isLabel(values[meta.safeTagId]),
             'invalid ' + lang + ' safeTagId at ' + node.id,
           )
-          owned.add(meta.safeTagId)
+          const key = meta.safeTagId
+          const template = values[key]
+          const token = /^\{([a-zA-Z]+)\}$/.exec(template)?.[1]
+          const slot = token ?? (node.kind === 'quit' && node.presentation ? 'presentation' : 'site')
+          const bound = counts.get(key)
+          const count = bound?.[slot]
+          if (bound) check(count !== undefined, 'Missing {' + Object.keys(bound)[0] + '} in ' + lang + ' ' + key)
+          check(!safeTags[key] || safeTags[key].slot === slot, 'Inconsistent safeTag slot at ' + key)
+          safeTags[key] = count === undefined ? { slot } : { slot, count }
+          if (token) {
+            const phrase = core['safeTag.' + slot]
+            check(isLabel(phrase), 'Missing safeTag slot at ' + key)
+            if (count !== undefined) check(phrase.includes('{count}'), 'Missing safeTag count at ' + key)
+            values[key] = count === undefined ? phrase : phrase.replace('{count}', String(count))
+          }
+          const label = values[key]
+          check(isLabel(label) && !/[{}]/.test(label), 'Invalid safeTag template at ' + key)
+          check(!tags.has(label), 'Duplicate safeTag in ' + lang + ' at ' + key)
+          tags.add(label)
+          owned.add(key)
         }
         if (node.choiceRef) {
           check(!Object.hasOwn(values, node.textId), 'duplicate choiceRef text at ' + node.id)
           continue
         }
-        for (const id of [node.textId, node.comment?.summaryId, meta?.safeTagId]) {
+        for (const id of [node.textId, node.comment?.summaryId]) {
           if (!id) continue
           for (const [key, value] of Object.entries(counts.get(id) ?? {})) {
             const slot = '{' + key + '}'
@@ -954,6 +976,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     prompts,
     chunkValues,
     buildNodeIndex,
+    safeTags,
     routeRules,
   }
 }
