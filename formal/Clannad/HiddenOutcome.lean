@@ -210,7 +210,7 @@ private theorem walk_sound {p r dst out n c ks x} {s u : State}
       obtain ⟨t,a,d,us,y,b,z,v,w⟩ := step
       exact go b t a z v w
 
-private def pick (p : Program) (src dst : Cursor) (arity i : Nat) (r : Store) (out : Patch) :=
+def pick (p : Program) (src dst : Cursor) (arity i : Nat) (r : Store) (out : Patch) :=
   match (p.fetch src).map Instr.op with
   | some (.menu k os) => k == f 1089 && os.size == arity && i < arity &&
     walk p r dst out 800 ⟨src.scene,src.pc+1⟩ [] {regs := [(f 1089,i)]}
@@ -219,7 +219,7 @@ private def pick (p : Program) (src dst : Cursor) (arity i : Nat) (r : Store) (o
 def Picked (p : Program) (s : State) (i : Nat) (dst : Cursor) (out : Patch) :=
   ∃ u, transition p s (.choose i) = some u ∧ Ends p s u dst out
 
-private theorem pick_sound {p src dst arity i r out} {s : State}
+theorem pick_sound {p src dst arity i r out} {s : State}
     (ok : pick p src dst arity i r out) (pos : s.cursor = some src)
     (known : Knows r s.regs) : Picked p s i dst out := by
   cases fetch : p.fetch src <;> simp [pick,fetch] at ok
@@ -493,17 +493,17 @@ def Day.atPc (d : Day) (pc : Nat) : Cursor := ⟨d.scene,pc⟩
 def positive := Expr.bin .gt (.read (g 0)) (.lit 0)
 private def subOne := Expr.bin .sub (.read (g 0)) (.lit 1)
 
-private def segment (p : Program) (a b : Cursor) (r : Store := []) (out : Patch := {}) :=
+def segment (p : Program) (a b : Cursor) (r : Store := []) (out : Patch := {}) :=
   walk p r b out 512 a [] {}
 
-private theorem segment_sound {p a b r out} {s : State} (ok : segment p a b r out)
+theorem segment_sound {p a b r out} {s : State} (ok : segment p a b r out)
     (pos : s.cursor = some a) (pre : Knows r s.regs) : Ends p s s b out :=
   walk_sound ok pos rfl pre ⟨rfl,rfl,fun _ => rfl⟩
 
-private def instr (p : Program) (a : Cursor) (op : Op) :=
+def instr (p : Program) (a : Cursor) (op : Op) :=
   (p.fetch a).map Instr.op == some op
 
-private theorem step {p a op} {s : State} (ok : instr p a op) (pos : s.cursor = some a) :
+theorem step {p a op} {s : State} (ok : instr p a op) (pos : s.cursor = some a) :
     transition p s .advance = execute p s a op .advance := by
   obtain ⟨i,h,rfl⟩ := Option.map_eq_some.mp (beq_iff_eq.mp ok)
   simp [transition,pos,h]

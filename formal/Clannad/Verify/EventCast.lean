@@ -1,3 +1,4 @@
+import Clannad.Basketball
 import Clannad.YukineCast
 import Clannad.CastDispatch
 import Clannad.Verify.GuidanceEvidence
@@ -212,6 +213,10 @@ private def shots (ev : Evidence) (table : Guide.Menus) : Check Unit := do
   let some shot := c.nodes[m.parentId]? | invalid "missing shot menu"
   let guardYes ← parent c shot
   let gate ← parent c guardYes
+  let guardNo ← sibling c guardYes
+  let goals := fun (n : Guide.Node) => c.goals[n.id]?.getD #[]
+  unless Basketball.stages (goals gate) (goals guardYes) (goals guardNo) do
+    invalid "winning and losing cards must partition the physical lineup tests"
   let some (.any terms) := gate.conditionFormula | invalid "missing roster"
   unless gate.conditionMatch == some (.stage guardYes.id) do invalid "the winning arm must open the shot menu"
   let search ← role ev "option" 6428 487
@@ -273,6 +278,7 @@ private def shots (ev : Evidence) (table : Guide.Menus) : Check Unit := do
 from the recorded decisions, then follow the automatic VM sequence. -/
 private def basketball (ev : Evidence) (table : Guide.Menus) : Check String := do
   let c := ev.c
+  unless Basketball.check ev.p do invalid "uncertified basketball recruitment or match interval"
   shots ev table
   let yoshino ← role ev "option" 6430 1124
   let invited ← parent c yoshino
@@ -323,7 +329,7 @@ private def basketball (ev : Evidence) (table : Guide.Menus) : Check String := d
     total := total + 1
   unless [yoshino,nagisa,akio].all (fun n => seen.contains n.id) do
     gap "need all three substitutes, including Yoshino overriding practice"
-  return s!"checked five partner menus, both outcomes after passing and {total} fallback decisions including practice"
+  return s!"certified recruitment, vacancy, substitute priority and five partner menus, both outcomes after passing and {total} fallback decisions including practice"
 
 /-- The saved April 22 conversation and recruiting Tomoyo are independent.
 Misae has a separate invitation through Mei, so only assert sufficiency there. -/

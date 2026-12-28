@@ -1,3 +1,4 @@
+import Checks.Basketball
 import Checks.Planner
 import Checks.Formula
 import Checks.SkipCauses
@@ -204,6 +205,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
         schoolGraduationTests
         kotomiScoreTests
         masterTests
+        basketballTests Generated.program
         gamebookTests
         trueEndTests
         slotSceneTests (← requireLoaded "catalog" c) saveData
