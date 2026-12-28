@@ -1208,12 +1208,24 @@ private def runAudits (jobs : Array (IO Unit)) : IO Unit := do
 the formula family or any replay witnesses supplying a rejection. -/
 private def schoolGuidanceTest (sections : Array Guide.Section) (c : Catalog)
     (table : Guide.Menus) (graph : Graph) : IO Unit := do
+  let expectError := fun (owner : String) (bad : Catalog) (menus : Guide.Menus) => do
+    let rows := routeGuidanceFindings program graph bad sections menus {} none (· == owner)
+    unless rows.any (fun r => r.id == owner && r.status == "ERROR") do
+      throw (IO.userError s!"accepted incorrect guidance for {owner}")
   let reject := fun (owner id : String) (f : Guide.ConditionFormula) => do
     let some n := c.nodes[id]? | throw (IO.userError s!"missing recap {id}")
-    let bad := {c with nodes := c.nodes.insert id {n with conditionFormula := some f}}
-    let rows := routeGuidanceFindings program graph bad sections table {} none (· == owner)
-    unless rows.any (fun r => r.id == owner && r.status == "ERROR") do
-      throw (IO.userError s!"accepted incorrect prerequisites for {owner}")
+    expectError owner {c with nodes := c.nodes.insert id {n with conditionFormula := some f}} table
+  let some links := table.optionLinks | throw (IO.userError "missing event links")
+  expectError "cast/spell" c {table with optionLinks := some {links with Spell := links.Storage}}
+  for (owner, r) in [("cast/spell", links.Spell), ("cast/storage", links.Storage)] do
+    let n := c.nodes[r.nodeId]!
+    expectError owner {c with nodes := c.nodes.insert n.id {n with eventMark := some "Basketball"}} table
+  let day := c.chapters["public/apr-24"]!
+  let moved := (c.chapters.erase day.sectionId).insert "public/apr-25" {day with sectionId := "public/apr-25"}
+  expectError "cast/spell" {c with chapters := moved} table
+  let some (.any #[.observed a, .observed b]) := c.nodes["after_story_1540"]?.bind (·.conditionFormula)
+    | throw (IO.userError "missing school encounter recap")
+  reject "cast/story" "after_story_1540" (.any #[.observed a, .observed {b with nodeId := "nagisa_1290"}])
   let some (.all #[help,.not (.picked lunch)]) := c.nodes["apr20_0020"]?.bind (·.conditionFormula)
     | throw (IO.userError "missing drama recap")
   reject "apr16_0410" "apr20_0020" (.all #[help,.not (.picked {lunch with nodeId := "apr18_0540"})])

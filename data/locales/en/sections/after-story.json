@@ -191,7 +191,6 @@
     "node.after_story_1813.text": "No",
     "node.after_story_1831.text": "Kouko’s Light Orb not yet collected",
     "node.after_story_1832.text": "Yes",
-    "node.after_story_1833.text": "No",
-    "node.after_story_1540.comment.summary": "See {0} on {1} for the full conditions for meeting Kouko at the bakery."
+    "node.after_story_1833.text": "No"
   }
 }

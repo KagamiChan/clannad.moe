@@ -22,6 +22,41 @@ function localize(sectionId: string, lang: (typeof searchLocales)[number]) {
   })
 }
 
+test('event summaries follow the graduation bypass and shared date and icon labels', () => {
+  const story = readGuideJson('sections/after-story.json') as NeutralSection
+  const role = story.nodes.find((n) => n.id === 'after_story_0670')!.comment!.optionGroups[0].eventRoles![0]
+  assert.ok(role.role === 'alternative')
+  role.bypass.nodeId = 'nagisa_1600'
+  const changed = loadGuide((file) => {
+    if (file === 'sections/after-story.json') return story
+    const raw = readGuideJson(file)
+    if (file.endsWith('/core.json')) {
+      const { values } = raw as { values: Record<string, string> }
+      values['event.Spell.label'] = '◆'
+      values['section.public/apr-24.title'] = '◇'
+    }
+    return raw
+  })
+  for (const lang of searchLocales) {
+    const rules = changed.routeRules.get(lang)!
+    const summary = rules.after_story_1540.summary!
+    assert.ok(
+      summary.some(
+        (s) =>
+          s.kind === 'ref' &&
+          s.ref.kind === 'node' &&
+          s.ref.nodeId === role.bypass.nodeId &&
+          s.text === changed.buildNodeIndex(lang)[role.bypass.nodeId].text,
+      ),
+    )
+    for (const id of ['apr23_0660', 'sunohara_0020', 'yukine_0050']) {
+      const text = selectSegmentText(rules[id].summary!)
+      assert.equal(text.includes('◆'), id !== 'sunohara_0020')
+      assert.equal(text.includes('◇'), id !== 'apr23_0660')
+    }
+  }
+})
+
 test('lunch and invitation summaries follow changes to the formula and skip entrance', () => {
   const day = readGuideJson('sections/public/apr-18.json') as NeutralSection
   const rule = day.nodes.find((n) => n.id === 'apr18_0770')!.conditionFormula

@@ -76,6 +76,7 @@ function guidanceContext(
     )
   function note(id: string, ...rows: Row[]) {
     for (const { kind } of rows) {
+      if (kind === 'summary') check(!get(id).comment?.selectRefs, 'Manual summary references at ' + id)
       if (kind === 'caution' || kind === 'summary' || kind === 'select')
         check(!get(id).comment?.[`${kind}Id`], 'Derived ' + kind + ' has a manual owner at ' + id)
     }

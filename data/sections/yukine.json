@@ -79,32 +79,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "summaryId": "node.yukine_0050.comment.summary",
-        "cautionId": "node.yukine_0050.comment.caution",
-        "eventNoteId": "node.yukine_0050.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": [],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "route",
-            "routeId": "public",
-            "effect": "enter"
-          }
-        ]
+        "optionGroups": []
       },
       "scriptPoints": [
         {

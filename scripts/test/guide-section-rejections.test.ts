@@ -43,7 +43,12 @@ test('checked section resolution rejects conflicting rule and ending declaration
     )
     rejectGuide(file, raw, pattern)
   }
-  for (const id of 'nagisa_0390 nagisa_0950 apr18_0770 sunohara_0180 sunohara_0210'.split(' ')) {
+  reject(
+    'after_story_1540',
+    { comment: { optionGroups: [], selectRefs: [{ kind: 'node', sectionId: 'nagisa', nodeId: 'nagisa_1600' }] } },
+    /Manual summary references/,
+  )
+  for (const id of 'nagisa_0290 nagisa_0390 nagisa_0950 apr18_0770 sunohara_0180 sunohara_0210'.split(' ')) {
     reject(
       id,
       { comment: { summaryId: 'node.' + id + '.comment.summary', optionGroups: [] } },

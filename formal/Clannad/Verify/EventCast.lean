@@ -32,6 +32,13 @@ private def spell (ev : Evidence) (links : Guide.OptionLinks) : Check String := 
   let c := ev.c
   let start ← resolve c links.Spell
   atSite ev start 5423 494
+  unless start.eventMark == some "Spell" && links.Spell.sectionId == "public/apr-23" &&
+      (c.chapters[links.Spell.sectionId]?.map (·.route)) == some "public" do
+    invalid "wrong spell icon, day or route"
+  let entry ← one (c.chapters.toArray.filter fun (_, ch) => ch.nodes.any fun n =>
+    n.jumps.any fun j => j.kind == .transition && j.target.sectionId == links.FakeGF.sectionId)
+    "candidate entry day"
+  unless entry.1 == "public/apr-24" do invalid "wrong candidate entry day"
   atSite ev (← resolve c links.FakeGF) 7400 13
   let attempt ← parent c start
   let refuse ← sibling c attempt
@@ -97,7 +104,9 @@ private def spell (ev : Evidence) (links : Guide.OptionLinks) : Check String := 
 /-- The storage nomination is a separate decision from the encounter it produces. -/
 private def storage (ev : Evidence) (links : Guide.OptionLinks) : Check String := do
   let c := ev.c
-  atSite ev (← resolve c links.Storage) 5424 215
+  let room ← resolve c links.Storage
+  atSite ev room 5424 215
+  unless room.eventMark == some "Spell" do invalid "wrong storage icon"
   let split ← role ev "condition" 5424 587
   atSite ev (← earlier c split) 5423 752
   let name ← parent c split
@@ -330,6 +339,18 @@ private def story (ev : Evidence) (links : Guide.OptionLinks) : Check String := 
   let alt ← one ((path.eventRoles.getD #[]).filter (·.event == "Graduation")) "Kouko alternative"
   let some r := alt.bypass | invalid "missing school encounter"
   atSite ev (← resolve ev.c r) 6444 773
+  unless alt.role == "alternative" && (ev.c.chapters[r.sectionId]?.map (·.route)) == some "nagisa" do
+    invalid "wrong school encounter route or role"
+  let recap ← one (ch.nodes.filter fun n => n.kind == "condition" &&
+    (n.scriptPoints.getD #[]).any fun p => p.predicate == some
+      {scene := "seen6800.ss", line := 18288, taken := true, conjunct := some 0, disjunct := some 1})
+    "graduation school encounter"
+  let some (.any #[.observed a, .observed b]) := ev.c.nodes[recap.id]?.bind (·.conditionFormula)
+    | invalid "missing school encounter alternatives"
+  let arms := #[(← resolve ev.c a).id, (← resolve ev.c b).id]
+  for (sc, ln, taken) in [(6429, 22, true), (6729, 26, false)] do
+    let gate ← role ev "condition" sc ln
+    unless arms.contains (← branch ev.c gate taken).id do invalid "wrong school encounter arm"
   let choices := path.choices.map (·.choiceRef.nodeId)
   let orb ← role ev "option" 7100 4934
   -- Only the story flag is tracked. Both values of the school flag are
