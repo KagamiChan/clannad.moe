@@ -5,6 +5,7 @@ namespace Clannad.ComboCounter
 
 def score : Slot := ⟨.f,1123⟩
 def best : Slot := ⟨.g,1010⟩
+def current : Slot := ⟨.g,23⟩
 def steam : Slot := ⟨.g,118⟩
 def record : Cursor := ⟨9071,99⟩
 def entry : Cursor := ⟨9071,84⟩
@@ -24,7 +25,7 @@ private theorem single (h : transition p s .advance = some t) : Auto p s t :=
   ⟨1,by simp [replay,h]⟩
 
 /-- The score helpers branch on animation coordinates. Check both paths,
-counting only unit increments and framing both persistent slots. -/
+counting only unit increments and framing all three persistent slots. -/
 private def walk (p : Program) (stop : Cursor) : Nat → Cursor → List Cursor → Int → Bool
   | 0, _, _, _ => false
   | fuel+1, atPc, stack, left =>
@@ -53,7 +54,7 @@ private def leg (p : Program) (c d : Cursor) (n : Int := 0) :=
 private def Effect (p : Program) (s : State) (d : Cursor) (n : Int) (base : List Cursor) :=
   ∃ t, Auto p s t ∧ t.cursor = some d ∧ t.stack = base ∧
     t.regs.read score = s.regs.read score + n ∧ t.regs.read best = s.regs.read best ∧
-    t.regs.read steam = s.regs.read steam
+    t.regs.read current = s.regs.read current ∧ t.regs.read steam = s.regs.read steam
 
 private theorem walk_sound {fuel : Nat} {stack base : List Cursor}
     (ok : walk p d fuel c stack n = true) (cur : s.cursor = some c)
@@ -64,43 +65,47 @@ private theorem walk_sound {fuel : Nat} {stack base : List Cursor}
     rw [walk] at ok
     split at ok
     · simp_all only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff]
-      exact ⟨s,⟨0,rfl⟩,cur,by simpa [ok.1] using stk,by simp [ok.2],rfl,rfl⟩
+      exact ⟨s,⟨0,rfl⟩,cur,by simpa [ok.1] using stk,by simp [ok.2],rfl,rfl,rfl⟩
     cases f : p.fetch c <;> simp only [f,Option.any_none,Option.any_some,Bool.and_eq_true] at ok
     · simp at ok
     rename_i i
     have pass := ok.2
     suffices ∃ t j ds w, transition p s .advance = some t ∧ t.cursor = some j ∧
         t.stack = ds ++ base ∧ t.regs.read score + w = s.regs.read score + n ∧
-        t.regs.read best = s.regs.read best ∧ t.regs.read steam = s.regs.read steam ∧
+        t.regs.read best = s.regs.read best ∧ t.regs.read current = s.regs.read current ∧ t.regs.read steam = s.regs.read steam ∧
         walk p d fuel j ds w = true by
-      obtain ⟨t,j,ds,w,step,pos,st,a,b,g,go⟩ := this
-      obtain ⟨v,r,endPos,rest,x,y,z⟩ := ih go pos st
-      exact ⟨v,(single step).trans r,endPos,rest,x.trans a,y.trans b,z.trans g⟩
+      obtain ⟨t,j,ds,w,step,pos,st,a,b,q,g,go⟩ := this
+      obtain ⟨v,r,endPos,rest,x,y,u,z⟩ := ih go pos st
+      exact ⟨v,(single step).trans r,endPos,rest,x.trans a,y.trans b,u.trans q,z.trans g⟩
     cases op : i.op <;> simp only [op,Bool.and_eq_true] at pass <;> try contradiction
     all_goals simp only [transition,cur,f,Option.bind_eq_bind,Option.some_bind,op,execute,
       Option.pure_def,Option.some.injEq]
-    all_goals try exact ⟨_,_,stack,n,rfl,rfl,stk,rfl,rfl,rfl,pass⟩
-    case call => exact ⟨_,_,_::stack,n,rfl,rfl,by simp [stk,next],rfl,rfl,rfl,pass⟩
+    all_goals try exact ⟨_,_,stack,n,rfl,rfl,stk,rfl,rfl,rfl,rfl,pass⟩
+    case call => exact ⟨_,_,_::stack,n,rfl,rfl,by simp [stk,next],rfl,rfl,rfl,rfl,pass⟩
     case ret =>
       cases stack with
       | nil => contradiction
       | cons r rs =>
         simp only [stk,List.cons_append,Option.pure_def,Option.some.injEq]
-        exact ⟨_,_,rs,n,rfl,rfl,rfl,rfl,rfl,rfl,pass⟩
+        exact ⟨_,_,rs,n,rfl,rfl,rfl,rfl,rfl,rfl,rfl,pass⟩
     case test =>
       split
-      · exact ⟨_,_,stack,n,rfl,rfl,stk,rfl,rfl,rfl,pass.1⟩
-      · exact ⟨_,_,stack,n,rfl,rfl,stk,rfl,rfl,rfl,pass.2⟩
+      · exact ⟨_,_,stack,n,rfl,rfl,stk,rfl,rfl,rfl,rfl,pass.1⟩
+      · exact ⟨_,_,stack,n,rfl,rfl,stk,rfl,rfl,rfl,rfl,pass.2⟩
     case set k e =>
       split at pass <;> simp at pass
       · rename_i eq
         rw [eq_of_beq eq, pass.1]
-        refine ⟨_,_,stack,n-1,rfl,rfl,stk,?_,?_,?_,pass.2⟩ <;>
-          simp [Store.read_write,Expr.eval,show best ≠ score by decide,show steam ≠ score by decide] <;> omega
+        refine ⟨_,_,stack,n-1,rfl,rfl,stk,?_,?_,?_,?_,pass.2⟩ <;>
+          simp [Store.read_write,Expr.eval,show best ≠ score by decide,show steam ≠ score by decide,show current ≠ score by decide] <;> omega
       · rename_i ne
         simp at ne
-        refine ⟨_,_,stack,n,rfl,rfl,stk,?_,?_,?_,pass.2⟩ <;>
-          simp [Store.read_write,Ne.symm ne,Ne.symm pass.1.1.1,Ne.symm pass.1.1.2]
+        have diff : current ≠ k := by
+          have allowed := pass.1.2
+          simp only [or_assoc] at allowed
+          rcases allowed with rfl|rfl|rfl|rfl|rfl <;> decide
+        refine ⟨_,_,stack,n,rfl,rfl,stk,?_,?_,?_,?_,pass.2⟩ <;>
+          simp [Store.read_write,diff,Ne.symm ne,Ne.symm pass.1.1.1,Ne.symm pass.1.1.2]
 
 private theorem leg_sound (ok : leg p c d n = true) (cur : s.cursor = some c) :
     Effect p s d n s.stack := walk_sound ok cur rfl
@@ -142,6 +147,7 @@ theorem threshold_sound (ok : counter p flag achievement minimum = true)
     (pos : s.cursor = some entry) :
     ∃ t, Auto p s t ∧ t.cursor = some record ∧ t.stack = s.stack ∧
       t.regs.read score = s.regs.read score ∧ t.regs.read best = s.regs.read best ∧
+      t.regs.read current = s.regs.read current ∧
       t.regs.read ⟨.g,achievement⟩ =
         (if minimum ≤ s.regs.read score ∧ s.regs.read steam = 0 then 1 else s.regs.read steam) := by
   simp only [counter,Bool.and_eq_true,beq_iff_eq,and_assoc] at ok
@@ -150,29 +156,30 @@ theorem threshold_sound (ok : counter p flag achievement minimum = true)
   simp [Expr.eval,truth] at h
   split at h
   · rename_i hit
-    obtain ⟨u,a,b,k,x,y,z⟩ := leg_sound (s := {s with cursor := some (helper 85)}) pre rfl
+    obtain ⟨u,a,b,k,x,y,q,z⟩ := leg_sound (s := {s with cursor := some (helper 85)}) pre rfl
     have g := branch fresh b
     simp [eqLit,Expr.eval,truth,z] at g
     split at g
     · rename_i zero
       have w := assign (s := {u with cursor := some (helper 87)}) write rfl
-      obtain ⟨t,r,e,l,i,j,m⟩ := leg_sound
+      obtain ⟨t,r,e,l,i,j,wc,m⟩ := leg_sound
         (s := {u with cursor := some (helper 88), regs := u.regs.write steam 1}) inc rfl
-      refine ⟨t,(((h.trans a).trans g).trans w).trans r,e,l.trans k,?_,?_,?_⟩ <;>
-        simp [i,j,m,Store.read_write,show best ≠ steam by decide,show score ≠ steam by decide,
+      refine ⟨t,(((h.trans a).trans g).trans w).trans r,e,l.trans k,?_,?_,?_,?_⟩ <;>
+        simp [i,j,wc,q,m,show current ≠ steam by decide,Store.read_write,show best ≠ steam by decide,show score ≠ steam by decide,
           x,y,hit,zero,show (⟨.g,steam.index⟩ : Slot) = steam by rfl]
     · rename_i nz
-      obtain ⟨t,r,e,l,i,j,m⟩ := leg_sound (s := {u with cursor := some (helper 89)}) old rfl
-      exact ⟨t,((h.trans a).trans g).trans r,e,l.trans k,by simpa [x] using i,j.trans y,
+      obtain ⟨t,r,e,l,i,j,wc,m⟩ := leg_sound (s := {u with cursor := some (helper 89)}) old rfl
+      exact ⟨t,((h.trans a).trans g).trans r,e,l.trans k,by simpa [x] using i,j.trans y,wc.trans q,
         by simpa [nz] using m.trans z⟩
   · rename_i low
-    obtain ⟨t,r,e,l,i,j,m⟩ := leg_sound (s := {s with cursor := some (helper 92)}) miss rfl
-    exact ⟨t,h.trans r,e,l,by simpa using i,j,by simpa [low] using m⟩
+    obtain ⟨t,r,e,l,i,j,wc,m⟩ := leg_sound (s := {s with cursor := some (helper 92)}) miss rfl
+    exact ⟨t,h.trans r,e,l,by simpa using i,j,wc,by simpa [low] using m⟩
 
 theorem record_sound (ok : counter p flag achievement minimum = true)
     (pos : s.cursor = some record) :
     ∃ t, Auto p s t ∧ t.cursor = some ⟨9071,101⟩ ∧ t.stack = s.stack ∧
       t.regs.read ⟨.g,flag⟩ = max (s.regs.read best) (s.regs.read score) ∧
+      t.regs.read current = s.regs.read current ∧
       t.regs.read steam = s.regs.read steam ∧ t.regs.read score = s.regs.read score := by
   simp only [counter,Bool.and_eq_true,beq_iff_eq,and_assoc] at ok
   obtain ⟨_,_,_,_,_,_,_,_,_,rfl,test,write⟩ := ok
@@ -181,11 +188,11 @@ theorem record_sound (ok : counter p flag achievement minimum = true)
   split at h
   · rename_i lt
     have w := assign (s := {s with cursor := some (helper 100)}) write rfl
-    refine ⟨_,h.trans w,rfl,rfl,?_,?_,?_⟩ <;>
+    refine ⟨_,h.trans w,rfl,rfl,?_,?_,?_,?_⟩ <;>
       simp [Store.read_write,Expr.eval,Int.max_eq_right (Int.le_of_lt lt),
-        show steam ≠ best by decide,show score ≠ best by decide,show (⟨.g,best.index⟩ : Slot) = best by rfl]
+        show current ≠ best by decide,show steam ≠ best by decide,show score ≠ best by decide,show (⟨.g,best.index⟩ : Slot) = best by rfl]
   · rename_i ge
-    exact ⟨_,h,rfl,rfl,(Int.max_eq_left (show s.regs.read score ≤ s.regs.read best by omega)).symm,rfl,rfl⟩
+    exact ⟨_,h,rfl,rfl,(Int.max_eq_left (show s.regs.read score ≤ s.regs.read best by omega)).symm,rfl,rfl,rfl⟩
 
 
 abbrev Gate := Cursor × Expr × Cursor
@@ -221,27 +228,29 @@ inductive Through (p : Program) (bonus : Int) : State → List Gate → List Int
 private theorem chain_sound {bonus : Int} {gs : List Gate}
     (ok : chain p bonus d c gs = true) (pos : s.cursor = some c) :
     ∃ t ds, Through p bonus s gs ds t ∧ Auto p s t ∧ t.cursor = some d ∧
-      t.stack = s.stack ∧ t.regs.read score = s.regs.read score + ds.sum := by
+      t.stack = s.stack ∧ t.regs.read current = s.regs.read current ∧
+      t.regs.read score = s.regs.read score + ds.sum := by
   induction gs generalizing s c with
   | nil =>
-    obtain ⟨t,r,h,k,x,_⟩ := leg_sound (n := 0) (d := d) ok pos
-    exact ⟨t,[],.endPath r (by simpa using x),r,h,k,by simpa using x⟩
+    obtain ⟨t,r,h,k,x,_,bit,_⟩ := leg_sound (n := 0) (d := d) ok pos
+    exact ⟨t,[],.endPath r (by simpa using x),r,h,k,bit,by simpa using x⟩
   | cons g gs ih =>
     obtain ⟨a,e,b⟩ := g
     simp only [chain,Bool.and_eq_true,beq_iff_eq] at ok
     obtain ⟨⟨⟨⟨rfl,test⟩,sc⟩,add⟩,rest⟩ := ok
     have h := branch test pos
     have step : ∃ u, Auto p s u ∧ u.cursor = some b ∧ u.stack = s.stack ∧
+        u.regs.read current = s.regs.read current ∧
         u.regs.read score = s.regs.read score + (if e.eval s.regs != 0 then bonus else 0) := by
       split at h
       · rename_i yes
-        obtain ⟨u,r,q,k,x,_⟩ := leg_sound (s := {s with cursor := some (next c)}) add rfl
-        exact ⟨u,h.trans r,q,k,by simpa [yes] using x⟩
+        obtain ⟨u,r,q,k,x,_,bit,_⟩ := leg_sound (s := {s with cursor := some (next c)}) add rfl
+        exact ⟨u,h.trans r,q,k,bit,by simpa [yes] using x⟩
       · rename_i no
-        exact ⟨_,h,by simp [← sc],rfl,by simp [no]⟩
-    obtain ⟨u,r,q,k,x⟩ := step
-    obtain ⟨t,ds,tr,run,l,m,y⟩ := ih rest q
-    exact ⟨t,_,.gateStep pos test r q x tr,r.trans run,l,m.trans k,
+        exact ⟨_,h,by simp [← sc],rfl,rfl,by simp [no]⟩
+    obtain ⟨u,r,q,k,bit,x⟩ := step
+    obtain ⟨t,ds,tr,run,l,m,tailBit,y⟩ := ih rest q
+    exact ⟨t,_,.gateStep pos test r q x tr,r.trans run,l,m.trans k,tailBit.trans bit,
       by simp [y,x,Int.add_assoc]⟩
 
 
@@ -261,7 +270,8 @@ private theorem dispatch_sound {menu decline : Cursor} (ok : dispatch p menu dec
     (pos : s.cursor = some menu) (take : Bool) :
     ∃ v u, transition p s (.choose (if take then 0 else 1)) = some v ∧ Auto p v u ∧
       u.cursor = some (if take then next (next menu) else next decline) ∧
-      u.stack = s.stack ∧ u.regs.read score = s.regs.read score := by
+      u.stack = s.stack ∧ u.regs.read current = s.regs.read current ∧
+      u.regs.read score = s.regs.read score := by
   cases f : p.fetch menu <;> cases g : p.fetch decline <;> simp [dispatch,choice,f,g] at ok
   rename_i i j
   obtain ⟨⟨⟨m,sc⟩,test⟩,l⟩ := ok
@@ -280,9 +290,11 @@ private theorem dispatch_sound {menu decline : Cursor} (ok : dispatch p menu dec
     have r := branch (s := {v with cursor := some decline}) (j := pc)
       (e := eqLit answer 1) (c := decline) (p := p) (by simp [has,g,b]) rfl
     simp [eqLit,v,Expr.eval,Store.read_write,truth] at r
-    exact ⟨v,_,choose,q.trans r,rfl,rfl,by simp [Store.read_write,show score ≠ answer by decide]⟩
+    exact ⟨v,_,choose,q.trans r,rfl,rfl,by simp [Store.read_write,show current ≠ answer by decide],
+      by simp [Store.read_write,show score ≠ answer by decide]⟩
   · simp [eqLit,v,Expr.eval,Store.read_write,truth] at h
-    exact ⟨v,_,choose,h,rfl,rfl,by simp [Store.read_write,show score ≠ answer by decide]⟩
+    exact ⟨v,_,choose,h,rfl,rfl,by simp [Store.read_write,show current ≠ answer by decide],
+      by simp [Store.read_write,show score ≠ answer by decide]⟩
 
 
 
@@ -318,6 +330,7 @@ theorem pair_sound {m : Cursor} {pick other : Nat} {bonus : Int} {gs : List Gate
     ∃ v u w t ds, transition p s (.choose (if take then pick else other)) = some v ∧
       Auto p v u ∧ u.regs.read score = s.regs.read score + (if take then bonus else 0) ∧
       Through p bonus u (if take then gs else []) ds w ∧ Auto p w t ∧
+      Auto p v w ∧ w.cursor = some (callSite m take) ∧ w.regs.read current = s.regs.read current ∧
       Auto p v t ∧ t.cursor = some record ∧ t.stack = next (callSite m take) :: s.stack ∧
       t.regs.read score = s.regs.read score + (if take then bonus else 0) + ds.sum := by
   simp only [pair,Bool.and_eq_true,beq_iff_eq,and_assoc] at ok
@@ -325,15 +338,16 @@ theorem pair_sound {m : Cursor} {pick other : Nat} {bonus : Int} {gs : List Gate
   have path := List.all_eq_true.mp paths take (by cases take <;> simp)
   simp only [Bool.and_eq_true,has,beq_iff_eq] at path
   obtain ⟨⟨pre,bonusPath⟩,call⟩ := path
-  obtain ⟨v,a,choose,r,q,k,x⟩ := dispatch_sound dispatchOk pos take
-  obtain ⟨u,b,h,l,y,_⟩ := leg_sound pre q
-  obtain ⟨w,ds,tr,run,endPos,st,z⟩ := chain_sound bonusPath h
+  obtain ⟨v,a,choose,r,q,k,bit,x⟩ := dispatch_sound dispatchOk pos take
+  obtain ⟨u,b,h,l,y,_,bit2,_⟩ := leg_sound pre q
+  obtain ⟨w,ds,tr,run,endPos,st,bit3,z⟩ := chain_sound bonusPath h
   obtain ⟨i,f,op⟩ := Option.map_eq_some.mp call
   let start := {w with cursor := some entry, stack := next (callSite m take) :: w.stack}
   have push : Auto p w start := single (by simp [transition,endPos,f,op,execute,start,next,entry])
   obtain ⟨t,last,atRecord,stack,same,_⟩ := threshold_sound (s := start) checked rfl
   have tailRun := push.trans last
   exact ⟨v,u,w,t,ds,choose,r.trans b,by rw [y,x],tr,tailRun,
+    (r.trans b).trans run,endPos,bit3.trans (bit2.trans bit),
     ((r.trans b).trans run).trans tailRun,atRecord,by simp [stack,start,st,l,k],
     by simp [same,start,z,y,x]⟩
 
@@ -348,8 +362,8 @@ theorem siblings_sound {m : Cursor} {pick other : Nat} {bonus : Int} {gs : List 
       hit.cursor = some record ∧ base.cursor = some record ∧
       base.regs.read score = s.regs.read score ∧
       hit.regs.read score - base.regs.read score = bonus + ds.sum := by
-  obtain ⟨a,u,w,hit,ds,pickOk,start,_,path,finish,_,h,_,x⟩ := pair_sound ok checked pos true
-  obtain ⟨b,_,_,base,_,otherOk,_,_,empty,_,run,q,_,y⟩ := pair_sound ok checked pos false
+  obtain ⟨a,u,w,hit,ds,pickOk,start,_,path,finish,_,_,_,_,h,_,x⟩ := pair_sound ok checked pos true
+  obtain ⟨b,_,_,base,_,otherOk,_,_,empty,_,_,_,_,run,q,_,y⟩ := pair_sound ok checked pos false
   cases empty
   exact ⟨a,b,hit,base,u,w,ds,pickOk,otherOk,start,path,finish,run,h,q,
     by simpa using y,by simp at x y; omega⟩

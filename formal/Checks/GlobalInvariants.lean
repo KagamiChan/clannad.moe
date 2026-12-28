@@ -1,4 +1,5 @@
 import Clannad.Endings
+import Clannad.ComboRecords
 import Clannad.GlobalInvariants
 import Clannad.EntryBound
 
@@ -32,6 +33,18 @@ def run : IO Unit := do
   expect (checkAchievements base) "checkAchievements should accept Generated.program"
   expect (checkLightOrbs base) "checkLightOrbs should accept Generated.program"
   expect (checkEndings base) "checkEndings should accept Generated.program"
+
+  expect (ComboRecords.check base) "64HIT record policy rejected the generated program"
+  for op in [Op.set ⟨.g,1010⟩ (.lit 0), .set ⟨.g,118⟩ (.lit 1), .dialog ⟨.g,23⟩,
+      .jump 9071 100, .call 9071 84, .jump 2511 436] do
+    let extra := withExtraScene base (syntheticScene 99001 #[op,.returnmenu])
+    expect (!ComboRecords.check extra) s!"unchecked 64HIT writer or bypass {repr op}"
+  for (id,pc,op) in [(9071,84,Op.go 92), (9071,88,.nar none), (9071,99,.go 100),
+      (2511,253,.nar none), (2511,434,.call 9071 83), (2511,436,.set ⟨.g,23⟩ (.lit 0)),
+      (417,237,.test (.read ⟨.g,45⟩) 257)] do
+    let some sc := base.sceneList.find? (·.id == id) | throw (IO.userError s!"missing scene {id}")
+    let changed := {sc with stream := Code.flat (sc.code.set! pc ⟨sc.code[pc]!.line,op⟩)}
+    expect (!ComboRecords.check (replaceScene base id changed)) s!"accepted 64HIT mutation at {id}:{pc}"
 
   -- A call must not mint a second credit while the caller retains its own.
   let doubleCredit := replaceScene base 9999 (syntheticScene 9999 #[.call 6514 0])

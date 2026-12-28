@@ -3,7 +3,7 @@ import Clannad.PlannerDispatch
 import Clannad.ChoiceHistory
 import Clannad.SaveMeta
 import Clannad.MenuAvailability
-import Clannad.ComboCounter
+import Clannad.ComboRecords
 import Clannad.RouteExclusion
 import Clannad.AchievementRoute
 import Clannad.BigStep
@@ -227,6 +227,13 @@ run_cmd do
     ``Clannad.Verify.FormulaArchive.check_sound,
     ``Clannad.Verify.FormulaTruth.certify_sound,
     ``Clannad.Verify.FormulaArms.check_sound,
+    ``Clannad.ComboRecords.generated_check,
+    ``Clannad.ComboRecords.best_monotone,
+    ``Clannad.ComboRecords.title_records,
+    ``Clannad.ComboRecords.reset_menu,
+    ``Clannad.ComboRecords.reset_attempt,
+    ``Clannad.ComboRecords.replay_guard,
+    ``Clannad.ComboRecords.separation,
     ``Clannad.ComboCounter.threshold_sound,
     ``Clannad.ComboCounter.record_sound,
     ``Clannad.ComboCounter.pair_sound,
