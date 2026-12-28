@@ -103,6 +103,10 @@ test('check.yml wires scope gate, non-web-checks, build-once dist artifact, brow
   const uploadPath = String(uploadDistStep.with?.path ?? '')
   assert.ok(uploadPath.includes('packages/web/dist'), 'web-dist must include packages/web/dist')
   assert.ok(uploadPath.includes('packages/web/.wrangler/deploy'), 'web-dist must include packages/web/.wrangler/deploy')
+  assert.ok(
+    uploadPath.includes('packages/web/src/generated/progress-bindings.json'),
+    'web-dist must include progress bindings for E2E discovery',
+  )
   assert.equal(uploadDistStep.with?.['include-hidden-files'], true)
   assert.equal(uploadDistStep.with?.['retention-days'], 1)
 

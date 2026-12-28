@@ -22,7 +22,7 @@ import {
   type SaveFactKey,
 } from '@clannad/core/save'
 import type { LoadedSaveReport, SaveImportError, SaveReview } from './save-actions'
-import { achievementKey, STEAM_ACHIEVEMENTS, steamAchievementTitle } from './steam-achievements'
+import { achievementKey, projectSaveReview, STEAM_ACHIEVEMENTS, steamAchievementTitle } from './steam-achievements'
 
 import saveIndex from './generated/save-index.json'
 
@@ -394,7 +394,8 @@ function SaveChanges({
   const { changes, report } = review
   const [accepted, setAccepted] = useState<ReadonlySet<string>>()
   const trigger = useRef<HTMLButtonElement>(null)
-  const count = changes.filter((change) => !change.conflict || accepted?.has(change.key)).length
+  const projection = accepted && projectSaveReview(model.progress, review.school, report.import, changes, accepted)
+  const count = changes.length - (projection?.kept.length ?? 0)
   const answer = (id: string | null | undefined) =>
     id === undefined
       ? m.ui_save_unmarked({}, locale)
@@ -440,6 +441,7 @@ function SaveChanges({
             {rows.map((change) => {
               const title = changeLabel(change, lang)
               const keep = change.conflict && !accepted.has(change.key)
+              const inferred = projection?.inferred.has(change.key)
               return (
                 <li key={change.key} data-save-change={change.key} className="space-y-1 py-2 wrap-anywhere">
                   <div className="flex flex-wrap items-baseline justify-between gap-1">
@@ -456,7 +458,12 @@ function SaveChanges({
                         ? change.before + ' → ' + change.after
                         : change.kind === 'clear' && change.before === change.after
                           ? m.ui_save_changed_answers({}, locale)
-                          : (change.after ? m.ui_save_add : keep ? m.ui_save_local_only : m.ui_save_remove)({}, locale)}
+                          : inferred
+                            ? m.ui_save_inferred({}, locale)
+                            : (change.after ? m.ui_save_add : keep ? m.ui_save_local_only : m.ui_save_remove)(
+                                {},
+                                locale,
+                              )}
                     </span>
                   </div>
                   {change.kind === 'clear' && change.endings.length > 0 && (
@@ -534,7 +541,7 @@ function SaveChanges({
 function SaveSyncResult({ model, saveReport }: ReportProps) {
   const { lang, browse, domain } = model
   const locale = { locale: lang }
-  const { sync } = saveReport
+  const { sync, applied = saveReport.import } = saveReport
   return (
     <>
       {isFreshSave(saveReport) ? (
@@ -562,13 +569,13 @@ function SaveSyncResult({ model, saveReport }: ReportProps) {
             </Alert>
           )}
           <div className="flex flex-wrap gap-1.5">
-            {sync?.schoolClearsCount === undefined && saveReport.import.orbs !== undefined && (
+            {sync?.schoolClearsCount === undefined && applied.orbs !== undefined && (
               <Badge icon="leading" variant="leaf" className="rounded-md py-1 text-left whitespace-normal">
                 <CheckCircle2 size={12} strokeWidth={2.2} aria-hidden="true" />
-                <span>{m.ui_save_import_applied_orbs({ count: saveReport.import.orbs }, locale)}</span>
+                <span>{m.ui_save_import_applied_orbs({ count: applied.orbs }, locale)}</span>
               </Badge>
             )}
-            {saveReport.import.events.map((event) => (
+            {applied.events.map((event) => (
               <Badge icon="leading" variant="leaf" key={event} className="rounded-md py-1 text-left whitespace-normal">
                 <CheckCircle2 size={12} strokeWidth={2.2} aria-hidden="true" />
                 <span>
@@ -605,7 +612,7 @@ function SaveSyncResult({ model, saveReport }: ReportProps) {
           </div>
         </div>
       )}
-      {saveReport.import.schoolHistory && (
+      {applied.schoolHistory && (
         <Alert variant="success" data-save-school className="mt-2">
           {m.ui_save_school({}, locale)}
         </Alert>

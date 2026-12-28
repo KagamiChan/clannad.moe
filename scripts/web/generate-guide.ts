@@ -5,7 +5,7 @@ import { Worker, parentPort } from 'node:worker_threads'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { languages, loadGuide } from '../planner/guide-loader.ts'
-import { deriveClearEndings, generatePlanner } from '../planner/generate-planner.ts'
+import { deriveClearEndings, deriveProgressBindings, generatePlanner } from '../planner/generate-planner.ts'
 import { generateSearchIndexes } from './generate-search.ts'
 import { localizedNodeIndexes } from '../planner/guide-index.ts'
 import { checkSkipCauses } from './validate-skip-causes.ts'
@@ -56,7 +56,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   const { planner, paths } = compile(guide)
   emit('planner-data', planner)
   const endings = deriveClearEndings(planner.endingSummaries, guide.saves)
-  emit('ending-flags', Object.fromEntries([...endings].flatMap(([flag, ids]) => ids.map((id) => [id, flag]))))
+  emit('progress-bindings', deriveProgressBindings(planner, guide))
   emit('skip-paths', paths)
   const scopeFormulas = Object.fromEntries(buildScopeFormulaIndex(sections.values()))
   emit('menus', { ...menuTable, exits: guide.exits, scopeFormulas })

@@ -61,9 +61,9 @@ The planner maps the AFTER STORY unlock flags from the title promotion at
 It also reads `G[43]` for the repeat True Ending branch at `seen6803.ss:46`.
 These are separate from visited cards and the current orb total. The target
 panel shows the recorded awards and the remaining unlock requirements.
-Siglus saves also sync six dedicated Steam achievement keys independently
+Siglus saves also sync seven dedicated Steam achievement keys independently
 of flowchart visits. Achievements outside the mapped clears, events, targets
-and six keys remain untouched. Gallery, music and voice unlock tables and
+and seven keys remain untouched. Gallery, music and voice unlock tables and
 the saved scene do not change planner progress.
 
 Fuko’s True Ending and both Good Endings share the route clear at
@@ -77,6 +77,12 @@ removes `clear:2` only when no other Fuko ending marks remain and `clear:2` was
 derived from them. Importing `G[2] === 1` preserves existing ending marks
 without adding any. The flag alone cannot identify which ending was reached. If
 the save omits `G[2]`, both the route clear and the ending marks stay unchanged.
+
+The two wish variants share one spend. Marking the first variant deducts
+one held Light Orb when available. Undoing the last variant reverses only
+a local spend and its deduction. Importing `G[32] = 1` confirms the spend
+without identifying either variant. A verified balance supersedes the local
+deduction independently of which marks are retained.
 
 ### Additional Siglus ending and event targets
 
@@ -101,6 +107,8 @@ unlock `ACH_GAMEBOOK`. In the game, forced Escape triggers the achievement.
 Reaching The End does not. Visiting `apr22_0870` alone likewise does not
 unlock `ACH_JET_SAITOU`, which requires earlier choices.
 
+The replay gate at `G[43]` opens before the script awards `G[116]`. It does
+not unlock the achievement. A manual achievement mark is separate from replay eligibility.
 The reader never checks these flags on RealLive saves,
 where `G[100..127]` stores CG and Dangopedia bitmasks.
 
@@ -110,6 +118,7 @@ where `G[100..127]` stores CG and Dangopedia bitmasks.
 | `G[102]` | `ach:ACH_SCENARIO_CLEAR` | `_CL_forCLANNAD.inc:1214` |
 | `G[114]` | `ach:ACH_FIRST_LIGHT` | `seen9079.ss:348` |
 | `G[115]` | `ach:ACH_ALL_LIGHTS` | `seen9079.ss:352` |
+| `G[116]` | `ach:ACH_TRUE_END` | `seen6803.ss:651` |
 | `G[120]` | `ach:ACH_GAMEBOOK` | `seen0555.ss:258` |
 | `G[121]` | `ach:ACH_JET_SAITOU` | `seen0422.ss:1010` |
 
@@ -267,6 +276,11 @@ A conflicting mark is described as local and kept by default. Uncheck **Keep
 local record** to accept the save's value. The button counts the changes
 that will be applied. It stays disabled if every difference is retained.
 
+The review recomputes achievement status after each selection. Removing a
+separate achievement mark can leave the achievement unlocked through other
+progress, such as a retained first award. The blank-save notice describes
+the file before merging any local records.
+
 Count a shared Fuko clear with any affected endings as one decision. Keep
 the derived clear marker with those endings. Nagisa’s clear and all affected
 School Life answers also form one decision. A lower held count and the Fuko
@@ -281,7 +295,7 @@ applying. Unrelated edits survive the sync.
   dependent outcomes or achievements. Unknown or nonbinary event states leave
   the corresponding marks unchanged.
 - Siglus can replace four additional ending and event marks together with
-  their visited ticks. It also syncs six independent Steam achievement keys.
+  their visited ticks. It also syncs seven independent Steam achievement keys.
 - RealLive can replace the Ushio and Amateur Baseball marks and can add Ryou.
   It leaves every `ach:*` mark untouched.
 - Both engines remove all three Fuko ending marks when you accept `G[2] === 0` and
@@ -336,7 +350,7 @@ three ending marks, Tomoyo’s 64-hit combo and Sanae’s Light Orb. It also
 imports a synthetic Siglus folder, follows the April 15 link for `seen3415`,
 verifies all four slots (`0000.sav` through `0003.sav`) and four ending and event
 marks, and plans Sanae’s Light Orb using the imported choices.
-Separate imports check that Siglus syncs all six Steam achievement keys and
+Separate imports check that Siglus syncs all seven Steam achievement keys and
 RealLive preserves them.
 It rejects a wrong extension before `File.arrayBuffer`, rejects an
 invalid `.sav`, imports a lower verified count, verifies both orb thresholds and

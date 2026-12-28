@@ -212,6 +212,8 @@
   "ui_plan_filter_bad": "バッド",
   "ui_plan_incomplete": "未達成",
   "ui_plan_mismatch": "全14か所で光の玉を入手済みですが、所持数が13個に達していません。",
+  "ui_save_inferred": "個別の記録を削除します。他の進行状況から、この実績は引き続き解除済みと表示されます。",
+  "ui_plan_reconcile": "光の玉の所持数を確認するか、セーブを読み直す",
   "ui_plan_no_orb": "残りの光の玉を集める前に、所持数とこれまでの選択を確認してください。",
   "ui_plan_need_orbs_max": "光の玉が{count}個以下必要（現在{held}個）",
   "ui_plan_unlock_title": "先に AFTER STORY を解放してください（学園編クリア {done}/12）",

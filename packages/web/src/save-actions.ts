@@ -1,9 +1,7 @@
+import { projectSaveReview } from './steam-achievements'
 import { atom } from 'jotai'
 import { MultipleSaveEditionsError, readSaves, type SaveSource } from './save-files'
 import {
-  applySaveImport,
-  applySchoolHistoryImport,
-  reviewedSaveImport,
   saveChanges,
   summarizeSaveSync,
   type SaveChange,
@@ -25,6 +23,7 @@ export type LoadedSaveReport = SaveReport & {
   folder: Awaited<ReturnType<typeof readSaves>>['folder']
   sync?: SaveSyncSummary
   kept?: SaveChange[]
+  applied?: SaveReport['import']
 }
 
 const saveRequestSeqAtom = atom(0)
@@ -63,12 +62,17 @@ export const importSaveAtom = atom(null, async (get, set, source: SaveSource) =>
   }
 })
 
-export type SaveReview = { report: LoadedSaveReport; changes: SaveChange[] }
+export type SaveReview = {
+  report: LoadedSaveReport
+  school?: SaveReport['import']['schoolHistory']
+  changes: SaveChange[]
+}
 
 export const saveReviewAtom = atom((get): SaveReview | null => {
   const report = get(saveReportAtom)
   if (!report || report.import.inspectOnly || report.sync) return null
-  return { report, changes: saveChanges(get(progressAtom), get(plannerHistoryAtom).school, report.import) }
+  const school = get(plannerHistoryAtom).school
+  return { report, school, changes: saveChanges(get(progressAtom), school, report.import) }
 })
 
 export const applyReviewedSaveAtom = atom(null, (get, set, review: SaveReview, accepted: ReadonlySet<string>) => {
@@ -82,11 +86,8 @@ export const applyReviewedSaveAtom = atom(null, (get, set, review: SaveReview, a
     set(saveErrorAtom, 'changed')
     return
   }
-  const kept = changes.filter((change) => change.conflict && !accepted.has(change.key))
+  const { kept, next, school, selected } = projectSaveReview(current, history.school, report.import, changes, accepted)
   if (kept.length === changes.length) return
-  const selected = reviewedSaveImport(report.import, new Set(kept.map((change) => change.key)))
-  const next = applySaveImport(current, selected)
-  const school = applySchoolHistoryImport(history.school, selected)
   const sync = summarizeSaveSync(current, next, report.import, history.school, school)
   set(saveErrorAtom, null)
   set(plannerReplayAtom, '')
@@ -106,5 +107,5 @@ export const applyReviewedSaveAtom = atom(null, (get, set, review: SaveReview, a
       schoolClears: sync.schoolClearsCount,
     })
   }
-  set(saveReportAtom, { ...report, import: selected, sync, kept })
+  set(saveReportAtom, { ...report, sync, kept, applied: selected })
 })

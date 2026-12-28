@@ -212,6 +212,8 @@
   "ui_plan_filter_bad": "Bad Ending",
   "ui_plan_incomplete": "未完成",
   "ui_plan_mismatch": "已获得全部 14 处光玉，当前持有数不足 13 颗。",
+  "ui_save_inferred": "将移除单独记录。根据其他进度，此成就仍显示为已解锁。",
+  "ui_plan_reconcile": "核对光玉数量或重新导入存档",
   "ui_plan_no_orb": "请核对持有数和之前的选择，再收集剩余光玉。",
   "ui_plan_need_orbs_max": "当前持有光玉需不超过 {count} 颗（现有 {held} 颗）",
   "ui_plan_unlock_title": "需先解锁 AFTER STORY（学园篇通关 {done}/12）",

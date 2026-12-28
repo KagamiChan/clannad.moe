@@ -40,7 +40,11 @@ test('Steam progress and localized titles agree with the graph without loading i
         const source = data.clears[Number(key.slice(6))]
         assert.equal(source.split('_')[0], t.id.split('_')[0])
         assert.ok(isAchievementUnlocked(a, [key]))
-      } else assert.equal(key, t.kind === 'achievement' ? achievementKey(a.id) : (t.eventKey ?? t.id))
+      } else
+        assert.equal(
+          key,
+          t.kind === 'achievement' || t.id === 'after_story_1740' ? achievementKey(a.id) : (t.eventKey ?? t.id),
+        )
       all.push(key)
     } else all.push(achievementKey(a.id))
   }

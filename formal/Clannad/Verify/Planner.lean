@@ -1709,7 +1709,13 @@ private def evalEndingSummaries (db : Corpus) (ps : Picks) (book : Array Guide.S
         errs := errs.push s!"missing ending clear award for flag {flag}"
     -- Use the independently checked path cut, not the exported firstClearOnly bit.
     -- Explicit clears take precedence. Shared clears cannot identify one ending.
-    if expKind != "wish" then
+    if expKind == "wish" then
+      if g.completionKeys.bind (·.find? s.id) != some #[s.id] then
+        errs := errs.push s!"incorrect wish occurrence key for {s.id}"
+      unless s.awards.any (fun a => a.cardId == s.id && a.spend == some true &&
+          a.flag == g.spend.flag && a.orbs == -1) do
+        errs := errs.push s!"missing wish spend award on {s.id}"
+    else
       let mut key := s.id
       if let some flag := endings[s.id]? then
         if endingsByFlag[flag]? == some #[s.id] then key := s!"clear:{flag}"
@@ -1720,9 +1726,6 @@ private def evalEndingSummaries (db : Corpus) (ps : Picks) (book : Array Guide.S
         | _ => errs := errs.push s!"ambiguous first-clear awards for {s.id}"
       if g.completionKeys.bind (·.find? s.id) != some #[key] then
         errs := errs.push s!"incorrect ending completion key for {s.id}, expected {key}"
-    if expKind == "wish" then
-      unless s.awards.any (fun a => a.cardId == s.id && a.spend == some true) do
-        errs := errs.push s!"missing wish spend award on {s.id}"
     errs := errs ++ paths.checkCompleteness g s
     for gt in s.gates do
       errs := errs ++ paths.checkGate g endingsByFlag gt true

@@ -176,7 +176,7 @@ test('Siglus reports derive orb, clear and event facts from decoded fields', () 
     syntheticReport.import,
     {
       schoolHistory: undefined,
-      achievements: locked.slice(0, 4),
+      achievements: locked.slice(0, 5),
       targets: off.slice(0, 3),
       inspectOnly: false,
       orbs: 3,
@@ -206,7 +206,7 @@ test('verified zero clears held orbs and prior route marks', () => {
     zeroReport.import,
     {
       schoolHistory: undefined,
-      achievements: locked.slice(0, 4),
+      achievements: locked.slice(0, 5),
       targets: off.slice(0, 3),
       inspectOnly: false,
       orbs: 0,

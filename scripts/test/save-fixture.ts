@@ -184,12 +184,13 @@ export const positive = {
   nagisa_1250: null,
   nagisa_1280: 'nagisa_1280',
 }
-export const steamFlags = [101, 102, 114, 115, 120, 121]
+export const steamFlags = [101, 102, 114, 115, 116, 120, 121]
 export const steamKeys = [
   'ach:ACH_PROLOGUE',
   'ach:ACH_SCENARIO_CLEAR',
   'ach:ACH_FIRST_LIGHT',
   'ach:ACH_ALL_LIGHTS',
+  'ach:ACH_TRUE_END',
   'ach:ACH_GAMEBOOK',
   'ach:ACH_JET_SAITOU',
 ]

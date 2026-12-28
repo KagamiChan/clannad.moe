@@ -213,6 +213,8 @@
   "ui_plan_filter_bad": "Bad",
   "ui_plan_incomplete": "Incomplete",
   "ui_plan_mismatch": "All 14 Light Orbs have been collected. You currently hold fewer than 13.",
+  "ui_save_inferred": "The separate mark will be removed. Other progress still shows this achievement as unlocked.",
+  "ui_plan_reconcile": "Check Light Orbs or reimport a save",
   "ui_plan_no_orb": "Check your Light Orb count and earlier choices before collecting the remaining Light Orbs.",
   "ui_plan_need_orbs_max": [
     {

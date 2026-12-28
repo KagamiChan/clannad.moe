@@ -1,9 +1,28 @@
 import { loadGuide } from '../scripts/planner/guide-loader.ts'
+import { AFTER_STORY_CLEAR_FLAGS, plannerClearKey, setOrbCount } from '@clannad/core/save'
 import { test, expect } from './fixtures.ts'
 import { STEAM_ACHIEVEMENTS } from '../packages/web/src/steam-achievements.ts'
 import path from 'node:path'
 
 test.use({ viewport: { width: 1440, height: 900 } })
+
+test('True Ending replay eligibility keeps the locked achievement checklist available', async ({
+  guide,
+  companion,
+}) => {
+  await guide.gotoChapter('en', 'after-story')
+  await companion.seedProgress(setOrbCount([...AFTER_STORY_CLEAR_FLAGS.map(plannerClearKey), 'clear:43'], 13))
+  await companion.openAchievements()
+  await companion.target('ACH_TRUE_END').click()
+  const toggle = companion.active.locator('[data-plan-completion]')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(companion.status).not.toContainText('Achieved')
+  await companion.openChecklist()
+  await expect(companion.steps.first()).toBeVisible()
+  await toggle.click()
+  await expect(companion.status).toContainText('Achieved')
+  await expect(companion.steps).toHaveCount(0)
+})
 
 test.describe(() => {
   test.use({ viewport: { width: 1440, height: 960 } })
