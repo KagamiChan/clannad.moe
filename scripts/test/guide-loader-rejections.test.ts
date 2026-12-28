@@ -86,6 +86,18 @@ test('save bindings reject invalid spend prerequisites, unbound events, and miss
   )
 })
 
+test('save events require nonempty flag lists disjoint from Steam achievements', () => {
+  const saves = structuredClone(guide.saves)
+  const event = saves.events[0]!
+  delete event.both
+  delete event.realLive
+  rejectGuide('save-bindings.json', saves, /Missing save event flags/)
+  event.both = []
+  rejectGuide('save-bindings.json', saves, /both/)
+  event.both = [guide.achievements[0]!.flag]
+  rejectGuide('save-bindings.json', saves, /Steam achievement used/)
+})
+
 test('conditional menu bindings require paired availability and nonempty guards', () => {
   for (const key of ['availability', 'availabilityGuards'] as const) {
     const table = structuredClone(menuTable)

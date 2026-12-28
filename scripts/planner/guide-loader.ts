@@ -697,7 +697,14 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   }
   const steam = new Set(achievements.flatMap((a) => (a.kind === 'target' ? [a.targetId] : [])))
   for (const t of saves.targets) check(owners.has(t.id) && (!t.steam || steam.has(t.id)), 'Invalid save target')
+  const steamFlags = new Set(achievements.map((a) => a.flag))
   for (const event of saves.events) {
+    const eventFlags = [...(event.both ?? []), ...(event.realLive ?? [])]
+    check(eventFlags.length > 0, 'Missing save event flags')
+    check(
+      eventFlags.every((slot) => !steamFlags.has(slot)),
+      'Steam achievement used as a save event flag',
+    )
     const req = nodeIndex.get(event.target)?.node.progressRequirement
     check(steam.has(event.target) && req?.kind === 'event' && req.key === event.key, 'Invalid event flag')
   }

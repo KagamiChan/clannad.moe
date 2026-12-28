@@ -113,6 +113,10 @@ private def loadFiles {α : Type} (dir : System.FilePath) (decode : Json → Exc
       decode doc
     IO.ofExcept (result.mapError fun e => s!"{path}: {e}")
 
+def Guide.SaveEvent.hasFlags (ev : SaveEvent) : Bool :=
+  (ev.both.isSome || ev.realLive.isSome) &&
+    !ev.both.any (·.isEmpty) && !ev.realLive.any (·.isEmpty)
+
 def loadGuide (dataDir : System.FilePath) :
     IO (Array Guide.Section × Guide.Menus × Guide.SkipCauses × Guide.SaveData) := do
   let manifest ← IO.ofExcept (Json.parse (← IO.FS.readFile (dataDir / "manifest.json")))
@@ -135,6 +139,11 @@ def loadGuide (dataDir : System.FilePath) :
     if (clear.getObjValAs? String "kind").toOption == some "orb" && (clear.getObjVal? "endings").isOk then
       throw (IO.userError s!"{bindingsFile}: orb endings are derived from clearAwards")
   let bindings ← IO.ofExcept ((fromJson? (α := SaveBindings) bindingsDoc).mapError fun e => s!"{bindingsFile}: {e}")
+  for ev in bindings.events do
+    unless ev.hasFlags do throw (IO.userError s!"{bindingsFile}: missing or empty flags for {ev.key}")
+    for f in ev.both.getD #[] ++ ev.realLive.getD #[] do
+      if achievements.any (·.flag == f) then
+        throw (IO.userError s!"{bindingsFile}: {ev.key} uses Steam achievement G[{f}]")
   let table ← IO.ofExcept (decodeMenus doc)
   return (← loadFiles (dataDir / "sections") fromJson?, {table with optionLinks := some links}, skipCauses, ⟨achievements, bindings⟩)
 
