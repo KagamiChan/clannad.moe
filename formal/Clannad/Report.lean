@@ -724,9 +724,6 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
   let languages ← loadLocaleLanguages localeDir
   let runFinalReport := runFinalReportImpl p graph c book chapters table menus claims locale languages baseTags planner opts skipCauses saveData
   let lights := opts.lights book
-  let expand := fun (db : Corpus) (cache : Downstream) => do
-    unless opts.includes .menus || lights do return (db, cache, #[])
-    downstream p graph c book table idx db true (opts.includes .menus) lights cache
   match preloaded, opts.corpus with
   | some db, _ =>
     let (proved, indexed) ← replayProofsDetailed p tasks db
@@ -738,11 +735,15 @@ private def verifyBookImpl (p : Program) (book : Array Guide.Section) (table : G
     let (report, _, _) ← runFinalReport ⟨db, proved, indexedDiags indexed, 0⟩ none
     return report
   | none, none =>
+    let expand ← if opts.includes .menus || lights then
+        newDownstreamPass p graph c book table (some idx) (opts.includes .menus) lights
+      else pure (fun db cache => pure (db, cache, #[]))
     let initial ← initialCorpus p idx
     let global := opts.only.isNone && opts.sectionId.isNone
     let exploreInputs := global || (opts.sectionId.isNone && (opts.only == some .menus || opts.only == some .badges))
-    let explored ← if exploreInputs then inputCorpus p idx graph initial else pure initial
-    let (db, cache, initialDownstreamRows) ← expand explored {}
+    let (explored, inputMs) ← timeIO <| if exploreInputs then inputCorpus p idx graph initial else pure initial
+    let ((db, cache, initialDownstreamRows), menuMs) ← timeIO (expand explored {})
+    IO.println s!"Input {inputMs} ms, menu {menuMs} ms."
     let replay ← newProofReplay p tasks
     let beforeDiscover := db.traces.size
     let (initialProofs, initialIndexed) ← replay db

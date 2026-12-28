@@ -982,7 +982,8 @@ private def transferPlansIOTest : IO Unit := do
   let assertEq (label : String) (accept : Path → Nat → Bool) (titleStateOnly : Bool)
       (plans : List (List Observation) := [[goal]]) (input := db) (reachable := true) : IO Unit := do
     let expected := transferPlans p graph input plans accept
-    let actual ← transferPlansIO p graph input plans accept titleStateOnly
+    let #[actual] ← transferPlansIO p graph input #[⟨plans, accept, titleStateOnly⟩]
+      | throw (IO.userError "missing transfer result")
     unless expected.isSome == reachable do
       throw (IO.userError s!"transferPlans ({label}) did not exercise the intended outcome")
     match expected, actual with
@@ -1025,6 +1026,13 @@ private def transferPlansIOTest : IO Unit := do
   let input := {pair with titles := #[t0, t1]}
   assertEq "second-donor" accept true [[second]] input
   assertEq "donor-before-plan" accept true [[second], [later]] input
+  -- A shared block table must stop at both requests' goals. Success on
+  -- donor zero for one request must not cancel donor one for the other.
+  let requests : Array TransferRequest := #[⟨[[second]], accept, true⟩, ⟨[[goal]], accept, false⟩]
+  let actual ← transferPlansIO p graph input requests
+  let expected := requests.map fun r => (transferPlans p graph input r.plans r.accept).map (·.moves)
+  unless expected.all Option.isSome && actual.map (·.map (·.moves)) == expected do
+    throw (IO.userError "batched transfers changed declaration or donor priority")
 
 private def formulaRefutationTest (sections : Array Guide.Section) (c : Catalog) : IO Unit := do
   for n in sections.flatMap (·.nodes) do

@@ -1359,18 +1359,6 @@ private def entryInventories (p : Program) (graph : Graph) (cg : CallGraph)
   let result ← integrate guarded saveJobs
   return (result, cache)
 
-/-- Jobs are enqueued in plan order, so the first success for each task
-wins even when later siblings finish first. -/
-def awaitEntryWave (winners : Array (Option Path))
-    (jobs : Array (Nat × _root_.Task (Except IO.Error (Option Path)))) :
-    IO (Array (Option Path)) := do
-  let mut winners := winners
-  for (idx, job) in jobs do
-    let res ← IO.wait job >>= IO.ofExcept
-    if winners[idx]!.isNone && res.isSome then
-      winners := winners.set! idx res
-  return winners
-
 /-- At any tier, a repeated plan uses the same seeds, budget and checker.
 Stable deduplication preserves the first accepted witness, even on ties. -/
 theorem eraseDups_first {α β : Type} [BEq α] [LawfulBEq α] (run : α → Option β) (plans : List α) :
@@ -1424,16 +1412,31 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
     (task, plans, accept)
   let transferred : Array (Option Path) ←
     if pass == .transfer || pass == .finish then
-      prepared.mapM fun (task, plans, accept) =>
-        transferPlansIO p graph db plans accept task.titleStateOnly
+      transferPlansIO p graph db <| prepared.map fun (task, plans, accept) =>
+        ⟨plans, accept, task.titleStateOnly⟩
     else
       pure (Array.mkArray prepared.size none)
   let admit := fun (paths : Array (Option Path)) => do
+    -- A preceding admission may cover a later task. Only commit a local
+    -- index with its actual trace number, replaying if a skip shifted it.
+    let candidates := (prepared.zip paths).filterMap fun ((task, _, _), path?) =>
+      path?.map (task, ·)
     let mut result := db
-    for ((task, _, _), path?) in prepared.zip paths do
-      if let some path := path? then
+    for base in [:candidates.size:16] do
+      let batch := candidates.extract base (base + 16)
+      let mut offset := result.traces.size
+      let jobs ← batch.zipWithIndex.mapM fun ((_, path), i) =>
+        IO.asTask (IO.lazyPure fun _ =>
+          let full := continueRankedFork p path
+          (full, ({} : Corpus).indexTrace p idx (.ofPath full) (some full.state) (offset + i)))
+      for ((task, _), job) in batch.zip jobs do
+        let (full, part) ← IO.wait job >>= IO.ofExcept
         unless result.traces.size > baseTraces && coveredSince p result baseTraces task do
-          result ← IO.ofExcept (result.add p idx (continueRankedFork p path))
+          if result.traces.size == offset then
+            result := result.mergeTrace (← IO.ofExcept part)
+          else
+            result ← IO.ofExcept (result.add p idx full)
+        offset := offset + 1
     pure result
   if pass == .transfer then
     return (← admit transferred, phaseCache)
@@ -1467,24 +1470,14 @@ def discoverEntriesCached (p : Program) (graph : Graph) (cg : CallGraph) (tasks 
     if planWaves then
       let mut winners := transferred
       for tierBudget in budgets do
-        let mut planOffset := 0
-        while true do
-          let mut active := 0
-          for idx in [:prepared.size] do
-            if winners[idx]!.isNone && planOffset < searches[idx]!.size then
-              active := active + 1
-          if active == 0 then break
-          let batchSize := max 1 ((4 + active - 1) / active)
-          let mut waveJobs : Array (Nat × _root_.Task (Except IO.Error (Option Path))) := #[]
-          for off in [:batchSize] do
-            let pIdx := planOffset + off
-            for idx in [:searches.size] do
-              if winners[idx]!.isSome then continue
-              let some search := searches[idx]![pIdx]? | continue
-              let job ← IO.asTask (search tierBudget)
-              waveJobs := waveJobs.push (idx, job)
-          winners ← awaitEntryWave winners waveJobs
-          planOffset := planOffset + batchSize
+        -- Each plan has its own resumable frontier. Only the next budget
+        -- needs a barrier. Earlier winners cancel later siblings within a tier.
+        let mut jobs := #[]
+        for idx in [:searches.size] do
+          if winners[idx]!.isSome then continue
+          for search in searches[idx]! do
+            jobs := jobs.push (idx, ← IO.asTask (search tierBudget))
+        winners ← awaitEntryWave winners jobs
       pure winners
     else
       let taskJobs ← (searches.zip transferred).mapM fun (plans, path?) => do

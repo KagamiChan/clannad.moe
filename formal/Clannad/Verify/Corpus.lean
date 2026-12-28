@@ -438,7 +438,7 @@ structure Corpus where
   events still determine order within a run and across saves. -/
   cardTraces : Std.HashMap String (Array Nat) := {}
   formulaHits : Std.HashMap String (Array FormulaHit) := {}
-  features : Array (Std.HashSet TraceFeature) := #[]
+  features : Std.HashSet TraceFeature := {}
   newPoints : Array (Cursor × Checkpoint) := #[]
   traces : Array Trace := #[]
   edges : Std.HashMap String (Std.HashMap (String × String) (Array Hit)) := {}
@@ -838,7 +838,9 @@ run. The checker replays each reported interval with the chapter's own card set.
 def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
     (expected : Option State := none) (trace := db.traces.size) : R Corpus := Id.run do
   unless validProfile p tape.names do return .error s!"invalid name profile in trace {trace}"
-  let mut ctx : IndexCtx := { db := { db with traces := db.traces.push tape } }
+  let mut ctx : IndexCtx := {
+    db := { db with traces := db.traces.push tape, features := {} }
+    features := db.features }
   let mut current : FastPath := { state := FastState.empty p.sceneTable.slotTable tape.names, moves := [] }
   let mut previousMessage : Option Cursor := none
   let mut lastMessage : Option Cursor := none
@@ -923,7 +925,7 @@ def Corpus.indexTrace (db : Corpus) (p : Program) (byPC : Tags) (tape : Trace)
   let mut db := db0
   if finalState.cursor.isNone then
     db := db.addTitle ⟨finalState, current.moves⟩
-  return .ok { db with observations := db.observations.push rows, features := db.features.push features }
+  return .ok { db with observations := db.observations.push rows, features := features }
 
 def Corpus.add (db : Corpus) (p : Program) (byPC : Tags) (path : Path) : R Corpus :=
   db.indexTrace p byPC (.ofPath path) (some path.state)
@@ -990,7 +992,7 @@ def Corpus.mergeTrace (db part : Corpus) : Corpus :=
   let (titles, titleSet) := mergeTitles db.titles db.titleSet part.titles
   {
     formulaHits := appendMapArray db.formulaHits part.formulaHits
-    features := db.features ++ part.features
+    features := part.features.fold (·.insert ·) db.features
     traces := db.traces ++ part.traces
     observations := db.observations ++ part.observations
     cardTraces := appendMapArray db.cardTraces part.cardTraces
@@ -1005,6 +1007,23 @@ def Corpus.mergeTrace (db part : Corpus) : Corpus :=
     optionCards := keepFirst db.optionCards part.optionCards
     writes := keepFirst db.writes part.writes
     mappedWrites := keepFirst db.mappedWrites part.mappedWrites }
+
+def indexPathBatch (p : Program) (idx : Tags) (done_ : Corpus → Bool)
+    (db : Corpus) (paths : Array Path) : IO (Corpus × Bool) := do
+  let mut db := db
+  for base in [:paths.size:16] do
+    let stop := min paths.size (base + 16)
+    let mut jobs := #[]
+    for j in [base:stop] do
+      let path := paths[j]!
+      let traceIdx := db.traces.size + (j - base)
+      jobs := jobs.push (← IO.asTask do
+        let result ← IO.lazyPure fun _ => ({} : Corpus).indexTrace p idx (.ofPath path) (some path.state) traceIdx
+        IO.ofExcept result)
+    for job in jobs do
+      db := db.mergeTrace (← IO.wait job >>= IO.ofExcept)
+      if done_ db then return (db,true)
+  return (db,false)
 
 def Corpus.indexTapes (p : Program) (idx : Tags) (tapes : Array Trace) (offset := 0) : IO Corpus := do
   let mut db : Corpus := {}
