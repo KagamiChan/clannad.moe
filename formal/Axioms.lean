@@ -1,4 +1,5 @@
 import Clannad.TrueEndCells
+import Clannad.Master
 import Clannad.PlannerDispatch
 import Clannad.ChoiceHistory
 import Clannad.SaveMeta
@@ -184,6 +185,22 @@ run_cmd do
     ``Clannad.Verify.TrueEnd.vm_feasible,
     ``Clannad.Verify.TrueEnd.title_cells,
     ``Clannad.Verify.TrueEnd.feasible,
+    ``Clannad.Verify.Master.census,
+    ``Clannad.Verify.Master.location,
+    ``Clannad.Verify.Master.vm_cells,
+    ``Clannad.Verify.Master.Atomic.reachable,
+    ``Clannad.Verify.Master.grant_block,
+    ``Clannad.Verify.Master.grant_effect,
+    ``Clannad.Verify.Master.skill_gate,
+    ``Clannad.Verify.Master.mastery_gate,
+    ``Clannad.Verify.Master.window,
+    ``Clannad.Verify.Master.replay_gates,
+    ``Clannad.Verify.Master.resets,
+    ``Clannad.Verify.Master.cameo_prefix,
+    ``Clannad.Verify.Master.reentry,
+    ``Clannad.Verify.Master.title_cells,
+    ``Clannad.Verify.Master.pending,
+    ``Clannad.Verify.Master.lifetime,
     ``Clannad.Verify.SaveMeta.promotion_sound,
     ``Clannad.Verify.SaveMeta.unlock_sound,
     ``Clannad.Verify.SaveMeta.writers_sound,
