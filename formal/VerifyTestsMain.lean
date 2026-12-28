@@ -1,3 +1,4 @@
+import Checks.TrueEndStrategy
 import Checks.Basketball
 import Checks.Planner
 import Checks.Formula
@@ -210,6 +211,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
         basketballTests Generated.program
         gamebookTests
         trueEndTests
+        trueEndStrategyTests
         slotSceneTests (← requireLoaded "catalog" c) saveData
         criteriaTests sections table
         skipBypassTests sections (← requireLoaded "catalog" c) skipCauses

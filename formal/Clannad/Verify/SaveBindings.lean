@@ -1,3 +1,4 @@
+import Clannad.TrueEndStrategy
 import Clannad.NameEquiv
 import Clannad.TrueEndCells
 import Clannad.Master
@@ -1058,6 +1059,13 @@ private def verifySaveClears (writes : FlagWrites) (p : Program) (c : Catalog) (
             rows := rows.push (finding "saveClear" rowId "PASS"
               s!"verified repeat-play branch G[{cl.flag}]==1 and {totalJoint} joint run(s) with {ends}" none)
   return rows
+
+/-- The campaign certificate depends only on the VM. Evaluate it once in the
+final report, independently of corpus discovery and save-binding mutations. -/
+def trueEndStrategyFindings (p : Program) : Array Finding :=
+  if TrueEndStrategy.check p then #[] else
+    #[finding "saveClear" "true-end-strategy" "ERROR"
+      "cannot certify a bounded True End strategy from every reachable valid-name title" none]
 
 /-- Verify all Steam achievement flags (`data/steam-achievements.json`) and
 save-binding declarations (`data/save-bindings.json`: targets, events, counters,
