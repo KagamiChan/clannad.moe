@@ -1,3 +1,4 @@
+import Clannad.KotomiScore
 import Clannad.FormulaParts
 import Clannad.FormulaArchive
 import Clannad.SkipCut
@@ -964,6 +965,9 @@ def formulaFindings (p : Program) (c : Catalog) (n : Guide.Node) (db : Corpus) :
     return #[row "ERROR" "formula or mapped arms disagree with the VM tests" none]
   if FormulaTruth.required c n && !FormulaTruth.certify p c n f then
     return #[row "ERROR" "history formula is not certified at the VM arms" none]
+  if let .atLeast .. := f then
+    unless KotomiScore.check p do
+      return #[row "ERROR" "Impression score failed the VM frame, single-visit or gate certificate" none]
   for b in [true,false] do
     if refuteReachableFormula p c n b then
       return #[row "ERROR" s!"no reachable state can satisfy the {b} formula witness at a mapped guard" none]
