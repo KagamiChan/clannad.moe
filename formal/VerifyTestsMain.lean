@@ -5,6 +5,7 @@ import Checks.SkipCauses
 import Checks.SaveBindings
 import Checks.SchoolGraduation
 import Checks.Badges
+import Checks.RoutePartition
 import Checks.Guide
 import Checks.Persistent
 import Checks.WorklistHistory
@@ -198,6 +199,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
     let actions : Array (IO Unit) := suites.map fun suite => do
       match suite with
       | .criteria =>
+        routePartitionTests
         indexedWorkerTests
         plannerObservationTests
         scopeSelectionTests
