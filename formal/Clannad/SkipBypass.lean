@@ -33,6 +33,7 @@ structure Spec where
   priorKeys : List Nat
   only : Bool := false
   blocked : List String := []
+  entrances : List String := []
 
 structure Point where
   pc : Nat
@@ -75,7 +76,8 @@ def valid (q : Spec) (seen : List String) :=
   else seen.contains q.menu || bypassChainSatisfied q.causes (.ofList seen) (q.causes.causes.size+1) q.menu
 
 def separate (q : Spec) (seen : List String) :=
-  !(seen.contains q.menu && q.blocked.any seen.contains)
+  !seen.contains q.menu ||
+    (!q.blocked.any seen.contains && (q.entrances.isEmpty || q.entrances.any seen.contains))
 
 /-- Project a menu snapshot only at the corresponding menu. -/
 private def priorKnown (q : Spec) (x : Point) (c : Cursor) (o : Observation) :=
@@ -133,7 +135,7 @@ def memo (x : Point) := x.pc % 2 == 0
 
 def early (g : Graph) (q : Spec) (watch : Array Bool) (x : Point) :=
   (!active g watch x && valid q x.seen) ||
-  (!q.only && q.blocked.isEmpty && x.seen.contains q.menu)
+  (!q.only && q.blocked.isEmpty && q.entrances.isEmpty && x.seen.contains q.menu)
 
 def walk (g : Graph) (q : Spec) (live watch : Array Bool) :
     Nat → List Point → Table → List String → Bool
@@ -175,16 +177,6 @@ def check (p : Program) (g : Graph) (q : Spec) :=
   q.watch.all (shape p) && mask g goals live && mask g ws watch &&
     walk g q live watch 3000000 (roots g p q) {} q.blocked
 
-def watchIds (cs : Guide.SkipCauses) : Nat → String → List String
-  | 0, _ => []
-  | n+1, id =>
-    match cs.causes[id]? with
-    | none => []
-    | some cause =>
-      if cause.explicitBypasses.isNone then cause.entrances.toList.map (·.ref.nodeId)
-      else cause.bypasses.toList.flatMap fun b =>
-        b.nodeId :: b.skipped.toList.flatMap fun prev => prev :: watchIds cs n prev
-
 def keysFor (o : Observation) :=
   (o.scope.toList ++ o.branch.toList).flatMap fun t =>
     (readSlots t.1).filterMap fun k => if k.bank == .f then some k.index else none
@@ -217,24 +209,6 @@ def covers (p : Program) (q : Spec) :=
   GlobalInvariants.checkProgramAt p (fun sc pc i =>
     sc != 6514 || i.line != 738 || i.op != .set ⟨.g,63⟩ (.read ⟨.f,833⟩) ||
       q.targets.contains {cursor := ⟨sc,pc⟩}) (fun _ _ _ => true)
-
-def certify (p : Program) (g : Graph) (c : Catalog) (cs : Guide.SkipCauses)
-    (menu : String) (nodes : Array Guide.Node) (only saved : Bool) :=
-  let ids := if only then [menu] else (menu :: watchIds cs (cs.causes.size+1) menu).eraseDups
-  let watch := ids.flatMap fun id => (sitesFor c id).toList
-  let targets := (if saved then saves p else []) ++
-    nodes.toList.flatMap fun n => (sitesFor c n.id).toList.map (·.site)
-  let priorKeys := (watch.flatMap fun z =>
-    z.prior.toList.flatMap fun os => os.toList.flatMap keysFor).eraseDups
-  let keys := ((sitesFor c menu).toList.flatMap (fun z => extra z.site.cursor) ++
-    priorKeys ++ watch.flatMap (fun z => keysFor z.site) ++
-    (if only then targets.flatMap keysFor else [])).eraseDups
-  let blocked := if only then [] else cs.causes[menu]?.toList.flatMap fun ca =>
-    ca.bypasses.toList.map (·.nodeId)
-  let q : Spec := {menu,priorKeys,causes := cs,watch,targets,keys,only,blocked}
-  ids.all (fun id => !(sitesFor c id).isEmpty) &&
-    nodes.all (fun n => !(sitesFor c n.id).isEmpty) &&
-    (!saved || (!(saves p).isEmpty && covers p q)) && !targets.isEmpty && check p g q
 
 variable {p : Program} {g : Graph} {q : Spec} {live watch : Array Bool}
   {x : Point} {s t : State} {xs : MenuVisits} {ids : List String} {a : Action} {c : Cursor}
@@ -568,7 +542,7 @@ theorem check_sound (layoutOK : layout p g = true) (ok : check p g q = true) (pl
     simp [ws,watched]; exact ⟨z,hz,rfl⟩
   have inv : (∃ y, P y ∧ Models g q y s xs ids) ∨
       (separate q ids = true ∧ (Dead g live s ∨ (Dead g watch s ∧ valid q ids = true) ∨
-       (q.only = false ∧ q.blocked = [] ∧ ids.contains q.menu = true))) := by
+       (q.only = false ∧ q.blocked = [] ∧ q.entrances = [] ∧ ids.contains q.menu = true))) := by
     induction play with
     | start e entry r names =>
       exact .inl ⟨_,base _ (List.mem_map.mpr ⟨e,by simpa using entry,rfl⟩),
@@ -582,15 +556,15 @@ theorem check_sound (layoutOK : layout p g = true) (ok : check p g q = true) (pl
         have e : log q s a xs ids = ids := frozen vw sub d inside
         exact And.intro (e.symm ▸ sep : separate q (log q s a xs ids) = true)
           (And.intro (dead_step layoutOK vw d inside run) (e.symm ▸ v : valid q (log q s a xs ids) = true))
-      rcases ih with ⟨x,hx,m⟩ | ⟨sep,h|⟨h,v⟩|⟨o,b,u⟩⟩
+      rcases ih with ⟨x,hx,m⟩ | ⟨sep,h|⟨h,v⟩|⟨o,b,e,u⟩⟩
       · obtain ⟨sep,old|early'|off|⟨safe',more⟩⟩ := cl x hx
         · simp at old
         · rw [m.2.2.2.2] at sep
           simp [early,m.2.2.2.2] at early'
-          rcases early' with ⟨d,v⟩|⟨⟨o,b⟩,u⟩
+          rcases early' with ⟨d,v⟩|⟨⟨⟨o,b⟩,e⟩,u⟩
           · have h := done (inactive m d) sep v
             exact .inr ⟨h.1,.inr (.inl h.2)⟩
-          exact .inr ⟨by simp [separate,b],.inr (.inr ⟨o,b,preserved (List.contains_iff_mem.mpr u)⟩)⟩
+          exact .inr ⟨by simp [separate,b,e],.inr (.inr ⟨o,b,e,preserved (List.contains_iff_mem.mpr u)⟩)⟩
         · rw [m.2.2.2.2] at sep
           have h := dead (inactive m off) sep
           exact .inr ⟨h.1,.inl h.2⟩
@@ -598,19 +572,19 @@ theorem check_sound (layoutOK : layout p g = true) (ok : check p g q = true) (pl
         exact .inl ⟨y,mem.elim (fun e => e.symm ▸ hx) (more y),model⟩
       · exact .inr ⟨(dead h sep).1,.inl (dead h sep).2⟩
       · exact .inr ⟨(done h sep v).1,.inr (.inl (done h sep v).2)⟩
-      · exact .inr ⟨by simp [separate,b],.inr (.inr ⟨o,b,preserved u⟩)⟩
+      · exact .inr ⟨by simp [separate,b,e],.inr (.inr ⟨o,b,e,preserved u⟩)⟩
   have impossible : Dead g live s → ∀ o ∈ q.targets, ∀ a, o.matches s a = true → valid q ids = true := by
     intro d o mem a h
     simp only [Observation.matches,Bool.and_eq_true,beq_iff_eq] at h
     exact (onGoal vm (by simp [goals,ws]; exact .inr ⟨o,mem,rfl⟩) d h.1.1.1.1).elim
-  rcases inv with ⟨x,hx,m⟩|⟨sep,d|⟨_,v⟩|⟨o,_,u⟩⟩
+  rcases inv with ⟨x,hx,m⟩|⟨sep,d|⟨_,v⟩|⟨o,_,_,u⟩⟩
   · obtain ⟨sep,h⟩ := cl x hx
     rw [m.2.2.2.2] at sep
     refine ⟨sep,?_⟩
     rcases h with old|e|off|⟨ok,_⟩
     · simp at old
     · simp [early,m.2.2.2.2] at e
-      rcases e with ⟨_,v⟩|⟨⟨o,_⟩,u⟩
+      rcases e with ⟨_,v⟩|⟨⟨⟨o,_⟩,_⟩,u⟩
       · exact fun _ _ _ _ => v
       simp [valid,o,u]
     · exact impossible (inactive m off)
