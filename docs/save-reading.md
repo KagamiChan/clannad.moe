@@ -211,12 +211,21 @@ missing mark never removes an edge or makes an unverified branch unreachable.
 Folder reports list all valid slots, newest first by the embedded timestamp, and
 link each slot to its chapter. For Siglus, the
 reader first looks up the scene name (case-insensitive, with an optional
-`.ss` suffix). The table in `packages/core/src/save.ts` uses chapter script points
-and Steam scene calls. For example, `seen0415` calls `seen3415`, so both
+`.ss` suffix). The `slotScenes` array in `data/save-bindings.json` lists each
+scene once, with its primary chapter first and any other dates in order.
+For example, `seen0415` calls `seen3415`, so both
 link to April 15 even though the latter has no chapter script point.
 The final two digits alone cannot identify the chapter. `seen5423` links
 to April 23, while `seen5424` links to Yukine’s route. `seen6800` through
 `seen6803` link to AFTER STORY.
+
+Lean checks all 192 entries against the Steam VM. It follows both arms of
+tests, call targets and continuations, and jumps from the program entries.
+Reachable chapter anchors establish route and day boundaries. Unanchored
+scenes inherit their callers’ or predecessors’ chapters. The route flag
+`F[410]` links Kotomi’s later scenes to her route even when a common day
+script calls them. This checks static chapter attribution without claiming
+that every control-flow path is a playable history.
 
 Three common-route encounters can occur a day late (`seen4415`, `seen5418`, and
 `seen5421`), and seven shared route scenes also appear during April

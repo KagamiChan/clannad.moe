@@ -33,7 +33,7 @@ private def locateRows (p : Program) (graph : Graph) (c : Catalog) (book : Array
     return ← historyFindings p c book db proved
   | "skippedOnly" | "skipCause" =>
     return skipCauses.elim #[] fun causes => skipCausesFindings p c book book causes db false
-  | "steamAchievement" | "saveTarget" | "saveEvent" | "saveClear" =>
+  | "slotScene" | "steamAchievement" | "saveTarget" | "saveEvent" | "saveClear" =>
     return saveData.elim #[] fun sd => saveBindingsFindings p c sd db
   | "edge" | "cardMapping" | "menu" | "missingSuccessor" | "endingPresentation" =>
     let rows := book.flatMap fun ch => graphFindings p c ch db proved

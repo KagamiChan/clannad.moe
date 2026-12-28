@@ -509,7 +509,7 @@ def openGaps (p : Program) (graph : Graph) (c : Catalog) (book chapters : Array 
     | some n => (formulaFindings p c n db).any (·.status == "EVIDENCE_GAP")
     | none => true
   | "skippedOnly" | "skipCause" => skipCausesGaps.get.contains (kind, id)
-  | "steamAchievement" | "saveTarget" | "saveEvent" | "saveClear" => saveBindingsGaps.get.contains (kind, id)
+  | "slotScene" | "steamAchievement" | "saveTarget" | "saveEvent" | "saveClear" => saveBindingsGaps.get.contains (kind, id)
   | "persistentOutcome" =>
     if proved.contains ("persistentOutcome", id) then false
     else

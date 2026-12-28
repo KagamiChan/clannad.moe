@@ -658,7 +658,13 @@ structure SchoolSave where
   records : Array SchoolRecord
   deriving FromJson, Repr, Inhabited, DecidableEq
 
+structure SlotScene where
+  scene : Nat
+  sections : Array String
+  deriving FromJson, Repr, Inhabited, DecidableEq
+
 structure SaveBindings where
+  slotScenes : Array SlotScene
   clears : Array SaveClear
   targets : Array SaveTarget
   events : Array SaveEvent
@@ -667,7 +673,7 @@ structure SaveBindings where
 
 structure SaveData where
   achievements : Array SteamAchievement := #[]
-  bindings : SaveBindings := ⟨#[], #[], #[], default⟩
+  bindings : SaveBindings := default
   deriving Repr, Inhabited, DecidableEq
 
 end Clannad.Guide

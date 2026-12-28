@@ -836,64 +836,7 @@ export function reviewedSaveImport(imported: SaveReport['import'], keep: Readonl
   }
 }
 
-// Steam scriptPoints and scene calls. Character scenes can change chapters
-// well before April 26. Keep the audited IDs explicit, including gaps.
-const slotScenes = new Map<number, string>()
-for (const [section, ids] of Object.entries({
-  'public/apr-14': [414],
-  'public/apr-15': [415, 2415, 3415, 4415],
-  'public/apr-16': [416, 2416, 3416, 6416],
-  'public/apr-17': [417, 1417, 2417, 3417, 4417, 6417],
-  'public/apr-18': [418, 1418, 2418, 3418, 4418, 5418, 6418],
-  'public/apr-19': [419, 2419, 3419, 4419, 5419, 6419],
-  'public/apr-20': [420, 555, 6420],
-  'public/apr-21': [421, 1001, 1421, 2421, 3421, 5421, 6421],
-  'public/apr-22': [422, 1002, 1422, 2422, 3422, 5422, 6422],
-  'public/apr-23': [423, 666, 1003, 1423, 2423, 3423, 5423, 6423],
-  'public/apr-24': [424, 1004, 2424, 3424, 6424],
-  'public/apr-25': [425, 6425],
-  'public/apr-26': [426],
-  gunfight: [428, 429],
-  fuuko: [
-    1006, 1008, 1009, 1426, 1427, 1428, 1429, 1430, 1501, 1502, 1503, 1504, 1505, 1506, 1507, 1508, 1511, 1512, 1513,
-    1514, 1515, 1516, 1517, 1518,
-  ],
-  tomoyo: [2425, 2426, 2428, 2430, 2501, 2502, 2503, 2504, 2505, 2506, 2507, 2508, 2509, 2510, 2511, 2513, 2514],
-  fujibayashi: [
-    3425, 3426, 3428, 3429, 3430, 3501, 3502, 3503, 3504, 3505, 3506, 3507, 3508, 3509, 3510, 3511, 3512, 3513, 3514,
-  ],
-  kotomi: [
-    4420, 4421, 4422, 4423, 4424, 4425, 4426, 4427, 4428, 4429, 4430, 4501, 4502, 4503, 4504, 4505, 4506, 4507, 4508,
-    4509, 4510, 4511, 4512, 4513, 4800, 4904, 4999,
-  ],
-  yukine: [5424, 5425, 5426, 5428, 5430],
-  nagisa: [
-    6426, 6427, 6428, 6429, 6430, 6444, 6445, 6501, 6502, 6503, 6504, 6505, 6506, 6507, 6508, 6510, 6511, 6512, 6513,
-    6514, 6726, 6727, 6728, 6729, 7300,
-  ],
-  sunohara: [7400],
-  misae: [7500],
-  kappei: [1005, 7600],
-  'after-story': [3001, 6800, 6801, 6802, 6803, 7000, 7100, 7200],
-})) {
-  for (const id of ids) slotScenes.set(id, section)
-}
-
-// Encounters that can occur a day late (seen0416:470, seen0419:388 and
-// seen0422:301) or route scenes also visited during common-route April days.
-// A shared scene alone cannot distinguish its route or original day from these dates.
-const deferredScenes = new Map<number, readonly string[]>([
-  [1005, ['public/apr-25']],
-  [4415, ['public/apr-16']],
-  [4420, ['public/apr-20']],
-  [5418, ['public/apr-19']],
-  [5421, ['public/apr-22']],
-  [6426, ['public/apr-25', 'public/apr-26']],
-  [6444, ['public/apr-26']],
-  [7100, ['public/apr-20', 'public/apr-21']],
-  [7500, ['public/apr-20']],
-  [7600, ['public/apr-21', 'public/apr-22', 'public/apr-23', 'public/apr-24']],
-])
+const slotScenes = new Map(bindings.slotScenes.map(({ scene, sections }) => [scene, sections]))
 
 function slotChapter({ scene, title }: LocalSave) {
   const fallback = slotSectionId(title)
@@ -909,11 +852,9 @@ export function slotSections(scene: string, titleSection?: string): string[] {
   if (/^after(?:\s+story\b.*)?$/i.test(title)) return ['after-story']
   const id = /^seen(\d{4})(?:\.ss)?$/i.exec(title)
   if (id) {
-    const number = Number(id[1])
-    const section = slotScenes.get(number)
-    if (!section) return []
-    const candidates = [section, ...(deferredScenes.get(number) ?? [])]
-    return titleSection && candidates.includes(titleSection) ? [titleSection] : candidates
+    const candidates = slotScenes.get(Number(id[1]))
+    if (!candidates) return []
+    return titleSection && candidates.includes(titleSection) ? [titleSection] : [...candidates]
   }
   const day = /^April\s+(1[4-9]|2[0-6])\b/i.exec(title)?.[1] ?? /^4\s*月\s*(1[4-9]|2[0-6])\s*日/.exec(title)?.[1]
   return day ? ['public/apr-' + day] : []
