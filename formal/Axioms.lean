@@ -7,6 +7,7 @@ import Clannad.SaveMeta
 import Clannad.MenuAvailability
 import Clannad.ComboRecords
 import Clannad.RouteExclusion
+import Clannad.RoutePartition
 import Clannad.AchievementRoute
 import Clannad.BigStep
 import Clannad.AutoDag
@@ -103,6 +104,17 @@ run_cmd do
     ``Clannad.Verify.PlannerTarget.Policy.sufficient,
     ``Clannad.Verify.PlannerTarget.Policy.Succeeds.replay_grant,
     ``Clannad.Verify.PlannerTarget.Policy.already,
+    ``Clannad.Verify.RouteDeadline.answer_cut,
+    ``Clannad.Verify.exitFork,
+    ``Clannad.Verify.RoutePartition.exactCone,
+    ``Clannad.Verify.RoutePartition.exclusion,
+    ``Clannad.Verify.RoutePartition.partition,
+    ``Clannad.Verify.RoutePartition.derivative,
+    ``Clannad.Verify.RoutePartition.split_iff,
+    ``Clannad.Verify.RoutePartition.Committed.persist,
+    ``Clannad.Verify.RoutePartition.lastRecovery,
+    ``Clannad.Verify.RoutePartition.commitCut,
+    ``Clannad.Verify.RoutePartition.recovery,
     ``Clannad.Verify.RouteDeadline.check_sound,
     ``Clannad.Verify.RouteDeadline.cut_sound,
     ``Clannad.Verify.EventNecessity.eval_sound,

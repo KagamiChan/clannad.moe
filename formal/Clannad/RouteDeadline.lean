@@ -20,7 +20,7 @@ private def keys : Policy → List Nat
 abbrev Progress := RunMonitor.Progress
 
 private def follow : Cursor := ⟨5418,140⟩
-private def date : Slot := ⟨.f,1110⟩
+def date : Slot := ⟨.f,1110⟩
 
 def laterMenu (c : Cursor) : Policy → Bool
   | .library => c == ⟨416,190⟩
@@ -35,11 +35,19 @@ def miss (q : Policy) (h : Progress) (c : Cursor) (day : Int) (i : Nat) : Bool :
   | .early => h.first && !h.second && april18
   | .last => !h.first && ((c == ⟨419,123⟩ && i != 2) || (c == follow && day == 19 && i != 1))
 
+def takeLater (q : Policy) (c : Cursor) (i : Nat) :=
+  laterMenu c q && i == (if q == .library then 0 else 2)
+
+def finishLater (c : Cursor) (day : Int) (i : Nat) :=
+  c == follow && day == 19 && i == 1
+
 def observe (q : Policy) (h : Progress) (c : Cursor) (day : Int) (i : Nat) : Progress :=
   { first := h.first || (i == 0 &&
       ((q == .early && c == ⟨416,481⟩) || (q == .last && c == ⟨418,204⟩)))
-    second := h.second || (q == .early && c == ⟨4418,493⟩ && i == 0)
-    missed := miss q h c day i || (h.missed && !laterMenu c q) }
+    second := if q == .later then
+      (h.missed && takeLater q c i) || (h.second && !finishLater c day i)
+    else h.second || (q == .early && c == ⟨4418,493⟩ && i == 0)
+    missed := miss q h c day i || (h.missed && !takeLater q c i) }
 
 def history (q : Policy) : History → Progress
   | [] => {}
@@ -50,7 +58,7 @@ private def monitor (q : Policy) : RunMonitor.Spec where
   keys := keys q
   watch c := if c == follow && q != .library then some date else none
   update := observe q
-  accept h := !h.missed
+  accept h := !h.missed && (q != .later || !h.second)
   guardFrame g pc stack get :=
     g.vertex follow != pc || q == .library ||
       (get date == some 18 && stack.head? == some (g.vertex ⟨418,207⟩)) ||
@@ -65,41 +73,58 @@ private theorem sameHistory (q : Policy) (xs : History) :
   | cons a xs ih =>
     simp only [RunMonitor.history,history,ih]
     by_cases h : a.1.cursor.getD default = follow
-    · cases q <;> simp [monitor,h,observe,miss]
-    · simp [monitor,h,observe,miss,beq_false_of_ne]
+    · cases q <;> simp [monitor,h,observe,miss,finishLater]
+    · simp [monitor,h,observe,miss,finishLater,beq_false_of_ne]
 
 variable {p : Program} {g : Graph} {q : Policy} {xs : History} {s : State}
 
 /-- Starting from any single entry with arbitrary persistent values and
 names, a route award cannot be reached with a pending missed deadline.
 For a later chance the only discharge is an actual later menu input. -/
+theorem clear_sound (ok : check p g q) {e : Entry} (entry : e ∈ p.entries)
+    (r : Store) (names : NameMode)
+    (run : Run p {names,cursor := some ⟨e.scene,0⟩,regs := r.filter (·.1.bank == .g)} xs s)
+    (pos : s.cursor = some q.goal) : (history q xs).missed = false ∧
+      (q = .later → (history q xs).second = false) := by
+  have clear := RunMonitor.check_sound (q := monitor q) ok entry r names (by simp [monitor]) run pos
+  rw [sameHistory] at clear
+  cases q <;> simpa [monitor] using clear
+
 theorem check_sound (ok : check p g q) {e : Entry} (entry : e ∈ p.entries)
     (r : Store) (names : NameMode)
     (run : Run p {names,cursor := some ⟨e.scene,0⟩,regs := r.filter (·.1.bank == .g)} xs s)
-    (pos : s.cursor = some q.goal) : (history q xs).missed = false := by
-  have clear := RunMonitor.check_sound (q := monitor q) ok entry r names (by simp [monitor]) run pos
-  rw [sameHistory] at clear
-  simpa [monitor] using clear
+    (pos : s.cursor = some q.goal) : (history q xs).missed = false :=
+  (clear_sound ok entry r names run pos).1
 
 /-- Histories are newest first. Every missed answer in the target prefix
 must have a strictly later visit to the designated menu. For both last
 chances the conclusion is impossible since no cursor qualifies. -/
+theorem answer_cut (ok : check p g q) {e : Entry} (entry : e ∈ p.entries)
+    (r : Store) (names : NameMode) {before after : History} {u : State} {i : Nat}
+    (run : Run p {names,cursor := some ⟨e.scene,0⟩,regs := r.filter (·.1.bank == .g)}
+      (after ++ (u,i)::before) s)
+    (pos : s.cursor = some q.goal)
+    (lost : miss q (history q before) (u.cursor.getD default) (u.regs.read date) i) :
+    ∃ a ∈ after, takeLater q (a.1.cursor.getD default) a.2 = true := by
+  have clear := check_sound ok entry r names run pos
+  clear run
+  induction after with
+  | nil => simp [history,observe,lost] at clear
+  | cons a rest ih =>
+    by_cases h : takeLater q (a.1.cursor.getD default) a.2 = true
+    · exact ⟨a,by simp,h⟩
+    obtain ⟨b,mem,hit⟩ := ih (by simp [history,observe,h] at clear; exact clear.2)
+    exact ⟨b,List.mem_cons_of_mem _ mem,hit⟩
+
 theorem cut_sound (ok : check p g q) {e : Entry} (entry : e ∈ p.entries)
     (r : Store) (names : NameMode) {before after : History} {u : State} {i : Nat}
     (run : Run p {names,cursor := some ⟨e.scene,0⟩,regs := r.filter (·.1.bank == .g)}
       (after ++ (u,i)::before) s)
     (pos : s.cursor = some q.goal)
     (lost : miss q (history q before) (u.cursor.getD default) (u.regs.read date) i) :
-    ∃ a ∈ after, laterMenu (a.1.cursor.getD default) q = true := by
-  have clear := check_sound ok entry r names run pos
-  clear run
-  induction after with
-  | nil => simp [history,observe,lost] at clear
-  | cons a rest ih =>
-    by_cases h : laterMenu (a.1.cursor.getD default) q = true
-    · exact ⟨a,by simp,h⟩
-    obtain ⟨b,mem,hit⟩ := ih (by simp [history,observe,h] at clear; exact clear.2)
-    exact ⟨b,List.mem_cons_of_mem _ mem,hit⟩
+    ∃ a ∈ after, laterMenu (a.1.cursor.getD default) q = true :=
+  match answer_cut ok entry r names run pos lost with
+  | ⟨a,m,h⟩ => ⟨a,m,(Bool.and_eq_true_iff.mp h).1⟩
 
 -- Compare complete scoped observations. A matching alias must not mask
 -- another physical occurrence or an extra history restriction.

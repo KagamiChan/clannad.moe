@@ -1,4 +1,4 @@
-import Clannad.RouteExclusion
+import Clannad.RoutePartition
 import Clannad.Graduation
 import Clannad.Verify.Graph
 import Clannad.Verify.EventNecessity
@@ -31,6 +31,17 @@ inductive BadgeRun (p : Program) (sites : Array CardSite) (tape : InputTape) (wa
       BadgeRun p sites tape want (pending.filter fun cards => !cards.any (·.matches s a m))
         next t (recordChoice p m s a) →
       BadgeRun p sites tape want pending counts s m
+
+private theorem BadgeRun.wins {p : Program} {sites : Array CardSite} {tape : InputTape}
+    {required : Option (Array CardSite)} {counts : VisitCounts} {s : State} {m : Choices}
+    {want : Bool} (arm : BadgeRun p sites tape want required counts s m) (yes : want) :
+    RoutePartition.Win p sites (s,m) := by
+  induction arm with
+  | title no _ => exact Bool.noConfusion (no.symm.trans yes)
+  | @hit pos _ a _ u t mem _ cur _ step h =>
+    exact .finish (a := a) (y := (t,recordChoice p mem u a)) ⟨by simp [cur],step,rfl⟩ h
+  | @step _ _ _ a _ _ _ _ cur _ step _ _ ih =>
+    exact .back (a := a) ⟨by simp [cur],step,rfl⟩ ih
 
 /-- Carry the proof of the prefix as an erased continuation. Only a checked
 hit or a legal title can discharge it, never a control-cycle cutoff. -/
@@ -219,6 +230,24 @@ theorem checkBadgeExit_sound {p : Program} {c : Catalog} {badge opt : String}
   ⟨((exitProof p c badge opt targets cert).get (Bool.and_eq_true_iff.mp h).1).down,
     (Bool.and_eq_true_iff.mp h).2⟩
 
+/-- The replay and the universal cut refer to the same intervention.
+One answer wins and no legal continuation of the other can win. -/
+theorem exitFork {p : Program} {c : Catalog} {badge opt : String}
+    {targets sources : Array String} {cert : Certificate}
+    {g : Solver.Graph} {srcs : List String} {hint : Cursor → List Nat}
+    (proof : checkBadgeExit p c badge opt sources targets cert)
+    (cut : RouteExclusion.certifyExits p g c srcs targets hint) (mem : opt ∈ srcs) :
+    ∃ s m good bad, withHistory p {names := cert.names} {} cert.history = some (s,m) ∧
+      good ≠ bad ∧ matchesCard c opt s (.choose bad) m ∧
+      RoutePartition.Keeps p (targetSites c targets) (s,m) (.choose good) ∧
+      ¬ RoutePartition.Keeps p (targetSites c targets) (s,m) (.choose bad) := by
+  obtain ⟨_,_,s,m,good,bad,_,left,_,_,hist,reach,_,diff,answer,clear,step,_,_,yes,_⟩ :=
+    (checkBadgeExit_sound proof).1
+  exact ⟨s,m,good,bad,hist,diff,answer,
+    ⟨_,⟨by cases h : s.cursor <;> simp [transition,h,enterTitle] at step ⊢,step,rfl⟩,
+      .inr (yes.wins rfl)⟩,
+    RoutePartition.exitArm (x := (s,m)) (i := bad) cut mem reach answer clear⟩
+
 def SameRun (p : Program) (s t : State) : Prop :=
   ∃ actions, Epoch.sameRun.permits actions = true ∧ replay p s actions = some t
 
@@ -230,7 +259,8 @@ def BadgeReachable (p : Program) (c : Catalog) (src : String) (targets : Array S
       withHistory p {names := cert.names} {} cert.history = some (s,m) ∧
       cert.actions.head? = some a ∧ matchesCard c src s a m = true ∧
       SameRun p s t ∧ withHistory p s m cert.actions.dropLast = some (t,n) ∧
-      cert.actions.getLast? = some z ∧ matchesCard c dst t z n = true
+      cert.actions.getLast? = some z ∧ matchesCard c dst t z n = true ∧
+      RoutePartition.Keeps p (sitesFor c dst) (s,m) a
 
 private def reachableProof (p : Program) (c : Catalog) (src : String) (targets : Array String)
     (cert : Certificate) : Option (PLift (BadgeReachable p c src targets cert)) := do
@@ -244,11 +274,14 @@ private def reachableProof (p : Program) (c : Catalog) (src : String) (targets :
             match path : withHistory p s m cert.actions.dropLast with
             | some (t,n) =>
               for dst in targets.attach do
-                if hz : matchesCard c dst.val t z n then
+                if hz : RoutePartition.finishes p (sitesFor c dst.val) (t,n) z cert.target then
                   if ok : checkEndpoints p c src dst.val cert then
                     return ⟨hp,he,dst.val,dst.property,ok,s,m,t,n,a,z,
                       replay_sound (withHistory_replay hist),hist,first,ha,
-                      ⟨_,hs,withHistory_replay path⟩,path,last,hz⟩
+                      ⟨_,hs,withHistory_replay path⟩,path,last,
+                      (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp hz).1).2,
+                      (RoutePartition.firstAction first last) ▸
+                        RoutePartition.pullback hs path (RoutePartition.finishes_sound hz)⟩
               none
             | none => none
           else none
@@ -271,7 +304,7 @@ def checkBadgeReachableFrom (p : Program) (c : Catalog) (src : String) (targets 
   unless matchesCard c src start.state a start.choices do return false
   let some (t,n) := withHistory p start.state start.choices actions.dropLast | return false
   return targets.any fun dst =>
-    matchesCard c dst t z n &&
+    RoutePartition.finishes p (sitesFor c dst) (t,n) z target &&
       checkEndpointsFrom p c src dst names start.state start.choices actions target
 
 theorem checkBadgeReachable_sound {p : Program} {c : Catalog} {src : String} {targets : Array String}
