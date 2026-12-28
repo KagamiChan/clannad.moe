@@ -5,7 +5,7 @@
 // or 0BSD. The field meanings below come from the installed Chinese Steam
 // build's own SceneZH.pck sources (_CL_sys01.inc).
 
-import { countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from './progress-keys.ts'
+import { achievementKey, countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from './progress-keys.ts'
 export {
   countOrbs,
   MAX_ORBS,
@@ -25,9 +25,29 @@ declare const TextDecoder: new (
   decode(bytes: Uint8Array): string
 }
 
-const SIGLUS_ACHIEVEMENT_FLAG_KEYS = catalog
-  .filter((a) => a.kind !== 'target' || a.independent)
-  .map((a) => ({ flag: a.flag, key: 'ach:' + a.id }))
+export type SteamAchievementId = `ACH_${string}`
+export type SteamAchievement = {
+  id: SteamAchievementId
+  flag: number
+  hidden: boolean
+} & (
+  | { kind: 'target'; targetId: string; independent?: true }
+  | { kind: 'prologue'; nodeId: string }
+  | { kind: 'orbs'; requiredOrbs: 1 | 13 }
+  | { kind: 'all-achievements' }
+)
+
+// The repository validator checks the JSON and its planner references.
+export const STEAM_ACHIEVEMENTS = catalog as readonly SteamAchievement[]
+
+// The replay gate opens before the ending achievement is written.
+const replay = bindings.clears.find((c) => c.replay)!
+export const hasSeparateAchievement = (a: SteamAchievement) =>
+  a.kind !== 'target' || a.independent || replay.endings!.includes(a.targetId)
+const SIGLUS_ACHIEVEMENT_FLAG_KEYS = STEAM_ACHIEVEMENTS.filter(hasSeparateAchievement).map((a) => ({
+  flag: a.flag,
+  key: achievementKey(a.id),
+}))
 
 export class SaveFormatError extends Error {
   constructor(message: string) {
@@ -42,8 +62,7 @@ export class SaveFormatError extends Error {
 export const AFTER_STORY_CLEAR_FLAGS = bindings.clears.filter((c) => c.unlock).map((c) => c.flag)
 export const PLANNER_CLEAR_FLAGS = bindings.clears.map((c) => c.flag)
 export const orbKeys = new Set(bindings.clears.filter((c) => c.kind === 'orb').map((c) => plannerClearKey(c.flag)))
-export const eventKeys = new Map(bindings.events.map((e) => [e.target, e.key]))
-export const replayClear = bindings.clears.find((c) => c.replay)!.flag
+export const replayClear = replay.flag
 export const tapeCounter = bindings.clears.find((c) => c.kind === 'counter')!
 export const spend = bindings.clears.find((c) => c.kind === 'spend')!
 const spendKey = plannerClearKey(spend.flag)
@@ -51,7 +70,7 @@ const spendKey = plannerClearKey(spend.flag)
 // A shared clear alone cannot identify the ending. Track manual derivations separately.
 const shared = bindings.clears.find((c) => c.endings && c.endings.length > 1)!
 export const FUKO_ENDINGS = new Set(shared.endings!)
-const fukoClear = plannerClearKey(shared.flag)
+export const fukoClear = plannerClearKey(shared.flag)
 const derivedFukoClear = 'derived:' + fukoClear
 const steamFlag = (id: string) => catalog.find((a) => a.targetId === id)!.flag
 
@@ -628,6 +647,24 @@ export function derivedOrbCount(progress: readonly string[]): number {
   return Math.max(0, Math.min(MAX_ORBS, count))
 }
 
+const derivedSpend = 'derived:' + spendKey
+const debit = 'debit:' + spendKey
+
+// Only the last occurrence can undo a locally derived spend. A verified
+// spend supersedes this ownership even when its value is unchanged.
+export function toggleWish(old: string[], id: string, wishes: readonly string[]) {
+  const next = toggleProgressMark(old, id)
+  if (next.includes(id)) {
+    if (old.includes(spendKey)) return next
+    const held = countOrbs(old)
+    next.push(spendKey, derivedSpend)
+    return held ? setOrbCount([...next, debit], held - 1) : next
+  }
+  if (!old.includes(derivedSpend) || wishes.some((key) => next.includes(key))) return next
+  const undone = next.filter((key) => key !== spendKey && key !== derivedSpend && key !== debit)
+  return old.includes(debit) ? setOrbCount(undone, countOrbs(old) + 1) : undone
+}
+
 export function toggleProgressMark(old: string[], key: string): string[] {
   const next = old.includes(key) ? old.filter((item) => item !== key) : [...old, key]
   if (key === fukoClear) {
@@ -748,6 +785,8 @@ export function applySaveImport(current: string[], imported: SaveReport['import'
   // targets share their completion keys with the chart's visited marks.
   if (imported.inspectOnly) return [...current]
   const knownClears = new Set(imported.clears?.map((entry) => plannerClearKey(entry.flag)))
+  if (knownClears.has(spendKey)) knownClears.add(derivedSpend)
+  if (knownClears.has(spendKey) || imported.orbs !== undefined) knownClears.add(debit)
   if (knownClears.has(fukoClear)) knownClears.add(derivedFukoClear)
   if (imported.clears?.some((entry) => entry.flag === shared.flag && !entry.cleared)) {
     for (const ending of FUKO_ENDINGS) knownClears.add(ending)

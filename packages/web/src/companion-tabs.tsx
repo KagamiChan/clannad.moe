@@ -194,7 +194,7 @@ export function CompanionTabs({
       const control = panel.querySelector<HTMLElement>(
         {
           plan: planControl,
-          recommendations: '[data-recommend-target], [data-open-catalog]',
+          recommendations: '[data-reconcile-orbs], [data-recommend-target], [data-open-catalog]',
           save: '[data-save-heading]',
         }[destination],
       )
@@ -258,6 +258,10 @@ export function CompanionTabs({
     chapterTitle,
     schoolLabel,
     browse,
+    reviewProgress: () => {
+      focusAfterChange.current = 'save'
+      onTabChange('progress')
+    },
     choose,
     onJumpStep: planner.onJumpStep,
     onToggle: (key) => update((old) => toggleGoal(old, key)),
@@ -430,15 +434,7 @@ export function CompanionTabs({
               ) : (
                 <>
                   <h3 className="text-sm font-semibold text-[var(--ink-primary)]">{m.ui_guide_next({}, locale)}</h3>
-                  <Button
-                    data-import-save
-                    size="sm"
-                    variant="mast"
-                    onClick={() => {
-                      focusAfterChange.current = 'save'
-                      onTabChange('progress')
-                    }}
-                  >
+                  <Button data-import-save size="sm" variant="mast" onClick={model.reviewProgress}>
                     <FileUp size={13} aria-hidden="true" />
                     {m.ui_companion_import_save({}, locale)}
                   </Button>

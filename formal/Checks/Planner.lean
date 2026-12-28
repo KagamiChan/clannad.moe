@@ -659,6 +659,13 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
             if a.cardId == "tomoyo_0930" then {a with conditional := none, firstClearOnly := some true} else a}
         else s},
         "endingSummary/tomoyo_0950", .endingSummary),
+      ({g with completionKeys := g.completionKeys.map (·.insert "nagisa_1330" #["clear:32"])},
+        "endingSummary/nagisa_1330", .endingSummary),
+      ({g with endingSummaries := g.endingSummaries.map fun s =>
+        if s.id == "nagisa_1360" then
+          {s with awards := s.awards.map fun a => {a with orbs := -2}}
+        else s},
+        "endingSummary/nagisa_1360", .endingSummary),
       -- Reject missing completionKeys map
       ({g with completionKeys := none},
         "endingSummary/tomoyo_0950", .endingSummary),

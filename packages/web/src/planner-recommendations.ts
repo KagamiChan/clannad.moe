@@ -65,6 +65,7 @@ export function createRecommendations(plannerData: PlannerData, pathPlanner: Ret
       const items = nextOrbs(progress, school)
       return {
         mode: 'orbs' as const,
+        reconcile: !items.length && orbTargets.every((item) => isCompleted(item, progress)),
         left: MAX_ORBS - orbCount,
         items,
       }

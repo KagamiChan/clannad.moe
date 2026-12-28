@@ -413,7 +413,7 @@ export function ChapterGoals({ model, focus }: Pick<PickerProps, 'model' | 'focu
 
 export function SmartRecommendations({ model, school }: Omit<PickerProps, 'picker' | 'focus'>) {
   const domain = model.domain!
-  const { recommendations, orbTargets, isCompleted, plannerClears, endingAfter } = domain
+  const { recommendations, plannerClears, endingAfter } = domain
   const { lang, progress, orbCount, choose, displayTitle } = model
   const locale = { locale: lang }
   const smartRecommendations = useMemo(
@@ -422,9 +422,14 @@ export function SmartRecommendations({ model, school }: Omit<PickerProps, 'picke
   )
   if (!smartRecommendations.items.length) {
     if (smartRecommendations.mode === 'explore') return <p className="text-sm">{m.ui_guide_complete({}, locale)}</p>
-    return smartRecommendations.mode === 'orbs' && !orbTargets.every((item) => isCompleted(item, progress)) ? (
-      <p role="status">{m.ui_plan_no_orb({}, locale)}</p>
-    ) : null
+    if (smartRecommendations.mode === 'orbs' && smartRecommendations.reconcile) {
+      return (
+        <Button type="button" variant="outline" data-reconcile-orbs onClick={model.reviewProgress}>
+          {m.ui_plan_reconcile({}, locale)}
+        </Button>
+      )
+    }
+    return <p role="status">{m.ui_plan_no_orb({}, locale)}</p>
   }
   const [first, ...others] = smartRecommendations.items
   const reason =

@@ -201,6 +201,7 @@ function CompanionSheetDemo({
               saveReport && !saveReport.import.inspectOnly && !saveReport.sync
                 ? {
                     report: saveReport,
+                    school: history.school,
                     changes: saveChanges(progress, history.school, saveReport.import),
                   }
                 : null,

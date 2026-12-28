@@ -52,23 +52,29 @@ export function deriveCompletionKeys(
   graph: Pick<PlannerData, 'targets' | 'endingSummaries'>,
   guide = loadGuide(),
 ): PlannerData['completionKeys'] {
+  const { marks } = deriveProgressBindings(graph, guide)
+  return Object.fromEntries(graph.targets.map(({ id }) => [id, [marks[id] ?? id]]))
+}
+
+export function deriveProgressBindings(
+  graph: Pick<PlannerData, 'targets' | 'endingSummaries'>,
+  guide: ReturnType<typeof loadGuide>,
+) {
   const endings = deriveClearEndings(graph.endingSummaries, guide.saves)
-  const completionKeys: PlannerData['completionKeys'] = {}
+  const marks: Record<string, string> = {}
   for (const target of graph.targets) {
-    completionKeys[target.id] = [target.eventKey ?? target.id]
-    if (target.kind === 'event') continue
-    const flags = new Set<number>()
-    if (target.flag !== undefined) flags.add(target.flag)
-    for (const [flag, ids] of endings) {
-      // A shared clear cannot identify which ending was played.
-      if (ids.length === 1 && ids[0] === target.id) flags.add(flag)
-    }
-    if (flags.size) completionKeys[target.id] = [...flags].map(plannerClearKey)
+    if (target.eventKey) marks[target.id] = target.eventKey
+    if (target.kind === 'orb' && target.flag !== undefined) marks[target.id] = plannerClearKey(target.flag)
+  }
+  for (const [flag, ids] of endings) {
+    // A shared clear cannot identify which ending was played.
+    if (ids.length === 1) marks[ids[0]] = plannerClearKey(flag)
   }
   for (const a of guide.achievements) {
-    if (a.kind === 'target' && a.independent) completionKeys[a.targetId] = [achievementKey(a.id)]
+    if (a.kind === 'target' && a.independent) marks[a.targetId] = achievementKey(a.id)
   }
-  return completionKeys
+  const wishes = graph.endingSummaries.filter((s) => s.endingKind === 'wish').map((s) => s.id)
+  return { marks, wishes }
 }
 
 export function generatePlanner(guide = loadGuide()): PlannerData {

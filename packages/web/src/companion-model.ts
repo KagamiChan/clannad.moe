@@ -57,6 +57,7 @@ export type CompanionModel = {
   displayTitle: (id: string) => string
   chapterTitle: (section: string) => string
   schoolLabel: (id: string) => string
+  reviewProgress: () => void
   browse: (group?: TargetGroup | 'next') => void
   choose: (id: string, from?: 'entry' | 'focus') => void
   onToggle: (key: string) => void

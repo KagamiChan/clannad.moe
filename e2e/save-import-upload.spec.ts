@@ -18,13 +18,14 @@ test('Steam upload persists achievement progress', async ({ page, guide, compani
     'ach:ACH_SCENARIO_CLEAR',
     'ach:ACH_FIRST_LIGHT',
     'ach:ACH_ALL_LIGHTS',
+    'ach:ACH_TRUE_END',
     'ach:ACH_GAMEBOOK',
     'ach:ACH_JET_SAITOU',
   ]
   await guide.gotoChapter('zh', 'public/apr-14')
   await expect(page.locator('.node').first()).toBeVisible()
   await companion.open('progress')
-  const flags = Array.from({ length: 123 }, (_, i) => ([101, 102, 114, 115, 120, 121].includes(i) ? 1 : 0))
+  const flags = Array.from({ length: 123 }, (_, i) => ([101, 102, 114, 115, 116, 120, 121].includes(i) ? 1 : 0))
   await companion.uploadGlobal('global.sav', flags)
   await expect(page.locator('.save-result[data-file="global.sav"]')).toBeVisible()
   await companion.applySave()
