@@ -43,32 +43,7 @@
       "routeBadges": [],
       "asideNoteIds": [],
       "comment": {
-        "summaryId": "node.sunohara_0020.comment.summary",
-        "cautionId": "node.sunohara_0020.comment.caution",
-        "eventNoteId": "node.sunohara_0020.comment.eventNote",
-        "events": [
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false,
-          false
-        ],
-        "optionGroups": [],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "public/apr-23",
-            "nodeId": "apr23_0660"
-          },
-          {
-            "kind": "route",
-            "routeId": "public",
-            "effect": "enter"
-          }
-        ]
+        "optionGroups": []
       },
       "scriptPoints": [
         {

@@ -636,15 +636,7 @@
       "asideNoteIds": [],
       "comment": {
         "titleId": "node.nagisa_0290.comment.title",
-        "summaryId": "node.nagisa_0290.comment.summary",
-        "optionGroups": [],
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1410"
-          }
-        ]
+        "optionGroups": []
       },
       "formulaRef": {
         "sectionId": "nagisa",

@@ -3392,19 +3392,6 @@
         ]
       },
       "comment": {
-        "summaryId": "node.after_story_1540.comment.summary",
-        "selectRefs": [
-          {
-            "kind": "node",
-            "sectionId": "nagisa",
-            "nodeId": "nagisa_1660"
-          },
-          {
-            "kind": "route",
-            "routeId": "nagisa",
-            "effect": "enter"
-          }
-        ],
         "optionGroups": []
       }
     },

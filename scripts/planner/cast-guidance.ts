@@ -102,10 +102,36 @@ export function addCastGuidance(ctx: GuidanceContext) {
     ),
     fake,
   )
+  check(
+    section(entryDay.node.id).nodes.some((n) =>
+      n.jumps.some((j) => j.kind === 'transition' && j.target.sectionId === links.Storage.sectionId),
+    ),
+    'Missing storage entry on ' + entryDay.sectionId,
+  )
+  const common = route(section(spell).route)
+  const day = 'section.' + entryDay.sectionId + '.title'
+  const icon = (id: string) => {
+    const mark = get(id).eventMark
+    check(mark, 'Missing event icon at ' + id)
+    return 'event.' + mark + '.label'
+  }
+  note(spell, {
+    kind: 'summary',
+    key: 'spellStart',
+    labels: { day: 'section.' + section(spell).sectionId + '.title', icon: icon(spell) },
+    refs: [common, ref(attempt.id)],
+  })
+  note(storage, {
+    kind: 'summary',
+    key: 'storageStart',
+    labels: { day, icon: icon(storage) },
+    refs: [ref(spell), common],
+  })
+  note(fake, { kind: 'summary', key: 'fakeStart', labels: { day }, refs: [ref(spell), common] })
   note(lunch.id, {
     kind: 'summary',
     key: 'lunchRoutes',
-    labels: { day: 'section.' + entryDay.sectionId + '.title' },
+    labels: { day },
     refs: [
       ref(prev(exit.id).id),
       ref(window.id),
@@ -271,10 +297,18 @@ export function addCastGuidance(ctx: GuidanceContext) {
   const checkHelp = prev(helpArm.id)
   const noTeam = prev(prev(checkHelp.id).id)
   const match = prev(noTeam.id)
-  check(
-    search.comment?.selectRefs?.some((r) => r.kind === 'node' && r.nodeId === match.id),
-    'Missing match reference at ' + search.id,
-  )
+  // The two verified Nagisa scenes encode the April day in their last two digits.
+  function aprilDay(id: string) {
+    const scene = one(get(id).scriptPoints ?? [], id).scene.match(/^seen64(\d{2})\.ss$/)
+    check(scene, 'Missing basketball date at ' + id)
+    return Number(scene[1])
+  }
+  note(search.id, {
+    kind: 'summary',
+    key: 'teamSchedule',
+    labels: { recruit: aprilDay(search.id), play: aprilDay(match.id), icon: icon(last.parentId) },
+    refs: [ref(match.id)],
+  })
   note(search.id, {
     kind: 'outcome',
     key: 'teamOverview',
@@ -319,6 +353,38 @@ export function addCastGuidance(ctx: GuidanceContext) {
     kind: 'summary',
     key: 'teamPractice',
     refs: [...priorityRefs, ref(choosePractice.id), ref(visit.id)],
+  })
+
+  // The graduation recap remembers the school choices. The story alternative
+  // points to the full encounter condition, including the practice exclusion.
+  const ceremony = section(graduation)
+  const story = one(
+    ceremony.nodes
+      .flatMap((n) => n.comment?.optionGroups ?? [])
+      .filter((g) => g.graduationGuest === 'koukoStory' && g.choices.length > 1),
+    graduation,
+  )
+  const alternative = one(story.eventRoles?.filter((r) => r.event === 'Graduation') ?? [], graduation)
+  check(alternative.role === 'alternative', 'Missing school encounter at ' + graduation)
+  const encounter = alternative.bypass.nodeId
+  const schoolChoices = groups
+    .filter(({ group }) => group.graduationGuest === 'koukoSchool')
+    .map(({ group }) => one(group.choices, graduation).choiceRef.nodeId)
+  const school = one(
+    ceremony.nodes.filter(
+      ({ conditionFormula: f }) =>
+        f?.kind === 'any' &&
+        f.items.length === schoolChoices.length &&
+        schoolChoices.every((id) =>
+          f.items.some((item) => item.kind === 'observed' && get(item.ref.nodeId).choiceRef?.nodeId === id),
+        ),
+    ),
+    graduation,
+  )
+  note(school.id, {
+    kind: 'summary',
+    key: 'schoolEncounter',
+    refs: [ref(encounter), route(section(encounter).route)],
   })
 
   const guestPath = (key: 'tomoyo' | 'misae') =>
