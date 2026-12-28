@@ -2436,6 +2436,235 @@ theorem checkEndings_sound {p : Program} (hok : checkEndings p = true) :
   · intro _ hc; cases hc
   · intro _ hc; cases hc
 
+/-! ## Light Orb achievement settlement
+
+The balance settles before the achievements. Track the outstanding grant across
+the caller's final local write and call, then through the two guards in 9079.
+A saved return address must always be outside this interval. -/
+
+private def earning (sc pc : Nat) : Bool :=
+  isOrbScene sc && (orbGainBlocks.filter (·.scene == sc)).any fun b =>
+    b.testPc + 2 ≤ pc && pc ≤ b.addPc + 2
+
+private def handler (sc pc : Nat) : Bool := sc == 9079 && pc ≤ 8
+
+private def settled (sc pc : Nat) : Bool := !handler sc pc && !earning sc pc
+
+private def HasSource (r : Store) : Prop := ∃ f ∈ orbFlags, r.read ⟨.g,f⟩ = 1
+
+private def Paid (r : Store) : Prop :=
+  (r.read ⟨.g,114⟩ = 1 ↔ HasSource r) ∧ (r.read ⟨.g,0⟩ = 13 → r.read ⟨.g,115⟩ = 1)
+
+private def GrantAt (r : Store) (sc pc : Nat) : Prop :=
+  if handler sc pc then HasSource r ∧ (3 ≤ pc → r.read ⟨.g,114⟩ = 1)
+  else if earning sc pc then HasSource r else Paid r
+
+private def GrantInv (s : State) : Prop :=
+  (match s.cursor with
+   | none => Paid s.regs
+   | some c => GrantAt s.regs c.scene c.pc) ∧
+  ∀ c ∈ s.stack, settled c.scene c.pc = true
+
+private theorem source_frame {r t : Store}
+    (eq : ∀ f ∈ orbFlags, t.read ⟨.g,f⟩ = r.read ⟨.g,f⟩) : HasSource t ↔ HasSource r :=
+  exists_congr fun f => and_congr_right fun mem => by rw [eq f mem]
+
+private theorem source_write {r : Store} {k : Slot} {v : Int}
+    (h : HasSource r) (ne : ∀ f ∈ orbFlags, (⟨.g,f⟩ : Slot) ≠ k) : HasSource (r.write k v) :=
+  (source_frame (r := r) (t := r.write k v) fun f m => by simp [Store.read_write, ne f m]).2 h
+
+private def grantOp : Nat → Op
+  | 0 => .syscom false
+  | 1 => .test (.bin .eq (.read ⟨.g,114⟩) (.lit 0)) 4
+  | 2 => .set ⟨.g,114⟩ (.lit 1)
+  | 3 => .set ⟨.g,123⟩ (.bin .add (.read ⟨.g,123⟩) (.lit 1))
+  | 4 => .test (.bin .eq (.read ⟨.g,123⟩) (.lit 21)) 6
+  | 5 => .set ⟨.g,102⟩ (.lit 1)
+  | 6 => .test (.bin .eq (.read ⟨.g,0⟩) (.lit 13)) 12
+  | 7 => .test (.bin .eq (.read ⟨.g,115⟩) (.lit 0)) 10
+  | _ => .set ⟨.g,115⟩ (.lit 1)
+
+private theorem grant_handler {p : Program} {s t : State} {pc : Nat} {a : Action}
+    (ex : execute p s ⟨9079,pc⟩ (grantOp pc) a = some t) (le : pc ≤ 8)
+    (bin : ∀ i ∈ [114,115], s.regs.read ⟨.g,i⟩ = 0 ∨ s.regs.read ⟨.g,i⟩ = 1)
+    (src : HasSource s.regs) (first : 3 ≤ pc → s.regs.read ⟨.g,114⟩ = 1)
+    (stk : ∀ c ∈ s.stack, settled c.scene c.pc = true) : GrantInv t := by
+  rcases pc with _|_|_|_|_|_|_|_|_|pc <;> try omega
+  all_goals cases a <;> simp [grantOp,execute,Expr.eval,truth] at ex
+  all_goals subst t <;> try split
+  all_goals refine ⟨?_,stk⟩ <;> simp [GrantAt,handler,show earning 9079 = fun _ => false from rfl,
+    Paid,src,Store.read_write] at first ⊢
+  all_goals try simp [first]
+  all_goals try exact source_write src (by decide)
+  all_goals have := bin 114 (by decide); have := bin 115 (by decide); omega
+
+private def frameSlot (k : Slot) (_ : Option Expr) : Bool :=
+  (!isOrbSlot k || k == ⟨.g,32⟩) && k != ⟨.g,114⟩ && k != ⟨.g,115⟩
+
+private def pendingAt (sc pc : Nat) := !handler sc pc && earning sc pc
+
+private def debit := Op.set ⟨.g,0⟩ (.bin .sub (.read ⟨.g,0⟩) (.lit 1))
+
+private def grantOk (sc pc : Nat) (op : Op) : Bool :=
+  if handler sc pc then op == grantOp pc
+  else if earning sc pc then
+    match op with
+    | .set .. => pendingAt sc (pc+1)
+    | .test _ dst => pendingAt sc (pc+1) && pendingAt sc dst && pc < dst
+    | .call .. => op == .call 9079 0 && settled sc (pc+1)
+    | _ => false
+  else if pendingAt sc (pc+1) then
+    match op with
+    | .set ⟨.g,f⟩ e => orbFlags.contains f && e == .lit 1
+    | _ => false
+  else
+    (if op == debit then settled sc (pc+1)
+     else writes frameSlot op && edges sc pc settled settled op)
+
+private def grantNar (sc b n : Nat) : Bool :=
+  !(sc == 9079 && b ≤ 8) &&
+    (!isOrbScene sc || !((orbGainBlocks.filter (·.scene == sc)).any fun g =>
+      rangeOverlaps b (b+n) (g.testPc+2) (g.addPc+2)))
+
+def checkSceneGrant (s : Scene) :=
+  checkCodeAt 0 (fun pc i => grantOk s.id pc i.op) (grantNar s.id) s.stream
+
+/-- Require the calls to exist as well as checking all fetched instructions.
+A truncated caller cannot pass just because it has no outgoing step. -/
+private def orbCalls (p : Program) : Bool :=
+  orbGainBlocks.all (fun b => (p.fetch ⟨b.scene,b.addPc+2⟩).any (·.op == .call 9079 0)) &&
+  orbSpendBlocks.all (fun b => (p.fetch ⟨b.scene,b.subPc+1⟩).any (·.op == .call 9079 14))
+
+def checkGrants (p : Program) : Bool :=
+  orbCalls p &&
+  p.entries.all (fun e => settled e.scene 0) && p.sceneList.all checkSceneGrant
+
+private theorem grantNar_sound (sc b n q : Nat) (ok : grantNar sc b n = true)
+    (lo : b ≤ q) (hi : q < b+n) (_line serial : Nat) :
+    grantOk sc q (.nar (some serial)) = true := by
+  simp only [grantNar,List.any_filter,List.any_eq_true, Bool.and_eq_true,Bool.or_eq_true,
+    Bool.not_eq_true',Bool.eq_false_iff,rangeOverlaps,decide_eq_true_eq] at ok
+
+  have free (x : Nat) (l : b ≤ x) (u : x ≤ b+n) : settled sc x = true := by
+    simp only [settled,handler,earning,List.any_filter,Bool.and_eq_true,Bool.not_eq_true',
+      Bool.eq_false_iff,ne_eq,List.any_eq_true,decide_eq_true_eq] at ok ⊢
+    exact ⟨fun h => ok.1 ⟨h.1,Nat.le_trans l h.2⟩, fun ⟨active,g,m,s,a,d⟩ =>
+      ok.2.resolve_left (fun off => off active) ⟨g,m,s,Nat.le_trans l d,Nat.le_trans a u⟩⟩
+  have now := free q lo (by omega)
+  have next := free (q+1) (by omega) hi
+  simp only [settled,Bool.and_eq_true,Bool.not_eq_true'] at now next
+  simp [grantOk,now.1,now.2,pendingAt,next.1,next.2,debit,writes,edges,settled]
+
+private theorem paid_frame {r t : Store} (paid : Paid r)
+    (eq : ∀ i, frameSlot ⟨.g,i⟩ none = false → t.read ⟨.g,i⟩ = r.read ⟨.g,i⟩) : Paid t := by
+  have src : ∀ f ∈ orbFlags, frameSlot ⟨.g,f⟩ none = false := by decide
+  simpa only [Paid,eq 114 (by decide),eq 115 (by decide),eq 0 (by decide),
+    source_frame (r := r) (t := t) (fun f m => eq f (src f m))] using paid
+
+private theorem at_settled {sc pc : Nat} {r : Store} (h : settled sc pc = true)
+    (paid : Paid r) : GrantAt r sc pc := by
+  simp only [settled,Bool.and_eq_true,Bool.not_eq_true'] at h
+  simpa [GrantAt,h.1,h.2] using paid
+
+private theorem grant_step {p : Program} {names : NameMode} {s t : State}
+    (orbs : checkLightOrbs p = true) (mode : p.mode = ⟨.g,1007⟩)
+    (ok : checkGrants p = true) (reach : Reachable p {names} s)
+    (step : Step p s t) (inv : GrantInv s) : GrantInv t := by
+  have mono : checkMonotone p = true := by
+    simp only [checkLightOrbs,Bool.and_eq_true] at orbs
+    exact orbs.1.1.1
+  obtain ⟨here,stk⟩ := inv
+  simp only [checkGrants,Bool.and_eq_true] at ok
+  rcases splitStep step with ⟨e,m,cur,rfl⟩ | ⟨⟨sc,pc⟩,i,a,cur,hf,ex⟩ <;> rw [cur] at here
+  · exact ⟨at_settled (Array.all_eq_true_iff_forall_mem.mp ok.1.2 e m)
+      (paid_frame here fun j _ => Store.read_persistent s.regs j), by simp⟩
+  have hop : grantOk sc pc i.op = true :=
+    checkProgramAt_sound (opOk := fun x y ins => grantOk x y ins.op) (narOk := grantNar)
+      ok.2 grantNar_sound hf
+  change GrantAt s.regs sc pc at here
+  unfold grantOk at hop
+  unfold GrantAt at here
+  split at hop <;> rename_i stage <;> simp only [stage,Bool.false_eq_true,if_true,if_false] at here
+  · simp only [handler,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at stage
+    obtain ⟨rfl,le⟩ := stage
+    rw [eq_of_beq hop] at ex
+    exact grant_handler ex le (fun j m => (checkMonotone_sound mono).2 names reach _
+      ((show ∀ k ∈ [114,115], isMonotoneSlot ⟨.g,k⟩ = true by decide) j m)) here.1 here.2 stk
+  split at hop <;> rename_i gain <;> simp only [gain,Bool.false_eq_true,if_true,if_false] at here
+  · have src : HasSource t.regs := by
+      obtain ⟨f,m,h⟩ := here
+      exact ⟨f,m,(checkMonotone_sound mono).1 (.cons step (.refl _)) _
+        (orbFlags_subset_monotone f m) h⟩
+    have move (x : Nat) (h : pendingAt sc x = true)
+        (dst : t.cursor = some ⟨sc,x⟩) (stack : t.stack = s.stack) : GrantInv t := by
+      simp only [pendingAt,Bool.and_eq_true,Bool.not_eq_true'] at h
+      simpa [GrantInv,dst,stack,GrantAt,h.1,h.2,src] using stk
+    cases op : i.op <;> rw [op] at hop ex <;> try contradiction
+    · exact move _ hop (by rw [assigned ex]) (by rw [assigned ex])
+    · simp only [Bool.and_eq_true] at hop
+      have result := tested ex
+      split at result
+      · exact move _ hop.1.1 (by rw [result]) (by rw [result])
+      · exact move _ hop.1.2 (by rw [result]) (by rw [result])
+    · simp only [Bool.and_eq_true,beq_iff_eq,Op.call.injEq] at hop
+      obtain ⟨⟨rfl,rfl⟩,ret⟩ := hop
+      cases a <;> simp [execute] at ex
+      subst t
+      exact ⟨⟨src,by simp⟩,List.forall_mem_cons.mpr ⟨ret,stk⟩⟩
+  split at hop
+  · rename_i start
+    simp only [pendingAt,Bool.and_eq_true,Bool.not_eq_true'] at start
+    split at hop <;> try contradiction
+    rename_i f e op
+    simp only [Bool.and_eq_true,List.contains_iff_mem,beq_iff_eq] at hop
+    rw [op,hop.2] at ex
+    rw [assigned ex]
+    refine ⟨?_,stk⟩
+    simp only [GrantAt,start.1,start.2,Bool.false_eq_true,if_false,if_true]
+    exact ⟨f,hop.1,by simp [Store.read_write,Expr.eval]⟩
+  split at hop
+  · rename_i sub
+    rw [eq_of_beq sub] at ex
+    rw [assigned ex]
+    refine ⟨at_settled hop ⟨?_,?_⟩,stk⟩
+    · have nz : ∀ f ∈ orbFlags, f ≠ 0 := by decide
+      rw [source_frame (r := s.regs) (fun f m => by simp [Store.read_write,nz f m])]
+      simpa [Store.read_write] using here.1
+    · have := (lightOrbs_bounds_gen orbs reach).2.1
+      simp [Store.read_write,Expr.eval]
+      omega
+  simp only [Bool.and_eq_true] at hop
+  cases transfer ex hop.1 hop.2
+  · refine ⟨paid_frame here ?_, by simp [title]⟩
+    intro j hj
+    have ne : (⟨.g,j⟩ : Slot) ≠ p.mode := by
+      rw [mode]
+      rintro eq
+      cases eq
+      contradiction
+    simp [title,titleUpdate_read_ne ne,Store.read_persistent]
+  · rename_i d rest stack
+    rw [stack,List.forall_mem_cons] at stk
+    exact ⟨at_settled stk.1 here,stk.2⟩
+  · rename_i d stack r sys dst push change
+    refine ⟨at_settled dst (paid_frame here ?_),fun x m =>
+      (push x m).elim (stk x) id⟩
+    intro j hj
+    rcases change with rfl | ⟨k,v,e,hw,_,rfl⟩
+    · rfl
+    have ne : (⟨.g,j⟩ : Slot) ≠ k := by
+      rintro rfl
+      exact Bool.noConfusion (hj.symm.trans hw)
+    simp [Store.read_write,ne]
+
+private theorem grants_paid {p : Program} {names : NameMode} {s : State}
+    (orbs : checkLightOrbs p = true) (mode : p.mode = ⟨.g,1007⟩)
+    (ok : checkGrants p = true) (reach : Reachable p {names} s)
+    (title : s.cursor = none) : Paid s.regs := by
+  have inv : GrantInv s := reachableIndFrom reach
+    (by simp [GrantInv,Paid,HasSource,Store.read]) (fun hr => grant_step orbs mode ok hr)
+  simpa only [title] using inv.1
+
 /-! ## Joint certification of the generated program -/
 
 private theorem checkRegion_eq (active : Nat → Bool) (ok : Nat → Nat → Op → Bool)
@@ -2470,27 +2699,28 @@ private theorem certify_eq (op : Nat → Instr → Bool) (nar : Nat → Nat → 
     | nil => rfl
     | cons i is ih => exact congrArg (op pc i && ·) (ih (pc+1))
 
-/-- Check all four policies in one traversal. Each region keeps its own
+/-- Check all five policies in one traversal. Each region keeps its own
 activation predicate, including for packed narration. -/
 private noncomputable def joint (s : Scene) : Bool :=
   certify (fun pc i => opMonotone i.op &&
     (if isAchScene s.id then achOpOk s.id pc i.op else achOpNonAch i.op) &&
     (if isOrbScene s.id then orbOpOk s.id pc i.op else orbOpNonOrb i.op) &&
-    (if isEndScene s.id then endOpOk s.id pc i.op else endOpNonEnd i.op))
+    (if isEndScene s.id then endOpOk s.id pc i.op else endOpNonEnd i.op) && grantOk s.id pc i.op)
     (fun b n => true &&
       (if isAchScene s.id then achNarOk s.id b n else true) &&
       (if isOrbScene s.id then orbNarOk s.id b n else true) &&
-      (if isEndScene s.id then endNarOk s.id b n else true)) s.stream 0
+      (if isEndScene s.id then endNarOk s.id b n else true) && grantNar s.id b n) s.stream 0
 
 private theorem joint_eq (s : Scene) :
     joint s = (s.stream.checkExplicit (fun i => opMonotone i.op) &&
-      checkSceneAch s && checkSceneOrb s && checkSceneEnd s) := by
+      checkSceneAch s && checkSceneOrb s && checkSceneEnd s && checkSceneGrant s) := by
   simp only [joint, certify_eq, checkCodeAt_and, checkCodeAt_const, checkRegion_eq, checkSceneAch,
-    checkSceneOrb, checkSceneEnd]
+    checkSceneOrb, checkSceneEnd, checkSceneGrant]
 
 private theorem joint_at {sc : Scene} (h : joint sc = true) :
     sc.stream.checkExplicit (fun i => opMonotone i.op) = true ∧
-    checkSceneAch sc = true ∧ checkSceneOrb sc = true ∧ checkSceneEnd sc = true := by
+    checkSceneAch sc = true ∧ checkSceneOrb sc = true ∧ checkSceneEnd sc = true ∧
+    checkSceneGrant sc = true := by
   simpa only [joint_eq, Bool.and_eq_true, and_assoc] using h
 
 private theorem jointChunk0 :
@@ -2554,7 +2784,13 @@ theorem generated_checkEndings : checkEndings Generated.program = true := by
   rw [h1, h2, h3, h4]
   simp only [Bool.true_and]
   exact List.all_eq_true.mpr fun sc hs =>
-    (joint_at (List.all_eq_true.mp generated_joint sc hs)).2.2.2
+    (joint_at (List.all_eq_true.mp generated_joint sc hs)).2.2.2.1
+
+theorem generated_checkGrants : checkGrants Generated.program = true := by
+  simp only [checkGrants,Bool.and_eq_true]
+  refine ⟨⟨?_,by decide⟩,List.all_eq_true.mpr fun sc hs =>
+    (joint_at (List.all_eq_true.mp generated_joint sc hs)).2.2.2.2⟩
+  decide +kernel
 
 /-- Every clear, Light Orb, spend, and Steam achievement flag is strictly monotone
 across all executions of CLANNAD Steam build 6751983. -/
@@ -2650,6 +2886,20 @@ theorem allLights_requires_13_orbs {names : NameMode} {s : State}
     (reach : Reachable Generated.program {names} s) :
     s.regs.read ⟨.g, 115⟩ = 1 → s.regs.read ⟨.g, 0⟩ = 13 :=
   (checkEndings_sound generated_checkEndings names reach).allLightsReq13
+
+/-- At every reachable title, including legal interruptions, the first Light Orb
+achievement records acquisition even if the only orb has since been spent. -/
+theorem firstLight_iff_any_source {names : NameMode} {s : State}
+    (reach : Reachable Generated.program {names} s) (atTitle : s.cursor = none) :
+    s.regs.read ⟨.g,114⟩ = 1 ↔ ∃ f ∈ orbFlags, s.regs.read ⟨.g,f⟩ = 1 :=
+  (grants_paid generated_checkLightOrbs rfl generated_checkGrants reach atTitle).1
+
+/-- The converse needs settlement: the increment precedes the G[115] write. -/
+theorem allLights_iff_13_orbs {names : NameMode} {s : State}
+    (reach : Reachable Generated.program {names} s) (atTitle : s.cursor = none) :
+    s.regs.read ⟨.g,115⟩ = 1 ↔ s.regs.read ⟨.g,0⟩ = 13 :=
+  ⟨allLights_requires_13_orbs reach,
+   (grants_paid generated_checkLightOrbs rfl generated_checkGrants reach atTitle).2⟩
 
 /-- Universal True End scene gate: entering ANY instruction of True End scene `6803`
 requires holding all 13 Light Orbs (`G[0] = 13`). -/

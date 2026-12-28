@@ -349,6 +349,8 @@ run_cmd do
     ``Clannad.GlobalInvariants.lightOrbs_conservation,
     ``Clannad.GlobalInvariants.thirteen_orbs_permanent,
     ``Clannad.GlobalInvariants.allLights_requires_13_orbs,
+    ``Clannad.GlobalInvariants.firstLight_iff_any_source,
+    ``Clannad.GlobalInvariants.allLights_iff_13_orbs,
     ``Clannad.GlobalInvariants.trueEnd_scene_requires_13_orbs,
     ``Clannad.GlobalInvariants.trueEnd_requires_13_orbs,
     ``Clannad.GlobalInvariants.trueEnd_flag_requires_clear,

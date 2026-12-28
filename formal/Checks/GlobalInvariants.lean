@@ -64,6 +64,24 @@ def run : IO Unit := do
   expect (!checkSceneOrb (mutate 90 (.go 98))) "jump past the orb guard and award must fail"
   expect (!checkSceneOrb (mutate 98 (.nar none))) "interrupt while an orb is pending must fail"
 
+  -- Balance conservation alone cannot detect a lost achievement after the increment.
+  expect (checkGrants base && checkSceneGrant flat) "the original grant paths must pass"
+  let interrupt := mutate 99 (.nar (some 1))
+  expect (checkSceneOrb interrupt && !checkSceneGrant interrupt)
+    "an interrupt after the increment but before the grant must fail"
+  expect (!checkSceneGrant (mutate 100 (.call 9079 14)))
+    "a gain cannot dispatch to the spend entry"
+  expect (!checkSceneGrant (syntheticScene 99011 #[.call 9079 0]))
+    "a caller without an earned source cannot award the first Light Orb"
+  let some grant := base.sceneList.find? (·.id == 9079)
+    | throw (IO.userError "Missing Light Orb grant scene")
+  let change := fun (pc : Nat) (op : Op) =>
+    { grant with stream := Code.flat (grant.code.set! pc ⟨grant.code[pc]!.line,op⟩) }
+  expect (!checkSceneGrant (change 2 (.go 3))) "skipping G[114] must fail"
+  expect (!checkSceneGrant (change 6 (.test (.bin .eq (.read ⟨.g,0⟩) (.lit 14)) 12)))
+    "an unreachable full-balance threshold must fail"
+  expect (!checkSceneGrant (change 8 (.go 9))) "skipping G[115] must fail"
+
   -- 3. Layer 2 (Steam Achievements) negative regressions
   let jumpAchInterior := withExtraScene base (syntheticScene 99004 #[.jump 4800 94])
   expect (!checkAchievements jumpAchInterior) "checkAchievements must reject external jump into achievement interior 4800:94"
