@@ -1004,6 +1004,9 @@ private def monitors (prep : PreparedCorpus) (nodes : Nodes) : Monitors := Id.ru
     last := last.erase ch
     let arms := forks[src]!
     let actual := ids.filter arms.contains
+    if actual.size != 1 then
+      out := record out ("frame/" ++ src) false
+        s!"VM trace {trace} step {step}, expected one next arm from {arms}, saw {ids}"
     if let #[dst] := actual then
       let choices := enabled nodes before src events
       if let some (f,atoms) := watch[src]? then
@@ -1028,7 +1031,12 @@ private def monitors (prep : PreparedCorpus) (nodes : Nodes) : Monitors := Id.ru
       out := record out (src ++ "/" ++ dst) ok
         s!"VM trace {trace} step {step}, enabled {choices}"
   for id in ids do
-    if forks.contains id then last := last.insert ch (id, s)
+    if forks.contains id then
+      if let some (other,_) := last[ch]? then
+        out := record out ("frame/" ++ other) false
+          s!"VM trace {trace} step {step}, simultaneous forks {other} and {id} in {ch}"
+      else
+        last := last.insert ch (id, s)
     if endings.contains id then reached := reached.insert id
     for r in resumesByStart[id]?.getD #[] do
       if !r.school.all (fun (k, v) => s.school[k]? == v) ||
@@ -1093,7 +1101,7 @@ private def monitors (prep : PreparedCorpus) (nodes : Nodes) : Monitors := Id.ru
           s!"VM trace {trace} wrote G[{flag}] in the ending run"
   return out
 
-private def evalObservationRange (prep : PreparedCorpus) (g : Export) (nodes : Nodes)
+def evalObservationRange (prep : PreparedCorpus) (g : Export) (nodes : Nodes)
     (flags : List Nat) (endings : Std.HashMap String Nat)
     (resumesByStart : Std.HashMap String (Array Resume)) (start stop : Nat) : Results := Id.run do
   let events := eventFlagMap g

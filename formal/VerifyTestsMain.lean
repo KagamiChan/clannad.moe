@@ -197,6 +197,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
       match suite with
       | .criteria =>
         indexedWorkerTests
+        plannerObservationTests
         scopeSelectionTests
         slotSceneTests (← requireLoaded "catalog" c) saveData
         criteriaTests sections table
