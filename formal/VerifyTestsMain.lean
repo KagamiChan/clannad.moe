@@ -201,6 +201,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
         scopeSelectionTests
         nameEquivTests
         masterTests
+        gamebookTests
         trueEndTests
         slotSceneTests (← requireLoaded "catalog" c) saveData
         criteriaTests sections table

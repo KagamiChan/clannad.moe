@@ -1,3 +1,4 @@
+import Clannad.Gamebook
 import Clannad.RunMonitor
 import Clannad.ReadFlow
 import Clannad.Verify.GuidanceDispatch
@@ -375,16 +376,10 @@ def stages : List (Nat × List Nat) :=
    (60,[146,78]),(78,[105,83]),(83,[146,146,146]),(105,[146,118]),(118,[146,134])]
 
 private def grant (p : Program) :=
-  let code : List (Nat × Op) := [
-    (135,.test (.bin .eq (.read (g 120)) (.lit 0)) 138),
-    (136,.set (g 120) (.lit 1)),
-    (137,.set (g 123) (.bin .add (.read (g 123)) (.lit 1))),
-    (138,.test (.bin .eq (.read (g 123)) (.lit 21)) 140),
-    (139,.set (g 102) (.lit 1))]
-  code.all (fun (pc,op) => (p.fetch ⟨555,pc⟩).map Instr.op == some op) &&
+  Gamebook.check p &&
   GlobalInvariants.checkProgramAt p (fun sc pc i =>
     sc != 555 || match i.op with
-      | .set .. => code.any (·.1 == pc)
+      | .set .. => pc == 136 || pc == 137 || pc == 139
       | .go j | .test _ j => (j < 135 || j ≥ 140) || pc == 135
       | _ => true) (fun _ _ _ => true)
 
