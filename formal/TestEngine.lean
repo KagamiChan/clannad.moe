@@ -21,6 +21,7 @@ import Checks.DenseVM
 import Checks.WorklistHistory
 import Checks.GlobalInvariants
 import Checks.Baseball
+import Checks.YukineCast
 import Lean.Data.Json.Elab
 
 open Clannad Clannad.Generated
@@ -3034,6 +3035,7 @@ def main (_args : List String) : IO Unit := do
   Checks.DenseVM.run
   Checks.GlobalInvariants.run
   Checks.Baseball.run
+  Checks.YukineCast.run
   Clannad.Verify.diagnosticsTest
   let (sections, table, skipCauses, saveData) ← loadGuide "../data"
   scopedHistoryTests sections table

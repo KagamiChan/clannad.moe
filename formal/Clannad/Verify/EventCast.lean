@@ -1,3 +1,4 @@
+import Clannad.YukineCast
 import Clannad.CastDispatch
 import Clannad.Verify.GuidanceEvidence
 
@@ -43,6 +44,7 @@ private def spell (ev : Evidence) (links : Guide.OptionLinks) : Check String := 
   let attempt ← parent c start
   let refuse ← sibling c attempt
   atSite ev attempt 5423 438 (some 0)
+  atSite ev refuse 5423 438 (some 1)
   let some ch := c.chapters[links.FakeGF.sectionId]? | invalid "missing candidate chapter"
   let recover ← one (ch.nodes.filter (fun n => n.conditionFormula matches some (.observed _))) "recovery guard"
   let some (.observed r) := recover.conditionFormula | invalid "missing spell observation"
@@ -66,6 +68,23 @@ private def spell (ev : Evidence) (links : Guide.OptionLinks) : Check String := 
   atSite ev (← earlier c high) 2422 265 (some 0)
   atSite ev (← earlier c (← parent c test)) 2418 697 (some 0)
   unless high.includesSkipped == some true do invalid "skipping the later question must preserve priority"
+  let initial ← parent c (← parent c test)
+  let miss ← branch c initial false
+  unless miss.includesSkipped == some true && (← child c miss).id == fallback.id do
+    invalid "missing fallback when the judo question is skipped"
+  let dorm ← child c (← branch c fallback false)
+  let met ← branch c dorm true
+  atSite ev (← earlier c met) 418 636 (some 0)
+  let misae ← child c met
+  let twins ← child c (← branch c dorm false)
+  atSite ev misae 5423 811
+  atSite ev twins 5423 1012
+  let prelude ← branch c (← child c start) true
+  atSite ev (← earlier c prelude) 1418 288 (some 1)
+  let fuko ← child c prelude
+  atSite ev fuko 5423 524
+  let encounters ← [start,fuko,tomoyo,nagisa,misae,twins].mapM fun n => do
+    pure (← site ev n,n)
   let gate ← pos ev 7400 673
   if ev.certify then
     unless checkFlags ev.p [214,507] do invalid "nonbinary spell flag"
@@ -74,6 +93,8 @@ private def spell (ev : Evidence) (links : Guide.OptionLinks) : Check String := 
     unless CastDispatch.check ev.p gate (.fork (.bin .and (flagTest 10) (flagTest 507 0))
         (.hit (← site ev blocked)) (.hit (← site ev offered))) do
       invalid "uncertified recovery dispatch"
+    unless YukineCast.check ev.p (YukineCast.spellRules ++ YukineCast.girlfriendRules) &&
+        YukineCast.writers ev.p do invalid "uncertified spell or fake-girlfriend priority"
   required ev #[meeting.id] offered none #[[2]]
   let girlfriend ← role ev "option" 7400 1058
   witness ev #[leave.id,attempt.id,nagisa.id,offered.id] #[girlfriend.id]
@@ -82,22 +103,27 @@ private def spell (ev : Evidence) (links : Guide.OptionLinks) : Check String := 
   let mut pairs := 0
   for cp in ← states ev 5423 438 do
     let s := cp.path.state
-    unless flag s 2 do continue
-    let first := flag s 209 && !flag s 214
     let tried ← choose ev cp attempt
-    let _ ← reach ev tried (if first then tomoyo else nagisa)
-    unless flag s 10 do continue
+    let outcome := YukineCast.spellPlan.predict s.regs
+    let mut current := tried
+    for cursor in outcome.encounters do
+      let some n := encounters.lookup cursor | invalid "missing spell encounter binding"
+      current ← reach ev current n
+    unless flag s 2 && flag s 10 do continue
+    let first := outcome.result == some (509,1)
     let skipped ← choose ev cp refuse
     for tape in inputs do
-      let some on := runInputs ev.p tape gate ev.graph.nodes.size {} tried | continue
-      let some off := runInputs ev.p tape gate ev.graph.nodes.size {} skipped | continue
+      let on := runInputs ev.p tape gate ev.graph.nodes.size {} tried
+      let off := runInputs ev.p tape gate ev.graph.nodes.size {} skipped
+      if on.isNone && off.isNone then continue
+      let (some on,some off) := (on,off)
+        | invalid s!"asymmetric recovery reachability on trace {cp.hit.trace}"
       unless flag on 10 && flag off 10 && flag on 509 == first && flag on 507 != first &&
           !flag off 507 && !flag off 509 do invalid s!"incorrect spell outcome on trace {cp.hit.trace}"
       let _ ← reach ev on (if first then blocked else offered)
       let _ ← reach ev off blocked
       seen := seen.push first
       pairs := pairs + 1
-      break
   unless seen.contains true && seen.contains false do gap "need both recovery and priority lockout with the same later inputs"
   return s!"checked {pairs} paired spell continuations after the exit, including both eligibility outcomes"
 
@@ -108,7 +134,11 @@ private def storage (ev : Evidence) (links : Guide.OptionLinks) : Check String :
   atSite ev room 5424 215
   unless room.eventMark == some "Spell" do invalid "wrong storage icon"
   let split ← role ev "condition" 5424 587
-  atSite ev (← earlier c split) 5423 752
+  let some (.any #[.observed spell,.picked help]) := split.conditionFormula
+    | invalid "missing Furukawa alternatives"
+  unless split.conditionRef == some spell do invalid "wrong Furukawa encounter"
+  atSite ev (← resolve c spell) 5423 752
+  atSite ev (← resolve c help) 416 1170 (some 0)
   let name ← parent c split
   let offer ← parent c name
   let met ← earlier c (← parent c offer)
@@ -131,6 +161,12 @@ private def storage (ev : Evidence) (links : Guide.OptionLinks) : Check String :
   atSite ev backup 5424 1362
   let kyou ← parent c shared
   atSite ev kyou 5424 1718 (some 0)
+  let tomoyo ← role ev "condition" 5424 1375
+  atSite ev (← earlier c tomoyo) 5423 648
+  atSite ev (← parent c tomoyo) 5424 1369 (some 0)
+  atSite ev (← child c (← branch c tomoyo true)) 5424 1712
+  unless (← child c (← branch c tomoyo false)).id == backup.id do
+    invalid "missing Tomoyo substitution"
   let menu ← role ev "selection" 5424 1283
   let fuko ← one ((adjacent c menu).filter fun n => (adjacent c n).any (·.id == backup.id)) "substitution"
   let watched ← earlier c (← parent c menu)
@@ -144,6 +180,8 @@ private def storage (ev : Evidence) (links : Guide.OptionLinks) : Check String :
     nomination ev kyou (.fork (flagTest 508 0) substitute
       (.fork (flagTest 306) (.hit (← site ev special)) (.hit (← site ev standard))))
     nomination ev fuko substitute
+    unless YukineCast.check ev.p YukineCast.storageRules && YukineCast.writers ev.p do
+      invalid "uncertified storage priority"
 
   required ev #[met.id] offer none #[[2]]
   for target in [nagisa,akio] do witness ev #[met.id,name.id] #[target.id]
