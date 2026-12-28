@@ -1604,6 +1604,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     }
 
     const bypassed = new Set<string>()
+    const arrivals = new Map<Visit, Map<string, State>>()
     const checks: NonNullable<Plan['checks']> = []
     const path: string[] = []
     const choices: ChoiceStep[] = []
@@ -1667,6 +1668,61 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     function pathHasMenu(path: Visit) {
       for (let visit = path.next; visit; visit = visit.next) if (visit.node.menu) return true
       return false
+    }
+
+    // Each admitted deviation must still follow the selected answers at
+    // later visits. Record its live histories there before widening another
+    // choice. Matching visits in order permits bypasses but not extra retries.
+    function admits(item: Visit, edge: PlannerEdge, alternative: Visit) {
+      const pending: [Visit, string, State][] = []
+      const optional = new Set<string>()
+      function follows(path: Visit, cursor = item.next): boolean {
+        for (let v: Visit | undefined = path; v; v = v.next) {
+          if (!v.node.menu || !v.next) continue
+          const id = v.node.id
+          let planned = cursor
+          while (planned && planned.node !== v.node) planned = planned.next
+          if (!planned) {
+            // No instruction exists on this detour. Every visible reply
+            // must work, and a player must not be able to loop forever.
+            if (optional.has(id) || id === item.node.id) return false
+            optional.add(id)
+            for (const reply of v.node.edges) {
+              const state = leave(reply, v.state, [], 'strict')
+              if (!state) continue
+              if (reply.unresolved) return false
+              if (reply === v.edge) {
+                if (!follows(v.next, cursor)) return false
+              } else if (!continues(reply, state, cursor)) return false
+            }
+            optional.delete(id)
+            return true
+          }
+          if (planned.next?.node !== v.next.node) return false
+          const key = signature(id, v.state)
+          if (key === signature(id, planned.state) || arrivals.get(planned)?.has(key)) break
+          // A newly visible reply would also be covered by an "Any" label.
+          if (v.node.edges.some((e) => !!leave(e, v.state, [], 'strict') !== !!leave(e, planned!.state, [], 'strict')))
+            return false
+          pending.push([planned, key, v.state])
+          cursor = planned.next
+        }
+        return true
+      }
+      function continues(reply: PlannerEdge, state: State, cursor: Visit | undefined) {
+        const attempt = solve(reply.to, state, 12000)
+        return !attempt.limited && !!attempt.result && follows(attempt.result, cursor)
+      }
+      if (!follows(alternative)) return false
+      for (const prior of arrivals.get(item)?.values() ?? []) {
+        const state = leave(edge, prior, [], 'strict')
+        if (!state || !continues(edge, state, item.next)) return false
+      }
+      for (const [visit, key, state] of pending) {
+        if (!arrivals.has(visit)) arrivals.set(visit, new Map())
+        arrivals.get(visit)!.set(key, state)
+      }
+      return true
     }
 
     function inspect(item: Visit, date: string | undefined) {
@@ -1742,10 +1798,13 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           if (visit.node.menu) bypassed.add(visit.node.id)
         }
         if (alternative.node.returnsToReducedMenu || next.node.returnsToReducedMenu) continue
+        const allow = () => {
+          if (admits(item, option, alternative)) free.push(option.to)
+        }
         if (after) {
           // Optional scenes can change the run state without changing the
           // remaining decisions. Keep a route diversion or a new trap visible.
-          if (solve.sameCriticalChoices(alternative, next)) free.push(option.to)
+          if (solve.sameCriticalChoices(alternative, next)) allow()
           continue
         }
         // A route badge can describe a different goal. If both arms rejoin
@@ -1755,7 +1814,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           alternative.next?.node === next.next.node &&
           signature(next.next.node.id, next.next.state) === signature(next.next.node.id, alternative.next.state)
         if (shared || (!pathHasMenu(next) && !pathHasMenu(alternative))) {
-          free.push(option.to)
+          allow()
           continue
         }
         if (alternative.node.routeEffects !== next.node.routeEffects) {
@@ -1779,7 +1838,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
             .find(Boolean)
             ?.split(',')
           if (compatible && exits?.every((effect) => effect.startsWith('exit:') && skipped?.includes(effect))) {
-            free.push(option.to)
+            allow()
           }
           continue
         }
@@ -1787,7 +1846,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           if (follow !== alternative && follow.node.routeEffects) break
           const shared = continuation.get(follow.node.id)
           if (shared && signature(follow.node.id, shared) === signature(follow.node.id, follow.state)) {
-            free.push(option.to)
+            allow()
             break
           }
           if (follow.edge?.basis || follow.next?.node.pick) break
@@ -1992,14 +2051,11 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
         )
         const [key] = keys.splice(Math.max(index, 0), 1)
         delete trial[scope][key]
-        if (search(target, progress, trial, replay, { feasibilityOnly: true }).status === 'unavailable') continue
-        const accepts = [...(data.questions[key] ?? [key]), null].filter(
-          (answer) =>
-            search(target, progress, { ...trial, [scope]: { ...trial[scope], [key]: answer } }, replay, {
-              feasibilityOnly: true,
-            }).status !== 'unavailable',
+        if (!feasible(target, progress, trial, replay)) continue
+        const accepts = [...(data.questions[key] ?? [key]), null].filter((answer) =>
+          feasible(target, progress, { ...trial, [scope]: { ...trial[scope], [key]: answer } }, replay),
         )
-        if (!accepts.length) return
+        if (!accepts.length) continue
         hooks?.onRewind?.({ key, accepts, retained: { ...trial.current } })
         const conflict: HistoryGate & { before?: string[] } = {
           kind: 'history' as const,
@@ -2035,18 +2091,13 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
           }
           const enabled = paths.filter(([value, choice]) => {
             const parent = nodes.get(choice)!.pick![0]
-            return accepts.some(
-              (answer) =>
-                search(
-                  target,
-                  progress,
-                  {
-                    ...trial,
-                    [scope]: { ...trial[scope], [parent]: value, [key]: answer },
-                  },
-                  replay,
-                  { feasibilityOnly: true },
-                ).status !== 'unavailable',
+            return accepts.every((answer) =>
+              feasible(
+                target,
+                progress,
+                { ...trial, [scope]: { ...trial[scope], [parent]: value, [key]: answer } },
+                replay,
+              ),
             )
           })
           if (enabled.length) return { ...conflict, before: enabled.map(([, choice]) => choice) }
