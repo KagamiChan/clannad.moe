@@ -181,6 +181,33 @@ private def contradiction? (prep : PreparedCorpus) (g : Export) (id : String)
       if let some f := (Planner.evaluatePure sample g scope).find? rejects then return some f
   return (Planner.evaluatePure prep g scope).find? rejects
 
+/-- The graph writes its constraints on separate nodes. The save export
+must give their conjunction, including the skipped school answer. -/
+private def saveGateTest : IO Unit := do
+  let clear : Gate := ⟨"clear",none,none,none,some 9,some true,none⟩
+  let history : Gate := ⟨"history",some "q",some #[some "yes",none],some true,none,none,none⟩
+  let orbs := fun (r : Requirement) => (⟨"progress",none,none,none,none,some true,some r⟩ : Gate)
+  let cap := orbs {kind := "orbs", maximum := some 7}
+  let exactCount := orbs {kind := "orbs", exact := some 5}
+  let node := fun id gates (next : Array String) =>
+    {(default : Planner.Node) with id, gates := some gates, edges := next.map fun to => {(default : Planner.Edge) with to}}
+  let g := {(default : Export) with
+    sections := #["after-story"], roots := ⟨"school","entry"⟩
+    questions := Lean.RBMap.empty.insert "q" #["yes","no"]
+    transfers := ⟨#["q"],#[#[]]⟩
+    nodes := #[node "entry" #[] #["unlock"], node "unlock" #[clear] #["answer"],
+      node "answer" #[history] #["cap","exact"], node "cap" #[cap] #[], node "exact" #[exactCount] #[]]
+    targets := #["cap","exact"].map fun id => {id, kind := "good"}
+    saveRequirements := (Lean.RBMap.empty.insert "cap" #[cap,history,clear]).insert "exact" #[clear,history,exactCount]}
+  let check := fun candidate => Save.audit Generated.program {} candidate {} {} {} {}
+  unless (check g).isEmpty do throw (IO.userError "rejected conjunctive save gates or skipped answer")
+  let broken := (g.saveRequirements.insert "cap" #[cap,clear,{history with accepts := some #[some "yes"]}])
+    |>.insert "exact" #[history,exactCount]
+  let results := check {g with saveRequirements := broken}
+  for id in ["cap","exact"] do
+    unless results["save/requirements/" ++ id]?.any (·.status == "ERROR") do
+      throw (IO.userError s!"accepted incomplete save conjunction at {id}")
+
 private def saveMetadataTest (c : Catalog) (table : Guide.Menus) (g : Export) : IO Unit := do
   let some fuko := g.savePoints.find? (·.menu == "apr24_0780") | throw (IO.userError "missing hug save")
   let some combo := g.savePoints.find? (·.menu == "apr21_0080") | throw (IO.userError "missing combo save")
@@ -197,6 +224,9 @@ private def saveMetadataTest (c : Catalog) (table : Guide.Menus) (g : Export) : 
         | none => paths
         | some old =>
           let changed := match point.menu,id with
+            -- Both edits still satisfy the structural path contract.
+            | "apr18_0290","kotomi_0880" => {old with prior := #[], «example» := none}
+            | "apr18_0580","gunfight_0760" => {old with outcome := #["apr15_0190"]}
             | "apr24_0780","fuuko_1870" => {old with prior := old.prior.push "apr24_0220"}
             | "apr21_0080","tomoyo_0520" => {old with alternatives := #[#["apr18_0560"]]}
             | "fujibayashi_0200","fujibayashi_0680" => {old with followUp := false}
@@ -205,7 +235,18 @@ private def saveMetadataTest (c : Catalog) (table : Guide.Menus) (g : Export) : 
   let some rows := g.forks.find? "apr16_0420" | throw (IO.userError "missing April 16 forks")
   let some alts := rows.find? "fuuko_1700" | throw (IO.userError "missing conditional fork")
   let forks := g.forks.insert "apr16_0420" (rows.insert "fuuko_1700" (alts.map fun a => {a with conditional := none}))
-  let results := Save.audit Generated.program c {g with savePoints := points, forks} table {} {} {}
+  let some clear := g.saveRequirements.find? "after_story_1830" | throw (IO.userError "missing clear gate")
+  let some full := g.saveRequirements.find? "after_story_1740" | throw (IO.userError "missing orb gate")
+  -- Eleven orbs suffice on some transfers, but cannot guarantee the ending.
+  let saveRequirements := (g.saveRequirements.erase "after_story_0630").erase "after_story_0560"
+    |>.insert "after_story_1830" (clear.map fun k => {k with flag := some 15})
+    |>.insert "after_story_1740" (full.map fun k =>
+      {k with requirement := k.requirement.map fun r => {r with minimum := some 11}})
+  let results := Save.audit Generated.program c {g with savePoints := points, forks, saveRequirements} table {} {} {}
+  for id in ["requirements/after_story_0630", "requirements/after_story_0560", "requirements/after_story_1830",
+      "requirements/after_story_1740", "apr18_0290", "apr18_0580"] do
+    unless results["save/" ++ id]?.any (·.status == "ERROR") do
+      throw (IO.userError s!"accepted incorrect save semantics at {id}")
   for id in ["apr24_0780","apr21_0080","fujibayashi_0200","apr16_0410"] do
     unless results["save/" ++ id]?.any (·.status == "ERROR") do
       throw (IO.userError s!"accepted corrupted save metadata at {id}")
@@ -265,6 +306,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     (db : Corpus) (g : Export) (saves : Guide.SaveBindings) : IO Unit := do
   exportTests c table saves g
   reverseHistoryTest
+  saveGateTest
   saveMetadataTest c table g
   summarySegmentTest
   let forkFaultId := "fork/after_story_1680/after_story_1700/after_story_1860/after_story_1690/after_story_1760"
