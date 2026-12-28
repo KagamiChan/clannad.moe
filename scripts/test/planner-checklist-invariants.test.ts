@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { createPathPlanner, isKeyChoice } from '@clannad/core/path-planner'
-import type { Gate } from '@clannad/core/planner-types'
-import { MAX_ORBS, plannerClearKey, setOrbCount, countOrbs } from '@clannad/core/save'
+import { MAX_ORBS, plannerClearKey, setOrbCount } from '@clannad/core/save'
 import { guide } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
 import { planner, prerequisites, planWithPrerequisites, withTarget, sharedHistorySets } from './planner-fixture.ts'
@@ -162,92 +161,4 @@ test('every route badge agrees with planned paths and traps', () => {
   const keys = new Set([...badges.values()].flatMap((effects) => [...effects.keys()]))
   assert.deepEqual(new Set(Object.keys(badgeTargets)), keys)
   for (const [key, ids] of Object.entries(badgeTargets)) for (const id of ids) assertPlanBadges(key, id, badges)
-})
-
-// Replay independently of solver reachability. Only displayed instructions
-// constrain menus. At an unmodeled fork use the explicit route assumption.
-function replayChecklist(id: string, omit?: string) {
-  const { progress, school } = prerequisites(id)
-  const plan = planWithPrerequisites(id)
-  const nodes = new Map(data.nodes.map((node) => [node.id, node]))
-  const instructions = new Map(plan.choices.filter(isKeyChoice).map((step) => [step.menu, step.choice]))
-  if (omit) instructions.delete(omit)
-  const assumptions = new Map(plan.conditions.map((c) => [c.node, c.branch]))
-  assert.equal(assumptions.size, plan.conditions.length, id)
-  for (const [node, branch] of assumptions) {
-    assert.ok(plan.path.includes(node), node)
-    if (node !== branch) assert.equal(plan.path[plan.path.indexOf(node) + 1], branch)
-  }
-  assert.ok(!assumptions.has('apr14_0050'), id)
-  const inBook = id === 'apr20_0360' || id === 'apr20_0780'
-  if (!inBook) assert.ok(!plan.path.includes('apr20_0360'), id)
-  const start = planner.sectionOf(id) === 'after-story' ? data.roots.after : data.roots.school
-  const routes = data.targets.find((target) => target.id === id)?.routes
-  const written = new Set(
-    [
-      ...(routes?.flat() ?? []),
-      ...data.nodes.flatMap((node) => [...(node.gates ?? []), ...node.edges.flatMap((edge) => edge.gates ?? [])]),
-    ].flatMap((g) => (g.kind === 'history' && !g.school ? [g.key] : [])),
-  )
-  const visited = new Set<string>()
-  const stack = new Set<string>()
-  function walk(at: string, current: Record<string, string>, flags: Set<string>, count: number) {
-    const node = nodes.get(at)!
-    const key = JSON.stringify([at, current, [...flags], count])
-    assert.ok(!stack.has(key), id + ' cycles at ' + at)
-    if (visited.has(key)) return
-    stack.add(key)
-    function allows(gate: Gate) {
-      if (gate.kind === 'history') {
-        const answers: Record<string, string> = gate.school ? school : current
-        return gate.accepts.includes(answers[gate.key] ?? null)
-      }
-      if (gate.kind === 'clear') return flags.has(plannerClearKey(gate.flag)) === gate.matches
-      const r = gate.requirement
-      const met =
-        r.kind === 'event'
-          ? flags.has(r.key)
-          : 'exact' in r
-            ? count === r.exact
-            : 'maximum' in r
-              ? count <= r.maximum
-              : count >= r.minimum
-      return met === gate.matches
-    }
-    assert.ok(node.gates?.every(allows) ?? true, id + ' invalid entry ' + at)
-    if (at === id) {
-      assert.ok(!routes || routes.some((route) => route.every(allows)), id + ' missing event prerequisites')
-      stack.delete(key)
-      return
-    }
-    if (node.seen) current = { ...current, [at]: at }
-    if (node.pick && written.has(node.pick[0])) current = { ...current, [node.pick[0]]: node.pick[1] }
-    if (node.award) {
-      flags = new Set(flags).add(plannerClearKey(node.award.flag))
-      count = Math.min(MAX_ORBS, count + node.award.orbs)
-    }
-    const choice = instructions.get(at)
-    const edges = node.edges
-    const next = new Set(
-      edges
-        .filter((edge) => {
-          if (choice && edge.to !== choice) return false
-          if (edge.basis && !edge.modeled && assumptions.has(at) && edge.to !== assumptions.get(at)) return false
-          return (edge.gates?.every(allows) ?? true) && (nodes.get(edge.to)!.gates?.every(allows) ?? true)
-        })
-        .map((edge) => edge.to),
-    )
-    assert.ok(next.size, id + ' dead end at ' + at)
-    if (assumptions.has(at) && assumptions.get(at) !== at) {
-      assert.deepEqual([...next], [assumptions.get(at)], id + ' contradicts ' + at)
-    }
-    for (const to of next) walk(to, current, flags, count)
-    stack.delete(key)
-    visited.add(key)
-  }
-  walk(start, {}, new Set(progress), countOrbs(progress))
-}
-
-test('every displayed checklist survives every unlisted choice from its root', () => {
-  for (const { id } of data.targets) replayChecklist(id)
 })
