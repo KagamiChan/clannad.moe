@@ -182,8 +182,9 @@ private def loading (c : Cursor) := c.scene == 6800 && c.pc < 14
 private def outside (c : Cursor) := (!saving c || c.pc == 340) && !loading c
 
 def after (sc : Nat) := [6800,6801,6802,6803,7000,7200,3001].contains sc
-private def zone (af : Bool) (c : Cursor) :=
-  if af then [6800,6801,6802,6803,7000,7200,3001,6900,7100,9054,9079,9081,9082,9600,9999].contains c.scene
+def zone (af : Bool) (c : Cursor) :=
+  if af then [6800,6801,6802,6803,7000,7200,3001,6900,7100,9054,9079,9081,9082,9600,9999].contains c.scene &&
+    (c.scene != 7100 || 568 ≤ c.pc)
   else !after c.scene
 private def safe (af : Bool) (c : Cursor) := outside c && zone af c
 
@@ -376,15 +377,23 @@ def Snapshot (p : Program) (cards : List CardSite) (q : SkipBypass.Spec)
   | none => r = [] ∧ ev = ({} : FormulaEventSet) ∧ ids = []
   | some ys => Accepted p cards q r ys ev ids
 
+def Bank (r : Store) (s : State) (n : Nat) :=
+  ∀ x ∈ pairs, s.regs.read (archive x) =
+    if copied n x then s.regs.read (localSlot x) else r.read (localSlot x)
+
+/-- Executed cursors since the last restore, newest first. Shared helpers
+are restricted by the same control-flow audit as the transaction. -/
+inductive Story (p : Program) (u : State) : List Cursor → State → Prop where
+  | nil : Story p u [] u
+  | step {s t a c cs} : Story p u cs s → s.cursor = some c → zone true c →
+      loading c = false → transition p s a = some t → t.cursor.isSome →
+      Story p u (c::cs) t
+
 def Loaded (p : Program) (cards : List CardSite) (q : SkipBypass.Spec)
     (s : State) (m : Choices) (es : FormulaEvents) (l : Log) :=
   ∃ r xs, Accepted p cards q r xs es.loaded l.loaded ∧ m.loaded = some xs ∧
     ∃ u : State, u.cursor = some ⟨6800,14⟩ ∧ u.stack = [] ∧ u.regs.read ⟨.f,615⟩ = 0 ∧
-      Same u.regs r ∧ EventNecessity.Run p u m.current s
-
-def Bank (r : Store) (s : State) (n : Nat) :=
-  ∀ x ∈ pairs, s.regs.read (archive x) =
-    if copied n x then s.regs.read (localSlot x) else r.read (localSlot x)
+      Same u.regs r ∧ EventNecessity.Run p u m.current s ∧ Bank r u 0 ∧ ∃ cs, Story p u cs s
 
 private def Locked (s : State) := s.regs.read modeSlot < 2 ∧ s.regs.read clearSlot ≠ 1
 
@@ -466,7 +475,7 @@ private theorem unchanged (pos : s.cursor = some c) (step : transition p s a = s
     let f := FormulaTruth.record p cards s a m es
     let w := observe p q s a m l
     h.saved = m.saved ∧ f.saved = es.saved ∧ w.saved = l.saved ∧
-    (t.cursor.isSome → Loaded p cards q s m es l → Loaded p cards q t h f w) := by
+    (zone true c → loading c = false → t.cursor.isSome → Loaded p cards q s m es l → Loaded p cards q t h f w) := by
   have b := collect_banks cards s a m es
   have inside : s.cursor.isSome := by simp [pos]
   cases a
@@ -474,8 +483,9 @@ private theorem unchanged (pos : s.cursor = some c) (step : transition p s a = s
   all_goals
     simp only [recordChoice,FormulaTruth.record,FormulaTruth.update,observe,pos,ns,nl,
       Bool.and_false,Bool.false_eq_true,if_false,b.1,b.2,true_and,Loaded]
-    rintro stay ⟨r,xs,ok,eq,u,pc,stk,z,same,run⟩
-    exact ⟨r,xs,ok,eq,u,pc,stk,z,same,.snoc run inside step stay⟩
+    rintro story off stay ⟨r,xs,ok,eq,u,pc,stk,z,same,run,bank,cs,path⟩
+    exact ⟨r,xs,ok,eq,u,pc,stk,z,same,.snoc run inside step stay,bank,_,
+      .step path pos story off step stay⟩
 
 
 variable {r : Store} {af : Bool}
@@ -591,7 +601,7 @@ private theorem plain_step (ok : audit p) (pos : s.cursor = some c) (step : tran
   | some d =>
     have stay : t.cursor.isSome := by simp [pc]
     exact free_state snap' bank' pc (current_step cur pos run stay) (more d pc).2
-      (more d pc).1 (fun on => hl stay (load on))
+      (more d pc).1 (fun on => hl (on ▸ z) nl stay (load on))
 
 
 private theorem copied_all (x : Nat × Nat) (hx : x ∈ pairs) : copied 14 x :=
@@ -669,7 +679,7 @@ private theorem restore_step (ok : audit p) {n : Nat} (lt : n < 14)
         simp only [Loaded,FormulaTruth.record,FormulaTruth.update,recordChoice,observe,pos,
           ns,nl,beq_self_eq_true,Bool.true_and,Bool.false_eq_true,if_true,if_false,
           FormulaEvents.transfer,cf.1,value,empty]
-        exact ⟨r,xs,snap,rfl,t,pc,stk,z,fun x hx => read x hx (copied_all x hx),.nil⟩
+        exact ⟨r,xs,snap,rfl,t,pc,stk,z,fun x hx => read x hx (copied_all x hx),.nil,bank,[],.nil⟩
     · simpa [recordChoice,FormulaTruth.record,FormulaTruth.update,observe,pos,ns,nl,
         FormulaEvents.transfer,cf.1] using snap
     · exact ⟨bank,by simp [recordChoice,pos,ns,nl,has]⟩

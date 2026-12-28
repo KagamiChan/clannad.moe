@@ -260,7 +260,7 @@ theorem school_session_sound (ok : certifySchool p g os skip gs)
       (match lastVisit os ys with
        | none => skip
        | some (w,i) => os.any fun o => o.matches w (.choose i)) = true := by
-  obtain ⟨r,ys,⟨v,h,f,w,_,_,_,origin,rfl,rfl,_,_⟩,eq,b,atB,_,_,same,suffix⟩ :=
+  obtain ⟨r,ys,⟨v,h,f,w,_,_,_,origin,rfl,rfl,_,_⟩,eq,b,atB,_,_,same,suffix,_⟩ :=
     (SchoolArchive.after_sound inv pos story past).2
   obtain ⟨a,loc,⟨e,entry,regs,names,run⟩,agree⟩ := origin
   exact ⟨_,eq,certify_sound (Bool.and_eq_true_iff.mp ok).2 entry regs names run

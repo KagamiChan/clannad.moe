@@ -2,6 +2,7 @@ import Checks.Planner
 import Checks.Formula
 import Checks.SkipCauses
 import Checks.SaveBindings
+import Checks.SchoolGraduation
 import Checks.Badges
 import Checks.Guide
 import Checks.Persistent
@@ -200,6 +201,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
         plannerObservationTests
         scopeSelectionTests
         nameEquivTests
+        schoolGraduationTests
         kotomiScoreTests
         masterTests
         gamebookTests
