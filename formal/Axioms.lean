@@ -1,3 +1,4 @@
+import Clannad.TrueEndStrategy
 import Clannad.NameEquiv
 import Clannad.TrueEndCells
 import Clannad.Master
@@ -193,6 +194,9 @@ run_cmd do
     ``Clannad.Verify.refuteFormula_no_state,
     ``Clannad.Verify.refuteFormula_sound,
     ``Clannad.Verify.Progress.refutes_sound,
+    ``Clannad.TrueEndStrategy.visit_sound,
+    ``Clannad.TrueEndStrategy.decrease,
+    ``Clannad.TrueEndStrategy.strategy,
     ``Clannad.Verify.TrueEnd.Span.advance,
     ``Clannad.Verify.TrueEnd.Span.interrupt,
     ``Clannad.Verify.TrueEnd.reentry,

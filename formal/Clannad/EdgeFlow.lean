@@ -1214,6 +1214,12 @@ private theorem preserve {p : Program} {s t : State} (ok : audit p) (step : Step
       exact next _ (Bool.or_eq_true_iff.mpr (.inl (Bool.and_eq_true_iff.mp pass).1))
         (Bool.and_eq_true_iff.mp pass).2
 
+theorem clear_requires_light {p : Program} {s : State} {names : NameMode}
+    (ok : audit p) (reach : Reachable p {names} s) :
+    s.regs.read ⟨.g,6⟩ ≠ 0 → s.regs.read ⟨.g,30⟩ ≠ 0 :=
+  (reach.invariant (P := Inv) (fun _ _ => preserve ok)
+    (by simp [Inv,Clear,Stack,Store.read])).1
+
 private def watch (k : Slot) := k.bank == .g && [13,30,40].contains k.index
 
 private def binary (i : Nat) : List Store := [[(⟨.g,i⟩,0)],[(⟨.g,i⟩,1)]]

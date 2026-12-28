@@ -183,7 +183,8 @@ private def launchDomainPhase1 (p : Program) (graph : Graph) (c : Catalog) (book
     | none => pure none
   let persistentTask ← launch (opts.includes .persistent) fun _ => persistentFindings p c claims d.db d.proved
   let saveBindingsTask ← match saveData with
-    | some sd => launch (opts.includes .persistent && opts.sectionId.isNone) fun _ => saveBindingsFindings p c sd d.db
+    | some sd => launch (opts.includes .persistent && opts.sectionId.isNone) fun _ =>
+        saveBindingsFindings p c sd d.db ++ trueEndStrategyFindings p
     | none => pure none
   let menu := launch (opts.includes .menus)
   let promptTask ← menu fun _ => promptFindings p table d.db
