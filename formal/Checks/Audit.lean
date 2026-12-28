@@ -364,6 +364,34 @@ private def auditMenus : Guide.Menus :=
         ⟨some "opt1",some "2",1,none,false,out "exit"⟩] }
   {bindings := #[menu]}
 
+/-- Both legal approaches cross scenes. The primary also returns through a
+callee. Removing the other source must fail even with no replay witnesses. -/
+private def reversePromptTest : IO Unit := do
+  let slot : Slot := ⟨.f,7⟩
+  let choose := Op.menu slot #[⟨2,some 1⟩,⟨3,some 2⟩]
+  let caller := Scene.mk 1 #[] (.flat #[
+    ⟨1,choose⟩,⟨4,.test (.read slot) 5⟩,
+    ⟨5,.nar (some 10)⟩,⟨6,.call 3 0⟩,⟨7,.jump 2 0⟩,
+    ⟨8,.nar (some 20)⟩,⟨9,.jump 2 0⟩])
+  let goal := Scene.mk 2 #[] (.flat #[⟨1,choose⟩,⟨4,.returnmenu⟩])
+  let callee := Scene.mk 3 #[] (.flat #[⟨1,.ret⟩])
+  let p := Program.mk [caller,goal,callee] #[⟨1,1,.lit 1⟩] ⟨.g,0⟩ #[] #[]
+  let alt : Guide.AlternatePrompt :=
+    {availability := .all #[], promptSource := {scene := "seen0001.ss",line := 8,serial := "20"}}
+  let m := {auditMenus.bindings[0]! with
+    promptSource := some {scene := "seen0001.ss",line := 5,serial := "10"}}
+  let both := {m with alternatePrompts := some #[alt]}
+  let oneArm := {m with scope := some {scene := "seen0001.ss",line := 4,taken := true}}
+  let check := fun vm binding => (promptFindings vm {bindings := #[binding]} {}).map (·.status)
+  unless check p both == #["EVIDENCE_GAP"] && check p oneArm == #["EVIDENCE_GAP"] do
+    throw (IO.userError "valid alternate union or scoped prompt rejected")
+  unless check p m == #["ERROR"] do
+    throw (IO.userError "missing alternate source passed reverse verification")
+  let bypass := Scene.mk 4 #[] (.flat #[⟨1,.nar (some 30)⟩,⟨2,.jump 2 0⟩])
+  let changed := {p with sceneTable := bypass :: p.sceneList, entries := p.entries.push ⟨2,4,.lit 1⟩}
+  unless check changed both == #["ERROR"] do
+    throw (IO.userError "incoming jump with unrelated numbered narration passed")
+
 private def auditMenuProgram : Program :=
   let caller := Scene.mk 1 #[] (.flat #[⟨1,.call 2 0⟩,⟨2,.returnmenu⟩])
   let menu := Scene.mk 2 #[] (.flat #[
@@ -1355,6 +1383,7 @@ def auditCorpusFreeTests (sections : Array Guide.Section) (table : Guide.Menus) 
   hiddenArmsTest
   replayProgressTest
   badgeProgressTest
+  reversePromptTest
   menuEvidenceTest
   menuRetryThenExitTest
   menuDeclarationTest sections table

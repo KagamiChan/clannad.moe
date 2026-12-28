@@ -1217,12 +1217,59 @@ def promptFinding (p : Program) (db : Corpus) (id : String) (menu : Observation)
     return finding "prompt" id "PASS" s!"{key} before choice in trace {v.hit.trace}" (some v.hit.stop)
   return missing "EVIDENCE_GAP"
 
+/-- Additional numbered messages on retries and the first-option jump.
+These VM coordinates bound the residual cases independently of the guide.
+They are not declared prompts and never discharge a forward witness. -/
+private def otherMessages (goal : Cursor) : List (Nat × Nat) :=
+  match goal.scene,goal.pc with
+  | 1427,190 => [(160,4037780)]
+  | 1003,31 => [(34,4001800)]
+  | 1004,113 => [(116,4004930),(258,4006130)]
+  | 1005,41 => [(44,4009610),(186,4010810),(333,4012220)]
+  | 1006,12 => [(15,4013340),(194,4014800),(200,4014850),(204,4014870),
+                (208,4014910),(212,4014930)]
+  | 1008,3 => [(6,4015110),(50,4015510),(54,4015530),(59,4015580),
+               (63,4015600),(68,4015650),(72,4015670)]
+  | 1009,13 => [(16,4016330),(121,4017250),(125,4017290)]
+  | 6428,249 | 6428,251 | 6428,903 =>
+    [(254,18071140),(262,18071190),(272,18071290),(518,18073720),(579,18074300),
+     (594,18074440),(599,18074480),(826,18076690),(897,18077410),(901,18077450),
+     (907,18077530),(910,18077550),(927,18077690),(1089,18079300),(1094,18079340)]
+  | _,_ => []
+
+private def promptAt (p : Program) (src : Guide.PromptSource) := do
+  atLine p (← sceneId src.scene) src.line
+
+private def reversePrompt (p : Program) (g : Graph) (f : PromptAnchor.Fence)
+    (menu : Observation) (src : Guide.PromptSource) (alts : Array Guide.AlternatePrompt)
+    (row : Finding) : PromptAnchor.Fence × Finding := Id.run do
+  if row.status == "ERROR" then return (f,row)
+  let .ok c := promptAt p src | return (f,row) -- Already rejected by promptFinding.
+  let goal := menu.cursor
+  if alts.isEmpty then
+    if let some fence := PromptAnchor.protect p f c goal then return (fence,row)
+  let mut sources := [(c,src.trailingSilence.bind String.toNat?)]
+  for alt in alts do
+    let a := alt.promptSource
+    -- A hidden copy's anchor cannot justify an arrival at this physical menu.
+    if let .ok pos := promptAt p a then
+      if anchorOK p pos menu a then sources := (pos,a.trailingSilence.bind String.toNat?) :: sources
+  let others := otherMessages goal
+  for (pc,n) in others do
+    let pos := {goal with pc}
+    if (p.fetch pos).map Instr.op == some (.nar (some n)) then sources := (pos,none) :: sources
+  unless MenuAvailability.check p g (MenuAvailability.latestSpec goal menu.scope sources) do
+    return (f,finding "prompt" row.id "ERROR" "uncertified latest numbered message at menu" none)
+  let note := if others.isEmpty then "declared prompts only" else
+    s!"also permits non-prompt messages at {goal.scene} PCs {others.map Prod.fst}"
+  return (f,{row with message := s!"{row.message}, reverse check: {note}"})
+
 def promptFindings (p : Program) (table : Guide.Menus) (db : Corpus)
     (certify : Bool := true) : Array Finding := Id.run do
   let mut rows := #[]
   let actual := gameMenus p
   let mut fence : PromptAnchor.Fence := {}
-  let locate := fun (src : Guide.PromptSource) => do atLine p (← sceneId src.scene) src.line
+  let graph := if certify then buildGraph p #[] else default
   for m in table.bindings do
     let suffix := m.scope.map (fun g => s!"/{g.scene}:{g.line}/{g.taken}") |>.getD ""
     let id := s!"{m.scriptMenuId}/{m.parentId}{suffix}"
@@ -1235,34 +1282,38 @@ def promptFindings (p : Program) (table : Guide.Menus) (db : Corpus)
     let some src := m.promptSource | do
       rows := rows.push (finding "prompt" id "ERROR" "missing prompt source" none)
       continue
-    rows := rows.push (promptFinding p db id {cursor := pos, scope} src certify)
-    if certify then
-      if (m.alternatePrompts.getD #[]).isEmpty then
-        if let .ok c := locate src then fence := PromptAnchor.protect p fence c pos
-      else
-        -- An alternate can address a hidden physical copy of this question.
-        let parents := (table.bindings.filter fun b =>
-          b.scriptMenuId == m.scriptMenuId && b.role == "live-choice").map (·.parentId)
-        let copies := table.hidden.filterMap fun h => do
-          let parent ← h.parentId
-          guard (parent == m.parentId || parents.contains parent)
-          (declarationCursor p {m with
-            scriptMenuId := h.scriptMenuId, scene := h.scene,
-            menuLine := h.menuLine, choices := h.choices}).toOption
-        for (i,alt) in (m.alternatePrompts.getD #[]).toList.enum do
-          unless (locate alt.promptSource).toOption.any (fun c =>
-              (copies.push pos).any fun cursor => anchorOK p c {cursor,scope} alt.promptSource) do
-            rows := rows.push (finding "prompt" s!"{id}/altPrompt/{i}" "ERROR"
-              "uncertified alternate VM prompt segment" none)
+    let menu : Observation := {cursor := pos,scope}
+    let row := promptFinding p db id menu src certify
+    let alts := m.alternatePrompts.getD #[]
+    let (updated,result) := if certify then reversePrompt p graph fence menu src alts row else (fence,row)
+    fence := updated
+    rows := rows.push result
+    if certify && !alts.isEmpty then
+      -- An alternate can address a hidden physical copy of this question.
+      let parents := (table.bindings.filter fun b =>
+        b.scriptMenuId == m.scriptMenuId && b.role == "live-choice").map (·.parentId)
+      let copies := table.hidden.filterMap fun h => do
+        let parent ← h.parentId
+        guard (parent == m.parentId || parents.contains parent)
+        (declarationCursor p {m with
+          scriptMenuId := h.scriptMenuId, scene := h.scene,
+          menuLine := h.menuLine, choices := h.choices}).toOption
+      for (i,alt) in alts.toList.enum do
+        unless (promptAt p alt.promptSource).toOption.any (fun c =>
+            (copies.push pos).any fun cursor => anchorOK p c {cursor,scope} alt.promptSource) do
+          rows := rows.push (finding "prompt" s!"{id}/altPrompt/{i}" "ERROR"
+            "uncertified alternate VM prompt segment" none)
     for v in m.variants.getD #[] do
       let some src := v.promptSource | continue
       let #[site] := actual.filter (fun a => a.cursor.scene == pos.scene && exactOptions a.choices v.choices)
         | do
           rows := rows.push (finding "prompt" (id ++ "/" ++ v.id) "ERROR" "expected a unique variant menu" none)
           continue
-      rows := rows.push (promptFinding p db (id ++ "/" ++ v.id) {cursor := site.cursor, scope} src certify)
-      if certify then
-        if let .ok c := locate src then fence := PromptAnchor.protect p fence c site.cursor
+      let menu : Observation := {cursor := site.cursor,scope}
+      let row := promptFinding p db (id ++ "/" ++ v.id) menu src certify
+      let (updated,result) := if certify then reversePrompt p graph fence menu src #[] row else (fence,row)
+      fence := updated
+      rows := rows.push result
   if certify && !PromptAnchor.checkFence p fence then
     rows := rows.push (finding "prompt" "approaches" "ERROR" "unexpected VM entry inside a prompt segment" none)
   return rows
