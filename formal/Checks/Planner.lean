@@ -266,6 +266,20 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
       for f in failures do IO.println s!"{f.status} {f.id}: {f.message}"
       throw (IO.userError "planner baseline failed")
     let summaryPrereqs := Planner.endingSummaryPrereqs baselineFindings
+    -- Move a shared pick into every conjunction, then omit it from just
+    -- the last one. Both variants retain all routes and nonempty arms.
+    let distributed := fun (omitLast : Bool) => Id.run do
+      let summaries := g.endingSummaries.map fun s =>
+        if s.id != "fujibayashi_0670" then s else
+        let arms := s.alternatives.getD #[]
+        let expanded := arms.mapIdx fun i arm =>
+          if omitLast && i + 1 == arms.size then arm else arm.push s.gates.back!
+        {s with gates := s.gates.pop, alternatives := some expanded}
+      return (Planner.evaluateEndingSummaries prep {g with endingSummaries := summaries} summaryPrereqs).find?
+        (·.id == "endingSummary/fujibayashi_0670")
+    unless (distributed false).any (·.status == "PASS") &&
+        (distributed true).any (fun f => f.status == "ERROR" && f.message.startsWith "missing required choice gate") do
+      throw (IO.userError "a distributed ending prerequisite must hold in every arm")
     -- Graph cuts are unchanged. Only two of three alternatives reach the
     -- ending in the same run, even though all three choices are present.
     let sample := fun (split : Bool) => Id.run do
@@ -451,8 +465,10 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
         if s.id == "tomoyo_0470" then {s with alternatives := none} else s},
         "endingSummary/tomoyo_0470", .endingSummary),
       ({g with endingSummaries := g.endingSummaries.map fun s =>
-        if s.id == "misae_0150" then {s with alternatives := s.alternatives.map (·.pop)} else s},
-        "endingSummary/misae_0150", .endingSummary),
+        if s.id == "fuuko_1850" then
+          {s with alternatives := s.alternatives.map fun arms =>
+            arms.filter fun arm => !arm.any (·.menuId == some "apr24_0780")}
+        else s}, "endingSummary/fuuko_1850", .endingSummary),
       -- Reject fake choice gate using existing nodes not on paths to target
       ({g with endingSummaries := g.endingSummaries.map fun s =>
         if s.id == "kappei_0270" then

@@ -1311,6 +1311,7 @@ private def summaryFact (g : Export) (s : EndingSummary) (pg : Gate) : Option En
 private def EndingPaths.checkCompleteness (p : EndingPaths) (g : Export) (s : EndingSummary) :
     Array String := Id.run do
   let mut errs := #[]
+  let arms := s.alternatives.getD #[]
   let mut facts : Array EndingSummaryGate := #[]
   let mut formulas : Std.HashSet String := {}
   let mut boundary : Std.HashSet (String × String) := {}
@@ -1338,7 +1339,7 @@ private def EndingPaths.checkCompleteness (p : EndingPaths) (g : Export) (s : En
       if n.menu == some true && n.edges.size > 1 && viable.size == 1 &&
           n.edges.all (fun ed => p.nodes[ed.to]?.bind (·.pick) == some (id,ed.to)) &&
           !p.every (·.id == id) (fun _ => false) then
-        let shown := (s.alternatives.getD #[]).flatten.any fun gt =>
+        let shown := arms.flatten.any fun gt =>
           gt.kind == "choice" && gt.menuId == some id && gt.choiceIds.any (·.contains (some e.to))
         unless shown || s.gates.any (fun gt => gt.kind == "choice" && gt.menuId == some id &&
             gt.school != some true && gt.choiceIds.any fun cs => cs.contains none && cs.contains (some e.to)) do
@@ -1353,12 +1354,13 @@ private def EndingPaths.checkCompleteness (p : EndingPaths) (g : Export) (s : En
       | "clear" => other.flag == gt.flag && other.matches == gt.matches
       | _ => other.minimum == gt.minimum && other.maximum == gt.maximum && other.exact == gt.exact &&
         other.matches == gt.matches
-    unless covered s.gates || s.alternatives.any (fun alts => !alts.isEmpty && alts.all covered) do
+    -- A shared requirement may be factored out or repeated in every arm.
+    unless covered s.gates || (!arms.isEmpty && arms.all covered) do
       let (np,ep) := gateMatchers gt
       let history := gt.kind == "choice" || gt.kind == "observed"
       if p.holdsUntil p.ending np (fun n e => !(history && formulas.contains n.id) && ep e) then
         errs := errs.push s!"missing required {gt.kind} gate {gt.menuId.orElse (fun _ => gt.nodeId) |>.getD ""}"
-  if boundary.size > 1 && s.alternatives.isNone then
+  if boundary.size > 1 && arms.isEmpty then
     errs := errs.push s!"missing alternatives for {boundary.size} transitions into {p.ending}"
   return errs
 
