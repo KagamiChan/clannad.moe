@@ -78,6 +78,8 @@ export type EndingSummaryAward = {
 }
 
 export type EndingSummaryConditionCard = {
+  /** Zero-based alternative index. Omitted for conditions shared by every path. */
+  alternative?: number
   cardId: string
   branchId: string
 }
