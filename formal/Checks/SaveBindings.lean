@@ -7,6 +7,25 @@ open Generated Guide
 private def isRejected (r : Finding) : Bool :=
   r.status == "ERROR" || r.status == "EVIDENCE_GAP"
 
+def trueEndTests : IO Unit := do
+  let rows := scene6803.code
+  let replace := fun (changed : Array Instr) =>
+    {program with sceneTable := program.sceneList.map fun sc =>
+      if sc.id == 6803 then {sc with stream := .flat changed} else sc}
+  let reject : String → Array Instr → IO Unit := fun label changed => do
+    if TrueEnd.scene (replace changed) then
+      throw (IO.userError s!"accepted invalid True End transition: {label}")
+  unless TrueEnd.closed (replace rows) do throw (IO.userError "rejected the original True End scene")
+  let extra := Scene.mk 99012 #[] (.flat #[⟨0,.set ⟨.g,34⟩ (.lit 1)⟩])
+  if TrueEnd.closed {program with sceneTable := extra :: program.sceneList} then
+    throw (IO.userError "accepted a second G34 writer")
+  reject "G43 after the first epilogue narration" (rows.swapIfInBounds 87 91)
+  reject "reversed G34 gate" (rows.set! 212 ⟨0,.test (.bin .ne (.read ⟨.g,34⟩) (.lit 0)) 217⟩)
+  for (pc,label) in [(208,"missing G116"),(375,"missing G45"),(207,"unguarded repeat grant"),
+      (209,"missing G123 increment"),(218,"lost post-grant interrupt")] do
+    reject label (rows.set! pc ⟨0,.event .epilogue⟩)
+  reject "G123 increment on repeat" (rows.set! 207 ⟨0,.test (.bin .eq (.read ⟨.g,116⟩) (.lit 0)) 209⟩)
+
 def slotSceneTests (c : Catalog) (data : SaveData) : IO Unit := do
   let scenes := data.bindings.slotScenes
   let rows := SlotScenes.findings program c scenes
