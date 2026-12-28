@@ -1,3 +1,4 @@
+import Clannad.TrueEndCells
 import Clannad.PlannerDispatch
 import Clannad.ChoiceHistory
 import Clannad.SaveMeta
@@ -171,6 +172,18 @@ run_cmd do
     ``Clannad.Verify.refuteFormula_no_state,
     ``Clannad.Verify.refuteFormula_sound,
     ``Clannad.Verify.Progress.refutes_sound,
+    ``Clannad.Verify.TrueEnd.Span.advance,
+    ``Clannad.Verify.TrueEnd.Span.interrupt,
+    ``Clannad.Verify.TrueEnd.reentry,
+    ``Clannad.Verify.TrueEnd.entry,
+    ``Clannad.Verify.TrueEnd.menu,
+    ``Clannad.Verify.TrueEnd.dispatch,
+    ``Clannad.Verify.TrueEnd.outcome,
+    ``Clannad.Verify.TrueEnd.sole_writer,
+    ``Clannad.Verify.TrueEnd.vm_cells,
+    ``Clannad.Verify.TrueEnd.vm_feasible,
+    ``Clannad.Verify.TrueEnd.title_cells,
+    ``Clannad.Verify.TrueEnd.feasible,
     ``Clannad.Verify.SaveMeta.promotion_sound,
     ``Clannad.Verify.SaveMeta.unlock_sound,
     ``Clannad.Verify.SaveMeta.writers_sound,

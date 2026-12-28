@@ -199,6 +199,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
         indexedWorkerTests
         plannerObservationTests
         scopeSelectionTests
+        trueEndTests
         slotSceneTests (← requireLoaded "catalog" c) saveData
         criteriaTests sections table
         skipBypassTests sections (← requireLoaded "catalog" c) skipCauses

@@ -1,3 +1,4 @@
+import Clannad.TrueEndCells
 import Clannad.GuideLoader
 import Clannad.PlannerTarget
 import Clannad.Verify.SlotScenes
@@ -1067,6 +1068,9 @@ def saveBindingsFindings (p : Program) (c : Catalog) (saveData : Guide.SaveData)
   unless SaveProgress.checkOrbs p saveData.bindings.clears do
     errors := errors.push (finding "saveClear" "orb-conservation" "ERROR"
       "cannot certify the VM orb balance, source flags and wish dependencies" none)
+  unless TrueEnd.check p do
+    errors := errors.push (finding "saveClear" "true-end-outcomes" "ERROR"
+      "cannot certify True End interrupts, persistent outcomes and re-entry coverage" none)
   unless SaveProgress.checkAggregate p saveData.achievements do
     errors := errors.push (finding "steamAchievement" "aggregate-conservation" "ERROR"
       "cannot certify the VM achievement counter and complete set of contributing flags" none)
