@@ -20,10 +20,10 @@ namespace Linear
 open LinearReplay
 noncomputable section
 
-private def machine : Machine State :=
+def machine : Machine State :=
   ⟨State.cursor, fun s c => {s with cursor := some c}, step program⟩
 
-private theorem valid : Valid program machine (fun s t => Paid s t 0) where
+theorem valid : Valid program machine (fun s t => Paid s t 0) where
   idle s := ⟨[],rfl,rfl⟩
   trans a b := a.trans b
   move _ _ := rfl

@@ -151,7 +151,7 @@ def isMonotoneSlot (r : Slot) : Bool :=
   | _ => false
 
 /-- Title entry is the only step without an instruction. -/
-private theorem splitStep {p : Program} {s t : State} (step : Step p s t) :
+theorem splitStep {p : Program} {s t : State} (step : Step p s t) :
     (∃ e ∈ p.entries, s.cursor = none ∧ t = { names := s.names, cursor := some ⟨e.scene,0⟩, regs := s.regs.filter (·.1.bank == .g) }) ∨
     ∃ c i a, s.cursor = some c ∧ p.fetch c = some i ∧ execute p s c i.op a = some t := by
   obtain ⟨a,ha⟩ := step
@@ -172,15 +172,15 @@ private theorem splitStep {p : Program} {s t : State} (step : Step p s t) :
     | none => simp [transition,cur,hf] at ha
     | some i => exact .inr ⟨c,i,a,rfl,hf,by simpa [transition,cur,hf] using ha⟩
 
-private abbrev WritePolicy := Slot → Option Expr → Bool
-private abbrev EdgePolicy := Nat → Nat → Bool
+abbrev WritePolicy := Slot → Option Expr → Bool
+abbrev EdgePolicy := Nat → Nat → Bool
 
-private def writes (w : WritePolicy) : Op → Bool
+def writes (w : WritePolicy) : Op → Bool
   | .set r e => w r (some e)
   | .menu r _ | .dialog r | .nameCheck r .. => w r none
   | _ => true
 
-private def edges (sc pc : Nat) (edge push : EdgePolicy) : Op → Bool
+def edges (sc pc : Nat) (edge push : EdgePolicy) : Op → Bool
   | .go dst => edge sc dst
   | .test _ dst => edge sc (pc+1) && edge sc dst
   | .jump id dst => edge id dst
@@ -190,7 +190,7 @@ private def edges (sc pc : Nat) (edge push : EdgePolicy) : Op → Bool
 
 /-- One local effect describes the register footprint, active successor
 and every possible saved continuation of a checked instruction. -/
-private inductive Effect (p : Program) (s : State) (w : WritePolicy)
+inductive Effect (p : Program) (s : State) (w : WritePolicy)
     (edge push : EdgePolicy) : State → Prop
   | exit : Effect p s w edge push (title p s)
   | pop (d : Cursor) (rest : List Cursor) (stack : s.stack = d :: rest) :
@@ -202,7 +202,7 @@ private inductive Effect (p : Program) (s : State) (w : WritePolicy)
         r = s.regs.write k v) :
       Effect p s w edge push {s with cursor := some d, stack := stk, regs := r, syscomEnabled := sys}
 
-private theorem transfer {p s c op a t} {w : WritePolicy} {edge push : EdgePolicy}
+theorem transfer {p s c op a t} {w : WritePolicy} {edge push : EdgePolicy}
     (ex : execute p s c op a = some t) (wr : writes w op = true)
     (flow : edges c.scene c.pc edge push op = true) : Effect p s w edge push t := by
   have keep : ∀ x ∈ s.stack, x ∈ s.stack ∨ push x.scene x.pc = true := fun _ h => .inl h
@@ -2676,7 +2676,7 @@ private theorem checkRegion_eq (active : Nat → Bool) (ok : Nat → Nat → Op 
 
 -- Use primitive recursion in the kernel certificate to avoid building
 -- course-of-values recursion tables for every branch and leaf.
-private noncomputable def certify (op : Nat → Instr → Bool) (nar : Nat → Nat → Bool) :
+noncomputable def certify (op : Nat → Instr → Bool) (nar : Nat → Nat → Bool) :
     Code → Nat → Bool :=
   Code.rec (motive := fun _ => Nat → Bool)
     (fun rows => List.rec (motive := fun _ => Nat → Bool) (fun _ => true)
@@ -2684,7 +2684,7 @@ private noncomputable def certify (op : Nat → Instr → Bool) (nar : Nat → N
     (fun n _ _ pc => nar pc n)
     (fun k _ _ l r pc => l pc && r (Nat.add pc k))
 
-private theorem certify_eq (op : Nat → Instr → Bool) (nar : Nat → Nat → Bool)
+theorem certify_eq (op : Nat → Instr → Bool) (nar : Nat → Nat → Bool)
     (code : Code) (pc : Nat) : certify op nar code pc = checkCodeAt pc op nar code := by
   induction code generalizing pc with
   | narration => rfl

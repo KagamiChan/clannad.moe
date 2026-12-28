@@ -1,7 +1,7 @@
 import Clannad.GuideLoader
 import Clannad.PlannerTarget
 import Clannad.Verify.SlotScenes
-import Clannad.ComboCounter
+import Clannad.ComboRecords
 import Clannad.RapCounter
 import Clannad.AchievementRoute
 import Clannad.AutoDag
@@ -582,12 +582,12 @@ private def verifySaveTargets (p : Program) (writes : FlagWrites) (c : Catalog) 
 
 /-- Bind the shared 9071 helper independently of the attempt-specific
 achievement evidence checked by AchievementRoute. -/
-private def verifyEventCounterInVM (p : Program) (writes : FlagWrites)
+private def verifyEventCounterInVM (p : Program)
     (counterFlag steamFlag expectedMin : Nat) : Except String (Nat × Nat × Slot) := do
   let record := ComboCounter.record
   unless ComboCounter.counter p counterFlag steamFlag expectedMin &&
-      (writes[counterFlag]?.getD #[]).map Prod.fst == #[{record with pc := record.pc + 1}] do
-    throw s!"uncertified max update G[{counterFlag}] or threshold {expectedMin} for G[{steamFlag}]"
+      ComboRecords.check p do
+    throw s!"uncertified combo flow or max update G[{counterFlag}] or threshold {expectedMin} for G[{steamFlag}]"
   return (record.scene, record.pc + 1, ComboCounter.score)
 
 private abbrev SaveCheck := Except (String × String)
@@ -737,7 +737,7 @@ private def verifySaveEvents (writes : FlagWrites) (p : Program) (c : Catalog) (
         rows := rows.push (finding "saveEvent" rowId "ERROR"
           s!"cannot verify counter G[{ctr.flag}] without Steam achievement for {ev.target}" none)
       | some a =>
-        match verifyEventCounterInVM p writes ctr.flag a.flag ctr.minimum with
+        match verifyEventCounterInVM p ctr.flag a.flag ctr.minimum with
         | .error msg =>
           rows := rows.push (finding "saveEvent" rowId "ERROR" msg none)
         | .ok (sceneId, pc, src) =>
