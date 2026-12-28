@@ -3026,9 +3026,45 @@ private def outcomes (idx : TargetIndex) (t : Target) (wins : Std.HashMap String
     if alts.all (keys.contains ∘ key) then expected := expected ++ alts
   return expected.qsort (· < ·) == path.outcome.qsort (· < ·)
 
+private structure Progress where
+  flags : Array Nat
+  balances : Array Nat
+
+/- Persistent blockers are conjunctive. A missing balance predicate
+leaves the starting balance at zero, as in the save planner. -/
+open Reach in
+private def progress (dom : Domains) (base : Array Nat) (school : Array String)
+    (gs : Array Gate) : Option Progress := do
+  let mut flags := base
+  let mut balances := Array.range 14
+  let mut bounded := false
+  for a in gs do
+    if a.kind == "history" then
+      let k ← a.key
+      let values ← a.accepts
+      let domain ← dom[k]?
+      guard (school.contains k && a.school == some true && a.flag.isNone &&
+        a.matches.isNone && a.requirement.isNone && !values.isEmpty &&
+        values.all (·.all domain.contains))
+      continue
+    guard (a.key.isNone && a.school.isNone && a.accepts.isNone && a.matches == some true)
+    if a.kind == "clear" then
+      let f ← a.flag
+      guard (a.requirement.isNone && !flags.contains f)
+      flags := flags.push f
+    else
+      let r ← a.requirement
+      let [limit] := [r.minimum,r.maximum,r.exact].filterMap id | none
+      guard (a.kind == "progress" && a.flag.isNone && r.kind == "orbs" && r.key.isNone &&
+        0 ≤ limit && limit ≤ 13)
+      bounded := true
+      balances := balances.filter fun n => permits {regs := Store.write [] ⟨.g,0⟩ n} a
+  guard !balances.isEmpty
+  return ⟨flags, if bounded then balances else #[0]⟩
+
 open Reach in
 private def verifyPath (idx : TargetIndex) (dom : Domains) (point : SavePoint)
-    (choice : String) (t : Target) (goal : Nat) (flags : Array Nat) (path : SavePath) : M Bool := do
+    (choice : String) (t : Target) (goal : Nat) (run : Progress) (path : SavePath) : M Bool := do
   let wins ← backward idx dom t.id goal (some point.menu)
   let some menu := idx.nodes[point.menu]? | return false
   let visible ← disjunction dom ((menu.edges.filter fun e =>
@@ -3041,44 +3077,46 @@ private def verifyPath (idx : TargetIndex) (dom : Domains) (point : SavePoint)
     allowed ← both allowed anyGroup
   -- Symmetric difference catches both insufficient and excessive prerequisites.
   let wrong ← backward idx dom point.menu (← diff allowed success)
-  if ← initial (wrong[idx.root]?.getD 0) flags 0 then return false
+  for n in run.balances do
+    if ← initial (wrong[idx.root]?.getD 0) run.flags n then return false
   if !point.section.startsWith "public/" then return path.outcome.isEmpty
   outcomes idx t wins success path
 
-/-- Test the advertised minimum on every balance, including those
-where only some transferred histories can earn enough orbs en route. -/
-def threshold (m : Nat) (wins : Nat → Bool) :=
-  (List.range 14).all fun n => wins n == decide (m ≤ n)
-theorem threshold_sound {m wins} (ok : threshold m wins) :
-    ∀ n < 14, wins n = decide (m ≤ n) := by
-  simpa [threshold,List.all_eq_true] using ok
+def balanceAgreement (balances : Array Nat) (wins : Nat → Bool) :=
+  (List.range 14).all fun n => wins n == balances.contains n
+
+theorem balanceAgreement_sound {balances wins} (ok : balanceAgreement balances wins) :
+    ∀ n < 14, wins n = balances.contains n := by
+  simpa [balanceAgreement,List.all_eq_true] using ok
 
 open Reach in
 private def requirements (g : Export) (dom : Domains) (archive start : Nat)
-    (base : Array Nat) (school : Array String) (id : String) : M Bool := do
+    (base : Array Nat) (school : Array String) (id : String) (menu := false) :
+    M (Option Progress) := do
   let gates := g.saveRequirements.find? id
-  let miss ← both archive (← diff 1 start)
-  if !(← initial miss base 0 school) then return gates.isNone
-  let some #[a] := gates | return false
-  if a.kind == "history" then
-    let some k := a.key | return false
-    let some #[some v] := a.accepts | return false
-    unless school.contains k && a.school == some true && a.flag.isNone &&
-        a.matches.isNone && a.requirement.isNone do return false
-    let condition ← picked dom k v
-    unless ← initial (← both archive condition) base 0 school do return false
-    return !(← initial (← both archive (← diff condition start)) base 0 school)
-  unless a.key.isNone && a.school.isNone && a.accepts.isNone && a.matches == some true do return false
-  if a.kind == "clear" && a.requirement.isNone then
-    let some f := a.flag | return false
-    return !(← initial miss (base.push f) 0 school)
-  unless a.kind == "progress" && a.flag.isNone do return false
-  let some r := a.requirement | return false
-  let some m := r.minimum | return false
-  unless r.kind == "orbs" && r.key.isNone && r.maximum.isNone && r.exact.isNone &&
-      m > 0 && m ≤ 13 do return false
+  if gates.any (·.isEmpty) then return none
+  let gs := gates.getD #[]
+  let some run := progress dom base (if menu then #[] else school) gs | return none
+  let history ← guards dom (gs.filter (·.kind == "history"))
+  let eligible ← both archive history
+  unless ← initial eligible base 0 school do return none
+  let miss ← both eligible (← diff 1 start)
+  let hit ← both archive start
+  let extra ← both hit (← diff 1 history)
+  -- Menu requirements omit transferred history. For targets, every
+  -- eligible archive must win and no excluded archive may win.
   let d ← get
-  return threshold m.toNat fun n => !((initial miss base n school).run' d)
+  let wins : Array Nat → Nat → Bool := fun flags n => if menu then (initial hit flags n school).run' d
+    else !((initial miss flags n school).run' d)
+  if gs.any (·.kind == "progress") then
+    unless balanceAgreement run.balances (wins run.flags) do return none
+  else unless wins run.flags 0 do return none
+  for n in run.balances do
+    if ← initial extra run.flags n school then return none
+  -- Supplying an unrelated extra clear must not validate a stronger claim.
+  for f in gs.filterMap (·.flag) do
+    if run.balances.all (wins (run.flags.filter (· != f))) then return none
+  return some run
 
 open Reach in
 private def semanticAudit (g : Export) (idx : TargetIndex) : M Results := do
@@ -3090,7 +3128,13 @@ private def semanticAudit (g : Export) (idx : TargetIndex) : M Results := do
   let unlocked := ((idx.nodes[g.roots.after]?.bind (·.gates)).getD #[]).filterMap (·.flag)
   let archive ← disjunction dom g.transfers.runs
   for point in g.savePoints do
-    if point.replay == some true then inventory := inventory.insert point.menu
+    if point.section != "after-story" then continue
+    inventory := inventory.insert point.menu
+    if point.replay == some true then continue -- Checked separately by fullBalance.
+    let wins ← backward idx dom point.menu 1
+    let menu ← requirements g dom archive (wins[g.roots.after]?.getD 0) unlocked g.transfers.keys point.menu true
+    if menu.isNone then
+      out := record out ("save/requirements/" ++ point.menu) false "save gate differs from menu reachability"
   for t in g.targets do
     let some n := idx.nodes[t.id]? | continue
     let sectionId := g.sections[n.section]?.getD ""
@@ -3104,15 +3148,14 @@ private def semanticAudit (g : Export) (idx : TargetIndex) : M Results := do
     let base := if after then unlocked else #[]
     let school := if after then g.transfers.keys else #[]
     inventory := inventory.insert t.id
-    let valid ← requirements g dom (if after then archive else 1) start base school t.id
-    let flags := ((g.saveRequirements.find? t.id).getD #[]).filterMap (·.flag)
-    unless valid do
+    let some run ← requirements g dom (if after then archive else 1) start base school t.id | do
       out := record out ("save/requirements/" ++ t.id) false "save gate differs from target reachability"
+      continue
     for point in g.savePoints do
       for arm in point.arms do
         let some path := arm.paths.find? t.id | continue
         let ok ← if after then pure (path.prior.isEmpty && path.alternatives.isEmpty &&
-          path.implied.isEmpty && path.outcome.isEmpty) else verifyPath idx dom point arm.choice t goal flags path
+          path.implied.isEmpty && path.outcome.isEmpty) else verifyPath idx dom point arm.choice t goal run path
         unless ok do
           out := record out ("save/" ++ point.menu) false s!"incorrect prerequisites or outcome for {t.id}"
   for (id,_) in g.saveRequirements.toList do

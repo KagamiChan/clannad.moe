@@ -128,6 +128,33 @@ private def contradiction? (prep : PreparedCorpus) (g : Export) (id : String)
       if let some f := (Planner.evaluatePure sample g scope).find? rejects then return some f
   return (Planner.evaluatePure prep g scope).find? rejects
 
+/-- The graph writes its constraints on separate nodes. The save export
+must give their conjunction, including the skipped school answer. -/
+private def saveGateTest : IO Unit := do
+  let clear : Gate := ⟨"clear",none,none,none,some 9,some true,none⟩
+  let history : Gate := ⟨"history",some "q",some #[some "yes",none],some true,none,none,none⟩
+  let orbs := fun (r : Requirement) => (⟨"progress",none,none,none,none,some true,some r⟩ : Gate)
+  let cap := orbs {kind := "orbs", maximum := some 7}
+  let exactCount := orbs {kind := "orbs", exact := some 5}
+  let node := fun id gates (next : Array String) =>
+    {(default : Planner.Node) with id, gates := some gates, edges := next.map fun to => {(default : Planner.Edge) with to}}
+  let g := {(default : Export) with
+    sections := #["after-story"], roots := ⟨"school","entry"⟩
+    questions := Lean.RBMap.empty.insert "q" #["yes","no"]
+    transfers := ⟨#["q"],#[#[]]⟩
+    nodes := #[node "entry" #[] #["unlock"], node "unlock" #[clear] #["answer"],
+      node "answer" #[history] #["cap","exact"], node "cap" #[cap] #[], node "exact" #[exactCount] #[]]
+    targets := #["cap","exact"].map fun id => {id, kind := "good"}
+    saveRequirements := (Lean.RBMap.empty.insert "cap" #[cap,history,clear]).insert "exact" #[clear,history,exactCount]}
+  let check := fun candidate => Save.audit Generated.program {} candidate {} {} {} {}
+  unless (check g).isEmpty do throw (IO.userError "rejected conjunctive save gates or skipped answer")
+  let broken := (g.saveRequirements.insert "cap" #[cap,clear,{history with accepts := some #[some "yes"]}])
+    |>.insert "exact" #[history,exactCount]
+  let results := check {g with saveRequirements := broken}
+  for id in ["cap","exact"] do
+    unless results["save/requirements/" ++ id]?.any (·.status == "ERROR") do
+      throw (IO.userError s!"accepted incomplete save conjunction at {id}")
+
 private def saveMetadataTest (c : Catalog) (table : Guide.Menus) (g : Export) : IO Unit := do
   let some fuko := g.savePoints.find? (·.menu == "apr24_0780") | throw (IO.userError "missing hug save")
   let some combo := g.savePoints.find? (·.menu == "apr21_0080") | throw (IO.userError "missing combo save")
@@ -226,6 +253,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     (db : Corpus) (g : Export) (saves : Guide.SaveBindings) : IO Unit := do
   exportTests c table saves g
   reverseHistoryTest
+  saveGateTest
   saveMetadataTest c table g
   summarySegmentTest
   let forkFaultId := "fork/after_story_1680/after_story_1700/after_story_1860/after_story_1690/after_story_1760"
