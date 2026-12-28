@@ -2,6 +2,7 @@ import Clannad.Verify.SaveReach
 import Clannad.PlannerDispatch
 import Clannad.PlannerResume
 import Clannad.PlannerTarget
+import Clannad.SkillPanels
 import Clannad.RouteExclusion
 import Clannad.RouteDeadline
 import Clannad.Verify.Corpus
@@ -1978,9 +1979,52 @@ private def forcesGroup (nodes : Nodes) (hist : Std.HashMap String (Array (Optio
       | none => false
     | none => false
 
-/- Bind obligations to physical answers, independently of guide IDs and
-route ordering. One strategy forces each award. Replay still checks that
-the alternatives are actually reachable. -/
+/- Bind every positive gate to a single physical answer. Optional answers
+still constrain the policy if their menu appears. Clear gates are checked
+against the award's admission predicate in staticTarget. -/
+open PlannerTarget in
+private def routePolicy (prep : PreparedCorpus) (nodes : Nodes) (a : PlannerTarget.Award)
+    (route : Array Gate) : Bool := Id.run do
+  let mut pending : Policy.Pending := []
+  let mut overrides : Group := []
+  for gate in route do
+    if gate.kind == "clear" then continue
+    unless gate.kind == "history" && gate.school != some true do return false
+    let some menu := gate.key | return false
+    let some accepted := gate.accepts | return false
+    if accepted == #[none] then
+      -- An absence-only gate forbids reaching the physical menu. An
+      -- out-of-range answer leaves Policy.children without a successor.
+      let writers := prep.picks.toList.filter (·.2.1 == menu)
+      if writers.isEmpty then return false
+      for (writer,_) in writers do
+        let sites := sitesFor prep.catalog writer
+        if sites.isEmpty then return false
+        for z in sites do
+          let c := z.site.cursor
+          let some (_,os) := menuShape prep.program c | return false
+          overrides := (c,os.size) :: overrides
+      continue
+    let #[id] := accepted.filterMap id | return false
+    unless prep.picks[id]? == some (menu,id) && (nodes[id]?.bind (·.pick)) == some (menu,id) do
+      return false
+    let sites := sitesFor prep.catalog id
+    let some site := sites[0]? | return false
+    let c := site.site.cursor
+    let some (.choose i) := site.site.action | return false
+    unless (overrides.lookup c).isNone && sites.all (fun z =>
+        z == {id,site := {cursor := c,action := some (.choose i),scope := z.site.scope}}) do
+      return false
+    overrides := (c,i) :: overrides
+    unless accepted.contains none do
+      pending := ⟨(c,i),sites.toList.map (·.site.scope)⟩ :: pending
+  if a == .master then
+    unless SkillPanels.panels.all (fun panel => pending.any (·.pick.1 == panel.pos)) do return false
+  let π := fun c => (overrides.lookup c).getD (Policy.answer a c)
+  return Policy.check prep.program a π pending
+
+/- Bind obligations to physical answers independently of guide IDs and
+route ordering. Check every strategy even when no title witness exists. -/
 open PlannerTarget in
 def staticTarget (prep : PreparedCorpus) (cfg : Solver.Graph) (nodes : Nodes)
     (t : Target) (routes : Array (Array Gate)) (rule : Guide.TargetRule)
@@ -2000,8 +2044,7 @@ def staticTarget (prep : PreparedCorpus) (cfg : Solver.Graph) (nodes : Nodes)
         c.sectionsByNode[afterRoom.nodeId]? == some afterRoom.sectionId &&
         answer p c afterRoom.nodeId == some (⟨5418,218⟩,0) do return false
     excluded := excl.getD #[]
-    -- All skill plans share these answers. Other histories realize
-    -- different skill combinations and are still checked by replay.
+    -- These answers are necessary across all skill combinations.
     for pick in (groups a).flatMap Prod.fst ++ skills do
       let ids := nodes.toList.filterMap fun (id,n) =>
         if n.pick.isSome && answer p c id == some pick then some id else none
@@ -2037,7 +2080,8 @@ def staticTarget (prep : PreparedCorpus) (cfg : Solver.Graph) (nodes : Nodes)
     if let some (x,y) := xorPair then
       unless routePermitsChoice nodes hist x != routePermitsChoice nodes hist y &&
           (forcesGroup nodes hist #[x] || forcesGroup nodes hist #[y]) do return false
-  return certify p cfg a && Policy.check p a (Policy.answer a)
+    unless routePolicy prep nodes a route do return false
+  return !routes.isEmpty && certify p cfg a
 
 private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Option String := none)
     (index : TargetIndex := buildTargetIndex g (buildNodes g)) : Results := Id.run do
@@ -2168,7 +2212,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
       -- A plain reachability target has no unlock or gate claim.
       | none, none => t.eventKey.isNone && !eventsByTarget.contains id && routes.all (·.isEmpty)
       | _, _ => false
-    let rejection := "uncertified VM target rule, unlock write or gate"
+    let rejection := "uncertified VM target rule, route policy, unlock write or gate"
     if allOk && gapMsg.isSome && certified then
       let msg := gapMsg.getD "missing title state"
       out := recordGap out fid msg
@@ -2535,6 +2579,7 @@ private def evalTargets (prep : PreparedCorpus) (g : Export) (targetFilter : Opt
     else
       let summary :=
         s!"verified {witnessedRoutes} compiled route(s) + necessity on VM" ++
+          (if unlockFlag.isSome then s!", {routes.size} certified route policies" else "") ++
           (match unlockFlag with | some f => s!" (G[{f}]=1)" | none => "")
       out := record out fid true summary
       if let some (key, flag) := validEventTargets[id]? then

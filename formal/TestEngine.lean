@@ -1267,6 +1267,8 @@ private def awardPolicyTests : Test Unit := do
       "already granted award counted as a fresh unlock"
   expect (!Policy.check program .jet (fun c => if c == ⟨422,322⟩ then 0 else Policy.answer .jet c))
     "declining Jet still certified a grant"
+  expect (!Policy.check program .jet (Policy.answer .jet) [⟨(⟨5422,15⟩,1),[some (.lit 0,true)]⟩])
+    "an out-of-scope answer discharged a mandatory route choice"
 
 private def skillPanelTests (c : Verify.Catalog) (book : Array Guide.Section)
     (table : Guide.Menus) : Test Unit := do
@@ -1525,9 +1527,9 @@ private def plannerTargetTests (cat : Verify.Catalog) (book : Array Guide.Sectio
   -- required save is missing, so replay cannot detect these faults.
   let prep := preparePure program cat book table {}
   let nodes := prep.picks.toArray.map fun (id,pick) => {(default : Node) with id, pick := some pick}
-  let hist := fun (id : String) (yes : Bool) =>
+  let hist := fun (id : String) (required : Bool) =>
     let (key,value) := prep.picks[id]!
-    Gate.mk "history" (some key) (some (if yes then #[some value] else #[none])) none none none none
+    Gate.mk "history" (some key) (some (if required then #[some value] else #[some value,none])) none none none none
   let clear := fun flag => Gate.mk "clear" none none none (some flag) (some true) none
   let combo := "tomoyo_0520"
   let required := #["tomoyo_0400","apr18_0350","apr17_0550","apr18_0560","apr15_0270","tomoyo_0080"]
@@ -1553,11 +1555,16 @@ private def plannerTargetTests (cat : Verify.Catalog) (book : Array Guide.Sectio
   let some (.choices groups none pair (some bans)) := cat.nodes[jet.id]?.bind (·.targetRule)
     | throw "missing Jet rule"
   let pos := #["apr16_0210","apr17_0130","apr22_0520","apr21_0200","apr17_0070"].map (hist · true)
-  let path := pos ++ #["apr17_0100","apr22_0620","apr21_0070"].map (hist · false)
+  -- The exported exclusions also permit a visit with the other answer.
+  -- Demanding all three menus be skipped is a stronger, invalid route.
+  let optional := #["apr17_0090","apr22_0610","apr21_0060"].map (hist · false)
+  let path := pos ++ optional
   let cfg := Solver.buildGraph program #[]
   let index := Std.HashMap.ofList (nodes.toList.map fun n => (n.id,n))
   let valid := fun gs xorIds excludes gates =>
     staticTarget prep cfg index jet #[gates] (.choices gs none xorIds (some excludes)) 121 none
+  expect (!valid groups pair bans (pos ++ optional.map fun g => {g with accepts := some #[none]}))
+    "Jet certified a policy that visits a forbidden menu"
   expect (valid groups pair bans path && !valid groups pair bans.pop path &&
     !valid groups pair bans path.pop && !valid groups none bans path &&
     !valid groups.pop pair bans path) "Jet exclusion, exact-one or required group drift"

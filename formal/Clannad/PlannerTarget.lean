@@ -193,14 +193,51 @@ abbrev Image := List (Slot × Option Int)
 def read (r : Image) (k : Slot) :=
   (r.lookup k).getD (if k.bank == .f then some 0 else none)
 
+def Agree (r : Image) (s : Store) := ∀ k v, read r k = some v → s.read k = v
+
+/-- A logical answer can have several alternative scope guards at the
+same physical menu (notably the April 25 skill panel). -/
+structure Required where
+  pick : Pick
+  scopes : List (Option (Expr × Bool))
+  deriving DecidableEq, Hashable
+
+abbrev Pending := List Required
+
+def Required.hit (q : Required) (r : Image) (c : Cursor) (i : Nat) :=
+  q.pick == (c,i) && q.scopes.any fun guard => guard.all fun (e,b) =>
+    (eval (read r) e).any fun v => (v != 0) == b
+
+def Required.taken (q : Required) (s : State) (c : Cursor) (act : Action) :=
+  q.pick.1 = c ∧ act = .choose q.pick.2 ∧
+    ∃ guard ∈ q.scopes, guard.all (fun (e,b) => (e.eval s.regs != 0) == b) = true
+
+def Progress (qs rest : Pending) (s : State) (c : Cursor) (act : Action) :=
+  ∀ q ∈ qs, q ∈ rest ∨ q.taken s c act
+
+private theorem consume {r : Image} {s : State} (h : Agree r s.regs)
+    (qs : Pending) (c : Cursor) (i : Nat) :
+    Progress qs (qs.filter (!·.hit r c i)) s c (.choose i) := by
+  intro q mem
+  by_cases hit : q.hit r c i = true
+  · obtain ⟨eq,guards⟩ := Bool.and_eq_true_iff.mp hit
+    obtain ⟨g,m,ok⟩ := List.any_eq_true.mp guards
+    refine .inr ⟨congrArg Prod.fst (eq_of_beq eq), congrArg Action.choose (congrArg Prod.snd (eq_of_beq eq)).symm, g, m, ?_⟩
+    cases g <;> simp at ok ⊢
+    rename_i guard
+    cases ev : eval (read r) guard.1 <;> simp [ev] at ok
+    simpa only [eval_sound h ev] using ok
+  exact .inl (List.mem_filter.mpr ⟨mem, by simp [hit]⟩)
+
 structure Frame where
   pc : Cursor
   stack : List Cursor := []
   regs : Image := []
+  pending : Pending := []
   deriving DecidableEq, Hashable
 
-def start (a : Award) : Frame :=
-  {pc := ⟨414,0⟩, regs := (key a,some 0) ::
+def start (a : Award) (qs : Pending) : Frame :=
+  {pc := ⟨414,0⟩, pending := qs, regs := (key a,some 0) ::
     if a == .combo then [(⟨.g,15⟩,some 1)] else []}
 
 def put (r : Image) (k : Slot) (v : Option Int) : Image :=
@@ -226,33 +263,33 @@ def children (π : Cursor → Nat) (x : Frame) (o : Op) : List Frame :=
   | .ret => match x.stack with
     | [] => []
     | d::ds => [{x with pc := d, stack := ds}]
-  | .menu k os => if π c < os.size then write k (some (π c)) else []
+  | .menu k os => if π c < os.size then
+      [{n with regs := put x.regs k (some (π c)), pending := x.pending.filter (!·.hit x.regs c (π c))}]
+    else []
   | _ => []
 
 abbrev Done := Std.HashSet Frame
 
 /-- Postorder insertion requires every successor to have already won.
 In particular a cycle cannot justify itself. -/
-def walk (p : Program) (a : Award) (π : Cursor → Nat) :
+def walk (p : Program) (a : Award) (π : Cursor → Nat) (qs : Pending) :
     Nat → List Frame → Done → Bool
   | 0, _, _ => false
-  | _+1, [], done => done.contains (start a)
+  | _+1, [], done => done.contains (start a qs)
   | n+1, x::xs, done =>
-    if x.pc == a.goal then walk p a π n xs (done.insert x) else
+    if x.pc == a.goal then x.pending.isEmpty && walk p a π qs n xs (done.insert x) else
     match p.fetch x.pc with
     | none => false
     | some i =>
       let ys := children π x i.op
       if ys.isEmpty then false else
       let pending := ys.filter (!done.contains ·)
-      if pending.isEmpty then walk p a π n xs (done.insert x)
-      else walk p a π n (pending ++ x::xs) done
+      if pending.isEmpty then walk p a π qs n xs (done.insert x)
+      else walk p a π qs n (pending ++ x::xs) done
 
-def check (p : Program) (a : Award) (π : Cursor → Nat) :=
+def check (p : Program) (a : Award) (π : Cursor → Nat) (qs : Pending := []) :=
   (p.entries[0]?).any (fun e => e.scene == 414 && e.guard == .lit 1) &&
-  walk p a π 160000 [start a] {}
-
-def Agree (r : Image) (s : Store) := ∀ k v, read r k = some v → s.read k = v
+  walk p a π qs 160000 [start a qs] {}
 
 private theorem put_ok {r : Image} {s : Store} {k : Slot} {v : Option Int} {w : Int}
     (h : Agree r s) (e : ∀ j, v = some j → w = j) : Agree (put r k v) (s.write k w) := by
@@ -278,17 +315,21 @@ def action (π : Cursor → Nat) (c : Cursor) : Op → Action
   | .menu .. => .choose (π c)
   | _ => .advance
 
-inductive Succeeds (p : Program) (a : Award) (π : Cursor → Nat) : State → Prop
+inductive Succeeds (p : Program) (a : Award) (π : Cursor → Nat) : State → Pending → Prop
   | finish {s t} : s.cursor = some a.goal → transition p s .advance = some t →
-      t.regs.read ⟨.g,a.flag⟩ = 1 → Succeeds p a π s
-  | next {s c i t} : s.cursor = some c → p.fetch c = some i →
-      transition p s (action π c i.op) = some t → Succeeds p a π t → Succeeds p a π s
+      t.regs.read ⟨.g,a.flag⟩ = 1 → Succeeds p a π s []
+  | next {s c i t qs rest} : s.cursor = some c → p.fetch c = some i →
+      transition p s (action π c i.op) = some t → Progress qs rest s c (action π c i.op) →
+      Succeeds p a π t rest → Succeeds p a π s qs
 
 def Wins (p : Program) (a : Award) (π : Cursor → Nat) (x : Frame) :=
   ∀ s : State, s.cursor = some x.pc → s.stack = x.stack → validProfile p s.names →
-    Agree x.regs s.regs → Succeeds p a π s
+    Agree x.regs s.regs → Succeeds p a π s x.pending
 
-variable {π : Cursor → Nat}
+variable {π : Cursor → Nat} {qs : Pending}
+
+@[simp] private theorem progress_same (s : State) (c : Cursor) (act : Action) :
+    Progress qs qs s c act := fun _ m => .inl m
 
 private theorem lift {x : Frame} {i : Instr} (fetch : p.fetch x.pc = some i)
     (nonempty : children π x i.op ≠ [])
@@ -297,8 +338,9 @@ private theorem lift {x : Frame} {i : Instr} (fetch : p.fetch x.pc = some i)
   have go (y : Frame) (m : y ∈ children π x i.op) (r : Store) (sys : Bool)
       (ok : transition p s (action π x.pc i.op) =
         some {s with cursor := some y.pc,stack := y.stack,regs := r,syscomEnabled := sys})
-      (ag : Agree y.regs r) : Succeeds p a π s :=
-    .next cur fetch ok (won y m _ rfl rfl prof ag)
+      (ag : Agree y.regs r) (pr : Progress x.pending y.pending s x.pc (action π x.pc i.op)) :
+      Succeeds p a π s x.pending :=
+    .next cur fetch ok pr (won y m _ rfl rfl prof ag)
   cases op : i.op <;> simp [op,children,action,-Bool.forall_bool] at nonempty go
   case ret =>
     cases eq : x.stack <;> simp [eq,-Bool.forall_bool] at nonempty go
@@ -317,7 +359,7 @@ private theorem lift {x : Frame} {i : Instr} (fetch : p.fetch x.pc = some i)
   case menu k os =>
     simp [nonempty,-Bool.forall_bool] at go
     exact go _ s.syscomEnabled (by simp [transition,cur,fetch,op,execute,stk,nonempty,guard])
-      (put_ok (w := π x.pc) h (by simp))
+      (put_ok (w := π x.pc) h (by simp)) (consume h _ _ _)
   case set k e =>
     exact go _ s.syscomEnabled (by simp [transition,cur,fetch,op,execute,stk])
       (put_ok h (fun _ => eval_sound h))
@@ -332,16 +374,16 @@ private theorem lift {x : Frame} {i : Instr} (fetch : p.fetch x.pc = some i)
   all_goals exact go _ s.syscomEnabled (by simp [transition,cur,fetch,op,execute,stk]) h
 
 private theorem walk_ok {fuel todo done} (grantOK : grant p a)
-    (ok : walk p a π fuel todo done) (inv : ∀ x ∈ done, Wins p a π x) :
-    Wins p a π (start a) := by
+    (ok : walk p a π qs fuel todo done) (inv : ∀ x ∈ done, Wins p a π x) :
+    Wins p a π (start a qs) := by
   induction fuel generalizing todo done with
   | zero => contradiction
   | succ n ih =>
     cases todo with
     | nil => exact inv _ (by simpa [walk] using ok)
     | cons x xs =>
-      have add (win : Wins p a π x) (pass : walk p a π n xs (done.insert x)) :
-          Wins p a π (start a) := by
+      have add (win : Wins p a π x) (pass : walk p a π qs n xs (done.insert x)) :
+          Wins p a π (start a qs) := by
         apply ih pass
         intro y hy
         simp at hy
@@ -351,11 +393,13 @@ private theorem walk_ok {fuel todo done} (grantOK : grant p a)
       rw [walk] at ok
       split at ok
       · rename_i pos
-        refine add ?_ ok
+        obtain ⟨empty,pass⟩ := Bool.and_eq_true_iff.mp ok
+        refine add ?_ pass
         intro s cur _ _ _
+        simp at empty
         rw [eq_of_beq pos] at cur
         obtain ⟨t,step,hit⟩ := grant_sound grantOK cur
-        exact .finish cur step hit
+        exact empty.symm ▸ Succeeds.finish cur step hit
       cases fetch : p.fetch x.pc <;> simp only [fetch] at ok
       · contradiction
       split at ok
@@ -374,11 +418,11 @@ def admitted (a : Award) (s : State) :=
   s.cursor.isNone && s.regs.read (key a) == 0 &&
     (a != .combo || s.regs.read ⟨.g,15⟩ == 1)
 
-/-- One fixed policy per award. Unknown tests include both outcomes.
+/-- One fixed policy per route. Unknown tests include both outcomes.
 Only the combo needs a prior clear. No other persistent values are fixed. -/
-theorem sufficient (grantOK : grant p a) (ok : check p a π) (title : admitted a s)
+theorem sufficient (grantOK : grant p a) (ok : check p a π qs) (title : admitted a s)
     (prof : validProfile p s.names) :
-    ∃ t, transition p s (.enter 0) = some t ∧ Succeeds p a π t := by
+    ∃ t, transition p s (.enter 0) = some t ∧ Succeeds p a π t qs := by
   obtain ⟨entry,cert⟩ := Bool.and_eq_true_iff.mp ok
   obtain ⟨e,get,sc,guarded⟩ : ∃ e, p.entries[0]? = some e ∧ e.scene = 414 ∧ e.guard = .lit 1 := by
     cases h : p.entries[0]? <;> simp [h] at entry ⊢
@@ -402,13 +446,23 @@ theorem sufficient (grantOK : grant p a) (ok : check p a π) (title : admitted a
   cases a <;> cases z : k.bank <;>
     simp [start,read,List.lookup_cons,beq_false_of_ne b,beq_false_of_ne d,z] at h ⊢ <;> exact h
 
-theorem Succeeds.replay_grant (win : Succeeds p a π s) :
-    ∃ xs t, replay p s xs = some t ∧ t.regs.read ⟨.g,a.flag⟩ = 1 := by
+/-- Every mandatory gate has a concrete prefix of the same granting replay. -/
+def Realizes (p : Program) (s : State) (xs : List Action) (qs : Pending) :=
+  ∀ q ∈ qs, ∃ before act after u c, xs = before ++ act :: after ∧
+    replay p s before = some u ∧ u.cursor = some c ∧ q.taken u c act
+
+theorem Succeeds.replay_grant (win : Succeeds p a π s qs) :
+    ∃ xs t, replay p s xs = some t ∧ t.regs.read ⟨.g,a.flag⟩ = 1 ∧ Realizes p s xs qs := by
   induction win with
-  | finish _ step hit => exact ⟨[.advance],_,by simp [replay,step],hit⟩
-  | @next s c i t _ _ step _ ih =>
-    obtain ⟨xs,u,run,hit⟩ := ih
-    exact ⟨action π c i.op :: xs,u,by simp [replay,step,run],hit⟩
+  | finish _ step hit => exact ⟨[.advance],_,by simp [replay,step],hit,by simp [Realizes]⟩
+  | @next s c i t qs rest cur _ step progress _ ih =>
+    obtain ⟨xs,u,run,hit,seen⟩ := ih
+    refine ⟨action π c i.op :: xs,u,by simp [replay,step,run],hit,?_⟩
+    intro q m
+    rcases progress q m with pending | taken
+    · obtain ⟨pre,act,post,v,d,rfl,runPre,pos,pick⟩ := seen q pending
+      exact ⟨action π c i.op :: pre,act,post,v,d,rfl,by simp [replay,step,runPre],pos,pick⟩
+    exact ⟨[],_,xs,s,c,rfl,rfl,cur,taken⟩
 
 theorem already (hit : s.regs.read ⟨.g,a.flag⟩ = 1) :
     admitted a s = false ∧ replay p s [] = some s := by

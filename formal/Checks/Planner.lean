@@ -675,6 +675,20 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     let mutateTargetRoutes (targetId : String) (f : Array (Array Gate) → Array (Array Gate)) :=
       {g with targets := g.targets.map fun t =>
         if t.id == targetId then {t with routes := t.routes.map f} else t}
+    -- Keep every sibling intact. Without a title witness the second
+    -- Combo route must still reject an unreachable mandatory menu.
+    let rejectLast := fun (target : String) (change : Array Gate → Array Gate) => do
+      let graph := mutateTargetRoutes target fun routes =>
+        routes.mapIdx fun i route => if i + 1 == routes.size then change route else route
+      let rows := Planner.evaluatePure {prep with db := {}} graph (.target (some target))
+      unless rows.any (fun f => f.id == "target/" ++ target && f.status == "ERROR") do
+        throw (IO.userError s!"accepted a corrupt final route for {target} without corpus evidence")
+    rejectLast "tomoyo_0520" (·.push (Gate.mk "history" (some "after_story_1680")
+      (some #[some "after_story_1700"]) none none none none))
+    -- The final skill schedule cannot train the first skill a third time.
+    rejectLast "fuuko_0850" fun route => route.map fun gate =>
+      if gate.key == some "apr22_0760" then {gate with accepts := some #[some "apr22_0770"]} else gate
+    rejectLast "fuuko_0850" (·.filter (·.key != some "apr23_1030"))
     let histGate (k : String) (acc : Array (Option String)) : Gate :=
       { kind := "history", key := some k, accepts := some acc,
         school := none, flag := none, «matches» := none, requirement := none }
