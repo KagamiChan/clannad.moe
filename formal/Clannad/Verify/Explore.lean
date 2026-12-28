@@ -10,14 +10,7 @@ open Generated Solver Lean
 
 /-- Report only additive exploration work; this does not decide any search. -/
 private def exploreStats (label : String) (before after : Corpus) : IO Unit := do
-  let mut old : Std.HashSet TraceFeature := {}
-  for features in before.features do
-    for feature in features do old := old.insert feature
-  let mut fresh : Std.HashSet TraceFeature := {}
-  for features in after.features.extract before.features.size after.features.size do
-    for feature in features do
-      unless old.contains feature do fresh := fresh.insert feature
-  IO.println s!"{label}: {after.traces.size - before.traces.size} new traces, {fresh.size} new covered features."
+  IO.println s!"{label}: {after.traces.size - before.traces.size} new traces, {after.features.size - before.features.size} new covered features."
   (← IO.getStdout).flush
 
 private def segmentMoves (moves : Moves) (parts : List WitnessPart) : Moves :=
@@ -120,8 +113,9 @@ private def interruptBefore (p : Program) (current : FastPath) (last : Nat) : Op
 /-- Do not cross a requested observation, mapped successor, persistent
 write or archive load. Title/interrupt collection uses the full observer. -/
 private def compileScan (p : Program) (g : Graph) (idx : Tags) (goals : List Cursor := []) :=
+  let barriers := Std.HashSet.ofList goals
   BigStep.compile p g fun n =>
-    idx.ordered.contains n.pos || goals.contains n.pos ||
+    idx.ordered.contains n.pos || barriers.contains n.pos ||
     n.ins.op.destination.any (·.bank == .g) || isSchoolTransferInstr n.pos n.ins false
 
 -- Scans only append features. Hash at commitment, where a repeated
@@ -436,23 +430,6 @@ theorem mergeNovel_stable (base later : InputCoverage) (delta : Array TraceFeatu
     exact fun f hf => extendsBase _ (h f hf)
   simp [mergeNovel, h']
 
-private def indexPathBatch (p : Program) (idx : Tags) (done_ : Corpus → Bool)
-    (db : Corpus) (paths : Array Path) : IO (Corpus × Bool) := do
-  let mut db := db
-  for base in [:paths.size:16] do
-    let stop := min paths.size (base + 16)
-    let mut jobs := #[]
-    for j in [base:stop] do
-      let path := paths[j]!
-      let traceIdx := db.traces.size + (j - base)
-      jobs := jobs.push (← IO.asTask do
-        let result ← IO.lazyPure fun _ => ({} : Corpus).indexTrace p idx (.ofPath path) (some path.state) traceIdx
-        IO.ofExcept result)
-    for job in jobs do
-      db := db.mergeTrace (← IO.wait job >>= IO.ofExcept)
-      if done_ db then return (db,true)
-  return (db,false)
-
 private def expandBatchSize : Nat := 16
 
 private abbrev ScanOutcome := InputPrefix × Array TraceFeature × Array InputRun
@@ -482,27 +459,35 @@ private def trial (scan : Scan) (coverage : InputCoverage) (fork : InputRun) : T
   if hasNovelFeature coverage delta then .pending (fork,stop,delta) arms
   else .alternatives (alternatives scan coverage arms)
 
+/-- Seed scans already enumerate their forks while collecting coverage. -/
+private structure ProfileJob where
+  run : InputRun
+  forks : Option (Array InputRun) := none
+
 @[noinline] private def recordProductiveRun (start endPath : InputPrefix) (candidate : InputRun)
-    (pendingPaths : Array Path) (added : Array (InputRun × InputPrefix)) :
-    Array Path × Array (InputRun × InputPrefix) :=
+    (pendingPaths : Array Path) (added : Array ProfileJob) :
+    Array Path × Array ProfileJob :=
   let tape := endPath.played.fold (fun tape pos used =>
     let prior := tape[pos]?.getD #[]
     tape.insert pos (used ++ prior.extract used.size prior.size)) candidate.tape
-  (pendingPaths.push endPath.path, added.push ({ start := start, tape }, start))
+  (pendingPaths.push endPath.path, added.push {run := { start := start, tape }})
 
 /-- Commit in profile and fork order, even when workers finish out of order. -/
 private def expandBatch (p : Program) (idx : Tags) (scan : Scan) (done_ : Corpus → Bool)
-    (entries : Array (InputRun × InputPrefix)) (coverage : InputCoverage) (db : Corpus) :
-    IO (InputCoverage × Corpus × Array (InputRun × InputPrefix) × Bool) := do
-  let jobs ← entries.mapM fun (run,_) =>
-    IO.asTask (IO.lazyPure fun _ => (scan run true false false).2.2)
-  let batches ← jobs.mapM fun job => do
-    let forks ← IO.wait job >>= IO.ofExcept
+    (entries : Array ProfileJob) (coverage : InputCoverage) (db : Corpus) :
+    IO (InputCoverage × Corpus × Array ProfileJob × Bool) := do
+  let jobs ← entries.mapM fun entry => do
+    if let some forks := entry.forks then return pure forks
+    let job ← IO.asTask (IO.lazyPure fun _ => (scan entry.run true false false).2.2)
+    return (do IO.ofExcept (← IO.wait job) : IO (Array InputRun))
+  let batches ← jobs.mapM fun getForks => do
+    let forks ← getForks
     forks.mapM fun fork => IO.asTask (IO.lazyPure fun _ => trial scan coverage fork)
   let mut coverage := coverage
   let mut pending := #[]
   let mut added := #[]
-  for ((_,start),batch) in entries.zip batches do
+  for (entry,batch) in entries.zip batches do
+    let start := entry.run.start
     for job in batch do
       let candidates ← match ← IO.wait job >>= IO.ofExcept with
         | .alternatives arms => pure arms
@@ -526,8 +511,8 @@ private def expandBatch (p : Program) (idx : Tags) (scan : Scan) (done_ : Corpus
   return (coverage, db, added, stopped)
 
 @[noinline] private def expandStep (p : Program) (idx : Tags) (scan : Scan) (done_ : Corpus → Bool)
-    (head : Nat) (queue : Array (InputRun × InputPrefix)) (coverage : InputCoverage) (db : Corpus) :
-    IO (Nat × Array (InputRun × InputPrefix) × InputCoverage × Corpus × Bool) := do
+    (head : Nat) (queue : Array ProfileJob) (coverage : InputCoverage) (db : Corpus) :
+    IO (Nat × Array ProfileJob × InputCoverage × Corpus × Bool) := do
   let stop := min queue.size (head + expandBatchSize)
   let batch := queue.extract head stop
   let (coverage,db,added,stopped) ← expandBatch p idx scan done_ batch coverage db
@@ -546,7 +531,7 @@ private def expandBatch (p : Program) (idx : Tags) (scan : Scan) (done_ : Corpus
   (← IO.getStdout).flush
 
 private partial def expandQueue (p : Program) (idx : Tags) (scan : Scan) (done_ : Corpus → Bool)
-    (head : Nat) (queue : Array (InputRun × InputPrefix)) (coverage : InputCoverage)
+    (head : Nat) (queue : Array ProfileJob) (coverage : InputCoverage)
     (db : Corpus) : IO Corpus := do
   if head < queue.size then
     let (nextHead,queue,coverage,db,stopped) ← expandStep p idx scan done_ head queue coverage db
@@ -556,27 +541,26 @@ private partial def expandQueue (p : Program) (idx : Tags) (scan : Scan) (done_ 
     expandFinish head db
     return db
 
-private def expandRuns (p : Program) (idx : Tags) (graph : Graph)
+private def expandRuns (p : Program) (idx : Tags) (scan : Scan)
     (initial : Corpus) (runs : Array InputRun) (done_ : Corpus → Bool) : IO Corpus := do
-  let scan := scanWith p idx graph (compileScan p graph idx)
-  let mut queue := runs.map fun run => (run,run.start)
-  let mut coverage : InputCoverage := initial.features.foldl (fun fs tape => tape.fold (·.insert ·) fs) {}
+  let mut queue : Array ProfileJob := #[]
+  let mut coverage := initial.features
   let mut db := initial
-  let mut stopped := false
   for base in [:runs.size:expandBatchSize] do
-    if stopped then break
-    let stopIdx := min runs.size (base + expandBatchSize)
-    let batch := runs.extract base stopIdx
+    let batch := runs.extract base (base + expandBatchSize)
     let jobs ← batch.mapM fun run =>
-      IO.asTask (IO.lazyPure fun _ => scan run false false true)
-    for job in jobs do
-      let (stop,features,_) ← IO.wait job >>= IO.ofExcept
-      if stopped then continue
+      IO.asTask (IO.lazyPure fun _ => scan run true false true)
+    let mut pending := #[]
+    for (run, job) in batch.zip jobs do
+      let (stop,features,forks) ← IO.wait job >>= IO.ofExcept
+      queue := queue.push ⟨run, some forks⟩
       let (novel,next) := mergeNovel coverage features
       if novel then
-        db ← IO.ofExcept (db.add p idx stop.path)
-        if done_ db then stopped := true else coverage := next
-  if stopped then return db
+        coverage := next
+        pending := pending.push stop.path
+    let (next, stopped) ← indexPathBatch p idx done_ db pending
+    if stopped then return next
+    db := next
   expandQueue p idx scan done_ 0 queue coverage db
 
 /-- Expand downstream decisions on existing legal input profiles. A changed
@@ -584,7 +568,7 @@ private def expandRuns (p : Program) (idx : Tags) (graph : Graph)
 def expandInputs (p : Program) (idx : Tags) (graph : Graph) (initial : Corpus) (profiles : Profiles)
     (done_ : Corpus → Bool := fun _ => false) : IO Corpus := do
   let runs := profiles.runs.qsort (fun a b => a.start.path.moves.length < b.start.path.moves.length)
-  return ← expandRuns p idx graph initial runs done_
+  expandRuns p idx (scanWith p idx graph (compileScan p graph idx)) initial runs done_
 
 /-- Replay a donor entry's external choices from a different reachable title.
 The title history includes its original save and every promotion. -/
@@ -598,23 +582,24 @@ private def fromTitle (p : Program) (title : Path) (mem : Choices) (donor : Inpu
   let start ← title.step p (.enter i)
   return {donor with start := ⟨start,{},recordChoice p mem title.state (.enter i),{}⟩}
 
+private def donorRuns (p : Program) (idx : Tags) (db : Corpus) :=
+  db.traces.map fun tape => Thunk.mk fun _ =>
+    (inputRuns p idx #[tape]).runs.map fun r => (actionCount r.start.path.moves, r)
+
 /-- Retain the observed entry that actually reached each requested checkpoint.
 A trace may contain several entries with different input tapes. -/
-private def planInputs {α : Type} [BEq α] [Hashable α] (p : Program) (idx : Tags) (db : Corpus)
+private def planInputs {α : Type} [BEq α] [Hashable α] (db : Corpus)
+    (cache : Array (Thunk (Array (Nat × InputRun))))
     (sites : List Cursor) (keyOf : Nat → InputRun → α) : Array InputRun := Id.run do
   let mut donors := #[]
   let mut known : Std.HashSet α := {}
-  let mut cache : Std.HashMap Nat (Array (Nat × InputRun)) := {}
   for site in sites.eraseDups do
     let mut traces : Std.HashSet Nat := {}
     for point in db.pool[site]?.getD #[] do
       if traces.contains point.hit.trace then continue
       traces := traces.insert point.hit.trace
-      let runs := match cache[point.hit.trace]? with
-        | some runs => runs
-        | none => (inputRuns p idx #[db.traces[point.hit.trace]!]).runs.map fun r =>
-          (actionCount r.start.path.moves, r)
-      cache := cache.insert point.hit.trace runs
+      let some cached := cache[point.hit.trace]? | unreachable!
+      let runs := cached.get
       let mut best := none
       let mut offset := 0
       for (n, run) in runs do
@@ -633,13 +618,13 @@ private def planInputs {α : Type} [BEq α] [Hashable α] (p : Program) (idx : T
 original donors are expanded, each with its own reachable title history. -/
 def neighboringInputs (p : Program) (idx : Tags) (g : Graph) (db : Corpus)
     (sites : List Cursor) : IO Corpus := do
-  let runs := planInputs p idx db sites fun _ run =>
+  let runs := planInputs db (donorRuns p idx db) sites fun _ run =>
     (run.start.path.state.names,run.start.path.moves,run.tape.toList)
   let runs := runs.qsort (fun a b => a.start.path.moves.length < b.start.path.moves.length)
-  let mut coverage := db.features.foldl (fun fs tape => tape.fold (·.insert ·) fs) ({} : InputCoverage)
+  let mut coverage := db.features
   let mut result := db
   let scan := scanWith p idx g (compileScan p g idx)
-  let entries := runs.map fun run => (run,run.start)
+  let entries := runs.map fun run => ProfileJob.mk run none
   for base in [:entries.size:expandBatchSize] do
     let batch := entries.extract base (min entries.size (base + expandBatchSize))
     let (next,added,_,_) ← expandBatch p idx scan (fun _ => false) batch coverage result
@@ -672,7 +657,7 @@ def neighboringInputs (p : Program) (idx : Tags) (g : Graph) (db : Corpus)
 reachable title can change the guards along the run or enable a repeat award. -/
 def transferPlans (p : Program) (g : Graph) (db : Corpus)
     (plans : List (List Observation)) (accept : Path → Nat → Bool) : Option Path := Id.run do
-  let donors := planInputs p {} db (plans.flatten.map (·.cursor)) fun entry run => (entry, run.tape.toList)
+  let donors := planInputs db (donorRuns p {} db) (plans.flatten.map (·.cursor)) fun entry run => (entry, run.tape.toList)
   let blocks := compileScan p g {} (plans.flatten.map (·.cursor))
   for donor in donors do
     for title in db.titles do
@@ -688,7 +673,7 @@ private structure TitleGroup where
   members : Array (Nat × Path × Nat)
   deriving Inhabited
 
-private def groupTitles (p : Program) (titles : Array Path) (titleStateOnly : Bool) :
+private def groupTitles (p : Program) (titles : Array Path) :
     Array TitleGroup := Id.run do
   let stateKey := titleKeyStateWithMask (titleGuardMask p)
   let mut groups : Array TitleGroup := #[]
@@ -698,9 +683,8 @@ private def groupTitles (p : Program) (titles : Array Path) (titleStateOnly : Bo
     let key := stateKey title.state
     match byKey[key]? with
     | some gIdx =>
-      unless titleStateOnly do
-        let g := groups[gIdx]!
-        groups := groups.set! gIdx {g with members := g.members.push (idx, title, actionCount title.moves)}
+      let g := groups[gIdx]!
+      groups := groups.set! gIdx {g with members := g.members.push (idx, title, actionCount title.moves)}
     | none =>
       let gIdx := groups.size
       byKey := byKey.insert key gIdx
@@ -712,7 +696,7 @@ entries with the same inputs. Reaching the checker, even on a rejection,
 invalidates that shortcut because it can inspect the entire prefix. -/
 private def transferDonor (p : Program) (g : Graph) (blocks : BigStep.Table p) (groups : Array TitleGroup)
     (plans : List (List Observation)) (accept : Path → Nat → Bool)
-    (donor : InputRun) (priority : PlanPriority) : IO (Option Path) := do
+    (titleStateOnly : Bool) (donor : InputRun) (priority : PlanPriority) : IO (Option Path) := do
   let mut failed : Array (NameMode × Store) := #[]
   let mut best : Option (Nat × Path) := none
   for group in groups do
@@ -729,6 +713,7 @@ private def transferDonor (p : Program) (g : Graph) (blocks : BigStep.Table p) (
       let some (suffixPath, suffixCut) := candidate | continue
       reads := none
       for (titleIdx, title, titleMoveCount) in group.members do
+        if titleStateOnly && titleIdx != group.minIdx then break
         if best.any (fun (idx, _) => idx ≤ titleIdx) then break
         let grafted : Path := {state := suffixPath.state, moves := graftMoves title.moves suffixPath.moves}
         if accept grafted (titleMoveCount + suffixCut) then
@@ -741,28 +726,53 @@ private def transferDonor (p : Program) (g : Graph) (blocks : BigStep.Table p) (
       failed := failed.push (state.names, inputs)
   return best.map (·.2)
 
+/-- Jobs are enqueued in priority order, so the first success for each task
+wins even when later siblings finish first. -/
+def awaitEntryWave (winners : Array (Option Path))
+    (jobs : Array (Nat × _root_.Task (Except IO.Error (Option Path)))) :
+    IO (Array (Option Path)) := do
+  let mut winners := winners
+  for (idx, job) in jobs do
+    let res ← IO.wait job >>= IO.ofExcept
+    if winners[idx]!.isNone && res.isSome then
+      winners := winners.set! idx res
+  return winners
+
 private def transferWaveSize : Nat := 16
 
-/-- Each worker owns one donor's failure patterns. Join in donor order to
-preserve the first sequential (donor, title, plan) witness. -/
-def transferPlansIO (p : Program) (g : Graph) (db : Corpus)
-    (plans : List (List Observation)) (accept : Path → Nat → Bool)
-    (titleStateOnly : Bool := false) : IO (Option Path) := do
-  let donors := planInputs p {} db (plans.flatten.map (·.cursor)) fun entry run => (entry,run.tape.toList)
-  if donors.isEmpty || db.titles.isEmpty || plans.isEmpty then return none
-  let blocks := compileScan p g {} (plans.flatten.map (·.cursor))
-  let groups := groupTitles p db.titles titleStateOnly
-  for base in [:donors.size:transferWaveSize] do
-    let batch := donors.extract base (base + transferWaveSize)
-    let flags ← batch.mapM fun _ => IO.mkRef false
-    let jobs ← (batch.zip flags).zipWithIndex.mapM fun ((donor, flag), i) =>
-      IO.asTask (transferDonor p g blocks groups plans accept donor ⟨flags.extract 0 i, flag⟩)
-    let mut winner := none
-    for job in jobs do
-      let result ← IO.wait job >>= IO.ofExcept
-      if winner.isNone then winner := result
-    if winner.isSome then return winner
-  return none
+structure TransferRequest where
+  plans : List (List Observation)
+  accept : Path → Nat → Bool
+  titleStateOnly : Bool
+
+/-- Share donor replays, title groups and a block table with barriers at every
+requested goal. Extra barriers just execute more individual instructions. -/
+def transferPlansIO (p : Program) (g : Graph) (db : Corpus) (requests : Array TransferRequest) :
+    IO (Array (Option Path)) := do
+  if requests.isEmpty || db.titles.isEmpty then return Array.mkArray requests.size none
+  let sites := requests.map fun r => r.plans.flatten.map (·.cursor)
+  let blocks := compileScan p g {} sites.toList.flatten
+  let groups := groupTitles p db.titles
+  let cache := donorRuns p {} db
+  let sources ← sites.mapM fun goals =>
+    IO.asTask (IO.lazyPure fun _ => planInputs db cache goals fun entry run => (entry,run.tape.toList))
+  let donors ← sources.mapM fun job => IO.wait job >>= IO.ofExcept
+  let mut winners := Array.mkArray requests.size (none : Option Path)
+  let mut base := 0
+  repeat
+    let mut jobs := #[]
+    for (request, i) in requests.zipWithIndex do
+      if winners[i]!.isSome then continue
+      let batch := donors[i]!.extract base (base + transferWaveSize)
+      let flags ← batch.mapM fun _ => IO.mkRef false
+      for ((donor, flag), j) in (batch.zip flags).zipWithIndex do
+        let job ← IO.asTask (transferDonor p g blocks groups request.plans request.accept
+          request.titleStateOnly donor ⟨flags.extract 0 j, flag⟩)
+        jobs := jobs.push (i, job)
+    if jobs.isEmpty then break
+    winners ← awaitEntryWave winners jobs
+    base := base + transferWaveSize
+  return winners
 
 private def titleBefore (p : Program) (run : InputRun) : Option Path := do
   let (.enter _,1) :: moves := run.start.path.moves | none
@@ -935,14 +945,15 @@ downstream decisions while the ordinary fork worklist explores its alternatives.
     starts := starts.push story
   return starts
 
-@[noinline] private def collectFreshConsumerRuns (p : Program) (db : Corpus)
+@[noinline] private def collectFreshConsumerRuns (p : Program) (db : Corpus) (offset : Nat)
     (consumer : InputRun) (predicates : Array Expr) (counters : Array (Slot × Int))
     (consumed : Std.HashSet (List Int × Nat × Bool)) :
     Array InputRun × Std.HashSet (List Int × Nat × Bool) := Id.run do
   let mut consumed := consumed
   let mut fresh := #[]
-  for title in db.titles do
-    let (.enter i, _) :: _ := consumer.start.path.moves | continue
+  let (.enter i, _) :: _ := consumer.start.path.moves | return (fresh, consumed)
+  for t in [offset:db.titles.size] do
+    let title := db.titles[t]!
     unless (title.step p (.enter i)).isSome do continue
     let counts := counters.toList.map fun (k, upper) => min (upper + 1) (title.state.regs.read k)
     let mut novel := false
@@ -971,23 +982,25 @@ private def crossEntryInputs (p : Program) (idx : Tags) (graph : Graph) (initial
     let some pos := run.start.path.state.cursor | continue
     if run.loaded && (loads[pos]?).all (fun prev => prev.tape.size < run.tape.size) then
       loads := loads.insert pos run
+  let scan := scanWith p idx graph (compileScan p graph idx)
   let predicates := titlePredicates graph
   let counters := titleCounters predicates
   for (_, consumer) in loads do
     let some base := titleBefore p consumer | continue
     let some mem := titleHistory p base | continue
-    let starts := collectArchiveStarts p idx graph profiles consumer base mem
+    let mut starts := collectArchiveStarts p idx graph profiles consumer base mem
     -- Replay on newly witnessed outcomes of source tests over persistent registers. A
     -- fresh predicate outcome after another award can enable the next ending.
     let mut consumed : Std.HashSet (List Int × Nat × Bool) := {}
-    let mut first := true
+    let mut offset := 0
     repeat
-      let (fresh0, nextConsumed) := collectFreshConsumerRuns p db consumer predicates counters consumed
+      let (fresh0, nextConsumed) := collectFreshConsumerRuns p db offset consumer predicates counters consumed
       consumed := nextConsumed
-      let fresh := if first then starts ++ fresh0 else fresh0
-      first := false
+      let fresh := starts ++ fresh0
+      starts := #[]
+      offset := db.titles.size
       if fresh.isEmpty then break
-      db ← expandRuns p idx graph db fresh (fun _ => false)
+      db ← expandRuns p idx scan db fresh (fun _ => false)
   exploreStats "Cross-entry inputs" initial db
   return db
 

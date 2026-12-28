@@ -367,21 +367,23 @@ structure Downstream where
   partners : Std.HashMap String (Array Nat) := {}
   deriving Inhabited
 
--- Discovery threads each successful group into the corpus seen by the next
--- check. Saved replay has a fixed corpus, so launch its checks in parallel
--- and retain only the result until the ordered join.
+-- Discovery checks try checkpoints in append order. A successful arm remains
+-- first after earlier jobs append traces. Retry misses on the grown corpus.
 private abbrev ArmJob (α : Type) := Corpus → IO (Corpus × α)
 
 private def schedule {α : Type} (p : Program) (discover : Option Tags) (initial : Corpus)
     (check : Corpus → α × Array Path) : IO (ArmJob α) := do
-  if let some idx := discover then
-    return fun db => do
-      let (result, arms) := check db
-      let mut db := db
-      for arm in arms do db ← IO.ofExcept (db.add p idx arm)
-      return (db, result)
-  let job ← IO.asTask (IO.lazyPure fun _ => (check initial).1)
-  return fun db => do return (db, ← IO.wait job >>= IO.ofExcept)
+  let some idx := discover | do
+    let job ← IO.asTask (IO.lazyPure fun _ => (check initial).1)
+    return fun db => do return (db, ← IO.wait job >>= IO.ofExcept)
+  let job ← IO.asTask (IO.lazyPure fun _ => check initial)
+  return fun db => do
+    let candidate ← IO.wait job >>= IO.ofExcept
+    let (result, arms) := if candidate.2.isEmpty && db.traces.size > initial.traces.size then
+        check db
+      else candidate
+    let (db, _) ← indexPathBatch p idx (fun _ => false) db arms
+    return (db, result)
 
 /-- Keep the original replay diagnostics ahead of any static rejection.
 The same source binding must identify the positive guard and its debit. -/
@@ -479,9 +481,14 @@ private def checkStrategy (p : Program) (c : Catalog) (book : Array Guide.Sectio
       return ((results,lastError), arms)
   return ((#[], some (lastError.getD "no reachable checkpoint prefix carries this inventory")), #[])
 
+private def staticChecks (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.Section)
+    (table : Guide.Menus) (needMenus needLights : Bool) : Thunk (Array Finding) := Thunk.mk fun _ =>
+  let strategy := needLights || (needMenus && table.hidden.any fun m => (sceneId m.scene).toOption == some 6428)
+  hiddenErrors p graph c book table needMenus strategy needLights
+
 private def prepareDownstream (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.Section)
     (table : Guide.Menus) (initial : Corpus) (needMenus needLights : Bool)
-    (previous : Downstream) (discover : Option Tags) : IO DownstreamJobs := do
+    (previous : Downstream) (discover : Option Tags) (errors : Thunk (Array Finding)) : IO DownstreamJobs := do
   let hidden := if needMenus then table.hidden else #[]
   let requiresScene := fun sc => hidden.any fun m => (sceneId m.scene).toOption == some sc
   let traceIndex := if discover.isSome then none else some (TraceIndex.ofCorpus initial)
@@ -535,8 +542,7 @@ private def prepareDownstream (p : Program) (graph : Graph) (c : Catalog) (book 
               return (arms.map (·.decisions.head!.2), arms.map (·.path))
             return (#[], #[])
         partnerJobs := partnerJobs.push (key, v, job)
-  let errors := hiddenErrors p graph c book table needMenus (needLights || requiresScene 6428) needLights
-  return ⟨errors, initial, previous, requiresScene 6428, strategy, needMenus,
+  return ⟨errors.get, initial, previous, requiresScene 6428, strategy, needMenus,
     table, p, groupJobs, strategyJobs, secondJob, partnerJobs⟩
 
 /-- Launch read-only downstream leaf tasks without mutating `initial`.
@@ -545,6 +551,7 @@ def launchDownstream (p : Program) (graph : Graph) (c : Catalog) (book : Array G
     (table : Guide.Menus) (initial : Corpus) (needMenus needLights : Bool)
     (previous : Downstream := {}) : IO DownstreamJobs :=
   prepareDownstream p graph c book table initial needMenus needLights previous none
+    (staticChecks p graph c book table needMenus needLights)
 
 @[noinline] private def appendHiddenMenuFindings (p : Program) (table : Guide.Menus)
     (cache : Downstream) (groupErrors : Std.HashMap (Nat × Nat) (Option String))
@@ -613,12 +620,19 @@ def joinDownstream (jobs : DownstreamJobs) : IO (Corpus × Downstream × Array F
     else rows := rows.push err
   return (db, cache, rows)
 
+/-- Bind the static checks to one verification run, across all discovery passes. -/
+def newDownstreamPass (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.Section)
+    (table : Guide.Menus) (discover : Option Tags) (needMenus needLights : Bool) :
+    IO (Corpus → Downstream → IO (Corpus × Downstream × Array Finding)) := do
+  let errors := staticChecks p graph c book table needMenus needLights
+  return fun initial previous => do
+    joinDownstream (← prepareDownstream p graph c book table initial needMenus needLights previous discover errors)
+
 def downstream (p : Program) (graph : Graph) (c : Catalog) (book : Array Guide.Section)
     (table : Guide.Menus) (idx : Tags) (initial : Corpus) (discoverArms : Bool)
     (needMenus needLights : Bool) (previous : Downstream := {}) : IO (Corpus × Downstream × Array Finding) := do
-  let jobs ← prepareDownstream p graph c book table initial needMenus needLights previous
-    (if discoverArms then some idx else none)
-  joinDownstream jobs
+  let run ← newDownstreamPass p graph c book table (if discoverArms then some idx else none) needMenus needLights
+  run initial previous
 
 /-- Verify the single choice step from a cached `EdgeStart` (or from a single
 prefix replay when uncached) via `replayVisits`, matching `checkCertificate` by
