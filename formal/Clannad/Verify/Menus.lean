@@ -1,5 +1,6 @@
 import Clannad.Verify.SubEvent
 import Clannad.PromptAnchor
+import Clannad.CastDispatch
 import Clannad.MenuOutcome
 import Clannad.MenuPartition
 import Clannad.MenuAvailability
@@ -1222,7 +1223,6 @@ These VM coordinates bound the residual cases independently of the guide.
 They are not declared prompts and never discharge a forward witness. -/
 private def otherMessages (goal : Cursor) : List (Nat × Nat) :=
   match goal.scene,goal.pc with
-  | 1427,190 => [(160,4037780)]
   | 1003,31 => [(34,4001800)]
   | 1004,113 => [(116,4004930),(258,4006130)]
   | 1005,41 => [(44,4009610),(186,4010810),(333,4012220)]
@@ -1460,6 +1460,23 @@ private def certifyDecision (p : Program) (g : Graph) (c : Catalog) (guard : Gui
   let .ok scope := context.mapM (sourceGuard p) | return false
   return MenuAvailability.certify p g c [pos] scope.toList f (.decision test)
 
+/-- After declining Yukine, uninterrupted advances reach the invitation gate.
+Its true arm offers Misae. Declining her or taking the false arm reaches the
+room-completion test, whose false branch reopens the search menu. -/
+private def returnDestination (p : Program)
+    (gate : Cursor) (taken : Bool) (nextMenu : Option String) : Bool := Id.run do
+  let .ok yukine := atLine p 6428 3670 | return false
+  let .ok misae := atLine p 6428 3798 | return false
+  let .ok rooms := atLine p 6428 497 | return false
+  let .ok search := atLine p 6428 769 | return false
+  unless (atLine p 6428 3781).toOption == some gate do return false
+  let some (.test _ retry) := (p.fetch rooms).map Instr.op | return false
+  let decline := fun (menu dest : Cursor) =>
+    GuidanceDispatch.check p menu (some 1) [] [] {dst := {cursor := dest}}
+  return nextMenu == some (scriptKey 6428 (if taken then 3798 else 769)) &&
+    retry == search.pc && decline yukine gate && decline misae rooms &&
+    CastDispatch.check p gate (.fork (CastDispatch.flagTest 630) (.hit misae) (.hit rooms))
+
 private def certifyPrompt (p : Program) (g : Graph) (c : Catalog) (positions : Array Cursor)
     (scope : Option (Expr × Bool)) (alts : Array Guide.AlternatePrompt)
     (a : Guide.AlternatePrompt) : Bool := Id.run do
@@ -1470,11 +1487,13 @@ private def certifyPrompt (p : Program) (g : Graph) (c : Catalog) (positions : A
   if a.promptSource.trailingSilence.isSome then return false
   let mut room := []
   let mut gate := none
+  if a.returnGuard.isSome != a.returnNextMenuId.isSome then return false
   if let some r := a.returnGuard then
     if r.disjunct.isSome || r.conjunct.isSome || scope.isSome then return false
     let .ok scene := sceneId r.scene | return false
     let .ok pos := atLine p scene r.line | return false
     let .ok test := sourceGuard p r | return false
+    unless returnDestination p pos r.taken a.returnNextMenuId do return false
     gate := some (pos,test)
     let paired := alts.filter (·.returnGuard.isSome)
     unless paired.size == 2 && paired.any (·.returnGuard == some {r with taken := !r.taken}) do
@@ -1578,7 +1597,7 @@ def menuAvailabilityFindings (p : Program) (c : Catalog) (table : Guide.Menus) (
       continue
     let visits := (db.promptVisits[pos]?.getD #[]).filter fun v => scopeMatches scope v.regs
     if let some f := m.availability then
-      let spec : Guide.NodeAvailability := ⟨f,m.availabilityGuards.getD #[],none⟩
+      let spec : Guide.NodeAvailability := {availability := f, guards := m.availabilityGuards.getD #[]}
       jobs := jobs.push (rows.size,fun p g =>
         MenuAvailability.certify p g c [pos] scope.toList f && certifyAvailability p g c spec)
       let decision := availabilityFinding p c db "menuAvailability" id spec

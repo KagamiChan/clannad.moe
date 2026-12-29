@@ -155,16 +155,15 @@ test('menu deduplication ignores source metadata and preserves every visible dif
   assert.deepEqual(deduplicateVisibleMenus(distinct), distinct)
 })
 
-test('explicit availability outcomes take precedence over linked destinations', () => {
+test('availability notes link their declared destinations', () => {
   for (const lang of searchLocales) {
     const context = commentContext(lang)
     const { values: menuValues } = readLocale(lang, 'menus.json')
     const localized = localizeMenus(menuTable, menuValues, context.nodeIndex, guide.exits, context.core, lang)
 
     const apr23_0500 = localized.nodes['apr23_0500']
-    assert.ok(apr23_0500.scriptNote?.includes(menuValues['node.apr23_0500.availabilityOutcome']), lang)
     assert.ok(
-      !apr23_0500.scriptNoteSegments?.some(
+      apr23_0500.scriptNoteSegments?.some(
         (seg) => seg.kind === 'ref' && seg.ref.kind === 'node' && seg.ref.nodeId === 'apr23_0510',
       ),
       lang,

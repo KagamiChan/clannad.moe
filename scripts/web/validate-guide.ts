@@ -1048,11 +1048,7 @@ export function validateLocalesAndUi(
       en: new Set(),
       ja: new Set(),
     }
-    const ALLOWED_MENU_NOTE_IDS = new Set([
-      // Editorial notes (non-boolean prose)
-      'menu.6430:4376.variantNote',
-      'menu.1427:484.note',
-    ])
+    const ALLOWED_MENU_NOTE_IDS = new Set(['menu.6430:4376.variantNote'])
     const graphChoices: Array<{ choice: MenuChoice; label: string }> = []
     for (const menu of menus) {
       if (menu.noteId) {
@@ -1070,8 +1066,7 @@ export function validateLocalesAndUi(
         menuKeys.add(menu.variantNoteId)
       }
       for (const alt of menu.alternatePrompts ?? []) {
-        if (alt.promptId) menuKeys.add(alt.promptId)
-        if (alt.outcomeId) menuKeys.add(alt.outcomeId)
+        if ('promptId' in alt) menuKeys.add(alt.promptId)
       }
       for (const variant of menu.variants || []) {
         menuKeys.add(variant.partnerId)
@@ -1098,7 +1093,6 @@ export function validateLocalesAndUi(
     }
     for (const [id, metadata] of Object.entries(menuTable.nodes)) {
       const owner = nodeIndex.get(id)
-      if (metadata.availabilityOutcomeId) menuKeys.add(metadata.availabilityOutcomeId)
       if (!metadata.returnMenuId) continue
       const menu = menuTable.menus[metadata.returnMenuId]
       const edges = owner && sections.get(owner.sectionId)?.edges.filter((e) => e.from === id && e.source !== 'retry')

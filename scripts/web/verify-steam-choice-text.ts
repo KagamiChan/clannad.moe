@@ -189,6 +189,9 @@ const { menus: physical, bindings } = guide.menuTable
 for (const item of [
   ...Object.values(physical),
   ...bindings,
+  ...Object.values(guide.menuTable.alternatePrompts)
+    .flat()
+    .filter((alt) => 'promptId' in alt),
   ...Object.values(physical).flatMap((menu) => menu.variants ?? []),
 ]) {
   const { promptId, promptSource } = item

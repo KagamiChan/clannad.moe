@@ -873,17 +873,21 @@ function localizeMenu(
     const colon = lang === 'en' ? ': ' : '：'
     menu.alternatePrompts.forEach((alt, i) => {
       if (i > 0) parts.push({ kind: 'text', text: '\n' })
-      if (alt.promptId && values[alt.promptId]) {
-        if (prefix) parts.push({ kind: 'text', text: prefix })
+      if ('returnNextMenuId' in alt) {
+        // All consecutive search menus share this guard and its verified destinations.
+        const key = alt.returnGuard.taken ? 'formula.inviteMisae' : 'formula.skipMisae'
         parts.push(...formatAvailabilityFormula(alt.availability, lang, nodeIndex, core))
-        parts.push({ kind: 'text', text: colon + values[alt.promptId] })
-      } else if (alt.outcomeId && values[alt.outcomeId]) {
-        parts.push(...formatAvailabilityFormula(alt.availability, lang, nodeIndex, core))
-        parts.push({ kind: 'text', text: ' → ' + values[alt.outcomeId] })
-      } else {
-        if (prefix) parts.push({ kind: 'text', text: prefix })
-        parts.push(...formatAvailabilityFormula(alt.availability, lang, nodeIndex, core))
+        parts.push({ kind: 'text', text: ' → ' + text(core, key) })
+        return
       }
+      const prompt = text(values, alt.promptId)
+      if (menu.promptId && prompt === text(values, menu.promptId)) {
+        parts.push({ kind: 'text', text: text(core, 'formula.samePrompt') })
+        return
+      }
+      if (prefix) parts.push({ kind: 'text', text: prefix })
+      parts.push(...formatAvailabilityFormula(alt.availability, lang, nodeIndex, core))
+      parts.push({ kind: 'text', text: colon + prompt })
     })
     if (parts.length) noteSegments = parts
   }
@@ -971,29 +975,24 @@ export function localizeMenus(
             enrichedIndex,
             core,
           )
-          const outcome = node.availabilityOutcomeId ? values[node.availabilityOutcomeId] : undefined
-          if (outcome) {
-            segments.push({ kind: 'text', text: ' → ' + outcome + period })
-          } else if (node.availabilityTarget) {
-            const target = enrichedIndex.get(node.availabilityTarget)
-            if (target) {
+          const targetId = node.restoreCandidate ?? node.availabilityTarget
+          if (targetId) {
+            const target = enrichedIndex.get(targetId)
+            const label = node.restoreCandidate ? text(core, 'formula.restoreCandidate') : target?.text
+            if (label) {
               segments.push({ kind: 'text', text: ' → ' })
               segments.push(
-                target.sectionId
+                target?.sectionId
                   ? {
                       kind: 'ref',
-                      ref: { kind: 'node', sectionId: target.sectionId, nodeId: node.availabilityTarget },
-                      text: target.text,
+                      ref: { kind: 'node', sectionId: target.sectionId, nodeId: targetId },
+                      text: label,
                     }
-                  : { kind: 'text', text: target.text },
+                  : { kind: 'text', text: label },
               )
-              segments.push({ kind: 'text', text: period })
-            } else {
-              segments.push({ kind: 'text', text: period })
             }
-          } else {
-            segments.push({ kind: 'text', text: period })
           }
+          segments.push({ kind: 'text', text: period })
           scriptNoteSegments = segments
         }
         return [
