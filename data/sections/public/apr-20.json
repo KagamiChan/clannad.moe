@@ -508,28 +508,7 @@
           "key": "kappei"
         }
       ],
-      "asideNoteIds": [],
-      "endingExclusions": [
-        {
-          "route": "kappei",
-          "excludedTargets": [
-            {
-              "sectionId": "kappei",
-              "nodeId": "kappei_0270"
-            }
-          ],
-          "reachableTargets": [
-            {
-              "sectionId": "kappei",
-              "nodeId": "kappei_0250"
-            },
-            {
-              "sectionId": "kappei",
-              "nodeId": "kappei_0260"
-            }
-          ]
-        }
-      ]
+      "asideNoteIds": []
     },
     {
       "id": "apr20_0180",

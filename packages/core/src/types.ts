@@ -93,6 +93,7 @@ export type GraphNode = {
   dateRole?: string
   boardId?: string
   asideNotes?: string[]
+  asideChoiceIds?: (string | undefined)[]
   asideNoteSegments?: (CommentSelectSegment[] | undefined)[]
   routeBadges: { side: string; key: string; label: string; effect: RouteEffect }[]
   routeDeadlines?: RouteDeadline[]
@@ -188,6 +189,7 @@ export type NeutralNode = Omit<
   | 'derivedRules'
   | 'text'
   | 'asideNotes'
+  | 'asideChoiceIds'
   | 'asideNoteSegments'
   | 'routeBadges'
   | 'comment'

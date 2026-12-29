@@ -44,6 +44,7 @@ export function choiceHint(step: ChoiceStep | undefined, id: string | null | und
 
 export function GameMenu({
   menus,
+  activeNodeId,
   branchBadges,
   step,
   lang,
@@ -54,6 +55,7 @@ export function GameMenu({
   mode = 'current',
 }: {
   menus: SteamMenu[]
+  activeNodeId?: string
   branchBadges?: NodeSemanticProjection['branchBadges']
   step?: ChoiceStep
   lang: Lang
@@ -76,6 +78,24 @@ export function GameMenu({
         current.findIndex((menu) => menu.choices.some((choice) => choice.nodeId === step.choice)),
       )
     : 0
+  function choiceLabel({ nodeId, text }: SteamMenu['choices'][number]) {
+    if (!nodeId) return text
+    const token = (
+      <ReferenceToken
+        reference={{ nodeId }}
+        className={nodeId === activeNodeId ? 'no-underline font-semibold' : undefined}
+      >
+        {text}
+      </ReferenceToken>
+    )
+    return nodeId === activeNodeId ? (
+      token
+    ) : (
+      <button type="button" className="text-left" onClick={() => onNavigate(nodeId)}>
+        {token}
+      </button>
+    )
+  }
   function renderMenu(menu: SteamMenu, kindOfMenu: 'current' | 'historical' | 'referenced', index = 0, inTab = false) {
     const count = kindOfMenu === 'current' ? current.length : kindOfMenu === 'historical' ? historical.length : 1
     const active = menu.variants?.find((variant) => variant.active)
@@ -145,14 +165,18 @@ export function GameMenu({
               .filter(Boolean)
               .join(sep)
             const target =
-              choice.nodeId && showChoiceDestination(kindOfMenu, sectionId, targetSection(choice.nodeId))
+              !activeNodeId &&
+              choice.nodeId &&
+              showChoiceDestination(kindOfMenu, sectionId, targetSection(choice.nodeId))
                 ? choice.nodeId
                 : undefined
             return (
               <li
+                aria-current={(!!activeNodeId && choice.nodeId === activeNodeId) || undefined}
                 data-plan-answer={hint ? choice.nodeId : undefined}
                 className={cn(
                   'menu-choice rounded-lg border border-[var(--border-soft)] bg-white px-2.5 py-2',
+                  activeNodeId && 'aria-current:bg-[var(--accent-sky-soft)]',
                   hint && 'border-[#31745b] bg-[#eefaf3]',
                   choice.extra && 'extra border-dashed',
                 )}
@@ -163,7 +187,7 @@ export function GameMenu({
                   <b className="text-[0.78em] text-[var(--accent-gold)]" aria-hidden="true">
                     {choice.index + 1}.
                   </b>{' '}
-                  <span>{choice.text}</span>
+                  {activeNodeId ? choiceLabel(choice) : <span>{choice.text}</span>}
                   {badge && (
                     <span className="ml-1.5">
                       <SkipBadge lang={lang} badge={badge} />
@@ -231,13 +255,7 @@ export function GameMenu({
                       .sort((a, b) => a.index - b.index)
                       .map((choice) => (
                         <li className="text-[var(--ink-secondary)]" key={choice.serial ?? choice.index}>
-                          {choice.nodeId ? (
-                            <button type="button" className="text-left" onClick={() => onNavigate(choice.nodeId!)}>
-                              <ReferenceToken reference={{ nodeId: choice.nodeId }}>{choice.text}</ReferenceToken>
-                            </button>
-                          ) : (
-                            choice.text
-                          )}
+                          {choiceLabel(choice)}
                         </li>
                       ))}
                   </ol>
@@ -249,6 +267,8 @@ export function GameMenu({
       </div>
     )
   }
+
+  if (activeNodeId) return current.map((menu, i) => renderMenu(menu, 'current', i))
 
   if (mode === 'referenced') {
     return (

@@ -1,4 +1,4 @@
-import type { GraphNode, NeutralComment, Section } from './types.ts'
+import type { EndingExclusion, GraphNode, NeutralComment, Section } from './types.ts'
 
 export const EVENT_MARK_KEYS = [
   '64HIT',
@@ -129,4 +129,26 @@ export function buildOptionAttribution(data: Section, eventMarks: readonly strin
     attributedGroupsByNode,
     pathGroupsByParent,
   }
+}
+
+export function sameEndingExclusion(a: EndingExclusion, b: EndingExclusion) {
+  return (
+    a.route === b.route &&
+    a.excludedTargets.length === b.excludedTargets.length &&
+    a.excludedTargets.every((ref) =>
+      b.excludedTargets.some((other) => ref.sectionId === other.sectionId && ref.nodeId === other.nodeId),
+    )
+  )
+}
+
+type ExclusionOwner = Pick<GraphNode, 'id' | 'kind' | 'endingExclusions'>
+
+export function optionEndingExclusions(option: ExclusionOwner, parent?: ExclusionOwner) {
+  const inherited =
+    parent?.kind === 'selection'
+      ? (parent.endingExclusions?.filter((ex) => !ex.when && ex.choiceId === option.id) ?? [])
+      : []
+  const own =
+    option.endingExclusions?.filter((ex) => !ex.when && !inherited.some((item) => sameEndingExclusion(ex, item))) ?? []
+  return [...own, ...inherited]
 }

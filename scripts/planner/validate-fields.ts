@@ -1,3 +1,4 @@
+import { sameEndingExclusion } from '@clannad/core/option-events'
 import { formulaBranches, formulaOutcomes, isDisplayableFormula } from '@clannad/core/condition-formula'
 import { z } from 'zod'
 import { classifyDetailNode, nodeSchemas, type StoredSection } from '@clannad/core/node-schema'
@@ -200,6 +201,14 @@ export function checkNodeSchema(section: StoredSection, liveMenus: ReadonlySet<s
   const quizWrongOptions = new Set<string>()
   for (const node of section.nodes) {
     checkDerivedNotes(node, check)
+    for (const exclusion of node.endingExclusions ?? []) {
+      if (!exclusion.choiceId || exclusion.when) continue
+      const option = local.get(exclusion.choiceId)
+      check(
+        !option?.endingExclusions?.some((own) => !own.when && sameEndingExclusion(own, exclusion)),
+        `Option ${exclusion.choiceId} duplicates an ending exclusion from ${node.id}`,
+      )
+    }
     if (node.conditionFormula) formulaBranches(section, node.id)
     const { semanticKind } = classifyDetailNode(node, section, liveMenus)
     const result = schemas.semantic.safeParse({ ...node, semanticKind, live: liveMenus.has(node.id) })

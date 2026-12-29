@@ -1,3 +1,4 @@
+import { optionEndingExclusions } from '@clannad/core/option-events'
 import { formulaRefs } from '@clannad/core/condition-formula'
 import type { GuidanceContext } from './route-guidance.ts'
 
@@ -339,11 +340,11 @@ function cat(ctx: GuidanceContext) {
   // decisions about Yoshino also carry the ending exclusion.
   const approaches = related(recap.id, true)
   const library = one(
-    approaches.filter((n) => !n.endingExclusions),
+    approaches.filter((n) => !optionEndingExclusions(n, prev(n.id)).length),
     recap.id,
   )
   const start = one(
-    approaches.filter((n) => prev(n.id).endingExclusions),
+    approaches.filter((n) => prev(n.id).endingExclusions?.some((ex) => ex.choiceId === n.id && !ex.when)),
     recap.id,
   )
   const follow = sibling(start.id)

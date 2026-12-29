@@ -5,6 +5,7 @@ import { classifyDetailNode, type SemanticNodeKind } from '@clannad/core/node-sc
 import { isReplay, visualKind, type CardKind } from './node-schema.ts'
 import {
   deduplicateVisibleMenus,
+  menuChoiceSignature,
   menusForNode,
   visibleScriptNote,
   type SteamMenu,
@@ -56,9 +57,8 @@ export type SiblingVariantNote = {
   segments?: CommentSelectSegment[]
 }
 
-export type SiblingMenuGroup = {
+export type SiblingMenuGroup = Pick<SteamMenu, 'scriptMenuId' | 'parentId' | 'role' | 'choices' | 'variants'> & {
   key: string
-  choices: Pick<SteamMenu['choices'][number], 'index' | 'text' | 'nodeId'>[]
   variantNotes: SiblingVariantNote[]
   scopePriority: SiblingScopePriority
 }
@@ -76,7 +76,16 @@ export type ScopedOptionPath = {
   priority: DisplayPriority
 }
 
+function nodeAsides(node: GraphNode): NoteFact[] {
+  return (node.asideNotes ?? []).map((text, i) => ({
+    id: node.id + ':aside:' + i,
+    text,
+    segments: node.asideNoteSegments?.[i],
+  }))
+}
+
 export type ParentMenuNotes = {
+  asideNotes: NoteFact[]
   owner: 'parent-menu'
   priority: 'secondary'
   node: GraphNode
@@ -92,8 +101,7 @@ function classifyParentMenuNotes(
   option: GraphNode,
   attribution: OptionAttribution,
 ): ParentMenuNotes | undefined {
-  const comment = parent.comment
-  if (!comment) return undefined
+  const asideNotes = nodeAsides(parent).filter((_, i) => !parent.asideChoiceIds?.[i])
   const parentPaths = attribution.pathGroupsByParent.get(parent.id) ?? []
   const optionPaths: ScopedOptionPath[] = []
   const otherMenuPaths: ScopedOptionPath[] = []
@@ -110,17 +118,18 @@ function classifyParentMenuNotes(
       })
     }
   }
-  const hasMenuNotes = hasRemainingCommentBody(parent, [], false)
+  const hasMenuNotes = asideNotes.length > 0 || hasRemainingCommentBody(parent, [], false)
   const hasDisclosure = hasMenuNotes || otherMenuPaths.length > 0
   if (!optionPaths.length && !hasDisclosure) return undefined
   return {
     owner: 'parent-menu',
     priority: 'secondary',
     node: parent,
+    asideNotes,
     optionPaths,
     otherMenuPaths,
     hasMenuNotes,
-    hasCaution: Boolean(comment.caution),
+    hasCaution: Boolean(parent.comment?.caution),
     hasDisclosure,
   }
 }
@@ -186,39 +195,31 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     : []
   const parentLiveMenus =
     model.semanticKind === 'choice-option'
-      ? deduplicateVisibleMenus(
-          table
-            .filter((menu) => menu.role === 'live-choice' && menu.parentId === model.parent.id)
-            .map(({ scriptMenuId, parentId, role, choices, variantNote, variantNoteSegments }) => ({
-              variantNote,
-              variantNoteSegments,
-              scriptMenuId,
-              parentId,
-              role,
-              choices: choices.map(({ index, text, nodeId }) => ({ index, text, nodeId })),
-            })),
+      ? attachRetryOutcomes(
+          menusForNode(model.parent, table).filter((menu) => menu.role === 'live-choice'),
+          section.nodes,
         )
       : []
   const parentLiveMenuCount = parentLiveMenus.length
   const parentMenus = parentLiveMenus.filter((menu) => menu.choices.some((choice) => choice.nodeId === node.id))
-  const groupedSiblingMenus = new Map<
-    string,
-    {
-      choices: Pick<SteamMenu['choices'][number], 'index' | 'text' | 'nodeId'>[]
-      variantNotes: SiblingVariantNote[]
-      seenVariantNotes: Set<string>
-    }
-  >()
+  const groupedSiblingMenus = new Map<string, Omit<SiblingMenuGroup, 'scopePriority'>>()
   for (const menu of parentMenus) {
-    const sortedChoices = [...menu.choices].sort((a, b) => a.index - b.index)
-    const signature = JSON.stringify(sortedChoices.map((choice) => [choice.index, choice.text, choice.nodeId ?? '']))
+    const signature = menuChoiceSignature(menu)
     let group = groupedSiblingMenus.get(signature)
     if (!group) {
-      group = { choices: sortedChoices, variantNotes: [], seenVariantNotes: new Set<string>() }
+      const { scriptMenuId, parentId, role, choices, variants } = menu
+      group = {
+        key: signature,
+        scriptMenuId,
+        parentId,
+        role,
+        choices,
+        variants,
+        variantNotes: [],
+      }
       groupedSiblingMenus.set(signature, group)
     }
-    if (menu.variantNote && !group.seenVariantNotes.has(menu.variantNote)) {
-      group.seenVariantNotes.add(menu.variantNote)
+    if (menu.variantNote && !group.variantNotes.some((note) => note.text === menu.variantNote)) {
       group.variantNotes.push({
         text: menu.variantNote,
         segments: menu.variantNoteSegments,
@@ -227,7 +228,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   }
   const matchingMenuCount = parentMenus.length
   const groupCount = groupedSiblingMenus.size
-  const siblingMenuGroups: SiblingMenuGroup[] = [...groupedSiblingMenus.entries()].map(([key, group]) => {
+  const siblingMenuGroups: SiblingMenuGroup[] = [...groupedSiblingMenus.values()].map((group) => {
     const scopePriority: SiblingScopePriority =
       parentLiveMenuCount <= 1 || group.variantNotes.length === 0
         ? 'none'
@@ -237,9 +238,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
             ? 'secondary'
             : 'none'
     return {
-      key,
-      choices: group.choices,
-      variantNotes: group.variantNotes,
+      ...group,
       scopePriority,
     }
   })
@@ -282,11 +281,7 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   if (ending?.guideNote)
     notes.push({ id: node.id + ':guideNote', text: ending.guideNote, segments: ending.guideNoteSegments })
   const comment = node.comment
-  const asideNotes: NoteFact[] = (node.asideNotes ?? []).map((text, i) => ({
-    id: node.id + ':aside:' + i,
-    text,
-    segments: node.asideNoteSegments?.[i],
-  }))
+  const asideNotes = nodeAsides(node)
   const owned = comment && { id: node.id + ':comment', comment }
   const readingNotes = [...asideNotes, ...notes]
   const commentSummary: NoteFact | undefined = owned?.comment.summary

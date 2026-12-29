@@ -282,7 +282,11 @@ private def kappei (ev : Evidence) : Check String := do
   let alternative ← child c leave
   for option in [follow,stay,help] do
     let skip ← sibling c option
-    let ex ← one (skip.endingExclusions.getD #[]) s!"closing choices at {skip.id}"
+    let menu ← parent c skip
+    let shared := (menu.endingExclusions.getD #[]).filter fun e =>
+      menu.kind == "selection" && e.choiceId == some skip.id && e.«when».isNone
+    let own := (skip.endingExclusions.getD #[]).filter fun e => e.choiceId.isNone && e.«when».isNone
+    let ex ← one (own ++ shared) s!"closing choices at {skip.id}"
     unless ex.excludedTargets.map (·.nodeId) == #[good.id] &&
         ex.reachableTargets.size == 2 && [loss,alternative].all (fun n =>
           ex.reachableTargets.any (·.nodeId == n.id)) do invalid s!"wrong lodging endings at {skip.id}"

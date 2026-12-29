@@ -11,7 +11,7 @@ import {
   scopeFormulaKey,
   type ScopeFormulaIndex,
 } from '@clannad/core/condition-formula'
-import { optionTopics } from '@clannad/core/option-events'
+import { optionEndingExclusions, optionTopics } from '@clannad/core/option-events'
 import { manifest } from '@clannad/core/manifest-data'
 import {
   boundMenus,
@@ -126,10 +126,31 @@ export function menuHasVisibleDetails(menu: SteamMenu): boolean {
   return menu.choices.length > 0 || !!menu.note || !!menu.variants?.length
 }
 
+export function menuChoiceSignature(menu: SteamMenu) {
+  const byIndex = (a: SteamChoice, b: SteamChoice) => a.index - b.index
+  return JSON.stringify([
+    [...menu.choices]
+      .sort(byIndex)
+      .map((choice) => [
+        choice.index,
+        choice.text,
+        choice.nodeId ?? '',
+        Boolean(choice.extra),
+        choice.outcome?.kind ?? '',
+        choice.outcome?.text ?? '',
+      ]),
+    (menu.variants ?? []).map((variant) => [
+      Boolean(variant.active),
+      variant.partner,
+      variant.prompt ?? '',
+      [...variant.choices].sort(byIndex).map((choice) => [choice.index, choice.text, choice.nodeId ?? '']),
+    ]),
+  ])
+}
+
 export function deduplicateVisibleMenus(menus: SteamMenu[]): SteamMenu[] {
   if (menus.length < 2) return menus
   const seen = new Set<string>()
-  const byIndex = (a: SteamChoice, b: SteamChoice) => a.index - b.index
   return menus.filter((menu) => {
     const signature = JSON.stringify([
       menu.parentId,
@@ -137,22 +158,7 @@ export function deduplicateVisibleMenus(menus: SteamMenu[]): SteamMenu[] {
       menu.role === 'live-choice' ? (menu.prompt ?? '') : '',
       menu.note ?? '',
       menu.role === 'live-choice' || menu.variants?.length ? (menu.variantNote ?? '') : '',
-      [...menu.choices]
-        .sort(byIndex)
-        .map((choice) => [
-          choice.index,
-          choice.text,
-          choice.nodeId ?? '',
-          Boolean(choice.extra),
-          choice.outcome?.kind ?? '',
-          choice.outcome?.text ?? '',
-        ]),
-      (menu.variants ?? []).map((variant) => [
-        Boolean(variant.active),
-        variant.partner,
-        variant.prompt ?? '',
-        [...variant.choices].sort(byIndex).map((choice) => [choice.index, choice.text, choice.nodeId ?? '']),
-      ]),
+      menuChoiceSignature(menu),
     ])
     if (seen.has(signature)) return false
     seen.add(signature)
@@ -479,18 +485,21 @@ function deriveDeadlineHint(
   return joinSegmentLists(lines, '\n')
 }
 
+type AsideEntry = { text: string; segments?: CommentSelectSegment[]; choiceId?: string }
+
 function deriveEndingExclusionAsides(
   section: NeutralSection,
   node: NeutralSection['nodes'][number],
   label: (item: NeutralSection['nodes'][number]) => string,
   context: CommentContext,
   core: Readonly<Record<string, string>>,
-): { text: string; segments: CommentSelectSegment[] }[] {
-  const exclusions = node.endingExclusions
+  parent?: NeutralSection['nodes'][number],
+): AsideEntry[] {
+  const exclusions = node.kind === 'option' ? optionEndingExclusions(node, parent) : node.endingExclusions
   if (!exclusions?.length) return []
   const byId = new Map(section.nodes.map((item) => [item.id, item]))
   const listSep = core['hint.listSep'] ?? ', '
-  const entries: { text: string; segments: CommentSelectSegment[] }[] = []
+  const entries: AsideEntry[] = []
   for (const ex of exclusions) {
     if (ex.when) continue
     const routeSeg = ex.route ? routeSegmentFor(ex.route, core, context.routeText) : undefined
@@ -505,7 +514,7 @@ function deriveEndingExclusionAsides(
         )
       : undefined
     let segments: CommentSelectSegment[] | undefined
-    if (ex.choiceId) {
+    if (ex.choiceId && node.kind !== 'option') {
       const choiceNode = byId.get(ex.choiceId)
       const choiceSeg: CommentSelectSegment = {
         kind: 'ref',
@@ -531,7 +540,7 @@ function deriveEndingExclusionAsides(
         )
       }
     }
-    if (segments?.length) entries.push({ text: selectSegmentText(segments), segments })
+    if (segments?.length) entries.push({ text: selectSegmentText(segments), segments, choiceId: ex.choiceId })
   }
   return entries
 }
@@ -735,7 +744,7 @@ export function localizeSection(
       }
       const { endingMeta, asideRefs, jumps, shrinkingQuiz: _, ...base } = node
       const derivedIds = context.derivedAsides?.[node.id] ?? []
-      const asideEntries: { text: string; segments?: CommentSelectSegment[] }[] = [
+      const asideEntries: AsideEntry[] = [
         ...[...node.asideNoteIds.map((id) => text(values, id)), ...derivedIds.map((id) => text(core, id))]
           .filter(Boolean)
           .map((raw) => {
@@ -746,7 +755,16 @@ export function localizeSection(
         ...(quizAsides.get(node.id) ?? []).map((raw) => ({ text: raw, segments: undefined })),
       ]
       const { rules, summary, select, caution, retry, aside } = context.routeRules?.[node.id] ?? {}
-      asideEntries.push(...deriveEndingExclusionAsides(section, node, label, context, core))
+      asideEntries.push(
+        ...deriveEndingExclusionAsides(
+          section,
+          node,
+          label,
+          context,
+          core,
+          node.kind === 'option' ? parent(node.id) : undefined,
+        ),
+      )
       if (aside) asideEntries.push({ text: selectSegmentText(aside), segments: aside })
       const asideNotes = asideEntries.map((entry) => entry.text)
       const asideNoteSegments = asideEntries.some((entry) => entry.segments)
@@ -812,6 +830,9 @@ export function localizeSection(
         text: nodeText,
         asideNotes,
         asideNoteSegments,
+        asideChoiceIds: asideEntries.some((entry) => entry.choiceId)
+          ? asideEntries.map((entry) => entry.choiceId)
+          : undefined,
         skipBadge: skipBadgeKind(node),
         routeBadges: node.routeBadges
           .filter((badge) => badge.effect !== 'untrigger')
