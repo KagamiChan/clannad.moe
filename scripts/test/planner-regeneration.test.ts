@@ -88,6 +88,11 @@ test('school transfer analysis and fallback use the same checked ending', () => 
 
 test('replay, orb, spend and event targets follow a replacement catalog', () => {
   const input = loadGuide((file) => {
+    if (file === 'planner-preferences.json')
+      return {
+        ...guide.preferences,
+        afterOrbOrder: guide.preferences.afterOrbOrder.map((flag) => (flag === 33 ? 34 : flag)),
+      }
     if (file === 'save-bindings.json') {
       const saves = readGuideJson(file) as typeof guide.saves
       saves.clears.find((c) => c.flag === 43)!.flag = 44
@@ -120,7 +125,7 @@ test('replay, orb, spend and event targets follow a replacement catalog', () => 
   assert.equal(compiled.targets.find((t) => t.id === 'fuuko_0850')?.eventKey, 'changed')
   assert.equal(compiled.targets.find((t) => t.id === 'after_story_1830')?.flag, 34)
   const game = createPathPlanner(compiled)
-  assert.equal(game.wishForFuko(['clear:34', 'clear:10']), undefined)
-  assert.equal(game.wishForFuko(['clear:34'])?.id, 'nagisa_1330')
-  assert.equal(game.wishForFuko(['clear:33', 'clear:10'])?.id, 'nagisa_1330')
+  assert.equal(game.needsWish(['clear:34', 'clear:10']), false)
+  assert.equal(game.needsWish(['clear:34']), true)
+  assert.equal(game.needsWish(['clear:33', 'clear:10']), true)
 })

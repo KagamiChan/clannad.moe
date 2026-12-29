@@ -30,7 +30,8 @@ test('editorial preferences rank feasible paths and recommendations without chan
   ]
   const explore = ['after_story_1860', 'fuuko_0850', 'tomoyo_0520', 'sunohara_0570']
   const schoolOrder = [13, 31, 3, 5, 4, 6, 30, 12, 9, 2, 15, 1]
-  assert.deepEqual(data.preferences, { preferred, explore, schoolOrder })
+  assert.deepEqual(data.preferences, { preferred, explore })
+  assert.deepEqual(data.campaignPolicy.schoolOrder, schoolOrder)
   const mutated = loadGuide((file) =>
     file === 'planner-preferences.json'
       ? {
@@ -41,7 +42,8 @@ test('editorial preferences rank feasible paths and recommendations without chan
             })
             .reverse(),
           explore: [...explore].reverse(),
-          schoolOrder: [...schoolOrder].reverse(),
+          schoolOrder,
+          afterOrbOrder: data.campaignPolicy.afterOrbOrder,
         }
       : readGuideJson(file),
   )
@@ -54,16 +56,16 @@ test('editorial preferences rank feasible paths and recommendations without chan
     return [mode, left, ...items.map((item) => item.id)]
   }
   assert.deepEqual(recommend(normal, []), ['school', 12, 'misae_0140', 'tomoyo_0930', 'tomoyo_0940'])
-  assert.deepEqual(recommend(reversed, []), ['school', 12, 'nagisa_2010', 'nagisa_1690', 'fuuko_1700'])
+  assert.deepEqual(recommend(reversed, []), recommend(normal, []))
   const full = setOrbCount(unlocked, MAX_ORBS)
-  const done = [...full, 'clear:43']
+  const done = [...full, 'clear:43', 'ach:ACH_TRUE_END']
   for (const model of [normal, reversed]) {
     assert.deepEqual(recommend(model, setOrbCount(unlocked, MAX_ORBS - 1)), [
       'orbs',
       1,
-      'after_story_0560',
       'after_story_0630',
       'after_story_0970',
+      'after_story_1760',
     ])
     assert.deepEqual(recommend(model, full), ['true', 0, 'after_story_1740'])
   }
@@ -136,12 +138,13 @@ test('feasibleOrb and nextOrbs match full plan() feasibility across progress sta
     for (const item of orbTargets) {
       assert.equal(feasibleOrb(item, progress, {}), cachedExpectedFeasible(item.id), item.id)
     }
-    const expected = orbTargets
+    const expected = [...data.campaignPolicy.schoolOrder, ...data.campaignPolicy.afterOrbOrder]
+      .flatMap((flag) => orbTargets.filter((item) => item.flag === flag))
       .filter((item) => item.flag !== undefined && !progress.includes(plannerClearKey(item.flag)))
       .filter((item) => cachedExpectedFeasible(item.id))
       .slice(0, 3)
-    const wish = planner.wishForFuko(progress)
-    if (!expected.length && wish) expected.push(wish)
+    if (!expected.length && planner.needsWish(progress))
+      expected.push(data.targets.find((t) => t.id === 'nagisa_1330')!)
     assert.deepEqual(
       nextOrbs(progress, {}).map((item) => item.id),
       expected.map((item) => item.id),

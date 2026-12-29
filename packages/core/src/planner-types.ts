@@ -48,10 +48,18 @@ export type PlannerNode = {
   gates?: Gate[]
   award?: { flag: number; orbs: number }
 }
-type PlannerPreferences = { preferred: string[]; explore: string[]; schoolOrder: number[] }
+type PlannerPreferences = { preferred: string[]; explore: string[] }
 export type PlannerData = PlannerGraph & {
   endingSummaries: EndingSummaryProjection[]
   completionKeys: Record<string, string[]>
+  campaignPolicy: {
+    schoolOrder: number[]
+    afterOrbOrder: number[]
+    refresh: string
+    wish: string
+    trueEnd: string
+    completionKey: string
+  }
   preferences: PlannerPreferences
   saveDates: Record<string, string>
   savePoints: SavePoint[]

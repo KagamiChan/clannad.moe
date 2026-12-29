@@ -257,8 +257,7 @@ private def saveMetadataTest (c : Catalog) (table : Guide.Menus) (g : Export) : 
 private def exportTests (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveBindings) (g : Export) : IO Unit := do
   let check := checkExport c table saves
   IO.ofExcept (check g)
-  -- Ranking is policy. Reordering valid preferences must still pass.
-  IO.ofExcept (check {g with preferences := {g.preferences with schoolOrder := g.preferences.schoolOrder.reverse}})
+  IO.ofExcept (check {g with preferences := {g.preferences with explore := g.preferences.explore.reverse}})
   let reject := fun label candidate => do
     if (check candidate).isOk then throw (IO.userError s!"accepted corrupted planner {label}")
   reject "section index" {g with sections := g.sections.reverse}
@@ -272,7 +271,14 @@ private def exportTests (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveB
   reject "automatic ending" {g with fullOrbRequirements := g.fullOrbRequirements.erase "after_story_1740"}
   reject "preferred option" {g with preferences := {g.preferences with preferred := #["missing"]}}
   reject "exploration" {g with preferences := {g.preferences with explore := #["apr15_0140"]}}
-  reject "unlock order" {g with preferences := {g.preferences with schoolOrder := g.preferences.schoolOrder.pop}}
+  let p := g.campaignPolicy
+  reject "unlock order" {g with campaignPolicy := {p with schoolOrder := p.schoolOrder.reverse}}
+  reject "orb order" {g with campaignPolicy := {p with afterOrbOrder := p.afterOrbOrder.reverse}}
+  reject "missing archive refresh" {g with campaignPolicy := {p with refresh := ""}}
+  reject "wrong wish" {g with campaignPolicy := {p with wish := p.refresh}}
+  reject "replay as completion" {g with
+    campaignPolicy := {p with completionKey := "clear:43"}
+    completionKeys := g.completionKeys.map (·.insert p.trueEnd #["clear:43"])}
   reject "unmarked event target" {g with targets := g.targets.filter (·.id != "apr20_0360")}
   let cost := c.nodes["nagisa_1330"]!
   let unmarked := {c with nodes := c.nodes.insert cost.id {cost with eventMark := none}}

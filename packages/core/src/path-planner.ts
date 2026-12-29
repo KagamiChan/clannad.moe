@@ -1932,11 +1932,12 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
       overlay,
     }
   }
-  function wishForFuko(progress: readonly string[]) {
+  function needsWish(progress: readonly string[]) {
     const { spend } = data
-    if (progress.includes(plannerClearKey(spend.flag))) return
-    if (spend.enables.some((flag) => !progress.includes(plannerClearKey(flag))))
-      return targets.get(data.clears[spend.flag])
+    return (
+      !progress.includes(plannerClearKey(spend.flag)) &&
+      spend.enables.some((flag) => !progress.includes(plannerClearKey(flag)))
+    )
   }
   // An answer can rule out the goal, but must still admit a single run
   // through the resume point, including the transferred School Life answers.
@@ -2167,6 +2168,6 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     canRecordHistory,
     canSkipHistory,
     rewind,
-    wishForFuko,
+    needsWish,
   }
 }

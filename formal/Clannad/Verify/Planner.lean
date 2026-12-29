@@ -1,3 +1,4 @@
+import Clannad.Verify.SaveBindings
 import Clannad.SafeTagSemantics
 import Clannad.SavePoints
 import Clannad.PlannerDispatch
@@ -165,7 +166,15 @@ def tagAgrees (table : Guide.Menus) (s : EndingSummary) (tag : SafeTag.Label) : 
 structure Preferences where
   preferred : Array String
   explore : Array String
+  deriving FromJson, Inhabited
+
+structure CampaignPolicy where
   schoolOrder : Array Nat
+  afterOrbOrder : Array Nat
+  refresh : String
+  wish : String
+  trueEnd : String
+  completionKey : String
   deriving FromJson, Inhabited
 
 structure Export where
@@ -176,6 +185,7 @@ structure Export where
   spend : Guide.SaveClear
   fullOrbRequirements : RBMap String (Array Gate) compare
   preferences : Preferences
+  campaignPolicy : CampaignPolicy
   saveRequirements : RBMap String (Array Gate) compare
   savePoints : Array SavePoint
   saveChoices : RBMap String SaveChoice compare
@@ -1666,7 +1676,8 @@ private def evalEndingSummaries (db : Corpus) (ps : Picks) (book : Array Guide.S
     else
       let mut key := s.id
       if let some flag := endings[s.id]? then
-        if endingsByFlag[flag]? == some #[s.id] then key := s!"clear:{flag}"
+        if flag == g.replayClear then key := g.campaignPolicy.completionKey
+        else if endingsByFlag[flag]? == some #[s.id] then key := s!"clear:{flag}"
       else if expKind == "good" then
         match firstClears with
         | #[] => pure ()
@@ -2800,6 +2811,35 @@ private def fullBalance (c : Catalog) (g : Export) (replay : Guide.SaveClear) : 
     unless e.basis == reason && e.modeled.getD false == modeled do return some s!"wrong edge basis at {n.id} → {e.to}"
   return none
 
+/-- Compare the displayed milestones with the certified title strategy.
+Feasibility filters and the timing of the wish are UI choices.
+The final three VM legs share one goal, observed via the achievement. -/
+def checkCampaign (g : Export) (replay : Guide.SaveClear) : Except String Unit := do
+  let p := g.campaignPolicy
+  let legs := p.schoolOrder.toList.erase 30 ++ [g.spend.flag] ++ p.afterOrbOrder.toList ++
+    [replay.flag,34,45]
+  unless p.schoolOrder.toList == TrueEndStrategy.schoolOrder && legs == TrueEndStrategy.order do
+    throw "campaign milestones disagree with the certified order"
+  let bound := fun (flag : Nat) (id : String) => g.clears.find? (toString flag) == some id &&
+    g.targets.any (·.id == id) && g.nodes.any (fun n => n.id == id && n.award.any (·.flag == flag))
+  for flag in p.schoolOrder do
+    unless (g.clears.find? (toString flag)).any (bound flag) do
+      throw s!"incorrect campaign school target G[{flag}]"
+  unless bound g.schoolClear p.refresh && g.school.overwriteAnswer &&
+      (TrueEndStrategy.targets 55).all (fun flag =>
+        g.school.records.any fun r => r.answers.any (·.flags == #[flag])) do
+    throw "incorrect campaign archive refresh"
+  unless bound g.spend.flag p.wish do throw "incorrect campaign wish"
+  unless replay.endings == some #[p.trueEnd] && bound replay.flag p.trueEnd &&
+      g.completionKeys.bind (·.find? p.trueEnd) == some #[p.completionKey] &&
+      steamAchievementIds.any (fun (flag,id) => flag == TrueEndStrategy.achievementFlag && p.completionKey == "ach:" ++ id) do
+    throw "incorrect campaign True End observation"
+  for flag in GlobalInvariants.orbFlags do
+    let some id := g.clears.find? (toString flag) | throw "missing campaign orb"
+    unless g.targets.any (fun t => t.id == id && t.kind == "orb" && t.flag == some flag) &&
+        g.completionKeys.bind (·.find? id) == some #[s!"clear:{flag}"] do
+      throw s!"incorrect campaign orb G[{flag}]"
+
 /-- Check the operational projection before trusting browser advice.
 Sections are indices, so check ownership on every card. Preferences may
 choose any order but cannot invent a goal or rank two answers to one question. -/
@@ -2836,7 +2876,7 @@ def checkExport (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveBindings)
       prefs.preferred.all (fun id => c.nodes[id]?.any (·.kind == "option")) &&
       prefs.explore.toList.eraseDups.length == prefs.explore.size &&
       prefs.explore.all (fun id => c.nodes.contains id && g.targets.any (·.id == id)) &&
-      prefs.schoolOrder.qsort (· < ·) ==
+      g.campaignPolicy.schoolOrder.qsort (· < ·) ==
         ((saves.clears.filter (·.unlock == some true)).map (·.flag)).qsort (· < ·) do throw "invalid preferences"
   let costs := c.chapters.values.flatMap fun ch => (ch.lightOutcomes.getD #[]).toList.map (·.cardId)
   if let some (id,_) := c.nodes.toArray.find? (fun (id,card) =>
@@ -2851,6 +2891,7 @@ def checkExport (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveBindings)
   if let some err := g.nodes.findSome? (nodeMismatch c g.sections live saves) then throw err
   let some replay := saves.clears.find? (·.replay == some true) | throw "missing replay binding"
   unless g.replayClear == replay.flag do throw "incorrect replay clear"
+  checkCampaign g replay
   fullBalance c g replay
 
 private def observationContext (prep : PreparedCorpus) (g : Export) :

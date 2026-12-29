@@ -3,13 +3,12 @@ import type { PlannerData, PlannerTarget } from '@clannad/core/planner-types'
 import { MAX_ORBS, plannerClearKey } from '@clannad/core/progress-keys'
 
 export function createRecommendations(plannerData: PlannerData, pathPlanner: ReturnType<typeof createPathPlanner>) {
-  const {
-    targets: plannerTargets,
-    clears: plannerClears,
-    replayClear,
-    preferences: { schoolOrder },
-  } = plannerData
+  const { targets: plannerTargets, clears: plannerClears, campaignPolicy: policy } = plannerData
+  const target = (id: string) => plannerTargets.find((item) => item.id === id)!
   const orbTargets = plannerTargets.filter((item) => item.kind === 'orb')
+  const orderedOrbs = [...policy.schoolOrder, ...policy.afterOrbOrder].flatMap((flag) =>
+    orbTargets.filter((item) => item.flag === flag),
+  )
 
   function completionKeys(target: PlannerTarget) {
     return plannerData.completionKeys[target.id]
@@ -23,22 +22,26 @@ export function createRecommendations(plannerData: PlannerData, pathPlanner: Ret
     return pathPlanner.feasible(item.id, progress, { school })
   }
 
-  function nextOrbs(progress: string[], school: RunHistory['school']) {
+  function nextOrbs(progress: string[], school: RunHistory['school'], exclude?: string) {
     const items: PlannerTarget[] = []
-    for (const item of orbTargets) {
-      if (item.flag === undefined || progress.includes(plannerClearKey(item.flag))) continue
+    let remaining = false
+    for (const item of orderedOrbs) {
+      if (isCompleted(item, progress)) continue
+      remaining = true
       if (feasibleOrb(item, progress, school)) {
         items.push(item)
         if (items.length === 3) break
       }
     }
-    const wish = pathPlanner.wishForFuko(progress)
-    if (!items.length && wish) items.push(wish)
-    return items
+    if (!items.length) {
+      if (pathPlanner.needsWish(progress)) items.push(target(policy.wish))
+      else if (remaining) items.push(target(policy.refresh))
+    }
+    return items.filter((item) => item.id !== exclude)
   }
 
   function recommendations(progress: string[], school: RunHistory['school'], orbCount: number) {
-    const missingFlags = schoolOrder.filter((flag) => !progress.includes(plannerClearKey(flag)))
+    const missingFlags = policy.schoolOrder.filter((flag) => !progress.includes(plannerClearKey(flag)))
     if (missingFlags.length) {
       const items = missingFlags
         .map((flag) => plannerTargets.find((t) => t.id === plannerClears[flag]))
@@ -70,12 +73,11 @@ export function createRecommendations(plannerData: PlannerData, pathPlanner: Ret
         items,
       }
     }
-    if (!progress.includes(plannerClearKey(replayClear))) {
-      const trueEnd = plannerTargets.find((item) => item.id === plannerClears[replayClear])
+    if (!progress.includes(policy.completionKey)) {
       return {
         mode: 'true' as const,
         left: 0,
-        items: trueEnd ? [trueEnd] : [],
+        items: [target(policy.trueEnd)],
       }
     }
     const explore = plannerData.preferences.explore

@@ -20,7 +20,7 @@ import {
 import { planner, unlocked } from './planner-fixture.ts'
 import { data } from './planner-snapshot.ts'
 
-const { isCompleted, recommendations } = createRecommendations(data, planner)
+const { isCompleted, recommendations, nextOrbs } = createRecommendations(data, planner)
 const suggest = (progress: string[]) => recommendations(progress, {}, countOrbs(progress))
 const visible = (id: string, progress: string[]) => isAchievementUnlocked(getSteamAchievement(id)!, progress)
 function report(fields: Record<number, number>, engine: 'siglus' | 'reallive' = 'siglus') {
@@ -50,16 +50,54 @@ test('wish actions advance the twelve-orb plan and share only the spend', () => 
   }
 })
 
+const schoolClears = Object.fromEntries(data.campaignPolicy.schoolOrder.map((flag) => [flag, 1]))
+
+test('stale School Life answers require a new archive after spending the wish', () => {
+  for (const flag of [0, 1]) {
+    const save = report({
+      ...schoolClears,
+      0: 12,
+      7: 1,
+      11: 1,
+      14: 1,
+      33: 1,
+      10: 1,
+      32: 1,
+      55: flag,
+      56: 0,
+      1007: 2,
+    }).import
+    const progress = applySaveImport([], save)
+    const school = save.schoolHistory
+    assert.ok(school)
+    const advice = recommendations(progress, school, countOrbs(progress))
+    assert.equal(advice.mode, 'orbs')
+    assert.deepEqual(
+      advice.items.map((t) => t.id),
+      ['nagisa_2010'],
+    )
+    assert.equal(nextOrbs(progress, school, 'after_story_1740')[0]?.id, 'nagisa_2010')
+  }
+})
+
 test('reachable title states share replay eligibility but differ in Steam True Ending evidence', () => {
+  const full = { ...schoolClears, 0: 13, 43: 1, 1007: 2 }
   for (const bit of [0, 1]) {
-    const progress = applySaveImport([], report({ 0: 13, 43: 1, 44: bit, 116: bit, 123: 13 + bit }).import)
+    const progress = applySaveImport(
+      [],
+      report({ ...full, 44: bit, 45: bit, 116: bit, 123: 13 + bit, 1007: 2 + bit }).import,
+    )
+    assert.equal(suggest(progress).mode, bit ? 'explore' : 'true')
+    if (!bit) assert.equal(suggest(progress).items[0].id, 'after_story_1740')
     assert.ok(progress.includes('clear:43'))
     assert.equal(visible('ACH_TRUE_END', progress), Boolean(bit))
   }
-  const real = report({ 43: 1, 116: 1 }, 'reallive').import
+  const real = report({ ...full, 116: 1 }, 'reallive').import
   const replay = applySaveImport([], real)
   assert.equal(visible('ACH_TRUE_END', replay), false)
   const manual = toggleGoal(replay, 'ACH_TRUE_END')
+  assert.equal(suggest(replay).mode, 'true')
+  assert.equal(suggest(applySaveImport(manual, real)).mode, 'explore')
   assert.ok(visible('ACH_TRUE_END', applySaveImport(manual, real)))
   assert.deepEqual(toggleGoal(manual, 'ACH_TRUE_END'), replay)
 })

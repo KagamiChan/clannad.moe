@@ -10,7 +10,7 @@ import { plannerClearKey } from '@clannad/core/save'
 import { data } from './planner-snapshot.ts'
 import { guide } from './guide-fixture.ts'
 
-test('completion follows checked replay guards and isolates shared endings', () => {
+test('completion ignores replay eligibility and isolates shared endings', () => {
   const changed = loadGuide((file) => {
     const raw = readGuideJson(file)
     if (file === 'save-bindings.json') {
@@ -30,6 +30,7 @@ test('completion follows checked replay guards and isolates shared endings', () 
     ...graph,
     completionKeys: deriveCompletionKeys(graph, changed),
     preferences: changed.preferences,
+    campaignPolicy: data.campaignPolicy,
     saveDates: {},
     savePoints: [],
     saveRequirements: {},
@@ -38,8 +39,9 @@ test('completion follows checked replay guards and isolates shared endings', () 
   const { isCompleted } = createRecommendations(snapshot, createPathPlanner(snapshot))
   const target = (id: string) => snapshot.targets.find((t) => t.id === id)!
   const replay = target('after_story_1740')
-  assert.deepEqual(snapshot.completionKeys[replay.id], [plannerClearKey(44)])
-  assert.ok(isCompleted(replay, [plannerClearKey(44)]))
+  assert.deepEqual(snapshot.completionKeys[replay.id], ['ach:ACH_TRUE_END'])
+  assert.ok(isCompleted(replay, ['ach:ACH_TRUE_END']))
+  assert.ok(!isCompleted(replay, [plannerClearKey(44)]))
   assert.ok(!isCompleted(replay, [plannerClearKey(43)]))
   assert.ok(!isCompleted(target('fuuko_1860'), [plannerClearKey(2), 'fuuko_1870']))
   assert.ok(isCompleted(target('fuuko_1870'), ['fuuko_1870']))
