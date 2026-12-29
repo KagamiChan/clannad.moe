@@ -5,6 +5,7 @@ import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import type { NeutralSection, Section } from '@clannad/core/types'
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
+import { checkEndingCautions } from '../web/validate-guide.ts'
 import { selectSegmentText } from '../../packages/web/src/comment-template.ts'
 import { liveChoiceNodes, localizeMenus, localizeSection } from '../../packages/web/src/localize-guide.ts'
 import { nodeFacts } from '../../packages/web/src/presentation.ts'
@@ -21,6 +22,41 @@ function localize(sectionId: string, lang: (typeof searchLocales)[number]) {
     liveMenuIds,
   })
 }
+
+test('April 28 menus own their skip cautions and baseball bad endings keep only their own guidance', () => {
+  for (const lang of searchLocales) {
+    const cards = new Map(localize('gunfight', lang).nodes.map((node) => [node.id, node]))
+    for (const [id, expected] of [
+      ['gunfight_0570', ['apr18_0330', 'apr18_0340', 'gunfight_0540', 'gunfight_0560', 'gunfight_0570']],
+      ['gunfight_0630', ['apr20_0210', 'apr20_0230', 'gunfight_0630']],
+    ] as const) {
+      const comment = cards.get(id)!.comment!
+      assert.ok(comment.caution.trim())
+      const links = comment.cautionSegments!.flatMap((s) =>
+        s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : [],
+      )
+      assert.deepEqual(links.sort(), expected)
+    }
+    for (const id of ['gunfight_0770', 'gunfight_0780', 'gunfight_0830', 'gunfight_0810']) {
+      const ending = cards.get(id)!
+      assert.ok(ending.endingMeta?.safeTag)
+      assert.equal(ending.comment!.caution, '')
+      assert.equal(ending.comment!.cautionSegments, undefined)
+    }
+  }
+})
+
+test('ending cautions must be distinct within a section', () => {
+  const section = guide.sections.get('gunfight')!
+  const rules = guide.routeRules.get('en')!
+  const first = rules.gunfight_0570
+  const check = (ok: unknown, message: string) => assert.ok(ok, message)
+  checkEndingCautions(section, { gunfight_0770: first, gunfight_0780: rules.gunfight_0630 }, check)
+  assert.throws(
+    () => checkEndingCautions(section, { gunfight_0770: first, gunfight_0780: structuredClone(first) }, check),
+    /duplicate ending caution.*gunfight_0770.*gunfight_0780/,
+  )
+})
 
 test('event summaries follow the graduation bypass and shared date and icon labels', () => {
   const story = readGuideJson('sections/after-story.json') as NeutralSection

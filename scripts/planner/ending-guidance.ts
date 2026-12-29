@@ -98,7 +98,7 @@ function walkHome(ctx: GuidanceContext) {
 /** Work backwards from the two recruitment recaps that decide the match.
  * The earlier gunfight losses never reach either recap. */
 function baseball(ctx: GuidanceContext) {
-  const { sections, one, related, earlier, sibling, skipCauses, prev, ref, pick, note } = ctx
+  const { sections, one, earlier, sibling, skipCauses, prev, ref, pick, note } = ctx
   const check: GuidanceContext['check'] = ctx.check
   const game = one(
     [...sections.values()].filter((s) => s.route === 'gunfight'),
@@ -122,21 +122,16 @@ function baseball(ctx: GuidanceContext) {
   check(offer.kind === 'picked' && helped.kind === 'observed', 'Invalid recruitment gates')
   const met = prev(offer.parentId)
   const refused = sibling(offer.ref.nodeId)
-  const refs = [
-    earlier(prev(met.id).id).id,
-    pick(sibling(met.id).id).id,
-    offer.parentId,
-    refused.id,
-    recruit.id,
-    earlier(helped.parentId).id,
-    pick(sibling(helped.ref.nodeId).id).id,
-    invite.id,
-  ].map(ref)
-  const results = new Set([first])
-  for (const n of results) {
-    if (n.endingKind === 'bad') note(n.id, { kind: 'caution', key: 'baseballSkips', refs })
-    for (const child of related(n.id)) results.add(child)
-  }
+  note(recruit.id, {
+    kind: 'caution',
+    key: 'baseballRecruitSkip',
+    refs: [earlier(prev(met.id).id).id, pick(sibling(met.id).id).id, offer.parentId, refused.id, recruit.id].map(ref),
+  })
+  note(invite.id, {
+    kind: 'caution',
+    key: 'baseballInviteSkip',
+    refs: [earlier(helped.parentId).id, pick(sibling(helped.ref.nodeId).id).id, invite.id].map(ref),
+  })
 }
 
 /** The checklist renders only the available member of a contextual pair.
