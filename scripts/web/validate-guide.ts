@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { CANONICAL, languages as LANGS, type loadGuide } from '../planner/guide-loader.ts'
 import type { PlannerGraph } from '@clannad/core/planner-types'
-import type { Manifest, NeutralComment, NeutralNode } from '@clannad/core/types'
+import type { Manifest, NeutralComment, NeutralNode, NeutralSection, RouteGuidance } from '@clannad/core/types'
 import {
   checkUiMessages,
   validateUi,
@@ -581,6 +581,19 @@ function messagePluralCategories(value: unknown): Set<string> | null {
   return null
 }
 
+export function checkEndingCautions(section: NeutralSection, rules: Record<string, RouteGuidance>, check: Check) {
+  const owners = new Map<string, string>()
+  for (const node of section.nodes) {
+    if (!node.endingKind) continue
+    const caution = rules[node.id]?.caution
+    if (!caution?.length) continue
+    const key = JSON.stringify(caution)
+    const owner = owners.get(key)
+    check(!owner, `duplicate ending caution in ${section.sectionId}: ${owner} and ${node.id}`)
+    owners.set(key, node.id)
+  }
+}
+
 export function validateLocalesAndUi(
   guide: LoadedGuide,
   planner: PlannerGraph,
@@ -720,6 +733,9 @@ export function validateLocalesAndUi(
         }
       }
     for (const lang of LANGS) {
+      for (const section of sections.values()) {
+        checkEndingCautions(section, guide.routeRules.get(lang)!, (ok, message) => check(ok, lang + ': ' + message))
+      }
       for (const key of Object.keys(chunkValues(lang, 'core'))) {
         const title = /^section\.(.+)\.title$/.exec(key)
         if (!key.startsWith('section.')) continue
