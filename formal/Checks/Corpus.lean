@@ -111,12 +111,18 @@ def checkTitleFrontier : IO Unit := do
   let some entered := start.step p (.enter 0) | throw (IO.userError "missing fixture entry")
   let some back := entered.step p .interrupt | throw (IO.userError "missing fixture interrupt")
   let some again := back.step p (.enter 0) | throw (IO.userError "missing repeated entry")
-  let points : Array (Cursor × Checkpoint) := #[entered,again].map fun path =>
-    (Cursor.mk 1 0, {path := path, memory := {}, hit := default, origins := []})
+  -- Normal indexing merges equal states. Keep every history here, with its
+  -- actual interrupt offset in the single trace used for prefix replay.
+  let checkpoint := fun (path : Solver.Path) =>
+    let i := Solver.actionCount path.moves
+    Checkpoint.mk path {} ⟨i, i + 1, 0⟩ []
+  let some endPath := again.step p .interrupt | throw (IO.userError "missing repeated interrupt")
+  let points := #[entered,again].map fun path => (Cursor.mk 1 0, checkpoint path)
   let atMenu : Observation := ⟨⟨1,0⟩,some (.choose 0),none,none,0⟩
   let task := {task with plans := [[atMenu]], accepts := fun cert =>
     cert.history == [.enter 0,.interrupt,.enter 0,.interrupt,.enter 0] && checkCertificate p [atMenu] cert}
-  let found ← discover p (Solver.buildGraph p #[atMenu]) #[task] {} {newPoints := points}
+  let found ← discover p (Solver.buildGraph p #[atMenu]) #[task] {}
+    {traces := #[.ofPath endPath], newPoints := points}
   unless found.proved.contains key do throw (IO.userError "discarded a distinct title history")
 
   -- Every checkpoint took option zero, so only a fresh title can satisfy the
@@ -138,16 +144,17 @@ def checkTitleFrontier : IO Unit := do
   for _ in [:193] do
     let some path := (title.step p (.enter 0)).bind (·.step p (.choose 0))
       | throw (IO.userError "missing second menu")
-    checkpoints := checkpoints.push (goal.cursor, {path, memory := {}, hit := default, origins := []})
+    checkpoints := checkpoints.push (goal.cursor, checkpoint path)
     let some back := path.step p .interrupt | throw (IO.userError "missing return to title")
     title := back
   let graph := Solver.buildGraph p #[goal]
-  let found ← discover p graph #[task] {} {newPoints := checkpoints}
+  let seeds : Corpus := {traces := #[.ofPath title], newPoints := checkpoints}
+  let found ← discover p graph #[task] {} seeds
   unless found.diags[task.reportKey]?.any (·.hitExpandedLimit) && found.proved.contains task.key do
     throw (IO.userError "checkpoint search permanently suppressed a recurring title state")
 
   -- Repeated seeds spend the same budget but leave no queued prefix for round two.
-  let found ← discover p graph #[task] {} {newPoints := Array.mkArray 193 checkpoints[0]!}
+  let found ← discover p graph #[task] {} {seeds with newPoints := Array.mkArray 193 checkpoints[0]!}
   unless found.proved.contains task.key do
     throw (IO.userError "discovery terminated with a budget-starved title")
 
