@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { AFTER_STORY_CLEAR_FLAGS, countOrbs, describeSave, parseSaveBuffer } from '@clannad/core/save'
+import { AFTER_STORY_CLEAR_FLAGS, countOrbs, parseSaveBuffer } from '@clannad/core/save'
+import { describeSave } from '../packages/web/src/steam-achievements.ts'
 import { syntheticGlobal } from '../scripts/test/save-fixture.ts'
 import { test, expect } from './fixtures.ts'
 import { CompanionPanel } from './pages/companion.ts'

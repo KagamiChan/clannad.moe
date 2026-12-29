@@ -271,7 +271,6 @@ export const steamCatalogSchema = z
         ...steamBase,
         kind: z.literal('target'),
         targetId: z.string().min(1),
-        independent: z.literal(true).optional(),
       }),
       z.strictObject({ ...steamBase, kind: z.literal('orbs'), requiredOrbs: z.literal([1, 13]) }),
       z.strictObject({ ...steamBase, kind: z.literal('prologue'), nodeId: z.string().min(1) }),
@@ -292,7 +291,7 @@ export const steamCatalogSchema = z
               ? a.kind === 'all-achievements' && a.id === 'ACH_SCENARIO_CLEAR'
               : i === 13 || i === 14
                 ? a.kind === 'orbs' && a.requiredOrbs === (i === 13 ? 1 : 13)
-                : a.kind === 'target' && !!a.independent === (a.id === 'ACH_GAMEBOOK' || a.id === 'ACH_JET_SAITOU')),
+                : a.kind === 'target'),
       ),
     'Expected unique Steam achievements in flag order with official visibility and kinds',
   )

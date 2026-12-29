@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { describeSave } from '@clannad/core/save'
+import { describeSave } from '../../packages/web/src/steam-achievements.ts'
 
 test('Steam reports current VM state independently of permanent achievements and imported choices', () => {
   const G = Array.from({ length: 1011 }, (_, i) => i)

@@ -1,14 +1,7 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import {
-  applySaveImport,
-  describeSave,
-  migrateProgress,
-  parseSaveBuffer,
-  parseSaveFolder,
-  slotSectionId,
-  slotSections,
-} from '@clannad/core/save'
+import { applySaveImport, migrateProgress, parseSaveBuffer, slotSectionId, slotSections } from '@clannad/core/save'
+import { describeSave, parseSaveFolder } from '../../packages/web/src/steam-achievements.ts'
 import { loadGuide } from '../planner/guide-loader.ts'
 import { syntheticGlobal, syntheticSlot } from './save-fixture.ts'
 

@@ -11,6 +11,9 @@ export {
 } from '@clannad/core/progress-rules'
 
 export const {
+  describeSave,
+  parseSaveFolder,
+  isFreshSave,
   projectSaveReview,
   achievementTargetKey,
   toggleGoal,

@@ -667,11 +667,21 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       for (const end of c.endings) check(nodeIndex.get(end)?.node.kind === 'quit', 'Invalid ending flag ' + end)
   }
   const options = new Set(menuTable.bindings.flatMap((m) => (m.role === 'live-choice' ? m.choiceNodes : [])))
-  const independent = new Set(achievements.flatMap((a) => (a.kind === 'target' && a.independent ? [a.targetId] : [])))
+  const eventKeys = new Map(saves.events.map((e) => [e.target, e.key]))
+  const steam = new Set<string>()
+  const standalone = new Map<string, { id: string; flag: number }>()
+  for (const a of achievements) {
+    if (a.kind !== 'target') continue
+    check(!steam.has(a.targetId), 'Duplicate achievement target ' + a.targetId)
+    steam.add(a.targetId)
+    const card = nodeIndex.get(a.targetId)?.node
+    check(card, 'Unknown achievement target ' + a.targetId)
+    if (!card.endingMeta && !eventKeys.has(a.targetId)) standalone.set(a.targetId, a)
+  }
   for (const { node } of nodeIndex.values()) {
     const rule = node.targetRule
     if (rule) {
-      check(node.progressRequirement?.kind === 'event' || independent.has(node.id), 'Unbound target rule ' + node.id)
+      check(node.progressRequirement?.kind === 'event' || standalone.has(node.id), 'Unbound target rule ' + node.id)
       if (rule.kind === 'skills') {
         resolve(rule.referenceRoomAfter, 'prank location')
         const source = nodeIndex.get(rule.condition)?.node.conditionFormula
@@ -710,7 +720,6 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
       attributed(node.conditionFormula)
     }
   }
-  const steam = new Set(achievements.flatMap((a) => (a.kind === 'target' ? [a.targetId] : [])))
   for (const t of saves.targets) check(owners.has(t.id) && (!t.steam || steam.has(t.id)), 'Invalid save target')
   const steamFlags = new Set(achievements.map((a) => a.flag))
   for (const event of saves.events) {
@@ -723,7 +732,6 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     const req = nodeIndex.get(event.target)?.node.progressRequirement
     check(steam.has(event.target) && req?.kind === 'event' && req.key === event.key, 'Invalid event flag')
   }
-  const eventKeys = new Map(saves.events.map((e) => [e.target, e.key]))
   const awardFlags = new Map(awards.map((a) => [a.cardId, a.flag]))
   const targets: PlannerTarget[] = []
   for (const { node } of nodeIndex.values()) {
@@ -973,6 +981,7 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     searchAliases,
     catalogs,
     achievements,
+    standalone,
     manifest,
     sections,
     owners,

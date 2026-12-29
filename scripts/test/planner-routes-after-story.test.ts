@@ -8,11 +8,11 @@ import {
   AFTER_STORY_CLEAR_FLAGS,
   PLANNER_CLEAR_FLAGS,
   applySaveImport,
-  describeSave,
   parseSaveBuffer,
   plannerClearKey,
   setOrbCount,
 } from '@clannad/core/save'
+import { describeSave } from '../../packages/web/src/steam-achievements.ts'
 import { guide } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
 import { planner, unlocked, prerequisites, withTarget } from './planner-fixture.ts'
@@ -34,7 +34,11 @@ test('planner catalog distinguishes ending, award, and spend cards', () => {
       // Merged scenes may be event or achievement destinations, never standalone endings.
       const targets = data.targets.filter((target) => target.id === id)
       const kind = prefix === 'sunohara' ? 'event' : prefix === 'apr20' ? 'achievement' : undefined
-      assert.deepEqual(targets, kind === 'event' ? [{ id, kind, eventMark: 'FakeGF' }] : kind ? [{ id, kind }] : [], id)
+      assert.deepEqual(
+        targets,
+        kind === 'event' ? [{ id, kind, eventMark: 'FakeGF' }] : kind ? [{ id, kind, flag: 120 }] : [],
+        id,
+      )
       assert.ok(data.nodes.find((node) => node.id === id)?.edges.length, id)
     }
   }

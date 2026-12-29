@@ -584,7 +584,6 @@ structure SteamAchievement where
   nodeId : Option String := none
   targetId : Option String := none
   requiredOrbs : Option Nat := none
-  independent : Option Bool := none
   deriving FromJson, Repr, Inhabited, DecidableEq
 
 inductive SaveClearKind where

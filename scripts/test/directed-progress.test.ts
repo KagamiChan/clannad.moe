@@ -1,17 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import {
-  applySaveImport,
-  countOrbs,
-  describeSave,
-  isFreshSave,
-  orbKeys,
-  plannerClearKey,
-  saveChanges,
-  setOrbCount,
-} from '@clannad/core/save'
+import { applySaveImport, countOrbs, orbKeys, plannerClearKey, saveChanges, setOrbCount } from '@clannad/core/save'
 import { createRecommendations } from '../../packages/web/src/planner-recommendations.ts'
 import {
+  describeSave,
+  isFreshSave,
   getSteamAchievement,
   isAchievementUnlocked,
   projectSaveReview,

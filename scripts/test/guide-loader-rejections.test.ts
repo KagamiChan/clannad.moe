@@ -38,7 +38,7 @@ test('inline hints reject conditions that would render as an empty qualifier', (
 })
 
 test('planner preferences require distinct live choices, targets and all School Life clears', () => {
-  const { preferred, explore, schoolOrder } = guide.preferences
+  const { preferred, explore, schoolOrder, afterOrbOrder } = guide.preferences
   const reject = (change: Partial<typeof guide.preferences>, reason: RegExp) =>
     rejectGuide('planner-preferences.json', { ...guide.preferences, ...change }, reason)
   rejectGuide('planner-preferences.json', { ...guide.preferences, extra: true }, /extra/)
@@ -57,6 +57,17 @@ test('planner preferences require distinct live choices, targets and all School 
   for (const flag of [999, 7, 20, 32, 43]) reject({ schoolOrder: [...schoolOrder, flag] }, /Invalid school flag/)
   reject({ schoolOrder: [...schoolOrder, schoolOrder[0]] }, /Duplicate schoolOrder/)
   reject({ schoolOrder: schoolOrder.slice(1) }, /Missing school flags/)
+  reject({ afterOrbOrder: [...afterOrbOrder, schoolOrder[0]] }, /Invalid After Story orb/)
+  reject({ afterOrbOrder: afterOrbOrder.slice(1) }, /Missing After Story orbs/)
+})
+
+test('Steam targets cannot override derived achievement ownership', () => {
+  const items = structuredClone(guide.achievements)
+  Object.assign(
+    items.find((a) => a.kind === 'target')!,
+    { independent: true },
+  )
+  rejectGuide('steam-achievements.json', items, /independent/)
 })
 
 test('save bindings reject invalid spend prerequisites, unbound events, and missing RealLive ending', () => {

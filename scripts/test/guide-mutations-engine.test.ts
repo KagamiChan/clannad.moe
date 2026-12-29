@@ -275,12 +275,11 @@ test('runMutationSuite runs Stage 2 planner export lazily and forwards targetId/
         events: [{ key: 'combo_64', target: 'tomoyo_0520', both: [42] }],
         school: { requires: 0, overwriteAnswer: true, records: [] },
       },
-      achievements: [{ kind: 'target', targetId: 'tomoyo_0520', flag: 99 }],
     } as unknown as Parameters<typeof buildPlannerExport>[0]
     const graph = {
       roots: { school: 'start', after: 'after' },
       nodes: [{ id: 'tomoyo_0520', edges: [] }],
-      targets: [{ id: 'tomoyo_0520', kind: 'achievement', routes: [[]] }],
+      targets: [{ id: 'tomoyo_0520', kind: 'achievement', routes: [[]], flag: 99 }],
       clears: {},
       forks: {},
       transfers: { keys: [], runs: [] },
@@ -289,7 +288,7 @@ test('runMutationSuite runs Stage 2 planner export lazily and forwards targetId/
     const exported = buildPlannerExport(guide, graph, { skipHintsAndResumes: true })
     assert.deepEqual(exported.hints, [])
     assert.deepEqual(exported.resumes, [])
-    assert.deepEqual(exported.targets, [{ id: 'tomoyo_0520', kind: 'achievement', routes: [[]], flag: 99 }])
+    assert.deepEqual(exported.targets, graph!.targets)
     assert.deepEqual(exported.events, [{ key: 'combo_64', target: 'tomoyo_0520', flag: 42 }])
     assert.deepEqual(exported.endings, [['tomoyo_end', 15]])
   })

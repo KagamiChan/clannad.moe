@@ -281,7 +281,7 @@ private def saveMetadataTest (idx : Tags) (c : Catalog) (table : Guide.Menus) (g
       (row.message.splitOn "apr23_1120").length > 1 && (row.message.splitOn "apr23_1110").length > 1) do
     throw (IO.userError "empty corpus hid the catalog conflict or supplied a shared save")
 
-private def exportTests (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveBindings) (g : Export) : IO Unit := do
+private def exportTests (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveData) (g : Export) : IO Unit := do
   let check := checkExport c table saves
   IO.ofExcept (check g)
   IO.ofExcept (check {g with preferences := {g.preferences with explore := g.preferences.explore.reverse}})
@@ -309,11 +309,37 @@ private def exportTests (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveB
   reject "wrong wish" {g with campaignPolicy := {p with wish := p.refresh}}
   reject "replay as completion" {g with
     campaignPolicy := {p with completionKey := "clear:43"}
-    completionKeys := g.completionKeys.map (·.insert p.trueEnd #["clear:43"])}
-  reject "unmarked event target" {g with targets := g.targets.filter (·.id != "apr20_0360")}
+    completionKeys := g.completionKeys.insert p.trueEnd #["clear:43"]}
+  reject "extra clear" {g with clears := g.clears.insert "999" p.trueEnd}
+  reject "counter owner" {g with clears := g.clears.insert "20" p.trueEnd}
+  reject "ending bindings" {g with endings := #[]}
+  reject "extra completion key" {g with completionKeys := g.completionKeys.insert "unknown" #["unknown"]}
+  reject "duplicate target" {g with targets := g.targets.push g.targets[0]!}
+  for id in #["fuuko_0850", "tomoyo_0520", "apr20_0780", "apr22_0870", "apr20_0360"] do
+    reject id {g with completionKeys := g.completionKeys.insert id #["wrong"]}
+  for id in #["apr20_0360", "apr20_0780"] do
+    let keys := g.completionKeys.erase id
+    reject s!"missing key {id}" {g with completionKeys := keys}
+    reject s!"missing target {id}" {g with targets := g.targets.filter (·.id != id), completionKeys := keys}
+  for kind in #["event", "achievement", "good", "orb"] do
+    let id := "apr15_0140"
+    reject s!"extra {kind}" {g with
+      targets := g.targets.push {id, kind},
+      completionKeys := g.completionKeys.insert id #[id]}
+  reject "achievement flag" {g with targets := g.targets.map fun t =>
+    if t.kind == "achievement" then {t with flag := some 101} else t}
+  reject "event key" {g with targets := g.targets.map fun t => {t with eventKey := none}}
+  reject "missing events" {g with events := #[]}
+  reject "duplicate event" {g with events := g.events.push g.events[0]!}
+  reject "event flag" {g with events := g.events.map fun e => {e with flag := e.flag + 1}}
+  reject "event target" {g with events := g.events.map fun e => {e with target := p.trueEnd}}
+  reject "event name" {g with events := g.events.map fun e => {e with key := "wrong"}}
+  reject "wish spend as completion" {g with completionKeys := g.completionKeys.insert "nagisa_1330" #["clear:32"]}
+  reject "conditional orb as completion" {g with completionKeys := g.completionKeys.insert "tomoyo_0950" #["clear:31"]}
   let cost := c.nodes["nagisa_1330"]!
   let unmarked := {c with nodes := c.nodes.insert cost.id {cost with eventMark := none}}
-  if (checkExport unmarked table saves {g with targets := g.targets.filter (·.id != cost.id)}).isOk then
+  if (checkExport unmarked table saves {g with
+      targets := g.targets.filter (·.id != cost.id), completionKeys := g.completionKeys.erase cost.id}).isOk then
     throw (IO.userError "omitted light outcome without an event mark")
   let raw ← IO.ofExcept (Lean.Json.parse r#"{"id":"apr20_0020","kind":"condition","asideNoteIds":[],
     "jumps":[],"routeBadges":[],"conditionFormula":{"kind":"not","expr":{"kind":"any",
@@ -340,7 +366,7 @@ private def exportTests (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveB
 /-- Each model mutation and regenerated compiler mutant must contradict its
 own executed witness, even if unrelated findings would also reject a run. -/
 def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
-    (db : Corpus) (g : Export) (saves : Guide.SaveBindings) : IO Unit := do
+    (db : Corpus) (g : Export) (saves : Guide.SaveData) : IO Unit := do
   exportTests c table saves g
   reverseHistoryTest
   saveMetadataTest (tags Generated.program book c table) c table g
@@ -706,14 +732,6 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
           {s with awards := s.awards.map fun a =>
             if a.cardId == "tomoyo_0930" then {a with conditional := none, firstClearOnly := some true} else a}
         else s},
-        "endingSummary/tomoyo_0950", .endingSummary),
-      ({g with completionKeys := g.completionKeys.map (·.insert "nagisa_1330" #["clear:32"])},
-        "endingSummary/nagisa_1330", .endingSummary),
-      -- Reject missing completionKeys map
-      ({g with completionKeys := none},
-        "endingSummary/tomoyo_0950", .endingSummary),
-      -- Reject wrong orb completion key on Tomoyo Good Ending
-      ({g with completionKeys := g.completionKeys.map (·.insert "tomoyo_0950" #["clear:31"])},
         "endingSummary/tomoyo_0950", .endingSummary)
     ]
     -- Declaration-level necessity negative controls (wrong shared targetRule where

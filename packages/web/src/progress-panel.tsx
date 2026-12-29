@@ -12,17 +12,15 @@ import { cn, isImeKey } from '@/lib/utils'
 import { coreValue, LANG_KEY, localeParens, localeSeparator, m, type Lang } from './i18n'
 import { linkClass, pivotClass, type CompanionModel, type SaveControls } from './companion-model'
 import { inputFolder, pickFolder } from './save-files'
-import {
-  orbKeys,
-  derivedOrbCount,
-  plannerClearKey,
-  spend,
-  isFreshSave,
-  type SaveChange,
-  type SaveFactKey,
-} from '@clannad/core/save'
+import { orbKeys, derivedOrbCount, plannerClearKey, spend, type SaveChange, type SaveFactKey } from '@clannad/core/save'
 import type { LoadedSaveReport, SaveImportError, SaveReview } from './save-actions'
-import { achievementKey, projectSaveReview, STEAM_ACHIEVEMENTS, steamAchievementTitle } from './steam-achievements'
+import {
+  isFreshSave,
+  achievementKey,
+  projectSaveReview,
+  STEAM_ACHIEVEMENTS,
+  steamAchievementTitle,
+} from './steam-achievements'
 
 import saveIndex from './generated/save-index.json'
 

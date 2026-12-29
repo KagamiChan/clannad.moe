@@ -201,7 +201,7 @@ structure Export where
   school : Guide.SchoolSave
   transfers : Transfers
   endings : Array (String × Nat)
-  completionKeys : Option (RBMap String (Array String) compare) := none
+  completionKeys : RBMap String (Array String) compare
   resumes : Array Resume
   replayClear : Nat
   safeTags : RBMap String SafeTag.Label compare
@@ -847,7 +847,7 @@ structure PreparedCorpus where
   clearAwards : Array Guide.ClearAward
   baseSuggestions : BaseSuggestions
   targetCfg : Option (Std.HashSet Cursor × Solver.Graph) := none
-  saves : Option Guide.SaveBindings := none
+  saves : Option Guide.SaveData := none
   deriving Inhabited
 
 private def prepareSkeleton (p : Program) (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus)
@@ -1578,7 +1578,6 @@ private def evalEndingSummaries (db : Corpus) (ps : Picks) (book : Array Guide.S
         repeats := repeats.push flag
     if s.repeatOnlyFlag != (if repeats.size == 1 then repeats[0]? else none) then
       errs := errs.push s!"incorrect repeat-only flag for {s.id}"
-    let mut firstClears := #[]
     let mut awardIds : Std.HashSet String := {}
     for a in s.awards do
       if awardIds.contains a.cardId then errs := errs.push s!"duplicate award {a.cardId}"
@@ -1638,7 +1637,6 @@ private def evalEndingSummaries (db : Corpus) (ps : Picks) (book : Array Guide.S
           let isUnconditionalAward := paths.every
             (fun pn => pn.id == a.cardId || (pn.gates.getD #[]).any isRepeatBypass)
             (fun ed => (ed.gates.getD #[]).any isRepeatBypass)
-          if isUnconditionalAward then firstClears := firstClears.push a.flag
           if a.conditional == some true then
             if isUnconditionalAward then
               errs := errs.push s!"award {a.cardId} is unconditional and should not be marked conditional"
@@ -1665,26 +1663,10 @@ private def evalEndingSummaries (db : Corpus) (ps : Picks) (book : Array Guide.S
     if let some flag := endings[s.id]? then
       unless s.awards.any (fun a => a.cardId == s.id && a.flag == flag && a.orbs == 0) do
         errs := errs.push s!"missing ending clear award for flag {flag}"
-    -- Use the independently checked path cut, not the exported firstClearOnly bit.
-    -- Explicit clears take precedence. Shared clears cannot identify one ending.
     if expKind == "wish" then
-      if g.completionKeys.bind (·.find? s.id) != some #[s.id] then
-        errs := errs.push s!"incorrect wish occurrence key for {s.id}"
       unless s.awards.any (fun a => a.cardId == s.id && a.spend == some true &&
           a.flag == g.spend.flag && a.orbs == -1) do
         errs := errs.push s!"missing wish spend award on {s.id}"
-    else
-      let mut key := s.id
-      if let some flag := endings[s.id]? then
-        if flag == g.replayClear then key := g.campaignPolicy.completionKey
-        else if endingsByFlag[flag]? == some #[s.id] then key := s!"clear:{flag}"
-      else if expKind == "good" then
-        match firstClears with
-        | #[] => pure ()
-        | #[flag] => key := s!"clear:{flag}"
-        | _ => errs := errs.push s!"ambiguous first-clear awards for {s.id}"
-      if g.completionKeys.bind (·.find? s.id) != some #[key] then
-        errs := errs.push s!"incorrect ending completion key for {s.id}, expected {key}"
     errs := errs ++ paths.checkCompleteness g s
     for gt in s.gates do
       errs := errs ++ paths.checkGate g endingsByFlag gt true
@@ -2831,20 +2813,86 @@ def checkCampaign (g : Export) (replay : Guide.SaveClear) : Except String Unit :
     throw "incorrect campaign archive refresh"
   unless bound g.spend.flag p.wish do throw "incorrect campaign wish"
   unless replay.endings == some #[p.trueEnd] && bound replay.flag p.trueEnd &&
-      g.completionKeys.bind (·.find? p.trueEnd) == some #[p.completionKey] &&
+      g.completionKeys.find? p.trueEnd == some #[p.completionKey] &&
       steamAchievementIds.any (fun (flag,id) => flag == TrueEndStrategy.achievementFlag && p.completionKey == "ach:" ++ id) do
     throw "incorrect campaign True End observation"
+
+/-- Every selectable goal has exactly one completion observation. The ending
+summary audit independently checks first-clear awards against path cuts and VM
+witnesses. A shared flag cannot identify an ending, and replay precedes the
+actual Steam achievement. -/
+private def checkTargets (c : Catalog) (data : Guide.SaveData) (g : Export) : Except String Unit := do
+  let saves := data.bindings
+  let awards := c.chapters.values.flatMap fun ch => (ch.clearAwards.getD #[]).toList
+  let costs := c.chapters.values.flatMap fun ch => (ch.lightOutcomes.getD #[]).toList.map (·.cardId)
+  let endings := saves.clears.flatMap fun r => (r.endings.getD #[]).map (·, r.flag)
+  unless g.endings.size == endings.size && endings.all (g.endings.contains ·) do
+    throw "incorrect ending clear bindings"
+  unless g.clears.toList.length == saves.clears.size do throw "wrong clear inventory"
+  for r in saves.clears do
+    let owner := match r.kind with
+      | .clear => r.endings.bind (·[0]?)
+      | .counter => r.guard
+      | .orb | .spend => (((awards.filter (·.flag == r.flag)).map (·.cardId)).mergeSort (· < ·)).head?
+    unless owner.isSome && g.clears.find? (toString r.flag) == owner do throw s!"incorrect clear G[{r.flag}]"
   for flag in GlobalInvariants.orbFlags do
-    let some id := g.clears.find? (toString flag) | throw "missing campaign orb"
-    unless g.targets.any (fun t => t.id == id && t.kind == "orb" && t.flag == some flag) &&
-        g.completionKeys.bind (·.find? id) == some #[s!"clear:{flag}"] do
+    unless (g.clears.find? (toString flag)).any (fun id =>
+        g.targets.any fun t => t.id == id && t.kind == "orb" && t.flag == some flag) do
       throw s!"incorrect campaign orb G[{flag}]"
+  unless g.events.size == saves.events.size do throw "wrong event inventory"
+  for e in saves.events do
+    let some flag := (e.both.orElse (fun _ => e.realLive)).bind (·[0]?) | throw s!"missing event flag {e.key}"
+    unless g.events.any (fun v => v.key == e.key && v.target == e.target && v.flag == flag) do
+      throw s!"incorrect event binding {e.key}"
+  let mut expected : Array (Target × String) := #[]
+  for a in awards do
+    unless costs.contains a.cardId do
+      expected := expected.push ({id := a.cardId, kind := "orb", flag := some a.flag}, s!"clear:{a.flag}")
+  for a in data.achievements do
+    if a.kind != .target then continue
+    let some id := a.targetId | throw s!"missing target for {a.id}"
+    let some card := c.nodes[id]? | throw s!"unknown achievement target {id}"
+    unless card.endingMeta.isSome || saves.events.any (·.target == id) do
+      expected := expected.push ({id, kind := "achievement", flag := some a.flag}, "ach:" ++ a.id)
+  for (id, card) in c.nodes do
+    let event := (saves.events.find? (·.target == id)).map (·.key)
+    if event.isSome || card.eventMark.isSome || card.eventTarget == some true || costs.contains id then
+      expected := expected.push ({
+        id, kind := "event", eventKey := event,
+        eventMark := event.orElse (fun _ => card.eventMark)}, event.getD id)
+    if let some ek := card.endingKind then
+      let mut key := id
+      if let some r := saves.clears.find? (fun r => (r.endings.getD #[]).contains id) then
+        if r.replay == some true then
+          let some a := data.achievements.find? (fun a => a.kind == .target && a.targetId == some id)
+            | throw s!"missing replay achievement {id}"
+          key := "ach:" ++ a.id
+        else if r.endings == some #[id] then key := s!"clear:{r.flag}"
+      else if ek == .good then
+        let some s := g.endingSummaries.find? (·.id == id) | throw s!"missing ending summary {id}"
+        match s.awards.filter (·.firstClearOnly == some true) with
+        | #[] => pure ()
+        | #[a] => key := s!"clear:{a.flag}"
+        | _ => throw s!"ambiguous first-clear awards for {id}"
+      expected := expected.push ({id, kind := ek.toString}, key)
+  let mut targets := Std.HashMap.ofList (g.targets.toList.map fun t => (t.id, t))
+  unless targets.size == g.targets.size && g.completionKeys.toList.length == targets.size do
+    throw "duplicate target or wrong completion key inventory"
+  for (goal, key) in expected do
+    let some t := targets[goal.id]? | throw s!"missing or repeated target {goal.id}"
+    targets := targets.erase goal.id
+    unless t.kind == goal.kind && t.flag == goal.flag && t.eventKey == goal.eventKey &&
+        t.eventMark == goal.eventMark do throw s!"incorrect target binding {t.id}"
+    unless g.completionKeys.find? t.id == some #[key] do throw s!"incorrect completion key for {t.id}, expected {key}"
+  unless targets.isEmpty do throw "unexpected planner target"
 
 /-- Check the operational projection before trusting browser advice.
 Sections are indices, so check ownership on every card. Preferences may
 choose any order but cannot invent a goal or rank two answers to one question. -/
-def checkExport (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveBindings)
+def checkExport (c : Catalog) (table : Guide.Menus) (data : Guide.SaveData)
     (g : Export) : Except String Unit := do
+  let saves := data.bindings
+  checkTargets c data g
   let nodes := buildNodes g
   for point in g.savePoints do
     unless nodes[point.menu]?.any (fun n => Save.timing n point.tests) do
@@ -2882,16 +2930,6 @@ def checkExport (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveBindings)
       prefs.explore.all (fun id => c.nodes.contains id && g.targets.any (·.id == id)) &&
       g.campaignPolicy.schoolOrder.qsort (· < ·) ==
         ((saves.clears.filter (·.unlock == some true)).map (·.flag)).qsort (· < ·) do throw "invalid preferences"
-  let costs := c.chapters.values.flatMap fun ch => (ch.lightOutcomes.getD #[]).toList.map (·.cardId)
-  if let some (id,_) := c.nodes.toArray.find? (fun (id,card) =>
-      (card.eventMark.isSome || card.eventTarget == some true || costs.contains id ||
-        saves.events.any (·.target == id)) && !g.targets.any (fun t => t.id == id && t.kind == "event")) then
-    throw s!"missing event target {id}"
-  for t in g.targets do
-    let some card := c.nodes[t.id]? | throw s!"unknown target {t.id}"
-    let event := (saves.events.find? (·.target == t.id)).map (·.key)
-    unless t.eventKey == event && t.eventMark == event.orElse (fun _ => card.eventMark) do
-      throw s!"incorrect event mark for {t.id}"
   if let some err := g.nodes.findSome? (nodeMismatch c g.sections live saves) then throw err
   let some replay := saves.clears.find? (·.replay == some true) | throw "missing replay binding"
   unless g.replayClear == replay.flag do throw "incorrect replay clear"
@@ -3938,7 +3976,7 @@ structure ComparePhase2 where
 hints, and observation chunks). All `IO.wait` calls stay on the main thread. -/
 def launchComparePhase1 (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section)
     (table : Guide.Menus) (db : Corpus) (baseIdx : Option Tags := none)
-    (saves : Option Guide.SaveBindings := none) : IO ComparePhase1 := do
+    (saves : Option Guide.SaveData := none) : IO ComparePhase1 := do
   let (picks,idx,forks,shared,exits,baseExpected,awardPairs,clearAwards) :=
     prepareSkeleton p c book table baseIdx
   let stubPrep : PreparedCorpus :=
@@ -4031,13 +4069,13 @@ def compareDeadlinesIO (p : Program) (cat : Catalog) (g : Export) (book : Array 
   return sortFindings (deadlineFindings p cat book nodes db g.roots.school)
 
 def compareIO (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
-    (db : Corpus) (baseIdx : Option Tags := none) (saves : Option Guide.SaveBindings := none) : IO (Array Finding) := do
+    (db : Corpus) (baseIdx : Option Tags := none) (saves : Option Guide.SaveData := none) : IO (Array Finding) := do
   let ph1 ← launchComparePhase1 p c g book table db baseIdx saves
   let ph2 ← advanceComparePhase2 ph1
   joinCompare ph2
 
 def compare (p : Program) (c : Catalog) (g : Export) (book : Array Guide.Section) (table : Guide.Menus)
-    (db : Corpus) (baseIdx : Option Tags := none) (saves : Option Guide.SaveBindings := none) : Array Finding :=
+    (db : Corpus) (baseIdx : Option Tags := none) (saves : Option Guide.SaveData := none) : Array Finding :=
   evaluatePure {preparePure p c book table db baseIdx with saves} g
 
 end Clannad.Verify.Planner

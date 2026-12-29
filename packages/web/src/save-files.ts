@@ -1,4 +1,5 @@
-import { isSaveFileName, parseSaveFolder, type SaveReport } from '@clannad/core/save'
+import { isSaveFileName, type SaveReport } from '@clannad/core/save'
+import { parseSaveFolder } from './steam-achievements.ts'
 
 type Folder = { name: string; files: File[] }
 export type SaveSource = Promise<Folder>

@@ -11,7 +11,9 @@ import {
   STEAM_ACHIEVEMENTS,
   type SteamAchievement,
   type SteamAchievementId,
-  hasSeparateAchievement,
+  describeSave,
+  parseSaveFolder,
+  isFreshSave,
   fukoClear,
   toggleProgressMark,
   toggleWish,
@@ -24,8 +26,11 @@ export const isSteamAchievementId = (v: unknown): v is SteamAchievementId =>
 export { achievementKey }
 
 export function createProgressRules(marks: Record<string, string>, wishes: readonly string[]) {
+  const separateAchievements = STEAM_ACHIEVEMENTS.filter(
+    (a) => a.kind !== 'target' || marks[a.targetId] === achievementKey(a.id),
+  )
+
   function achievementTargetKey(a: SteamAchievement & { kind: 'target' }) {
-    if (hasSeparateAchievement(a)) return achievementKey(a.id)
     if (FUKO_ENDINGS.has(a.targetId)) return fukoClear
     return marks[a.targetId] ?? a.targetId
   }
@@ -89,6 +94,9 @@ export function createProgressRules(marks: Record<string, string>, wishes: reado
   }
 
   return {
+    describeSave: describeSave.bind(null, separateAchievements),
+    parseSaveFolder: parseSaveFolder.bind(null, separateAchievements),
+    isFreshSave: isFreshSave.bind(null, separateAchievements),
     projectSaveReview,
     achievementTargetKey,
     toggleGoal,
