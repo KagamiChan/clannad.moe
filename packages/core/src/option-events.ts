@@ -143,6 +143,7 @@ export function sameEndingExclusion(a: EndingExclusion, b: EndingExclusion) {
 
 type ExclusionOwner = Pick<GraphNode, 'id' | 'kind' | 'endingExclusions'>
 
+/** Return unconditional exclusions owned by the option or scoped to it by its menu. Conditional exclusions stay as cautions. */
 export function optionEndingExclusions(option: ExclusionOwner, parent?: ExclusionOwner) {
   const inherited =
     parent?.kind === 'selection'

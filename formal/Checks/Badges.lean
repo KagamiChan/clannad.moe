@@ -519,19 +519,19 @@ def badgeTests (sections : Array Guide.Section) (table : Guide.Menus) (db : Corp
       f.id.startsWith "apr24_0130:apr24_0140:" && f.status == "ERROR") do
     throw (IO.userError "a different School Life route followed an exclusive commit")
   -- Ending-exclusion reachability soundness: preserved targets must be reached after source activation,
-  -- not merely in an unrelated corpus run (negative control for no-choiceId apr20_0170).
+  -- not merely in an unrelated corpus run (negative control for no-choiceId apr20_0190).
   let eeRows := sections.flatMap (endingExclusionFindings program graph c · db)
-  unless eeRows.size == 9 && eeRows.all (·.status == "PASS") do
+  unless eeRows.size == 8 && eeRows.all (·.status == "PASS") do
     throw (IO.userError s!"unexpected endingExclusion results: count={eeRows.size}, failed={(eeRows.filter (·.status != "PASS")).map (·.id)}")
-  let apr20 := c.chapters[c.sectionsByNode["apr20_0170"]!]!
+  let apr20 := c.chapters[c.sectionsByNode["apr20_0190"]!]!
   let badReachApr20 := {apr20 with nodes := apr20.nodes.map fun n =>
-    if n.id == "apr20_0170" then
+    if n.id == "apr20_0190" then
       {n with endingExclusions := n.endingExclusions.map fun exs =>
         exs.map fun ex =>
           {ex with reachableTargets := #[⟨"kotomi", "kotomi_0950"⟩, ⟨"kappei", "kappei_0260"⟩]}}
     else n}
   unless (endingExclusionFindings program graph c badReachApr20 db).any (fun f =>
-      f.id == "apr20_0170/0:apr20_0170" && f.status == "EVIDENCE_GAP") do
-    throw (IO.userError "unrelated reachableTarget kotomi_0950 on apr20_0170 was accepted")
+      f.id == "apr20_0190/0:apr20_0190" && f.status == "EVIDENCE_GAP") do
+    throw (IO.userError "unrelated reachableTarget kotomi_0950 on apr20_0190 was accepted")
 
 end Clannad.Verify
