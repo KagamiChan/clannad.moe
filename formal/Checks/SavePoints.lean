@@ -43,6 +43,17 @@ def savePointTests : IO Unit := do
   unless Twins.binding #[clear] 2 .orb && !Twins.binding #[clear] 1 .orb &&
       !Twins.binding #[{clear with yes := 1}] 2 .orb do
     throw (IO.userError "displayed an orb on a repeat clear")
+  -- The May 4 edit needs both the earlier fork and the unclaimed orb.
+  -- Neither projection alone may serve as its complete preimage.
+  let derivatives : M Bool := do
+    let fork ← picked dom "q" "left"
+    let fresh ← guards dom #[{clear.gate with «matches» := some false}]
+    let prior ← both fork fresh
+    let edit := Twins.boundRoot .orb ⟨3504,64⟩ 1 prior
+    let free := Twins.boundRoot .ryou ⟨3504,64⟩ 1 fork
+    return edit prior && !edit fresh && !edit fork && free 0 && !free fork
+  unless Id.run (derivatives.run' {}) do
+    throw (IO.userError "accepted a losing free answer or lost rewind history/progress")
   -- Make an omitted register decide whether the suffix returns to title.
   let p := Generated.program
   let broken := {p with sceneTable := p.sceneList.map fun sc =>

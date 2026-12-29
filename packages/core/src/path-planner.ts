@@ -387,6 +387,13 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     return result.status !== 'unavailable' && result.missing.every((gate) => gate.kind === 'history')
   }
 
+  function collected(target: PlannerGraph['targets'][number] | undefined, keys: Set<string>) {
+    return (
+      (target?.eventKey && keys.has(target.eventKey)) ||
+      (target?.kind === 'orb' && target.flag !== undefined && keys.has(plannerClearKey(target.flag)))
+    )
+  }
+
   // Infer only facts forced by the prefix, never by the desired outcome.
   // Keep inferred answers local so changing the start cannot carry them over.
   function resolve(
@@ -581,14 +588,11 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
         simulated = keys.delete(plannerClearKey(flag))
       }
     }
-    if (!replay && target?.eventKey && keys.has(target.eventKey)) return blank('collected')
+    if (!replay && collected(target, keys)) return blank('collected')
     const clears = Object.keys(data.clears).reduce(
       (bits, flag) => (keys.has(plannerClearKey(Number(flag))) ? bits | flagBit(Number(flag)) : bits),
       0n,
     )
-    if (!replay && target?.kind === 'orb' && target.flag !== undefined && clears & flagBit(target.flag)) {
-      return blank('collected')
-    }
     const after = sectionOf(targetId) === sectionOf(data.roots.after)
     const start = history.start ?? (after ? data.roots.after : data.roots.school)
     if (after) {
@@ -2070,6 +2074,7 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
   // Keep the longest compatible prefix of the recorded run. Removing later
   // answers first also handles mutually exclusive paths through a guard.
   function rewind(target: string, progress: readonly string[], history: RunHistory, replay = false) {
+    if (!replay && collected(targets.get(target), new Set(progress))) return
     const trial = { start: history.start, current: { ...history.current }, school: { ...history.school } }
     const prefix = ancestorsOf(history.start ?? target)
     for (const scope of ['current', 'school'] as const) {
