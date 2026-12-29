@@ -124,7 +124,7 @@ export function AchievementSummary({ model, item }: AchievementProps) {
     item.kind === 'target' &&
     (shared
       ? m.ui_steam_fuko({}, locale)
-      : item.independent && plannerTargets.some((target) => target.id === item.targetId && target.routes)
+      : plannerTargets.some((target) => target.id === item.targetId && target.kind === 'achievement' && target.routes)
         ? m.ui_steam_jet({}, locale)
         : displayTitle(item.targetId))
   const manual = progress.includes(achievementKey(item.id))

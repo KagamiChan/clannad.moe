@@ -1,13 +1,7 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import {
-  applySaveImport,
-  describeSave,
-  parseSaveBuffer,
-  parseSaveFolder,
-  PLANNER_CLEAR_FLAGS,
-  SaveFormatError,
-} from '@clannad/core/save'
+import { applySaveImport, parseSaveBuffer, PLANNER_CLEAR_FLAGS, SaveFormatError } from '@clannad/core/save'
+import { describeSave, parseSaveFolder } from '../../packages/web/src/steam-achievements.ts'
 import {
   ids,
   makeRealLiveGlobalSave,

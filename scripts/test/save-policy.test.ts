@@ -3,13 +3,12 @@ import { test } from 'vitest'
 import {
   applySaveImport,
   applySchoolHistoryImport,
-  describeSave,
-  isFreshSave,
   migrateProgress,
   reviewedSaveImport,
   saveChanges,
   summarizeSaveSync,
 } from '@clannad/core/save'
+import { describeSave, isFreshSave } from '../../packages/web/src/steam-achievements.ts'
 import { steamKeys } from './save-fixture.ts'
 
 const engines = ['siglus', 'reallive'] as const

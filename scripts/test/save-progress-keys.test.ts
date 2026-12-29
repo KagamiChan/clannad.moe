@@ -5,7 +5,6 @@ import {
   applySchoolHistoryImport,
   migrateProgress,
   countOrbs,
-  describeSave,
   FUKO_ENDINGS,
   PLANNER_CLEAR_FLAGS,
   plannerClearKey,
@@ -17,6 +16,7 @@ import {
   summarizeSaveSync,
   toggleProgressMark,
 } from '@clannad/core/save'
+import { describeSave } from '../../packages/web/src/steam-achievements.ts'
 import { fullOrbs, makeRealLiveGlobalSave, positive, syntheticGlobal, syntheticSlot } from './save-fixture.ts'
 
 const existing = migrateProgress(['apr26_0010', '光玉 5', '光玉 13', 'Master', 'FakeGF'])

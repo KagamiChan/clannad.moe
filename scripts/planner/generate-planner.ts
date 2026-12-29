@@ -73,7 +73,10 @@ export function deriveProgressBindings(
   // The replay menu opens before the True End achievement is awarded.
   const replay = guide.saves.clears.find((c) => c.kind === 'clear' && c.replay)
   for (const a of guide.achievements) {
-    if (a.kind === 'target' && (a.independent || (replay?.kind === 'clear' && replay.endings.includes(a.targetId))))
+    if (
+      a.kind === 'target' &&
+      (guide.standalone.has(a.targetId) || (replay?.kind === 'clear' && replay.endings.includes(a.targetId)))
+    )
       marks[a.targetId] = achievementKey(a.id)
   }
   const wishes = graph.endingSummaries.filter((s) => s.endingKind === 'wish').map((s) => s.id)
@@ -311,8 +314,7 @@ export function generateGraph(guide = loadGuide()) {
     if (node.conditionFormula) return compileFormula(node, node.conditionFormula)
   }
 
-  for (const a of guide.achievements)
-    if (a.kind === 'target' && a.independent) targets.push({ id: a.targetId, kind: 'achievement' })
+  for (const [id, { flag }] of guide.standalone) targets.push({ id, kind: 'achievement', flag })
 
   // seen1001..1006, 1008 and 1009. Columns are F100, F101, F103 and F104.
   const maxed = new Map<string, Predicate>()

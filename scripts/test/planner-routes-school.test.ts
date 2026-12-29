@@ -1,9 +1,9 @@
-import { getSteamAchievement } from '../../packages/web/src/steam-achievements.ts'
+import { describeSave, getSteamAchievement } from '../../packages/web/src/steam-achievements.ts'
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { syntheticGlobal } from './save-fixture.ts'
 import { createPathPlanner, isKeyChoice, type RunHistory } from '@clannad/core/path-planner'
-import { describeSave, parseSaveBuffer, plannerClearKey } from '@clannad/core/save'
+import { parseSaveBuffer, plannerClearKey } from '@clannad/core/save'
 import { data } from './planner-snapshot.ts'
 import { planner, fragment, withTarget } from './planner-fixture.ts'
 

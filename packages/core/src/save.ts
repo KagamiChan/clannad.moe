@@ -31,7 +31,7 @@ export type SteamAchievement = {
   flag: number
   hidden: boolean
 } & (
-  | { kind: 'target'; targetId: string; independent?: true }
+  | { kind: 'target'; targetId: string }
   | { kind: 'prologue'; nodeId: string }
   | { kind: 'orbs'; requiredOrbs: 1 | 13 }
   | { kind: 'all-achievements' }
@@ -39,12 +39,6 @@ export type SteamAchievement = {
 
 // The repository validator checks the JSON and its planner references.
 export const STEAM_ACHIEVEMENTS = catalog as readonly SteamAchievement[]
-
-// The replay gate opens before the ending achievement is written.
-const replay = bindings.clears.find((c) => c.replay)!
-export const hasSeparateAchievement = (a: SteamAchievement) =>
-  a.kind !== 'target' || a.independent || replay.endings!.includes(a.targetId)
-const separateAchievements = STEAM_ACHIEVEMENTS.filter(hasSeparateAchievement)
 
 export class SaveFormatError extends Error {
   constructor(message: string) {
@@ -59,7 +53,7 @@ export class SaveFormatError extends Error {
 export const AFTER_STORY_CLEAR_FLAGS = bindings.clears.filter((c) => c.unlock).map((c) => c.flag)
 export const PLANNER_CLEAR_FLAGS = bindings.clears.map((c) => c.flag)
 export const orbKeys = new Set(bindings.clears.filter((c) => c.kind === 'orb').map((c) => plannerClearKey(c.flag)))
-export const replayClear = replay.flag
+export const replayClear = bindings.clears.find((c) => c.replay)!.flag
 export const tapeCounter = bindings.clears.find((c) => c.kind === 'counter')!
 export const spend = bindings.clears.find((c) => c.kind === 'spend')!
 const spendKey = plannerClearKey(spend.flag)
@@ -561,7 +555,7 @@ function formatSavedAt(save: LocalSave): string {
   )} ${two(save.savedAt.hour)}:${two(save.savedAt.minute)}`
 }
 
-export function describeSave(save: ParsedSave): SaveReport {
+export function describeSave(separateAchievements: readonly SteamAchievement[], save: ParsedSave): SaveReport {
   if (save.kind === 'slot') {
     return {
       kind: 'slot',
@@ -762,7 +756,7 @@ export function summarizeSaveSync(
   }
 }
 
-export function isFreshSave(report: SaveReport): boolean {
+export function isFreshSave(separateAchievements: readonly SteamAchievement[], report: SaveReport): boolean {
   return (
     report.kind === 'global' &&
     report.import.orbs === 0 &&
@@ -913,7 +907,10 @@ export function slotSectionId(scene: string, titleSection?: string) {
   return candidates.length === 1 ? candidates[0] : undefined
 }
 
-export function parseSaveFolder(files: { name: string; bytes: Uint8Array }[]) {
+export function parseSaveFolder(
+  separateAchievements: readonly SteamAchievement[],
+  files: { name: string; bytes: Uint8Array }[],
+) {
   let global: SaveReport | undefined
   let globalName: string | undefined
   let hasReadSav = false
@@ -939,7 +936,7 @@ export function parseSaveFolder(files: { name: string; bytes: Uint8Array }[]) {
         name.toLowerCase() === 'global.sav' ||
         (name.toLowerCase() === 'save999.sav' && globalName?.toLowerCase() !== 'global.sav')
       ) {
-        global = describeSave(parsed)
+        global = describeSave(separateAchievements, parsed)
         globalName = name
       }
     } else {

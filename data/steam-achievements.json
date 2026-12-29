@@ -136,16 +136,14 @@
     "flag": 120,
     "hidden": true,
     "kind": "target",
-    "targetId": "apr20_0780",
-    "independent": true
+    "targetId": "apr20_0780"
   },
   {
     "id": "ACH_JET_SAITOU",
     "flag": 121,
     "hidden": true,
     "kind": "target",
-    "targetId": "apr22_0870",
-    "independent": true
+    "targetId": "apr22_0870"
   },
   {
     "id": "ACH_SUNOHARA_BADEND",

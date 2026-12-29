@@ -98,19 +98,9 @@ export function buildPlannerExport(
     target: e.target,
     flag: (e.both ?? e.realLive)![0],
   }))
-  const achievementFlags = new Map(
-    guide.achievements.flatMap((a) => (a.kind === 'target' ? [[a.targetId, a.flag] as const] : [])),
-  )
-  const exportTargets = graph.targets.map((t) => ({
-    ...t,
-    ...(t.flag === undefined && t.kind === 'achievement' && achievementFlags.has(t.id)
-      ? { flag: achievementFlags.get(t.id) }
-      : {}),
-  }))
   return {
     ...graph,
     safeTags: guide.safeTags,
-    targets: exportTargets,
     events,
     hints,
     menus,

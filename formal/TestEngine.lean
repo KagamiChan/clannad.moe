@@ -1935,6 +1935,7 @@ private def verifyBatchMutationsTest : IO Unit := do
       "    { \"id\": \"a_node\", \"kind\": \"event\", \"routes\": [[]] },",
       "    { \"id\": \"other_node\", \"kind\": \"event\", \"routes\": [[]] }",
       "  ],",
+      "  \"completionKeys\": { \"a_node\": [\"a_node\"], \"other_node\": [\"other_node\"] },",
       "  \"events\": [],",
       "  \"hints\": [],",
       "  \"clears\": {},",
@@ -1957,6 +1958,10 @@ private def verifyBatchMutationsTest : IO Unit := do
       "  \"endingSummaries\": []",
       "}"
     ] ++ "\n")
+    let graph ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile plannerGraphFile))
+    let fields ← IO.ofExcept graph.getObj?
+    if (Lean.fromJson? (α := Verify.Planner.Export) (.obj (fields.erase compare "completionKeys"))).isOk then
+      throw (IO.userError "planner export accepted a missing completion map")
     let summaryFile := dir / "summary.json"
     let manifestFile := dir / "manifest.json"
     let manifest : Verify.BatchMutationManifest := {

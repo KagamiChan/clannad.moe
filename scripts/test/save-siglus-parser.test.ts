@@ -2,16 +2,14 @@ import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import {
   applySaveImport,
-  describeSave,
-  isFreshSave,
   migrateProgress,
   parseSaveBuffer,
-  parseSaveFolder,
   PLANNER_CLEAR_FLAGS,
   plannerClearKey,
   SaveFormatError,
   summarizeSaveSync,
 } from '@clannad/core/save'
+import { describeSave, isFreshSave, parseSaveFolder } from '../../packages/web/src/steam-achievements.ts'
 import {
   fullOrbs,
   ids,
