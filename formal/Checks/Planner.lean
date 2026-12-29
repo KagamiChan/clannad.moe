@@ -183,7 +183,7 @@ private def contradiction? (prep : PreparedCorpus) (g : Export) (id : String)
 
 /-- The graph writes its constraints on separate nodes. The save export
 must give their conjunction, including the skipped school answer. -/
-private def saveGateTest : IO Unit := do
+def saveGateTest : IO Unit := do
   let clear : Gate := ⟨"clear",none,none,none,some 9,some true,none⟩
   let history : Gate := ⟨"history",some "q",some #[some "yes",none],some true,none,none,none⟩
   let orbs := fun (r : Requirement) => (⟨"progress",none,none,none,none,some true,some r⟩ : Gate)
@@ -199,7 +199,16 @@ private def saveGateTest : IO Unit := do
       node "answer" #[history] #["cap","exact"], node "cap" #[cap] #[], node "exact" #[exactCount] #[]]
     targets := #["cap","exact"].map fun id => {id, kind := "good"}
     saveRequirements := (Lean.RBMap.empty.insert "cap" #[cap,history,clear]).insert "exact" #[clear,history,exactCount]}
-  let check := fun candidate => Save.audit Generated.program {} candidate {} {} {} {}
+  let pos : Cursor := ⟨1,0⟩
+  let writer := {(default : Guide.Node) with id := "answer", dateRole := some "entry"}
+  let c := ({nodes := .ofList [("answer",writer)]} : Catalog).add "answer" {cursor := pos}
+  let index := fun id => (default : Tags).withSites (.ofList [(pos,#[⟨"after-story",{id,site := {cursor := pos}},#[]⟩])])
+  let g := {g with saveDates := Lean.RBMap.empty.insert "answer" "answer", nodes := g.nodes.map fun n =>
+    if n.id == "answer" then {n with seen := some true} else n}
+  let audit := fun candidate idx => Save.audit Generated.program c candidate {} {} {} {} idx
+  let check := fun candidate => audit candidate (index "answer")
+  unless (audit g (index "other"))["save/checkpointTags"]?.any (·.status == "ERROR") do
+    throw (IO.userError "accepted a corrupted checkpoint tag")
   unless (check g).isEmpty do throw (IO.userError "rejected conjunctive save gates or skipped answer")
   let broken := (g.saveRequirements.insert "cap" #[cap,clear,{history with accepts := some #[some "yes"]}])
     |>.insert "exact" #[history,exactCount]
@@ -208,7 +217,7 @@ private def saveGateTest : IO Unit := do
     unless results["save/requirements/" ++ id]?.any (·.status == "ERROR") do
       throw (IO.userError s!"accepted incomplete save conjunction at {id}")
 
-private def saveMetadataTest (c : Catalog) (table : Guide.Menus) (g : Export) : IO Unit := do
+private def saveMetadataTest (idx : Tags) (c : Catalog) (table : Guide.Menus) (g : Export) : IO Unit := do
   let some fuko := g.savePoints.find? (·.menu == "apr24_0780") | throw (IO.userError "missing hug save")
   let some combo := g.savePoints.find? (·.menu == "apr21_0080") | throw (IO.userError "missing combo save")
   let some path := combo.arms.findSome? (·.paths.find? "tomoyo_0520") | throw (IO.userError "missing combo path")
@@ -242,7 +251,7 @@ private def saveMetadataTest (c : Catalog) (table : Guide.Menus) (g : Export) : 
     |>.insert "after_story_1830" (clear.map fun k => {k with flag := some 15})
     |>.insert "after_story_1740" (full.map fun k =>
       {k with requirement := k.requirement.map fun r => {r with minimum := some 11}})
-  let results := Save.audit Generated.program c {g with savePoints := points, forks, saveRequirements} table {} {} {}
+  let results := Save.audit Generated.program c {g with savePoints := points, forks, saveRequirements} table {} {} {} idx
   for id in ["requirements/after_story_0630", "requirements/after_story_0560", "requirements/after_story_1830",
       "requirements/after_story_1740", "apr18_0290", "apr18_0580"] do
     unless results["save/" ++ id]?.any (·.status == "ERROR") do
@@ -260,6 +269,10 @@ private def exportTests (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveB
   IO.ofExcept (check {g with preferences := {g.preferences with explore := g.preferences.explore.reverse}})
   let reject := fun label candidate => do
     if (check candidate).isOk then throw (IO.userError s!"accepted corrupted planner {label}")
+  let some fork := g.savePoints.find? (·.menu == "apr24_0380") | throw (IO.userError "missing save fork")
+  let some key := fork.tests.findSome? (·.gate.key) | throw (IO.userError "missing checkpoint history")
+  reject "self-writing save menu" {g with nodes := g.nodes.map fun n =>
+    if n.id == fork.menu then {n with pick := some (key,"x")} else n}
   reject "section index" {g with sections := g.sections.reverse}
   let some opts := g.questions.find? "fuuko_0190" | throw (IO.userError "missing uncarded exit")
   reject "answer domain" {g with questions := g.questions.insert "fuuko_0190" (opts.filter (· != "fuuko_0190"))}
@@ -312,8 +325,7 @@ def plannerTests (c : Catalog) (book : Array Guide.Section) (table : Guide.Menus
     (db : Corpus) (g : Export) (saves : Guide.SaveBindings) : IO Unit := do
   exportTests c table saves g
   reverseHistoryTest
-  saveGateTest
-  saveMetadataTest c table g
+  saveMetadataTest (tags Generated.program book c table) c table g
   summarySegmentTest
   let forkFaultId := "fork/after_story_1680/after_story_1700/after_story_1860/after_story_1690/after_story_1760"
   let faults : Array (String × String × EvalScope) := #[

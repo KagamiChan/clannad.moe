@@ -31,6 +31,31 @@ export type RunHistory = {
   school?: History
 }
 
+export function checkpointAnswers(
+  nodes: ReadonlyMap<string, PlannerNode>,
+  path: readonly string[],
+  visit: number,
+  current: History,
+  checkpoint: State,
+  tests: SavePoint['tests'],
+  read: (gate: HistoryGate, state: State) => string | null | undefined,
+  passes: (gate: Gate, state: State) => boolean,
+) {
+  // Search prunes writes dead for the selected goal. Restore them
+  // before either arm writes, including visits with a single option.
+  const answers = { ...current }
+  for (let i = 0; i < visit; i++)
+    for (const op of updates(nodes.get(path[i])!)) if (op.kind !== 'award') answers[op.key] = op.value
+  const state = { ...checkpoint, current: answers }
+  const wins = [false, true]
+  for (const { gate, yes, no } of tests) {
+    // Missing resume evidence is not a known skip.
+    const unknown = gate.kind === 'history' && read(gate, state) === undefined
+    wins.push(unknown ? wins[yes] && wins[no] : wins[passes(gate, state) ? yes : no])
+  }
+  return { answers, wins }
+}
+
 export function matchesSavePrefix(path: SavePath, visits: { has(choice: string): boolean }) {
   const seen = (choice: string) => visits.has(choice)
   return path.prior.every(seen) && (!path.alternatives.length || path.alternatives.some((group) => group.every(seen)))
@@ -1882,18 +1907,16 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
     }
 
     function recovery(point: SavePoint, step: ChoiceStep, checkpoint: State, approved: ForkAlternative[]) {
-      // Search prunes writes dead for the selected goal. Restore them
-      // before either arm writes, including visits with a single option.
-      const answers = { ...current }
-      for (let i = 0; i < step.visit; i++)
-        for (const op of updates(nodes.get(path[i])!)) if (op.kind !== 'award') answers[op.key] = op.value
-      const state = { ...checkpoint, current: answers, school }
-      const wins = [false, true]
-      for (const { gate, yes, no } of point.tests) {
-        // Missing resume evidence is not a known skip.
-        const unknown = gate.kind === 'history' && valueOf(gate, state) === undefined
-        wins.push(unknown ? wins[yes] && wins[no] : wins[permits([gate], state, [], 'strict') ? yes : no])
-      }
+      const { answers, wins } = checkpointAnswers(
+        nodes,
+        path,
+        step.visit,
+        current,
+        { ...checkpoint, school },
+        point.tests,
+        valueOf,
+        (gate, state) => !!permits([gate], state, [], 'strict'),
+      )
       const selected = point.arms.find((a) => a.choice === step.choice)?.paths[targetId]
       if (!selected || !wins[selected.root]) return
       const alternatives = point.arms.flatMap(({ choice, targets, paths }) => {

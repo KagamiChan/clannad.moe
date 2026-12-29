@@ -62,10 +62,20 @@ theorem shared_iff {D S : Type} (roots : Array Nat) (index win : D → Nat)
   have eq : ∀ d ∈ ds, roots[index d]? = some (win d) := fun d h => eq_of_beq (checked d h)
   simp +contextual [eq]
 
+/-- Earlier occurrences are already part of the prefix. An entry write
+cannot change a tested current answer at this occurrence. -/
+def timing (n : Node) (tests : Array Test) :=
+  tests.all fun t => t.gate.kind != "history" || t.gate.school == some true ||
+    (!n.pick.any (fun kv => t.gate.key == some kv.1) &&
+     !(n.seen == some true && t.gate.key == some n.id))
+
 /-- Evaluate all roots on one replayed checkpoint before applying
 completion, grouping or the selected/alternative split. -/
-def evaluate (tests : Array Test) (s : Frame) : Array Bool :=
-  tests.foldl (fun xs t => xs.push (xs[if permits s t.gate then t.yes else t.no]?.getD false))
+def evaluate (tests : Array Test) (s : Frame) (unknown : Gate → Bool := fun _ => false) : Array Bool :=
+  tests.foldl (fun xs t =>
+    let get := fun (i : Nat) => xs[i]?.getD false
+    xs.push (if unknown t.gate then get t.yes && get t.no
+      else get (if permits s t.gate then t.yes else t.no)))
     #[false,true]
 
 /-- All requirements refer to positive choices on the complete replayed

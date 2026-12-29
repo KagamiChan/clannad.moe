@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
+import { checkpointAnswers } from '@clannad/core/path-planner'
+import { initialState, forward } from '@clannad/core/planner-transition'
+import type { PlannerNode, SavePoint, HistoryGate } from '@clannad/core/planner-types'
+import { checkSaveTiming } from '../planner/generate-planner.ts'
 import { activeSavePoints, alternativeRecoveryForStep } from '../../packages/web/src/save-points.ts'
 import { planner } from './planner-fixture.ts'
 import { data } from './planner-snapshot.ts'
@@ -63,4 +67,54 @@ test('persistent gates precede grouping and completion can expose the next feasi
     'yukine_0620',
   ])
   assert.deepEqual(resume('gunfight_0760', [], ['gunfight_0760']).displayed, [])
+})
+
+test('the Fujibayashi fork forgets the previous menu but retains the first-clear bit', () => {
+  const start = 'fujibayashi_0200'
+  for (const answer of ['fujibayashi_0170', 'fujibayashi_0180', 'fujibayashi_0190']) {
+    const current = { fujibayashi_0160: answer }
+    const alternatives = (progress: string[]) =>
+      planner
+        .plan('fujibayashi_0490', progress, { start, current })
+        .choices[0].fork!.alternatives.flatMap((a) => a.targets)
+    assert.deepEqual(alternatives([]), ['fujibayashi_0660', 'fujibayashi_0680'])
+    assert.deepEqual(alternatives(['clear:4']), ['fujibayashi_0680'])
+  }
+})
+
+test('recovery uses the strict prefix of this visit and intersects missing answers', () => {
+  const menu: PlannerNode = { id: 'menu', section: 0, menu: true, edges: [], pick: ['q', 'first'], seen: true }
+  const other: PlannerNode = { id: 'other', section: 0, edges: [], pick: ['q', 'second'] }
+  const nodes = new Map([menu, other].map((n) => [n.id, n]))
+  const path = ['menu', 'other', 'menu']
+  const tests: SavePoint['tests'] = ['q', 'menu'].map((key, i) => ({
+    gate: { kind: 'history', key, accepts: [i ? 'menu' : 'second'] },
+    yes: 1,
+    no: 0,
+  }))
+  for (const t of tests) assert.throws(() => checkSaveTiming(menu, [t]), /own menu write/)
+  const read = (gate: HistoryGate, state: ReturnType<typeof initialState>) => state.current[gate.key]
+  const { enter, permits } = forward(new Set(), read)
+  const at = (visit: number) =>
+    checkpointAnswers(
+      nodes,
+      path,
+      visit,
+      {},
+      initialState(0, 0n),
+      tests,
+      read,
+      (gate, state) => !!permits([gate], state, [], 'strict'),
+    )
+  const first = at(0),
+    second = at(2)
+  assert.deepEqual(first.answers, {})
+  assert.deepEqual(first.wins, [false, true, false, false])
+  assert.deepEqual(second.answers, { q: 'second', menu: 'menu' })
+  assert.deepEqual(second.wins, [false, true, true, true])
+  const inclusive = enter(menu, initialState(0, 0n, second.answers), [], 'strict')!
+  assert.deepEqual(at(3).answers, inclusive.current)
+  assert.notDeepEqual(at(3).wins, second.wins)
+  assert.notDeepEqual(first.wins, second.wins)
+  assert.notEqual(first.wins[2], first.wins[1] || first.wins[0])
 })

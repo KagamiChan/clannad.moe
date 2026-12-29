@@ -30,11 +30,11 @@ def Goal.Ends (g : Goal) (base : List Cursor) (t : State) : Prop :=
 
 def Knows (r regs : Store) := ∀ k, (r.lookup k).isSome = true → r.read k = regs.read k
 
-private def update (r : Store) (k : Slot) (e : Expr) : Store :=
+def update (r : Store) (k : Slot) (e : Expr) : Store :=
   let rest := r.filter (·.1 != k)
   if Ending.readsOnly (fun x => (r.lookup x).isSome) e then (k,e.eval r) :: rest else rest
 
-private theorem updated {r regs : Store} (h : Knows r regs) (k : Slot) (e : Expr) :
+theorem updated {r regs : Store} (h : Knows r regs) (k : Slot) (e : Expr) :
     Knows (update r k e) (regs.write k (e.eval regs)) := by
   intro x hx
   rw [Store.read_write]

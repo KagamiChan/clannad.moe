@@ -1,4 +1,5 @@
-import Clannad.SavePoints
+import Clannad.SaveFork
+import Clannad.Generated.Program
 
 namespace Clannad.Verify
 open Planner Planner.Save Planner.Save.Reach
@@ -30,5 +31,27 @@ def savePointTests : IO Unit := do
   unless evaluate tests start == #[false,true,true,false,false] &&
       evaluate tests {start with regs := Store.write [] ⟨.g,9⟩ 1} == #[false,true,true,false,true] do
     throw (IO.userError "save recovery ignored the checkpoint store")
+  let unknown := evaluate tests start (·.kind == "history")
+  unless unknown == #[false,true,false,false,false] do
+    throw (IO.userError "unknown history accepted a single winning child")
+  let retry : Frame := {current := start.current.insert "q" "right"}
+  unless evaluate tests retry == #[false,true,false,true,false] &&
+      !timing {(default : Planner.Node) with pick := some ("q","right")} tests &&
+      !timing {(default : Planner.Node) with id := "q", seen := some true} tests do
+    throw (IO.userError "mixed checkpoint visits or admitted a self-writing menu")
+  let clear : Test := ⟨{unlock with flag := some 4},0,1⟩
+  unless Twins.binding #[clear] 2 .orb && !Twins.binding #[clear] 1 .orb &&
+      !Twins.binding #[{clear with yes := 1}] 2 .orb do
+    throw (IO.userError "displayed an orb on a repeat clear")
+  -- Make an omitted register decide whether the suffix returns to title.
+  let p := Generated.program
+  let broken := {p with sceneTable := p.sceneList.map fun sc =>
+    if sc.id == 3505 then
+      let code := sc.code
+      let op := Op.test (.read ⟨.f,17⟩) 607
+      {sc with stream := .flat (code.set! 455 {code[455]! with op})}
+    else sc}
+  unless Twins.check p && !Twins.certify broken .ryou do
+    throw (IO.userError "a hidden branch invalidated the checkpoint quotient")
 
 end Clannad.Verify

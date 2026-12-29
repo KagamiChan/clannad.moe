@@ -1,6 +1,6 @@
 import Clannad.Verify.SaveBindings
 import Clannad.SafeTagSemantics
-import Clannad.SavePoints
+import Clannad.SaveFork
 import Clannad.PlannerDispatch
 import Clannad.PlannerResume
 import Clannad.PlannerTarget
@@ -2845,6 +2845,10 @@ Sections are indices, so check ownership on every card. Preferences may
 choose any order but cannot invent a goal or rank two answers to one question. -/
 def checkExport (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveBindings)
     (g : Export) : Except String Unit := do
+  let nodes := buildNodes g
+  for point in g.savePoints do
+    unless nodes[point.menu]?.any (fun n => Save.timing n point.tests) do
+      throw s!"save test reads its own menu write at {point.menu}"
   SafeTag.checkLabels c g.safeTags
   for s in g.endingSummaries do
     unless (g.safeTags.find? s!"node.{s.id}.safeTag").any (tagAgrees table s) do
@@ -3340,8 +3344,47 @@ private def semanticAudit (g : Export) (idx : TargetIndex) : M Results := do
       out := record out ("save/requirements/" ++ id) false "unexpected save gate"
   return out
 
+/-- The pre-entry frame may already include any number of previous
+visits. Compare only the tested bank, so unknown stays unknown. -/
+theorem timing_sound {n : Node} {tests : Array Test} (ok : timing n tests)
+    {nodes : Nodes} {ps : Dispatch.Picks} (node : nodes[n.id]? = some n)
+    (pick : ps[n.id]? = n.pick) {t : Test} (mem : t ∈ tests)
+    (history : t.gate.kind = "history") {k : String} (key : t.gate.key = some k)
+    (s : Frame) :
+    let read := fun (f : Frame) => (if t.gate.school == some true then f.school else f.current)[k]?
+    read (Dispatch.observe nodes ps s n.id) = read s := by
+  have h := Array.all_eq_true_iff_forall_mem.mp ok t mem
+  simp [history,key] at h
+  by_cases school : t.gate.school = some true
+  · simp [Dispatch.observe,school]
+  cases a : n.pick <;> by_cases b : n.seen = some true <;>
+    simp [school,a,b,Dispatch.observe,node,pick,Std.HashMap.getElem?_insert] at h ⊢
+  all_goals simp_all [eq_comm (a := k)]
+
+/-- Bind the entire physical fork, independently of target labels or order. -/
+def twinsBound (c : Catalog) (g : Export) : Bool :=
+  let points := g.savePoints.filter fun point => point.arms.any fun a =>
+    (sitesFor c a.choice).any (·.site.cursor == Twins.menu)
+  match points.toList with
+  | [point] =>
+    (point.arms.flatMap (fun (a : SaveArm) => a.targets)).size == 3 &&
+    [Twins.Target.ryou,.kyou,.orb].all fun d => point.arms.any fun a =>
+      sitesFor c a.choice == #[{id := a.choice, site := {cursor := Twins.menu, action := some (.choose (Twins.option d))}}] &&
+      a.targets.any fun id =>
+        sitesFor c id == #[{id, site := {cursor := Twins.goal d}}] &&
+        (a.paths.find? id).any (fun path => Twins.binding point.tests path.root d) &&
+        g.targets.any (fun t => t.id == id && if d == .orb then t.kind == "orb" && t.flag == some 4
+          else t.kind == "good" && t.flag.isNone)
+  | _ => false
+
+/-- The replay index must cover the physical writers used by save tests.
+Check the ordered index consumed by traceFrameEvents, including aliases. -/
+def indexed (c : Catalog) (idx : Tags) (n : Node) :=
+  (n.pick.isNone && n.seen != some true) || (sitesFor c n.id).all fun z =>
+    (idx.ordered[z.site.cursor]?.getD #[]).any (·.card == z)
+
 def audit (p : Program) (c : Catalog) (g : Export) (table : Guide.Menus)
-    (db extra : Corpus) (base : BaseSuggestions) (checkpointTags : Tags := {}) : Results := Id.run do
+    (db extra : Corpus) (base : BaseSuggestions) (checkpointTags : Tags) : Results := Id.run do
   let goals := Std.HashSet.ofList (g.savePoints.toList.flatMap fun z =>
     z.arms.toList.flatMap fun a => a.targets.toList)
   let mut tapes := mergeSuggestions extra base goals
@@ -3350,6 +3393,10 @@ def audit (p : Program) (c : Catalog) (g : Export) (table : Guide.Menus)
   -- School transfers have no writer in the AFTER STORY graph.
   let starts := descendantsOfMany idx.nodes #[idx.root,g.roots.after]
   let mut out : Results := (semanticAudit g idx).run' (Reach.setup {idx with fromRoot := starts})
+  unless g.nodes.all (indexed c checkpointTags) do
+    out := record out "save/checkpointTags" false "missing or mismatched checkpoint writer"
+  if !g.savePoints.isEmpty && !(twinsBound c g && Twins.check p) then
+    out := record out "save/universal" false "unverified Fujibayashi checkpoint or continuation"
   let picks := answers table
   let choices := g.savePoints.flatMap fun z => z.arms.map (·.choice)
   let orders := g.saveChoices.toList.map (·.2.order)
