@@ -3289,8 +3289,66 @@ private def requirements (g : Export) (dom : Domains) (archive start : Nat)
     if run.balances.all (wins (run.flags.filter (· != f))) then return none
   return some run
 
+private def physicalMenu (p : Program) (c : Catalog) (g : Export) (nodes : Nodes)
+    (site : Cursor) (scope : Option (Expr × Bool) := none) : Option (Node × Array String) := do
+  let (_,os) ← menuShape p site
+  let [m] := g.menus.toList.filter (fun m => m.choiceNodes[0]?.join.any fun id =>
+    (sitesFor c id).any (·.site.cursor == site)) | none
+  let n ← nodes[m.parentId]?
+  let answers ← g.questions.find? m.parentId
+  guard (n.menu == some true && answers.size == os.size && m.choiceNodes == answers.map some &&
+    n.edges.size == os.size && n.gates.isNone)
+  for j in [:answers.size] do
+    let id := answers[j]!
+    let a ← nodes[id]?
+    guard (n.edges.any (fun e => e.to == id && e.gates.isNone && e.unresolved != some true) &&
+      a.pick == some (n.id,id) && a.gates.isNone &&
+      sitesFor c id == #[{id,site := {cursor := site,action := some (.choose j),scope}}])
+  return (n,answers)
+
+open SkillPanels.April23 in
+private def panelBound (p : Program) (c : Catalog) (g : Export) (nodes : Nodes) : Bool := Id.run do
+  let some (n,answers) := physicalMenu p c g nodes header (some scope) | return false
+  let #[again,left,right] := answers | return false
+  let some a := nodes[again]? | return false
+  let some join := (nodes[left]?.bind (·.edges[0]?)).map (·.to) | return false
+  unless sitesFor c join == cards join && nodes[join]?.any (·.gates.isNone) do return false
+  for id in [left,right] do
+    let some z := nodes[id]? | return false
+    unless z.edges.size == 1 && z.edges.all (fun e =>
+        e.to == join && e.gates.isNone && e.unresolved != some true) do return false
+  -- The first skill is at MAX precisely after two prior training answers.
+  let [loop] := a.edges.toList.filter (·.to == n.id) | return false
+  let some gs := loop.gates | return false
+  unless gs.size == 2 && loop.unresolved != some true do return false
+  for src in [⟨1001,0⟩,⟨1002,4⟩] do
+    unless gs.any (fun gate => gate.kind == "history" && gate.school != some true &&
+      match gate.key,gate.accepts with
+      | some key,some #[some id] => (nodes[id]?.bind (·.pick)) == some (key,id) &&
+        (sitesFor c id).any (fun z => z.site.cursor == src && z.site.action == some (.choose 0))
+      | _,_ => false) do return false
+  return verifyExits p && MenuPath.check p header (some 0) maxRegs retry
+
 open Reach in
-private def semanticAudit (g : Export) (idx : TargetIndex) : M Results := do
+/-- Compare the entire preimage at each physical answer, before specializing
+to a particular resume. A free menu leaves the prefix unchanged. A forced
+answer adds one literal to the prefix required at every later edit. -/
+private def twinsRoots (p : Program) (c : Catalog) (g : Export) (idx : TargetIndex)
+    (dom : Domains) (d : Twins.Target) (wins : Std.HashMap String Nat) : M Bool := do
+  let mut prior ← guards dom (if d == .orb then
+    #[{(default : Gate) with kind := "clear",flag := some 4,«matches» := some false}] else #[])
+  let sites : List Cursor := [Twins.menu,⟨3501,193⟩,⟨3503,438⟩,⟨3504,64⟩,⟨3505,265⟩,⟨3505,349⟩]
+  for site in (if d == .orb then sites ++ [⟨3507,241⟩] else sites) do
+    let some (n,answers) := physicalMenu p c g idx.nodes site | return false
+    unless wins[n.id]? == some prior do return false
+    for j in [:answers.size] do
+      unless Twins.boundRoot d site j prior (wins[answers[j]!]?.getD 0) do return false
+    if let [j] := Twins.options d site then
+      prior ← both prior (← picked dom n.id answers[j]!)
+  return true
+
+open Reach in
+private def semanticAudit (p : Program) (c : Catalog) (g : Export) (idx : TargetIndex) : M Results := do
   let mut dom := Std.HashMap.ofList g.questions.toList
   for n in g.nodes do
     if n.seen == some true then dom := dom.insertIfNew n.id #[n.id]
@@ -3322,6 +3380,10 @@ private def semanticAudit (g : Export) (idx : TargetIndex) : M Results := do
     let goal ← disjunction dom (t.routes.getD #[#[]])
     let root := if after then g.roots.after else idx.root
     let wins ← backward idx dom t.id goal
+    for d in [Twins.Target.ryou,.orb] do
+      if sitesFor c t.id == #[{id := t.id,site := {cursor := Twins.goal d}}] then
+        unless t.routes.isNone && (← twinsRoots p c g idx dom d wins) do
+          out := record out ("save/free-rewind/" ++ t.id) false "answer preimage differs from the VM policy"
     let start := wins[root]?.getD 0
     let base := if after then unlocked else #[]
     let school := if after then g.transfers.keys else #[]
@@ -3392,9 +3454,11 @@ def audit (p : Program) (c : Catalog) (g : Export) (table : Guide.Menus)
   -- A skipped current-run writer is absent at joins in either chapter.
   -- School transfers have no writer in the AFTER STORY graph.
   let starts := descendantsOfMany idx.nodes #[idx.root,g.roots.after]
-  let mut out : Results := (semanticAudit g idx).run' (Reach.setup {idx with fromRoot := starts})
+  let mut out : Results := (semanticAudit p c g idx).run' (Reach.setup {idx with fromRoot := starts})
   unless g.nodes.all (indexed c checkpointTags) do
     out := record out "save/checkpointTags" false "missing or mismatched checkpoint writer"
+  if !g.savePoints.isEmpty && !panelBound p c g idx.nodes then
+    out := record out "save/free-retry" false "unverified April 23 retry or direct exit"
   if !g.savePoints.isEmpty && !(twinsBound c g && Twins.check p) then
     out := record out "save/universal" false "unverified Fujibayashi checkpoint or continuation"
   let picks := answers table

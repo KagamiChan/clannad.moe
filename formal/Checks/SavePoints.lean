@@ -1,3 +1,4 @@
+import Clannad.SkillPanels
 import Clannad.SaveFork
 import Clannad.Generated.Program
 
@@ -43,6 +44,17 @@ def savePointTests : IO Unit := do
   unless Twins.binding #[clear] 2 .orb && !Twins.binding #[clear] 1 .orb &&
       !Twins.binding #[{clear with yes := 1}] 2 .orb do
     throw (IO.userError "displayed an orb on a repeat clear")
+  -- The May 4 edit needs both the earlier fork and the unclaimed orb.
+  -- Neither projection alone may serve as its complete preimage.
+  let derivatives : M Bool := do
+    let fork ← picked dom "q" "left"
+    let fresh ← guards dom #[{clear.gate with «matches» := some false}]
+    let prior ← both fork fresh
+    let edit := Twins.boundRoot .orb ⟨3504,64⟩ 1 prior
+    let free := Twins.boundRoot .ryou ⟨3504,64⟩ 1 fork
+    return edit prior && !edit fresh && !edit fork && free 0 && !free fork
+  unless Id.run (derivatives.run' {}) do
+    throw (IO.userError "accepted a losing free answer or lost rewind history/progress")
   -- Make an omitted register decide whether the suffix returns to title.
   let p := Generated.program
   let broken := {p with sceneTable := p.sceneList.map fun sc =>
@@ -53,5 +65,21 @@ def savePointTests : IO Unit := do
     else sc}
   unless Twins.check p && !Twins.certify broken .ryou do
     throw (IO.userError "a hidden branch invalidated the checkpoint quotient")
+
+  let changePanel := fun (pc : Nat) (op : Op) =>
+    {p with sceneTable := p.sceneList.map fun sc =>
+      if sc.id == 1003 then
+        let code := sc.code
+        {sc with stream := .flat (code.set! pc {code[pc]! with op})}
+      else sc}
+  -- Return option 1 to the menu instead of joining the caller.
+  unless SkillPanels.April23.verifyExits p &&
+      !SkillPanels.April23.verifyExits (changePanel 164 (.go 31)) do
+    throw (IO.userError "April 23 exit certificate missed a forced retry")
+  -- The MAX retry still loops, but no longer preserves the skill level.
+  let preserves := fun prog => MenuPath.check prog SkillPanels.April23.header (some 0)
+    SkillPanels.April23.maxRegs SkillPanels.April23.retry
+  unless preserves p && !preserves (changePanel 34 (.set ⟨.f,100⟩ (.lit 1))) do
+    throw (IO.userError "April 23 retry certificate missed a lost MAX level")
 
 end Clannad.Verify

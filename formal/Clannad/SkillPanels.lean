@@ -1,3 +1,4 @@
+import Clannad.RoutePartition
 import Clannad.SkipBypass
 import Clannad.MenuPath
 import Clannad.FlagBits
@@ -341,4 +342,75 @@ theorem gate_reachable {p : Program} {g : Solver.Graph} {s : State} {names : Nam
     Reaches p s none (gateGoal dst last s.regs) :=
   gate_sound audit reach ok pos (Itinerary.sound cert reach pos site).1
 
+namespace April23
+open Verify.RoutePartition
+
+def header : Cursor := ⟨1003,31⟩
+def callers : List Cursor := [⟨423,292⟩,⟨6423,438⟩]
+def joins : List Cursor := [⟨423,302⟩,⟨6423,461⟩]
+def scope := (Expr.bin .eq (.read (slot 410)) (.lit 1),false)
+def regs : Store := [(slot 410,0)]
+def exits : List Nat := [1,2]
+
+def verifyExits (p : Program) :=
+  (exits.all fun j => check p header (some j) regs {sites := [], levels := regs}) &&
+  (callers.all fun c => check p c none regs {sites := joins, levels := regs}) &&
+  joins.all fun c => (p.fetch c).any fun i => i.op matches .event .. | .ret
+
+private theorem retreatAuto {p : Program} {u v : State} {bs need} {d : Verify.RoutePartition.Goal}
+    (path : Auto p bs need u v) (endWin : ∀ m, Win p d (v,m)) (m : Choices) :
+    Win p d (u,m) := by
+  induction path generalizing m with
+  | done => exact endWin m
+  | @more s t _ _ _ step _ ih =>
+    refine .back (a := .advance) ⟨?_,step,rfl⟩ (ih endWin (recordChoice p m s .advance))
+    cases h : s.cursor <;> simp [transition,h,enterTitle] at step ⊢
+
+def cards (id : String) : Verify.RoutePartition.Goal :=
+  (joins.map fun c => ({id,site := {cursor := c,scope := some scope}} : CardSite)).toArray
+
+/-- No iteration counter or bound. Both direct exits work at every
+occurrence, even after an arbitrary finite sequence of MAX retries. -/
+theorem free_exit {p : Program} {s : State} {j : Nat} {c : Cursor}
+    (ok : verifyExits p) (pos : s.cursor = some header) (active : s.regs.read (slot 410) = 0)
+    (caller : s.stack.head? = some c) (src : c ∈ callers) (opt : j ∈ exits)
+    (id : String) (m : Choices) :
+    ∃ t, Edge p (s,m) (.choose j) (t,recordChoice p m s (.choose j)) ∧
+      Win p (cards id) (t,recordChoice p m s (.choose j)) := by
+  obtain ⟨⟨arms,after⟩,last⟩ := (Bool.and_eq_true_iff.mp ok).imp_left Bool.and_eq_true_iff.mp
+  obtain ⟨t,u,step,path,ret,level⟩ := check_sound (List.all_eq_true.mp arms j opt) pos
+    (known (by simp [agrees,regs,active])) (fun _ h => by simp [h] at caller)
+  simp [caller,regs] at ret level
+  obtain ⟨w,v,eq,suffix,hit,live⟩ := check_sound (List.all_eq_true.mp after c src) ret.1
+    (known (by simp [agrees,regs,level])) (by simp [joins])
+  simp [regs,show joins.isEmpty = false from rfl] at hit live eq
+  refine ⟨t,⟨by simp [pos],step,rfl⟩,retreatAuto path (fun mem =>
+    retreatAuto (eq ▸ suffix : Auto p [] none u v) ?_ mem) _⟩
+  obtain ⟨dst,memDst,endPos⟩ := hit.1
+  have can : ∃ z, transition p v .advance = some z := by
+    have op := List.all_eq_true.mp last _ memDst
+    cases f : p.fetch dst <;> simp [f] at op
+    split at op <;> try contradiction
+    all_goals rename_i h <;> cases st : v.stack <;> simp [transition,execute,f,endPos,h,st]
+  refine fun m => .finish (a := .advance) (y := (can.choose,recordChoice p m v .advance))
+    ⟨by simp [endPos],can.choose_spec,rfl⟩ ?_
+  simpa [Verify.RoutePartition.hit,cards,← Array.any_toList,CardSite.matches,Observation.matches,
+    scope,allowsHistory,endPos,Expr.eval,live,truth,List.any_eq_true] using memDst
+
+def maxRegs := (slot 100, (2 : Int)) :: regs
+def retry := ({sites := [header], levels := maxRegs} : MenuPath.Goal)
+
+/-- A retry preserves the full caller stack and both observations required
+to repeat the argument. No assumption that the player eventually exits. -/
+theorem retry_closed {p : Program} {s : State}
+    (ok : check p header (some 0) maxRegs retry) (pos : s.cursor = some header)
+    (active : agrees maxRegs s.regs) :
+    ∃ t u, transition p s (.choose 0) = some t ∧ Auto p [] none t u ∧
+      u.cursor = some header ∧ u.stack = s.stack ∧ agrees maxRegs u.regs := by
+  obtain ⟨t,u,step,path,back,levels⟩ := check_sound ok pos (known active) (by simp [retry])
+  simp [retry] at back
+  exact ⟨t,u,step,path,back.1,back.2,
+    List.all_eq_true.mpr fun x h => beq_iff_eq.mpr (levels x h)⟩
+
+end April23
 end Clannad.SkillPanels

@@ -251,7 +251,25 @@ private def saveMetadataTest (idx : Tags) (c : Catalog) (table : Guide.Menus) (g
     |>.insert "after_story_1830" (clear.map fun k => {k with flag := some 15})
     |>.insert "after_story_1740" (full.map fun k =>
       {k with requirement := k.requirement.map fun r => {r with minimum := some 11}})
-  let results := Save.audit Generated.program c {g with savePoints := points, forks, saveRequirements} table {} {} {} idx
+  -- The first direct exit must reach the join, not re-enter the panel.
+  let baseline := Save.audit Generated.program c g table {} {} {} idx
+  if baseline.contains "save/free-retry" then
+    throw (IO.userError "rejected the original April 23 panel")
+  -- Widen the Ryou fork to a losing free answer and bypass an earlier
+  -- requirement on the orb route. Neither fault changes the save inventory.
+  let nodes := g.nodes.map fun n =>
+    if n.id == "fujibayashi_0470" then
+      {n with gates := n.gates.map fun gs => gs.map fun k =>
+        {k with accepts := some #[some "fujibayashi_0330",some "fujibayashi_0340"]}}
+    else if n.id == "fujibayashi_0580" then {n with gates := none}
+    else if n.id == "apr23_1050" then {n with edges := n.edges.map fun e => {e with to := "apr23_1030"}}
+    else n
+  let results := Save.audit Generated.program c {g with nodes,savePoints := points, forks, saveRequirements} table {} {} {} idx
+  unless results["save/free-retry"]?.any (·.status == "ERROR") do
+    throw (IO.userError "accepted a looping April 23 exit")
+  for id in ["fujibayashi_0490","fujibayashi_0660"] do
+    unless results["save/free-rewind/" ++ id]?.any (·.status == "ERROR") do
+      throw (IO.userError s!"accepted an unsound answer preimage at {id}")
   for id in ["requirements/after_story_0630", "requirements/after_story_0560", "requirements/after_story_1830",
       "requirements/after_story_1740", "apr18_0290", "apr18_0580"] do
     unless results["save/" ++ id]?.any (·.status == "ERROR") do
