@@ -208,6 +208,7 @@ private def runTests (opts : TestOptions) : IO Unit :=
         safeTagTests table
         indexedWorkerTests
         plannerObservationTests
+        saveGateTest
         savePointTests
         scopeSelectionTests
         nameEquivTests

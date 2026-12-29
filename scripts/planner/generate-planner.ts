@@ -1,7 +1,7 @@
 import { historyDiagram } from './history-diagram.ts'
 import { projectEndingSummaries } from '@clannad/core/ending-projection'
 import { resolveConditionBasis } from '@clannad/core/condition-formula'
-import { flagBit, forward, initialState, type State, type Value } from '@clannad/core/planner-transition'
+import { flagBit, forward, initialState, updates, type State, type Value } from '@clannad/core/planner-transition'
 import { createPathPlanner, matchesSavePrefix } from '@clannad/core/path-planner'
 import { liveQuestions, loadGuide, type SaveBindings } from './guide-loader.ts'
 import { achievementKey, countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from '@clannad/core/progress-keys'
@@ -567,6 +567,14 @@ export function generateGraph(guide = loadGuide()) {
   return { graph: { ...graph, endingSummaries: projectEndingSummaries(graph, source) }, source }
 }
 
+// Every earlier occurrence has already written. Only this occurrence
+// differs between a strict prefix and the entered search state.
+export function checkSaveTiming(menu: PlannerNode, tests: SavePoint['tests']) {
+  for (const op of updates(menu))
+    if (op.kind !== 'award' && tests.some(({ gate }) => gate.kind === 'history' && !gate.school && gate.key === op.key))
+      throw Error('Save test reads its own menu write at ' + menu.id)
+}
+
 function deriveSavePoints(graph: PlannerGraph) {
   const saveRequirements: PlannerData['saveRequirements'] = {}
   const fullOrbRequirements: Record<string, Gate[]> = {}
@@ -889,6 +897,7 @@ function deriveSavePoints(graph: PlannerGraph) {
     }
     for (const arm of point.arms)
       for (const id of arm.targets) arm.paths[id].root = emit(sets.analyze(point.menu, arm.choice, id, []).success)
+    checkSaveTiming(nodes.get(point.menu)!, tests)
   }
   const forks = verifyForks(graph, savePoints, sets, runs)
   return { savePoints, saveRequirements, fullOrbRequirements, saveDates, saveChoices, forks }
