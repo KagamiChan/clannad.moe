@@ -70,8 +70,11 @@ export function deriveProgressBindings(
     // A shared clear cannot identify which ending was played.
     if (ids.length === 1) marks[ids[0]] = plannerClearKey(flag)
   }
+  // The replay menu opens before the True End achievement is awarded.
+  const replay = guide.saves.clears.find((c) => c.kind === 'clear' && c.replay)
   for (const a of guide.achievements) {
-    if (a.kind === 'target' && a.independent) marks[a.targetId] = achievementKey(a.id)
+    if (a.kind === 'target' && (a.independent || (replay?.kind === 'clear' && replay.endings.includes(a.targetId))))
+      marks[a.targetId] = achievementKey(a.id)
   }
   const wishes = graph.endingSummaries.filter((s) => s.endingKind === 'wish').map((s) => s.id)
   return { marks, wishes }
@@ -81,7 +84,17 @@ export function generatePlanner(guide = loadGuide()): PlannerData {
   const { graph } = generateGraph(guide)
   const compiled = { ...graph, transfers: historySets(graph).schoolTransfers() }
   const completionKeys = deriveCompletionKeys(graph, guide)
-  return { ...compiled, ...deriveSavePoints(compiled), completionKeys, preferences: guide.preferences }
+  const { schoolOrder, afterOrbOrder, ...preferences } = guide.preferences
+  const trueEnd = graph.clears[graph.replayClear]
+  const campaignPolicy = {
+    schoolOrder,
+    afterOrbOrder,
+    refresh: graph.clears[graph.schoolClear],
+    wish: graph.clears[graph.spend.flag],
+    trueEnd,
+    completionKey: completionKeys[trueEnd][0],
+  }
+  return { ...compiled, ...deriveSavePoints(compiled), completionKeys, preferences, campaignPolicy }
 }
 
 export function generateGraph(guide = loadGuide()) {

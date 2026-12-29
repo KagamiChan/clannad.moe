@@ -366,9 +366,13 @@ theorem title_facts (reach : Reachable program {names := m} s) :
     all_goals simp [title,prev.1,redraw]
   · exact ⟨rfl,fun _ h => by have := h 1 (by decide); simp [Store.read] at this⟩
 
-def school := [1,2,4,5,6,9,12,13,15,3,31]
+/-- G6 implies G30 by Domain.school, so the displayed unlock checklist
+does not require a separate VM leg for that award. -/
+def schoolOrder := [13,31,3,5,4,6,30,12,9,2,15,1]
+def school := schoolOrder.erase 30
 def early := [8,11,14,33,10]
-def order := school ++ [32] ++ early ++ [7,43,34,45]
+def orbOrder := early ++ [7]
+def order := school ++ [32] ++ orbOrder ++ [43,34,45]
 
 def counts (k : Nat) : List Int :=
   if k == 32 then [8,9,10,11,12,13]
@@ -470,7 +474,7 @@ theorem Domain.school (d : Domain m s) (ok : check program)
     (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp ok).1).1 d.fresh
   have light := (progress_binary d.fresh (r := g 30) rfl).resolve_left
     (paid (by rw [show s.regs.read ⟨.g,6⟩ = 1 from h 6 (by decide)]; decide))
-  simp [Have,TrueEndStrategy.school,schoolClearFlags] at h ⊢
+  simp [Have,TrueEndStrategy.school,schoolOrder,schoolClearFlags] at h ⊢
   simp [h,light]
 
 theorem balance (d : Domain m s) (h : Have s.regs schoolClearFlags) :
@@ -702,5 +706,17 @@ theorem strategy (ok : check program) (valid : validProfile program m)
   refine ⟨n,t,run,Nat.le_trans le ?_,post⟩
   unfold rank
   cases won s <;> cases setup s <;> simp [Bool.toNat] <;> omega
+
+abbrev achievementFlag := 116
+
+/-- At a fresh-reachable title the final VM flag entails the Steam
+achievement observation. The converse is not required for planner completion. -/
+theorem achievement (ok : check program) (fresh : Reachable program {names := m} s)
+    (idle : s.cursor = none) (finalFlag : s.regs.read (g 45) = 1) :
+    s.regs.read (g achievementFlag) = 1 := by
+  have stable := Verify.TrueEnd.title_cells
+    (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp ok).1).2 m fresh idle
+  simp only [Verify.TrueEnd.Stable, Verify.TrueEnd.read, Verify.TrueEnd.g, g, achievementFlag] at stable finalFlag ⊢
+  omega
 
 end Clannad.TrueEndStrategy

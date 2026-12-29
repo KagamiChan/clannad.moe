@@ -188,20 +188,20 @@ test('generateGraph derives clearTargets automatically for multi-ending clear bi
 
 test('schoolClearLabel selects display titles for title flags, route labels for route flags, and falls back when unloaded', () => {
   assert.equal(data.clears[4], 'fujibayashi_0660')
-  assert.ok(data.preferences.schoolOrder.includes(4))
+  assert.ok(data.campaignPolicy.schoolOrder.includes(4))
 
   const titleFlags = new Set([1, 4, 15, 30, 31])
   const routeFlags = new Set([2, 3, 5, 6, 9, 12, 13])
   assert.deepEqual(
     [...titleFlags, ...routeFlags].sort((a, b) => a - b),
-    [...data.preferences.schoolOrder].sort((a, b) => a - b),
+    [...data.campaignPolicy.schoolOrder].sort((a, b) => a - b),
     'schoolOrder coverage',
   )
 
   const routeLabel = (section: string) => `route:${section}`
   const displayTitle = (id: string) => `title:${id}`
 
-  for (const flag of data.preferences.schoolOrder) {
+  for (const flag of data.campaignPolicy.schoolOrder) {
     const id = data.clears[flag]
     const expected = titleFlags.has(flag) ? `title:${id}` : `route:${planner.sectionOf(id)}`
     assert.equal(

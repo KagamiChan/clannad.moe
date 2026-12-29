@@ -4,5 +4,6 @@
     "misae_0050", "misae_0130", "kotomi_0270", "kotomi_0640", "nagisa_0310", "nagisa_0360", "nagisa_1140", "fujibayashi_0420"
   ],
   "explore": ["after_story_1860", "fuuko_0850", "tomoyo_0520", "sunohara_0570"],
-  "schoolOrder": [13, 31, 3, 5, 4, 6, 30, 12, 9, 2, 15, 1]
+  "schoolOrder": [13, 31, 3, 5, 4, 6, 30, 12, 9, 2, 15, 1],
+  "afterOrbOrder": [8, 11, 14, 33, 10, 7]
 }

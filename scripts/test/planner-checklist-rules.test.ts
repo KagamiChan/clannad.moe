@@ -38,9 +38,9 @@ test('award prerequisites prefer satisfied flags and merge upper-bounded counter
   for (const id of ['after_story_1830', 'after_story_1840']) {
     assert.deepEqual(planner.plan(id, twelve).missing, [{ kind: 'clear', flag: 32, matches: true }])
   }
-  assert.equal(planner.wishForFuko(twelve)?.id, 'nagisa_1330')
-  assert.equal(planner.wishForFuko([...twelve, 'clear:32']), undefined)
-  assert.equal(planner.wishForFuko([...twelve, 'clear:33', 'clear:10']), undefined)
+  assert.equal(planner.needsWish(twelve), true)
+  assert.equal(planner.needsWish([...twelve, 'clear:32']), false)
+  assert.equal(planner.needsWish([...twelve, 'clear:33', 'clear:10']), false)
   const lowArm = withTarget('after_story_0480').plan('after_story_0480', twelve, { start: 'after_story_0460' })
   assert.deepEqual(lowArm.missing, [{ kind: 'progress', matches: true, requirement: { kind: 'orbs', maximum: 10 } }])
   const repeat = [{ kind: 'clear', flag: 43, matches: true }]

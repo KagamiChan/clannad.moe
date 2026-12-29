@@ -252,6 +252,7 @@ const preferencesSchema = z.strictObject({
   preferred: z.array(id),
   explore: z.array(id),
   schoolOrder: z.array(flag),
+  afterOrbOrder: z.array(flag),
 })
 
 const slots = z.array(flag).min(1)
@@ -784,6 +785,9 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
   const school = new Set(saves.clears.flatMap((c) => ('unlock' in c && c.unlock ? [c.flag] : [])))
   for (const flag of preferences.schoolOrder) check(school.delete(flag), 'Invalid school flag ' + flag)
   check(!school.size, 'Missing school flags')
+  const afterOrbs = new Set(saves.clears.flatMap((c) => (c.kind === 'orb' && !c.unlock ? [c.flag] : [])))
+  for (const flag of preferences.afterOrbOrder) check(afterOrbs.delete(flag), 'Invalid After Story orb ' + flag)
+  check(!afterOrbs.size, 'Missing After Story orbs')
   const exits = new Map<string, string>()
   for (const { menu } of live) {
     const exit = uncardedExit(menu, sections.get(owners.get(menu.parentId)!)!.edges)

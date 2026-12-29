@@ -61,8 +61,8 @@ export function createPlannerDomain(plannerData: PlannerData) {
   const pathPlanner = createPathPlanner(plannerData)
   const plannerTargets = plannerData.targets
   const plannerClears = plannerData.clears
-  const schoolOrder = plannerData.preferences.schoolOrder
-  const { completionKeys, isCompleted, feasibleOrb, nextOrbs, recommendations, orbTargets } = createRecommendations(
+  const schoolOrder = plannerData.campaignPolicy.schoolOrder
+  const { completionKeys, isCompleted, nextOrbs, recommendations, orbTargets } = createRecommendations(
     plannerData,
     pathPlanner,
   )
@@ -122,15 +122,7 @@ export function createPlannerDomain(plannerData: PlannerData) {
             ? g.requirement.maximum
             : g.requirement.exact) > held,
     )
-    const nextOrb = needsOrbs
-      ? (orbTargets.find(
-          (item) =>
-            item.id !== id &&
-            item.flag !== undefined &&
-            !progress.includes(plannerClearKey(item.flag)) &&
-            feasibleOrb(item, progress, history.school),
-        ) ?? pathPlanner.wishForFuko(progress))
-      : undefined
+    const nextOrb = needsOrbs ? nextOrbs(progress, history.school, id)[0] : undefined
     return { conflict, questions, nextOrb }
   }
 

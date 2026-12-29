@@ -202,6 +202,7 @@ run_cmd do
     ``Clannad.TrueEndStrategy.visit_sound,
     ``Clannad.TrueEndStrategy.decrease,
     ``Clannad.TrueEndStrategy.strategy,
+    ``Clannad.TrueEndStrategy.achievement,
     ``Clannad.Verify.TrueEnd.Span.advance,
     ``Clannad.Verify.TrueEnd.Span.interrupt,
     ``Clannad.Verify.TrueEnd.reentry,
