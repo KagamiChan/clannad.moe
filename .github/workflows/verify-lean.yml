@@ -200,6 +200,8 @@ jobs:
         run: lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false -DwarningAsError=true -Dlinter.unusedVariables=true SteamAxioms.lean
       - name: Run engine tests
         if: ${{ needs.scope.outputs.run-clannad == 'true' }}
+        env:
+          LEAN_ABORT_ON_PANIC: '1'
         run: lake exe test-engine
       - name: Upload clannad-verify-tests binary
         if: ${{ needs.scope.outputs.run-clannad == 'true' }}
