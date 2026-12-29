@@ -121,7 +121,7 @@ test('drawer history follows a source option and discards stale forward entries'
 test('Escape restores focus after a historical menu jump', async ({ page, guide }) => {
   await guide.gotoChapter('zh', 'public/apr-25', 'apr25_0050')
   await expect(guide.drawer).toBeFocused()
-  await page.locator('.game-menu.historical summary').click()
+  await expect(guide.drawer.locator('.game-menu.historical')).toHaveAttribute('open', '')
   await page.locator('.game-menu.historical .menu-actions button').first().click()
   await expect(page).toHaveURL(/node=apr25_0060/)
   await expect(guide.drawer).toBeFocused()

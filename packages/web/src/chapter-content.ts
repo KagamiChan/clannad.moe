@@ -166,7 +166,7 @@ export function buildChapter(
   const locale = { locale: lang }
   const sep = localeSeparator(lang)
   const { sectionId } = section
-  const { nodes, kindById, qualify } = chapterTitles(
+  const { kindById, qualify } = chapterTitles(
     section,
     table,
     (date) => m.ui_branch_date({ date }, locale),
@@ -194,7 +194,7 @@ export function buildChapter(
       }
     })
   }
-  function makeMenu(menu: SteamMenu, label: string): ChapterGroup[] {
+  function makeMenu(menu: SteamMenu, label: string, badges?: NodeSemanticProjection['branchBadges']): ChapterGroup[] {
     const choices = [...menu.choices]
       .sort((a, b) => a.index - b.index)
       .map((choice) => {
@@ -203,6 +203,8 @@ export function buildChapter(
           target && choice.nodeId
             ? [nodeLink({ sectionId: target.sectionId, nodeId: choice.nodeId }, choice.text)]
             : plain(choice.text)
+        const badge = choice.nodeId && badges?.get(choice.nodeId)
+        if (badge) parts.push({ text: sep + m[badge]({}, locale) })
         if (choice.extra) parts.push({ text: sep + m.ui_choice_extra({}, locale) })
         if (target && target.sectionId !== sectionId) {
           parts.push({ text: sep + sectionTitle(lang, target.sectionId) })
@@ -345,26 +347,27 @@ export function buildChapter(
               const condition =
                 suffix && !historical && !menu.variants?.length && menu.variantNote ? sep + menu.variantNote : ''
               const title = label({}, locale) + suffix
-              const menuGroups = makeMenu(menu, title + condition)
+              const menuGroups = makeMenu(
+                menu,
+                title + condition,
+                projection.menuCoversContinuations ? projection.branchBadges : undefined,
+              )
               if (condition && menu.variantNoteSegments)
                 menuGroups[0].labelParts = [{ text: title + sep }, ...commentParts(menu.variantNoteSegments)]
               // A recalled menu can list the condition's own branches directly.
               if (node.kind === 'condition' && continuations.length) {
                 const list = menuGroups[0]
-                const targets = list.items.map((row) => row.parts[0].target?.nodeId)
-                if (
-                  continuations.every((target) => targets.includes(target.nodeId)) &&
-                  targets.length === continuations.length
-                )
-                  list.itemsLabel = m.ui_chapter_branches({}, locale)
+                if (projection.menuCoversContinuations) list.itemsLabel = m.ui_chapter_branches({}, locale)
                 else {
                   // Mixed menus also have paths such as skipping the earlier choice.
-                  targets.forEach((id, index) => {
+                  list.items.forEach((row, index) => {
+                    const id = row.parts[0].target?.nodeId
                     if (id) branchLabels.set(id, list.label + sep + (index + 1))
                   })
                 }
               }
               groups.push(...menuGroups)
+              if (node.kind === 'condition') return
               for (const choice of [...menu.choices, ...(menu.variants ?? []).flatMap((v) => v.choices)]) {
                 if (choice.nodeId) covered.add(choice.nodeId)
               }
@@ -476,19 +479,9 @@ export function buildChapter(
           break
         }
         case 'branches': {
-          const destinations = continuations.filter(
-            (target) => !covered.has(target.nodeId) || branchLabels.has(target.nodeId),
-          )
-          // Follow the recalled menu's order even when chart edges were drawn in reverse.
-          if (node.kind === 'condition' && menus.length === 1) {
-            const order = new Map(menus[0].choices.map((choice) => [choice.nodeId, choice.index]))
-            const position = (target: { nodeId: string }) => {
-              const ref = nodes.get(target.nodeId)?.choiceRef
-              return ref && order.get(ref.nodeId)
-            }
-            if (destinations.every((target) => position(target) !== undefined))
-              destinations.sort((a, b) => position(a)! - position(b)!)
-          }
+          const destinations = projection.menuCoversContinuations
+            ? []
+            : continuations.filter((target) => !covered.has(target.nodeId))
           const branches: ChapterItem[] = destinations.map((target) => {
             const prefix = returnLabels?.[1] ?? branchLabels.get(target.nodeId)
             return { parts: prefix ? [{ text: prefix + sep }, nodeLink(target)] : [nodeLink(target)] }
@@ -543,12 +536,8 @@ export function buildChapter(
         }
         case 'commentNote': {
           const { noteHeading, commentSummary } = facts
-          if (!noteHeading && !commentSummary) break
+          if (!commentSummary) break
           const label = noteHeading ? m.ui_note_label({}, locale) + sep + noteHeading : ''
-          if (!commentSummary) {
-            groups.push({ kind: 'commentNote', label, items: [] })
-            break
-          }
           const formatted = formatNote(commentSummary)
           const hasLead = !formatted.parts || formatted.parts.length > 0
           groups.push({
@@ -598,7 +587,9 @@ export function buildChapter(
       }
     }
 
-    return groups.filter((group) => group.items.length > 0 || group.kind === 'commentNote')
+    return groups.filter(
+      (group) => group.items.length > 0 || (group.kind === 'commentNote' && (group.note || group.noteParts?.length)),
+    )
   }
 
   return {

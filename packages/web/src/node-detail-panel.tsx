@@ -263,6 +263,7 @@ function destination(props: Props, id: string, exit: boolean) {
   if (!dest) return m.ui_choice_target({}, locale)
   const sep = localeSeparator(lang)
   const title = dest.text
+  if (props.projection.menuCoversContinuations && !exit) return title
   if (exit) return m.ui_continue_to({}, locale) + sep + title
   return dest.sectionId === sectionId
     ? m.ui_choice_target({}, locale)
@@ -454,6 +455,7 @@ function MenuList({ referenced, ...props }: Props & { referenced?: boolean }) {
   return (
     <GameMenu
       menus={menus}
+      branchBadges={!referenced && props.projection.menuCoversContinuations ? props.projection.branchBadges : undefined}
       step={referenced ? undefined : props.step}
       lang={lang}
       mode={referenced ? 'referenced' : 'current'}
@@ -662,8 +664,6 @@ function ChoiceOptionDetail(props: Props) {
           {sourceLink(props, m[parentLink.labelKey]({}, locale), parentLink.target)}
         </SourceContextCard>
       )}
-      <AsideNotes asideNotes={props.facts.asideNotes} lang={lang} />
-      <DetailNotes {...props} includeEventGroups={false} />
       {projection.directOutcome && (
         <Card data-detail-card data-option-direct-outcome className={card}>
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_option_direct_outcome({}, locale)}</h3>
@@ -672,6 +672,8 @@ function ChoiceOptionDetail(props: Props) {
           </div>
         </Card>
       )}
+      <AsideNotes asideNotes={props.facts.asideNotes} lang={lang} />
+      <DetailNotes {...props} includeEventGroups={false} />
       {(optionPaths.length > 0 || eventGroups.length > 0) && (
         <Card data-detail-card data-option-downstream className={card}>
           {optionPaths.length > 0 && (
@@ -818,10 +820,10 @@ function ConditionDetail(props: Props) {
             </div>
           </>
         )}
-        <MenuList {...props} />
       </Card>
       <CautionCard caution={caution} lang={lang} />
-      {continuations.length > 0 && (
+      <MenuList {...props} />
+      {!projection.menuCoversContinuations && continuations.length > 0 && (
         <Card data-detail-card data-condition-outcomes className={card}>
           <h3 className="font-semibold text-[var(--accent-sky-deep)]">{m.ui_chapter_branches({}, locale)}</h3>
           <div className="grid gap-2">
@@ -838,6 +840,7 @@ function ConditionDetail(props: Props) {
                   <span className="min-w-0 text-sm leading-relaxed">
                     <ReferenceToken reference={target}>{label}</ReferenceToken>
                   </span>
+                  {target.skipBadge && <SkipBadge lang={lang} badge={target.skipBadge} />}
                   <ArrowUpRight size={15} className="shrink-0 text-[var(--accent-sky-deep)]" aria-hidden />
                 </Button>
               )

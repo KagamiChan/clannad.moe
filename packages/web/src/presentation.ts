@@ -248,9 +248,15 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   const returns = jumps.filter((jump) => jump.kind === 'menuReturn').map((jump) => jump.target)
   const parent = reducedParent(section, node)
   const reduced = parent && { id: node.id + ':reduced', parent }
-  const continuations = section.edges
+  const targets = section.edges
     .filter((edge) => edge.from === node.id && isDrawnEdge(edge))
-    .map((edge) => ({ sectionId: section.sectionId, nodeId: edge.to }))
+    .map((edge) => section.nodes.find((target) => target.id === edge.to)!)
+  if (model.semanticKind === 'condition' && menus.length === 1) {
+    const order = new Map(menus[0].choices.map((choice) => [choice.nodeId, choice.index]))
+    if (targets.every((target) => target.choiceRef && order.has(target.choiceRef.nodeId)))
+      targets.sort((a, b) => order.get(a.choiceRef!.nodeId)! - order.get(b.choiceRef!.nodeId)!)
+  }
+  const continuations = targets.map(({ id, skipBadge }) => ({ sectionId: section.sectionId, nodeId: id, skipBadge }))
   const paths = [...(attribution.pathGroupsByParent.get(node.id) ?? [])]
   if (paths.length > 1 && paths.every((group) => group.choices.length === 1)) {
     const order = menus.flatMap((menu) => menu.choices.map((choice) => choice.nodeId))
@@ -421,6 +427,8 @@ export type NodeSemanticProjection = {
   savePoint?: ActiveSavePoint
   replay: ReplayProjection
   directOutcome?: DirectOutcomeProjection
+  menuCoversContinuations: boolean
+  branchBadges: ReadonlyMap<string, GraphNode['skipBadge']>
   blocks: SemanticBlockKind[]
 }
 
@@ -522,6 +530,18 @@ export function projectNodeSemantics(
         }
       : undefined
 
+  const { menus, continuations } = facts
+  const branchBadges = new Map(continuations.map(({ nodeId, skipBadge }) => [nodeId, skipBadge]))
+  const menuCoversContinuations =
+    model.semanticKind === 'condition' &&
+    menus.length === 1 &&
+    !menus[0].variants?.length &&
+    continuations.length > 0 &&
+    branchBadges.size === continuations.length &&
+    menus[0].choices.length === continuations.length &&
+    new Set(menus[0].choices.map((choice) => choice.nodeId)).size === continuations.length &&
+    menus[0].choices.every(({ nodeId }) => nodeId && branchBadges.has(nodeId))
+
   const tail: SemanticBlockKind[] = ['jumps', 'routes', 'commentNote', 'paths', 'events', 'referenced']
   const blocks: SemanticBlockKind[] =
     model.semanticKind === 'condition'
@@ -559,6 +579,8 @@ export function projectNodeSemantics(
     savePoint,
     replay,
     directOutcome,
+    menuCoversContinuations,
+    branchBadges,
     blocks,
   }
 }

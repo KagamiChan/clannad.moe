@@ -1053,6 +1053,7 @@ export function visibleScriptNote(
     scriptNoteNodeIds.every((id) => coveredSelectNodeIds.has(id))
   const hasRules = Boolean(node.derivedRules?.length)
   const hidden = Boolean(
+    (kind === 'condition-branch' && !detail.availabilityRole) ||
     node.formulaRef ||
     (!node.conditionFormula && hasRules) ||
     (detail.availabilityRole === 'condition-summary' && hasRules) ||
