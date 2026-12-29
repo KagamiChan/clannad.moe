@@ -1,3 +1,4 @@
+import Clannad.SkillPanels
 import Clannad.SaveFork
 import Clannad.Generated.Program
 
@@ -64,5 +65,21 @@ def savePointTests : IO Unit := do
     else sc}
   unless Twins.check p && !Twins.certify broken .ryou do
     throw (IO.userError "a hidden branch invalidated the checkpoint quotient")
+
+  let changePanel := fun (pc : Nat) (op : Op) =>
+    {p with sceneTable := p.sceneList.map fun sc =>
+      if sc.id == 1003 then
+        let code := sc.code
+        {sc with stream := .flat (code.set! pc {code[pc]! with op})}
+      else sc}
+  -- Return option 1 to the menu instead of joining the caller.
+  unless SkillPanels.April23.verifyExits p &&
+      !SkillPanels.April23.verifyExits (changePanel 164 (.go 31)) do
+    throw (IO.userError "April 23 exit certificate missed a forced retry")
+  -- The MAX retry still loops, but no longer preserves the skill level.
+  let preserves := fun prog => MenuPath.check prog SkillPanels.April23.header (some 0)
+    SkillPanels.April23.maxRegs SkillPanels.April23.retry
+  unless preserves p && !preserves (changePanel 34 (.set ⟨.f,100⟩ (.lit 1))) do
+    throw (IO.userError "April 23 retry certificate missed a lost MAX level")
 
 end Clannad.Verify
