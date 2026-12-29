@@ -124,17 +124,7 @@ test('unified semantic projection preserves corpus parity across reading and Mar
         const cn = entry.groups[cnIdx]
         const hasSummary = Boolean(cn.note || cn.noteParts?.length || cn.items.length > 0)
         const afterGroups = entry.groups.slice(cnIdx + 1)
-        if (cn.label && !hasSummary) {
-          assert.ok(
-            afterGroups.some(
-              (g) =>
-                g.label === ui.ui_choice_path ||
-                g.label === ui.ui_affected_events ||
-                ['require', 'exclude', 'case', 'checklist', 'outcome', 'select', 'caution'].includes(g.kind ?? ''),
-            ),
-            entry.id + ' must not emit orphan commentNote heading',
-          )
-        }
+        assert.ok(hasSummary, entry.id + ' empty commentNote')
         assert.ok(
           !afterGroups.some(
             (g) =>
@@ -152,5 +142,36 @@ test('unified semantic projection preserves corpus parity across reading and Mar
         assert.ok(!nodeHtml.includes('<h3 ') && !nodeMd.includes('\n### '), entry.id + ' stray heading')
       }
     }
+  }
+})
+
+test('retry outcomes precede notes and standalone event paths need no empty heading', async () => {
+  const fixture = await getSharedPresentationFixture()
+  for (const key of ['en', 'ja', 'zh'] as const) {
+    const { nodeIndex, ui } = await fixture.getLocaleData(key)
+    for (const id of [
+      'apr23_1040',
+      'apr24_0700',
+      'apr24_0710',
+      'apr25_0220',
+      'apr25_0230',
+      'apr25_0240',
+      'kappei_0130',
+      'kappei_0140',
+      'kappei_0150',
+    ]) {
+      const drawer = await fixture.getDrawerHtml(key, nodeIndex.get(id)!.sectionId, id)
+      const outcome = drawer.indexOf('data-option-direct-outcome')
+      const notes = drawer.search(/detail-aside|data-note-tier/)
+      assert.ok(outcome >= 0 && outcome < notes, id)
+    }
+    const id = 'nagisa_0300'
+    const { groups } = (await fixture.getChapter(key, 'nagisa')).byId.get(id)!
+    assert.ok(!groups.some((g) => g.kind === 'commentNote'))
+    const paths = groups.filter((g) => g.label === ui.ui_choice_path)
+    assert.equal(paths.length, 2)
+    for (const path of paths)
+      assert.ok(path.items[0].groups?.some((g) => g.label === ui.ui_affected_events && g.items.length))
+    assert.ok(!sliceMd(await fixture.getMarkdownHttp(key, 'nagisa'), id).includes('\n### '))
   }
 })

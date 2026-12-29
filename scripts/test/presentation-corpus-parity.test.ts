@@ -77,13 +77,6 @@ test('drawer headers stay distinct and chapter exports preserve branches, skip p
         assert.ok(!infoInner.includes('data-caution'), id + ' must not nest caution card inside info card')
       }
 
-      if (facts.model.semanticKind === 'condition' && facts.caution && facts.continuations.length > 0) {
-        assert.deepEqual(
-          drawer.match(/data-condition-basis|data-caution|data-condition-outcomes/g),
-          ['data-condition-basis', 'data-caution', 'data-condition-outcomes'],
-          id,
-        )
-      }
       if (facts.borrowed?.hasCaution) {
         const disclosureIdx = drawer.indexOf('data-parent-menu-notes=')
         assert.ok(disclosureIdx > -1, id)
@@ -114,5 +107,98 @@ test('drawer headers stay distinct and chapter exports preserve branches, skip p
         )
       }
     }
+  }
+})
+
+test('conditions preserve branch identity, order and skip badges in each locale', async () => {
+  const fixture = await getSharedPresentationFixture()
+  for (const key of ['en', 'ja', 'zh'] as const) {
+    const { ui, sep } = await fixture.getLocaleData(key)
+    let merged = 0,
+      skipped = 0,
+      inverted = 0,
+      mergedSkipped = 0
+    const absentOnly: string[] = []
+    for (const { sectionId } of sections) {
+      const { section, cards, byId } = await fixture.getChapter(key, sectionId)
+      for (const { id, kind } of section.nodes) {
+        if (kind !== 'condition') continue
+        const { menus, continuations } = await fixture.getNodeFacts(key, sectionId, id)
+        const targets = section.edges
+          .filter((edge) => edge.from === id && isDrawnEdge(edge))
+          .map((edge) => cards.get(edge.to)!)
+        if (!targets.length) {
+          assert.ok(!(await fixture.getDrawerHtml(key, sectionId, id)).includes('data-condition-outcomes'), id)
+          continue
+        }
+        const choices = menus.length === 1 ? [...menus[0].choices].sort((a, b) => a.index - b.index) : []
+        const recalled = choices.flatMap((choice) =>
+          targets.filter((target) => target.choiceRef?.nodeId === choice.nodeId),
+        )
+        const ordered = recalled.length === targets.length ? recalled : targets
+        if (ordered.some((target, i) => target !== targets[i])) inverted++
+        assert.deepEqual(
+          continuations.map((t) => [t.nodeId, t.skipBadge]),
+          ordered.map((t) => [t.id, t.skipBadge]),
+          id,
+        )
+        const direct =
+          !menus[0]?.variants?.length &&
+          choices.length === targets.length &&
+          targets.every((t) => choices.filter((c) => c.nodeId === t.id).length === 1)
+        const expected = direct ? choices.map((c) => c.nodeId!) : ordered.map((t) => t.id)
+        const drawer = await fixture.getDrawerHtml(key, sectionId, id)
+        assert.equal(drawer.includes('data-condition-outcomes'), !direct, id)
+        const rows = direct
+          ? drawer.match(/<li [^>]*class="menu-choice [\s\S]*?<\/li>/g)
+          : drawer.split('data-condition-outcomes')[1].match(/<button [\s\S]*?<\/button>/g)
+        assert.deepEqual(
+          rows?.map((row) => row.match(/data-target="([^"]+)"/)?.[1]),
+          expected,
+          id,
+        )
+        const group = byId.get(id)!.groups.find((g) => (direct ? g.itemsLabel : g.label) === ui.ui_chapter_branches)!
+        assert.deepEqual(
+          group.items.map((item) => item.parts.find((p) => p.target)?.target?.nodeId),
+          expected,
+          id,
+        )
+        if (direct) {
+          merged++
+          assert.match(drawer.match(/<details [^>]*class="game-menu historical[^>]*>/)![0], /\bopen\b/, id)
+        }
+        if (targets.some((t) => t.skipBadge)) {
+          skipped++
+          if (direct) mergedSkipped++
+        }
+        if (targets.some((t) => t.skipBadge === 'ui_untrigger')) absentOnly.push(id)
+        expected.forEach((target, i) => {
+          for (const badge of ['ui_includes_skipped', 'ui_untrigger'] as const) {
+            const present = cards.get(target)!.skipBadge === badge
+            assert.equal(rows![i].includes('title="' + esc(ui[badge]) + '"'), present, id + ' ' + target)
+            if (direct)
+              assert.equal(
+                group.items[i].parts.some((p) => p.text === sep + ui[badge]),
+                present,
+                id,
+              )
+          }
+        })
+        if (drawer.includes('data-caution')) {
+          const branch = drawer.indexOf(direct ? 'game-menu historical' : 'data-condition-outcomes')
+          assert.ok(
+            drawer.indexOf('data-condition-basis') < drawer.indexOf('data-caution') &&
+              drawer.indexOf('data-caution') < branch,
+            id,
+          )
+        }
+      }
+    }
+    assert.deepEqual(
+      { merged, skipped, inverted, mergedSkipped },
+      { merged: 92, skipped: 119, inverted: 36, mergedSkipped: 59 },
+      key,
+    )
+    assert.deepEqual(absentOnly.sort(), ['after_story_1140', 'gunfight_0360', 'gunfight_0430', 'sunohara_0180'])
   }
 })

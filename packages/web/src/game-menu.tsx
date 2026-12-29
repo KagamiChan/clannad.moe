@@ -2,6 +2,8 @@ import { DisclosureCard } from '@/components/ui/disclosure'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { ChoiceStep } from '@clannad/core/path-planner'
 import { CommentSegments, ReferenceToken } from './comment-body'
+import { SkipBadge } from './flowchart-node-card'
+import type { NodeSemanticProjection } from './presentation'
 import { showChoiceDestination } from './node-schema'
 import { cn } from '@/lib/utils'
 import type { SteamMenu, SteamOutcome } from './data'
@@ -42,6 +44,7 @@ export function choiceHint(step: ChoiceStep | undefined, id: string | null | und
 
 export function GameMenu({
   menus,
+  branchBadges,
   step,
   lang,
   sectionId,
@@ -51,6 +54,7 @@ export function GameMenu({
   mode = 'current',
 }: {
   menus: SteamMenu[]
+  branchBadges?: NodeSemanticProjection['branchBadges']
   step?: ChoiceStep
   lang: Lang
   sectionId: string
@@ -131,7 +135,13 @@ export function GameMenu({
                 (kind === 'retry' ? m.ui_choice_retry : m.ui_choice_conditional)({}, locale),
                 'retry bg-[#eaf4fc] text-[#1f5c96]',
               ])
-            const accessible = [choice.text, ...tags.map(([label]) => label), choice.outcome?.text]
+            const badge = choice.nodeId && branchBadges?.get(choice.nodeId)
+            const accessible = [
+              choice.text,
+              badge && m[badge]({}, locale),
+              ...tags.map(([label]) => label),
+              choice.outcome?.text,
+            ]
               .filter(Boolean)
               .join(sep)
             const target =
@@ -154,6 +164,11 @@ export function GameMenu({
                     {choice.index + 1}.
                   </b>{' '}
                   <span>{choice.text}</span>
+                  {badge && (
+                    <span className="ml-1.5">
+                      <SkipBadge lang={lang} badge={badge} />
+                    </span>
+                  )}
                   {tags.map(([label, tone]) => (
                     <span key={label} className={cn(tagBase, tone)}>
                       {label}
@@ -165,7 +180,12 @@ export function GameMenu({
                 )}
                 {target && (
                   <span className="menu-actions mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <button type="button" className="text-left text-xs" onClick={() => onNavigate(target)}>
+                    <button
+                      type="button"
+                      data-target={branchBadges ? target : undefined}
+                      className="text-left text-xs"
+                      onClick={() => onNavigate(target)}
+                    >
                       <ReferenceToken reference={{ nodeId: target }}>
                         {destination(target, kind === 'exit')}
                       </ReferenceToken>
@@ -277,7 +297,10 @@ export function GameMenu({
         </section>
       )}
       {historical.length > 0 && (
-        <details className="game-menu historical rounded-xl border border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-3 py-2.5">
+        <details
+          open={!!branchBadges}
+          className="game-menu historical rounded-xl border border-[var(--border-soft)] bg-[var(--bg-sidebar)] px-3 py-2.5"
+        >
           <summary className="cursor-pointer text-[0.84rem] font-semibold text-[var(--accent-sky-deep)]">
             {m.ui_historical_menu_title({}, { locale: lang })}
           </summary>

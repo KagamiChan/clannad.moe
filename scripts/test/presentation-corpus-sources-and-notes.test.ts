@@ -123,8 +123,8 @@ test('sources, retries, reduced menus, borrowed notes, rules, and ending notes m
           assert.ok(directIdx >= 0, id)
           const sourceIdx = drawer.indexOf('data-source-context=')
           if (sourceIdx >= 0) assert.ok(directIdx > sourceIdx, `${id}: direct outcome after parent link`)
-          const asideIdx = drawer.lastIndexOf('detail-aside')
-          if (asideIdx >= 0) assert.ok(directIdx > asideIdx, `${id}: direct outcome after aside notes`)
+          const asideIdx = drawer.indexOf('detail-aside')
+          if (asideIdx >= 0) assert.ok(directIdx < asideIdx, `${id}: direct outcome before aside notes`)
           for (const marker of ['data-option-downstream=', 'data-sibling-options=', 'data-parent-menu-notes=']) {
             const markerIdx = drawer.indexOf(marker)
             if (markerIdx >= 0) assert.ok(directIdx < markerIdx, `${id}: direct outcome before ${marker}`)

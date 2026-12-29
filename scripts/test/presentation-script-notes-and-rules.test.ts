@@ -109,17 +109,32 @@ test('script note ownership and role-based suppression cover affected nodes and 
     )
   }
 
-  // Preserved non-duplicate derived availability notes
   assert.equal(steamMenus.nodes['apr23_0240'].availabilityRole, 'downstream-chain', lang)
-  for (const [sectionId, nodeId] of [
-    ['public/apr-23', 'apr23_0240'],
-    ['public/apr-24', 'apr24_0250'],
-    ['public/apr-24', 'apr24_0260'],
-    ['fuuko', 'fuuko_1690'],
-    ['fuuko', 'fuuko_1710'],
-  ] as const) {
-    const { facts } = await factsFor(sectionId, nodeId)
-    assert.ok(facts.scriptNote, `${nodeId} must preserve its derived scriptNote (${lang})`)
+  for (const key of ['en', 'ja', 'zh'] as const) {
+    const { steamMenus: table, nodeIndex: index } = await fixture.getLocaleData(key)
+    for (const id of [
+      'apr24_0250',
+      'apr24_0260',
+      'apr23_0570',
+      'sunohara_0180',
+      'apr23_0240',
+      'fuuko_1690',
+      'fuuko_1710',
+    ]) {
+      const sectionId = index.get(id)!.sectionId
+      const facts = await fixture.getNodeFacts(key, sectionId, id)
+      const visible = !['apr24_0250', 'apr24_0260'].includes(id)
+      const detail = table.nodes[id]
+      assert.ok(detail.scriptNote, id)
+      assert.equal(facts.scriptNote, visible ? detail.scriptNote : undefined, id)
+      assert.deepEqual(facts.scriptNoteSegments, visible ? detail.scriptNoteSegments : undefined, id)
+      const entry = (await fixture.getChapter(key, sectionId)).byId.get(id)!
+      assert.equal(
+        entry.groups.some((group) => group.kind === 'scriptNote'),
+        visible,
+        id,
+      )
+    }
   }
 
   for (const optionId of ['fuuko_0090', 'fuuko_0100', 'fuuko_0120'] as const) {
