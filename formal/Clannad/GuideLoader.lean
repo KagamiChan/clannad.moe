@@ -99,7 +99,11 @@ private def decodeMenus (doc : Json) : Except String Menus := do
       let target : Option String ← match value.getObjVal? "availabilityTarget" with
         | .ok t => some <$> fromJson? t
         | .error _ => pure none
-      result := {result with nodeAvailability := result.nodeAvailability.insert node { availability, guards, target }}
+      let restoreCandidate ← (value.getObjVal? "restoreCandidate").toOption.mapM fromJson?
+      unless restoreCandidate.isSome == ((value.getObjValAs? String "availabilityRole").toOption == some "side-effect") do
+        throw s!"{node}: invalid candidate restoration"
+      result := {result with nodeAvailability := result.nodeAvailability.insert node {
+        availability, guards, target, restoreCandidate }}
   return result
 
 private def loadFiles {α : Type} (dir : System.FilePath) (decode : Json → Except String α) : IO (Array α) := do

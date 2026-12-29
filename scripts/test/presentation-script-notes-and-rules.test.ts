@@ -17,11 +17,37 @@ test('a standalone single-choice path renders only the linked choice text', asyn
   assert.equal(link.replace(/<[^>]+>/g, ''), comment.optionGroups[0].choices[0].text)
 })
 
+test.each(['zh', 'en', 'ja'] as const)('verified menu branches in %s', async (lang) => {
+  const fixture = await getSharedPresentationFixture()
+  const { steamMenus } = await fixture.getLocaleData(lang)
+  const { values: core } = readLocale(lang, 'core.json')
+  const { values } = readLocale(lang, 'menus.json')
+  const note = (id: string) => steamMenus.menus.find((m) => m.scriptMenuId === id)!.note!
+  assert.ok(note('1427:365').endsWith(values['menu.1427:365.alt.prompt']))
+  const alternate = values['menu.1427:484.alt.prompt']
+  if (lang === 'en') assert.equal(note('1427:484'), core['formula.samePrompt'])
+  else assert.ok(note('1427:484').endsWith(alternate))
+  const [invite, skip] = note('6428:769').split('\n')
+  assert.equal(note('6428:774'), note('6428:769'))
+  assert.ok(invite.endsWith(core['formula.inviteMisae']))
+  assert.ok(skip.endsWith(core['formula.skipMisae']))
+  for (const id of ['apr23_0570', 'sunohara_0180'])
+    assert.ok(
+      steamMenus.nodes[id].scriptNoteSegments?.some(
+        (seg) =>
+          seg.kind === 'ref' &&
+          seg.ref.kind === 'node' &&
+          seg.ref.nodeId === 'sunohara_0240' &&
+          seg.text === core['formula.restoreCandidate'],
+      ),
+    )
+})
+
 test('script note ownership and role-based suppression cover affected nodes and counterexamples in chapter output', async () => {
   const fixture = await getSharedPresentationFixture()
   const lang = 'en'
   const { nodeIndex, steamMenus } = await fixture.getLocaleData(lang)
-  const { values: menuValues } = readLocale(lang, 'menus.json')
+  const { values: core } = readLocale(lang, 'core.json')
 
   const factsFor = async (sectionId: string, nodeId: string) => {
     const chapter = await fixture.getChapter(lang, sectionId)
@@ -49,24 +75,18 @@ test('script note ownership and role-based suppression cover affected nodes and 
     { menus: [], nodes: { apr23_0500: steamMenus.nodes['apr23_0500'] } },
     nodeIndex,
   )
-  const apr23_0500ScriptNoteRefs = (steamMenus.nodes['apr23_0500'].scriptNoteSegments ?? []).flatMap((seg) =>
-    seg.kind === 'ref' && seg.ref.kind === 'node' ? [seg.ref.nodeId] : [],
+  // A suppressed note must add no references beyond those of the card itself.
+  assert.deepEqual(
+    apr23_0500Slice,
+    fixture.mods.sliceNodeIndex(apr23_0500.chapter.section, apr23_0500.node, { menus: [], nodes: {} }, nodeIndex),
   )
-  assert.ok(apr23_0500ScriptNoteRefs.length > 0, `apr23_0500 raw scriptNoteSegments should have refs (${lang})`)
-  for (const refId of apr23_0500ScriptNoteRefs) {
-    assert.equal(
-      apr23_0500Slice[refId],
-      undefined,
-      `sliceNodeIndex must skip suppressed scriptNoteSegments ref ${refId} on apr23_0500 (${lang})`,
-    )
-  }
 
   const apr20_0120 = await factsFor('public/apr-20', 'apr20_0120')
   assert.ok(apr20_0120.facts.hint, `apr20_0120 should keep comment.select hint (${lang})`)
   assert.equal(apr20_0120.facts.scriptNote, undefined, `apr20_0120 should suppress duplicate derived chain (${lang})`)
 
   // Preserved counterexample side-effect condition notes across detail, reading, and Markdown
-  const restorationOutcome = menuValues['node.apr23_0570.availabilityOutcome']
+  const restorationOutcome = core['formula.restoreCandidate']
   for (const [sectionId, nodeId] of [
     ['public/apr-23', 'apr23_0570'],
     ['sunohara', 'sunohara_0180'],

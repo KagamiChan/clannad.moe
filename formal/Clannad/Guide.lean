@@ -446,6 +446,7 @@ structure AlternatePrompt where
   availability : ConditionFormula
   promptSource : PromptSource
   returnGuard : Option ScriptGuard := none
+  returnNextMenuId : Option String := none
   deriving FromJson, Repr, Inhabited
 
 structure AvailabilityGuard where
@@ -486,6 +487,7 @@ structure HiddenMenu where
   deriving FromJson, Repr, Inhabited
 
 structure NodeAvailability where
+  restoreCandidate : Option String := none
   availability : ConditionFormula
   guards : Array AvailabilityGuard
   target : Option String := none

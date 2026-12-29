@@ -531,12 +531,8 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     check(sources.has(serial), `unbound alternate prompts for ${serial}`)
     for (const alt of alts) {
       for (const ref of formulaRefs(alt.availability)) resolve(ref, 'alternate prompt availability')
-      check(
-        Boolean(alt.promptId) !== Boolean(alt.outcomeId),
-        `alternate prompt requires one promptId or outcomeId at ${serial}`,
-      )
-      if (alt.promptId) prompts.add(alt.promptId)
-      if (alt.outcomeId) prompts.add(alt.outcomeId)
+      if ('promptId' in alt) prompts.add(alt.promptId)
+      else check(menuTable.menus[alt.returnNextMenuId], `unknown return destination at ${serial}`)
     }
   }
   for (const binding of menuTable.bindings) {
@@ -589,10 +585,15 @@ export function loadGuide(source: URL | typeof readGuideJson = root) {
     if (metadata.availabilityRole) {
       check(Boolean(metadata.availability), `availabilityRole without availability at ${nodeId}`)
     }
-    if (metadata.availabilityOutcomeId) {
-      check(Boolean(metadata.availability), `availabilityOutcomeId without availability at ${nodeId}`)
-      prompts.add(metadata.availabilityOutcomeId)
-    }
+    check(
+      (metadata.availabilityRole === 'side-effect') === Boolean(metadata.restoreCandidate),
+      `invalid restoration at ${nodeId}`,
+    )
+    if (metadata.restoreCandidate)
+      check(
+        owners.has(metadata.restoreCandidate) && !metadata.availabilityTarget,
+        `invalid recovery target at ${nodeId}`,
+      )
   }
   // Match the named positive conjuncts and the explicit exclusion on
   // every variant. MenuAvailability certifies the predicates in the VM.

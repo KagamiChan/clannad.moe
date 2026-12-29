@@ -6487,12 +6487,12 @@
           "line": 4340,
           "serial": "18081740"
         },
-        "outcomeId": "menu.6428:769.alt.misae.outcome",
         "returnGuard": {
           "scene": "seen6428.ss",
           "line": 3781,
           "taken": true
-        }
+        },
+        "returnNextMenuId": "6428:3798"
       },
       {
         "availability": {
@@ -6510,12 +6510,12 @@
           "line": 4345,
           "serial": "18081760"
         },
-        "outcomeId": "menu.6428:769.alt.skipMisae.outcome",
         "returnGuard": {
           "scene": "seen6428.ss",
           "line": 3781,
           "taken": false
-        }
+        },
+        "returnNextMenuId": "6428:769"
       }
     ],
     "18081940": [
@@ -6615,7 +6615,24 @@
           "line": 361,
           "serial": "04037560"
         },
-        "outcomeId": "menu.1427:365.alt.outcome"
+        "promptId": "menu.1427:365.alt.prompt"
+      }
+    ],
+    "04038050": [
+      {
+        "availability": {
+          "kind": "picked",
+          "ref": {
+            "sectionId": "fuuko",
+            "nodeId": "fuuko_0240"
+          }
+        },
+        "promptSource": {
+          "scene": "seen1427.ss",
+          "line": 410,
+          "serial": "04037780"
+        },
+        "promptId": "menu.1427:484.alt.prompt"
       }
     ]
   },
@@ -9409,19 +9426,6 @@
       "choiceNodes": [
         "fuuko_0270",
         "fuuko_0280"
-      ],
-      "noteId": "menu.1427:484.note",
-      "noteRefs": [
-        {
-          "kind": "node",
-          "sectionId": "fuuko",
-          "nodeId": "fuuko_0250"
-        },
-        {
-          "kind": "node",
-          "sectionId": "fuuko",
-          "nodeId": "fuuko_0240"
-        }
       ]
     },
     {
@@ -10999,8 +11003,7 @@
           "conjunct": 1
         }
       ],
-      "availabilityTarget": "apr23_0510",
-      "availabilityOutcomeId": "node.apr23_0500.availabilityOutcome"
+      "availabilityTarget": "apr23_0510"
     },
     "apr23_0570": {
       "availability": {
@@ -11041,7 +11044,7 @@
           "disjunct": 0
         }
       ],
-      "availabilityOutcomeId": "node.apr23_0570.availabilityOutcome"
+      "restoreCandidate": "sunohara_0240"
     },
     "apr24_0250": {
       "availability": {
@@ -11117,7 +11120,7 @@
           "disjunct": 0
         }
       ],
-      "availabilityOutcomeId": "node.apr23_0570.availabilityOutcome"
+      "restoreCandidate": "sunohara_0240"
     },
     "fuuko_0090": {
       "menuRefs": [

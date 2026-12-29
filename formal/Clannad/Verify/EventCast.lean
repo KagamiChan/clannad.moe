@@ -28,9 +28,27 @@ private def nomination (ev : Evidence) (n : Guide.Node) (q : Plan) : Check Unit 
   unless checkChoice ev.p (← site ev n) q do
     invalid s!"uncertified cast dispatch from {n.id}"
 
+/-- The storage guard reads the same encounter flag as the recovery gate.
+Both condition cards must refer to the menu offered on recovery. -/
+def checkRestoration (ev : Evidence) (table : Guide.Menus) (lunch offered : Guide.Node)
+    (sectionId : Option String := none) : Check Unit := do
+  let sources := [← role ev "condition" 423 711, lunch]
+  for source in sources do
+    if sectionId.isSome && ev.c.sectionsByNode[source.id]? != sectionId then continue
+    let some spec := table.nodeAvailability[source.id]? | invalid "missing recovery condition"
+    unless spec.restoreCandidate == some offered.id do invalid "wrong recovery target"
+    let #[guard] := spec.guards | invalid "expected one encounter guard"
+    unless guard.scope.isNone && guard.source == {
+      scene := "seen5424.ss", line := 587, taken := true, disjunct := some 0
+    } && (sourceGuard ev.p guard.source).toOption == some (flagTest 507,true) do
+      invalid "wrong recovery flag"
+  for (id,spec) in table.nodeAvailability do
+    if spec.restoreCandidate.isSome && !sources.any (·.id == id) then invalid "unexpected recovery source"
+
 /-- An earlier exit makes Nagisa ineligible unless the spell actually
 selected her. Tomoyo takes priority even when the April 22 menu was skipped. -/
-private def spell (ev : Evidence) (links : Guide.OptionLinks) : Check String := do
+private def spell (ev : Evidence) (table : Guide.Menus) (links : Guide.OptionLinks)
+    (sectionId : Option String) : Check String := do
   let c := ev.c
   let start ← resolve c links.Spell
   atSite ev start 5423 494
@@ -57,6 +75,7 @@ private def spell (ev : Evidence) (links : Guide.OptionLinks) : Check String := 
   let offered ← child c (← branch c recover true)
   let blocked ← child c (← branch c recover false)
   atSite ev offered 7400 682
+  checkRestoration ev table (← parent c (← parent c recover)) offered sectionId
   atSite ev blocked 7400 1068
   let meeting ← earlier c (← parent c nagisa)
   atSite ev meeting 415 1796 (some 0)
@@ -433,7 +452,7 @@ def findings (ev : Evidence) (table : Guide.Menus) (sectionId : Option String)
   let mut rows := #[]
   if sectionId.all (fun s => s == links.Spell.sectionId || s == links.FakeGF.sectionId) ||
       groups.any (·.graduationGuest == some .schoolTransfer) then
-    rows := pushReport rows wanted "cast/spell" (fun _ => (spell ev links))
+    rows := pushReport rows wanted "cast/spell" (fun _ => (spell ev table links sectionId))
   if sectionId.all (fun s => s == links.Storage.sectionId || s == links.Spell.sectionId) ||
       groups.any (fun g => (g.participants.getD #[]).any (fun k => k == "nagisa" || k == "fuko")) then
     rows := pushReport rows wanted "cast/storage" (fun _ => (storage ev links))

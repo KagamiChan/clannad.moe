@@ -1010,7 +1010,7 @@ private def formulaForkTests (c : Verify.Catalog) : Test Unit := do
 private def menuAvailabilityTests (c : Verify.Catalog) (table : Guide.Menus) : Test Unit := do
   let rows := fun p menus => Verify.menuAvailabilityFindings p c menus {}
   let base := rows program table
-  expect (base.size == 45 && base.all (·.status == "EVIDENCE_GAP"))
+  expect (base.size == 46 && base.all (·.status == "EVIDENCE_GAP"))
     "availability certificates must still require witnesses"
   let some left := table.bindings.find? (·.scriptMenuId == "5422:406") | throw "missing variant"
   let some right := table.bindings.find? (·.scriptMenuId == "5422:816") | throw "missing sibling"

@@ -1320,8 +1320,30 @@ private def annotationScopeTest (ev : RouteGuidance.Evidence) (table : Guide.Men
   unless fails none && fails (some "after-story") && !fails (some "public/apr-14") do
     throw (IO.userError "missing visit prerequisite escaped its section scope")
 
+private def menuNoteTest (ev : RouteGuidance.Evidence) (table : Guide.Menus) : IO Unit := do
+  let check := fun table offered => RouteGuidance.EventCast.checkRestoration ev table ev.c.nodes["sunohara_0180"]! offered
+  let offered := ev.c.nodes["sunohara_0240"]!
+  if let .error (_,why) := check table offered then throw (IO.userError why)
+  let spec := table.nodeAvailability["apr23_0570"]!
+  let wrong := {spec with restoreCandidate := some "sunohara_0340"}
+  if (check {table with nodeAvailability := table.nodeAvailability.insert "apr23_0570" wrong} offered).isOk then
+    throw (IO.userError "accepted a different fake-girlfriend candidate")
+  for key in ["1427:484","6428:769"] do
+    let some m := table.bindings.find? (·.scriptMenuId == key) | throw (IO.userError key)
+    let some alts := m.alternatePrompts | throw (IO.userError key)
+    let a := alts[0]!
+    let bad := if key == "1427:484" then
+      {a with availability := .picked {sectionId := "fuuko", nodeId := "fuuko_0250"}}
+    else {a with returnNextMenuId := alts[1]!.returnNextMenuId}
+    for (arm,status) in [(a,"EVIDENCE_GAP"),(bad,"ERROR")] do
+      let binding := {m with alternatePrompts := some (alts.set! 0 arm)}
+      let rows := menuAvailabilityFindings program ev.c {bindings := #[binding]} {}
+      unless rows.any (fun r => r.id == s!"{key}/{m.parentId}/altPrompt/0" && r.status == status) do
+        throw (IO.userError s!"{key}: expected {status} for alternate prompt")
+
 private def annotationTest (c : Catalog) (table : Guide.Menus) : IO Unit := do
   let ev : RouteGuidance.Evidence := {p := program, graph := buildGraph program #[], c, db := {}}
+  menuNoteTest ev table
   annotationScopeTest ev table
   let check := RouteGuidance.Annotations.check
   if let .error (_,why) := check ev table then throw (IO.userError why)

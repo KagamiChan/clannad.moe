@@ -300,11 +300,10 @@ theorem reverse_sound {history} (ok : checkFence p f) (run : History p s history
       obtain ⟨rest,rfl⟩ := ih prior (fun j h => guarded j (by omega)) pos
       exact ⟨rest,by simp [chain,pos]⟩
 
-/-- A failed eligibility test requires the latest-message monitor instead.
-The menu at 1427:190 also accepts a jump after the preceding choice. -/
+/-- A failed eligibility test requires the latest-message monitor instead. -/
 def protect (p : Program) (f : Fence) (c goal : Cursor) : Option Fence :=
   let n := goal.pc - c.pc
-  if c.scene == goal.scene && 0 < n && n ≤ 12 && goal != ⟨1427,190⟩ &&
+  if c.scene == goal.scene && 0 < n && n ≤ 12 &&
       (List.range n).all (fun j => match (p.fetch {c with pc := c.pc+j}).map Instr.op with
         | some (.nar _) | some (.test ..) | some (.set ..) | some (.event _) | some (.syscom _) => true
         | _ => false) then

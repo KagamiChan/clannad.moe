@@ -20,13 +20,11 @@ export function menuSchema(zod: typeof z) {
     .optional()
   const formula = conditionFormulaSchema(z)
   const availabilityRole = z.enum(['condition-summary', 'side-effect', 'downstream-chain'])
-  const alternatePrompt = z.strictObject({
-    availability: formula,
-    promptSource,
-    returnGuard: scriptGuard.optional(),
-    promptId: id.optional(),
-    outcomeId: id.optional(),
-  })
+  const alternate = z.strictObject({ availability: formula, promptSource })
+  const alternatePrompt = z.union([
+    alternate.extend({ promptId: id }),
+    alternate.extend({ returnGuard: scriptGuard, returnNextMenuId: id }),
+  ])
   const choice = z.strictObject({ serial: id, index: line, line: line.nullish(), textId: id.optional() })
   const variant = z.strictObject({
     id,
@@ -95,7 +93,7 @@ export function menuSchema(zod: typeof z) {
         availabilityRole: availabilityRole.optional(),
         availabilityGuards,
         availabilityTarget: id.optional(),
-        availabilityOutcomeId: id.optional(),
+        restoreCandidate: id.optional(),
         menuRefs: z.array(id).optional(),
       }),
     ),
