@@ -2326,7 +2326,6 @@
       "endingExclusions": [
         {
           "choiceId": "nagisa_1640",
-          "route": "nagisa",
           "excludedTargets": [
             {
               "sectionId": "nagisa",
@@ -2346,7 +2345,6 @@
         },
         {
           "choiceId": "nagisa_1650",
-          "route": "koumura",
           "excludedTargets": [
             {
               "sectionId": "nagisa",

@@ -184,6 +184,7 @@
     "hint.deadline.lastChance": "{0}が{1}に入る最後の機会。",
     "hint.deadline.lastChanceWhen": "{2}場合、{0}が{1}に入る最後の機会。",
     "hint.endingExclusion.option": "{1}には到達できないが、{0}に進んで{2}に到達できる。",
+    "hint.endingExclusion.optionReachable": "{0}には到達できないが、{1}には進める。",
     "hint.endingExclusion.optionOnly": "{1}には到達できない。",
     "hint.endingExclusion.choice": "{0}を選ぶと{2}には到達できないが、{3}には進める。",
     "hint.endingExclusion.choiceOnly": "{0}を選ぶと{2}には到達できない。",

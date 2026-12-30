@@ -1,7 +1,10 @@
+import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import type { NeutralSection } from '@clannad/core/types'
-import { readGuideJson } from '../planner/guide-loader.ts'
-import { guide, menuTable, rejectGuide } from './guide-fixture.ts'
+import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
+import { validateLocalesAndUi } from '../web/validate-guide.ts'
+import { collect, guide, menuTable, rejectGuide } from './guide-fixture.ts'
+import { data as planner } from './planner-snapshot.ts'
 
 test('ending metadata require complete bindings and valid localized labels', () => {
   const file = 'sections/after-story.json'
@@ -197,4 +200,35 @@ test('orb tags and Illusionary World counts cannot detach from their checked inp
     chunk.values[id] = chunk.values[id].replaceAll(slot, wrong)
     rejectGuide(path, chunk, /Missing .* in en node\./)
   }
+})
+
+test('endingExclusion.route rejects invalid top-level routes and same-chapter routes', () => {
+  const runWithRoute = (index: number, route: string) => {
+    const file = 'sections/nagisa.json'
+    const mutated = loadGuide((path) => {
+      const raw = readGuideJson(path)
+      if (path !== file) return raw
+      const section = raw as NeutralSection
+      const node = section.nodes.find((n) => n.id === 'nagisa_1630')!
+      node.endingExclusions![index].route = route
+      return section
+    })
+    return collect((check) => validateLocalesAndUi(mutated, planner, process.cwd(), check))
+  }
+
+  const invalidRouteErrors = runWithRoute(1, 'koumura')
+  assert.ok(
+    invalidRouteErrors.some((msg) => /endingExclusion route koumura .*not a valid top-level route/.test(msg)),
+    `Expected invalid top-level route error, got: ${invalidRouteErrors.join('; ')}`,
+  )
+  assert.ok(
+    invalidRouteErrors.some((msg) => /endingExclusion route koumura .*has no localized route text/.test(msg)),
+    `Expected missing localized route text error, got: ${invalidRouteErrors.join('; ')}`,
+  )
+
+  const sameChapterErrors = runWithRoute(0, 'nagisa')
+  assert.ok(
+    sameChapterErrors.some((msg) => /endingExclusion route nagisa must differ from section route nagisa/.test(msg)),
+    `Expected same-chapter route error, got: ${sameChapterErrors.join('; ')}`,
+  )
 })

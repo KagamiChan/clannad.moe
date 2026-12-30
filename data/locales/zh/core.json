@@ -184,6 +184,7 @@
     "hint.deadline.lastChance": "选{0}是进入{1}的最后机会。",
     "hint.deadline.lastChanceWhen": "若{2}，选{0}是进入{1}的最后机会。",
     "hint.endingExclusion.option": "无法达成{1}，但仍可进入{0}并走向{2}。",
+    "hint.endingExclusion.optionReachable": "无法达成{0}，仍可走向{1}。",
     "hint.endingExclusion.optionOnly": "无法达成{1}。",
     "hint.endingExclusion.choice": "选{0}无法达成{2}，仍可走向{3}。",
     "hint.endingExclusion.choiceOnly": "选{0}无法达成{2}。",
