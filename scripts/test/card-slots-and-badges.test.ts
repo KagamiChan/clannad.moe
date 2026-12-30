@@ -13,19 +13,37 @@ test('card notes match owned drawer content throughout the localized guide', asy
     let visible = 0
     let attributedOnly = 0
     for (const { sectionId } of sections) {
-      const { section, attribution } = await fixture.getChapter(key, sectionId)
+      const { section, attribution, cards } = await fixture.getChapter(key, sectionId)
+      const labels = { lang, steamMenus, ui: (k: string) => ui[k], event: String, count: String, sectionTitle: String }
+      if (sectionId === 'fuuko') {
+        const slice = await fixture.mods.loadSteamMenus(cards.get('fuuko_0100')!, lang)
+        for (const id of ['fuuko_0150', 'fuuko_1690', 'fuuko_1710']) {
+          assert.ok(!(id in slice.nodes))
+          const partial = cardSlots(section, cards.get(id)!, attribution, { ...labels, steamMenus: slice })
+          assert.ok(
+            partial.actions.some((a) => a.kind === 'note'),
+            id,
+          )
+        }
+        // An explicit empty detail overrides the generated presence hint.
+        const node = cards.get('fuuko_1690')!
+        const cleared = cardSlots(section, node, attribution, {
+          ...labels,
+          steamMenus: { ...slice, nodes: { [node.id]: {} } },
+        })
+        assert.ok(!cleared.actions.some((a) => a.kind === 'note'))
+      }
       for (const node of section.nodes) {
         if (node.visibility === 'hidden') continue
         visible++
         const facts = await fixture.getNodeFacts(key, sectionId, node.id)
-        const slots = cardSlots(section, node, attribution, {
-          lang,
-          steamMenus,
-          ui: (k) => ui[k],
-          event: String,
-          count: String,
-          sectionTitle: String,
-        })
+        const slots = cardSlots(section, node, attribution, labels)
+        const initial = cardSlots(section, node, attribution)
+        assert.equal(
+          initial.actions.some((a) => a.kind === 'note'),
+          facts.hasOwnedDetailNote,
+          key + ':' + node.id,
+        )
         const owned = Boolean(
           facts.readingNotes.length || facts.hasCommentNoteBody || facts.caution || facts.scriptNote,
         )

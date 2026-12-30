@@ -1,11 +1,4 @@
-import type {
-  ConditionFormula,
-  GraphNode,
-  RouteGuidance,
-  NeutralSection,
-  NodeIndexEntry,
-  Section,
-} from '@clannad/core/types'
+import type { ConditionFormula, GraphNode, NeutralSection, NodeIndexEntry, Section } from '@clannad/core/types'
 import type { PlannerData } from '@clannad/core/planner-types'
 import { isDrawnEdge, type MenuTable } from '@clannad/core/menu-table'
 import { classifyDetailNode } from '@clannad/core/node-schema'
@@ -13,7 +6,13 @@ import { hydrateNodeIndex, type CompactNodeIndex, type ResumeIndex } from './dat
 import type { Lang, LangKey } from './i18n'
 import { LANG_KEY, loadCore } from './i18n'
 import { reducedParent } from './card-slots'
-import { localizeMenus, localizeSection, routeTextResolver, visibleScriptNote, type SteamMenus } from './localize-guide'
+import {
+  localizeMenus,
+  localizeSectionChunk,
+  type SectionLocale,
+  visibleScriptNote,
+  type SteamMenus,
+} from './localize-guide'
 import { eventMarks } from './manifest'
 import { skipExplanationNodeIds } from './skip-explanation'
 
@@ -28,14 +27,6 @@ type MenuAsset = MenuTable & {
 const sectionLoaders = import.meta.glob<NeutralSection>('../../../data/sections/**/*.json', {
   import: 'default',
 })
-type SectionLocale = LocaleChunk & {
-  references: Record<string, NodeIndexEntry & { parentId?: string; sourceKind: Section['nodes'][number]['sourceKind'] }>
-  externalLabels: Section['externalLabels']
-  liveMenuIds: string[]
-  choiceIds: string[]
-  derivedAsides?: Record<string, string[]>
-  routeRules?: Record<string, RouteGuidance>
-}
 const sectionLocaleLoaders = import.meta.glob<SectionLocale>('./generated/locales/*/sections/**/*.json', {
   import: 'default',
 })
@@ -133,17 +124,7 @@ export function loadSection(sectionId: string, lang: Lang): Promise<Section | un
   if (!key || !localeLoader) return Promise.resolve(undefined)
   return cachedLoad(sectionCache, cacheKey, async () => {
     const [section, locale, core] = await Promise.all([sectionLoaders[key](), localeLoader(), loadCore(lang)])
-    return localizeSection({ ...section, externalLabels: locale.externalLabels }, locale.values, {
-      liveMenuIds: locale.liveMenuIds,
-      choices: new Set(locale.choiceIds),
-      derivedAsides: locale.derivedAsides,
-      routeRules: locale.routeRules,
-      lang: LANG_KEY[lang],
-      nodeIndex: new Map(Object.entries(locale.references)),
-      core,
-      routeText: routeTextResolver(core),
-      eventMarks,
-    })
+    return localizeSectionChunk(section, locale, LANG_KEY[lang], core, eventMarks)
   })
 }
 

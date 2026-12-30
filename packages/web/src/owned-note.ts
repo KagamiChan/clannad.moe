@@ -1,7 +1,7 @@
 import { classifyDetailNode } from '@clannad/core/node-schema'
 import { hasRemainingCommentBody } from '@clannad/core/option-events'
 import type { GraphNode, Section } from '@clannad/core/types'
-import { visibleScriptNote, type SteamMenus } from './localize-guide.ts'
+import { hasScriptNote, visibleScriptNote, type SteamMenus } from './localize-guide.ts'
 
 function hasNonCautionCommentBody(
   node: GraphNode,
@@ -26,10 +26,15 @@ export function ownedNoteFacts(
       ? { ...node, derivedRules: undefined, comment: { ...comment, selectSegments: [] } }
       : node
   const hasCommentNoteBody = hasNonCautionCommentBody(supplement, paths, false)
+  const script =
+    steamMenus && node.id in steamMenus.nodes
+      ? visibleScriptNote(section, node, steamMenus.nodes[node.id], semanticKind)
+      : undefined
   return {
     supplement,
     hasCommentNoteBody,
-    ...visibleScriptNote(section, node, steamMenus?.nodes[node.id], semanticKind),
+    ...script,
+    hasScriptNote: script ? hasScriptNote(script) : Boolean(section.visibleScriptNoteIds?.includes(node.id)),
   }
 }
 
@@ -39,7 +44,6 @@ export function hasOwnedDetailNote(node: GraphNode, note: ReturnType<typeof owne
     node.endingMeta?.guideNote ||
     node.comment?.caution ||
     note.hasCommentNoteBody ||
-    note.scriptNote ||
-    note.scriptNoteSegments?.length,
+    note.hasScriptNote,
   )
 }

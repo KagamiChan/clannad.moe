@@ -134,6 +134,7 @@ export type Edge = {
 }
 export type Section = {
   liveMenuIds?: string[]
+  visibleScriptNoteIds?: string[]
   externalLabels?: Record<string, NodeIndexEntry>
   sectionId: string
   route: string

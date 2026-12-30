@@ -235,3 +235,8 @@ test('conditions with only rules still open their checks without a Note pill', a
   await expect(guide.drawer.locator('[data-condition-basis]')).toBeVisible()
   await expect(guide.chartCard('apr17_0140').locator('.comment')).toHaveCount(0)
 })
+
+test('a plain chapter shows script notes before opening any detail', async ({ guide }) => {
+  await guide.gotoChapter('en', 'fuuko')
+  await expect(guide.chartCard('fuuko_1690').locator('.comment')).toBeVisible()
+})

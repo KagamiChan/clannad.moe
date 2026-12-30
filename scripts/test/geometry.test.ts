@@ -18,8 +18,7 @@ import { describe, test } from 'vitest'
 import { cardSlots } from '../../packages/web/src/card-slots.ts'
 import { computeLayout, contractHiddenNodes, measureCardHeight } from '../../packages/web/src/layout.ts'
 import type { CardContent, LayoutResult, PlacedNode, SlotBounds } from '../../packages/web/src/layout.ts'
-import { liveChoiceNodes, localizeSection, routeTextResolver } from '../../packages/web/src/localize-guide.ts'
-import { deriveSkillAsideKeys } from '@clannad/core/condition-formula'
+import { localizeSectionChunk, type SectionLocale } from '../../packages/web/src/localize-guide.ts'
 import { loadGuide } from '../planner/guide-loader.ts'
 import { auditGeometry } from '../web/geometry.ts'
 import { data as planner } from './planner-snapshot.ts'
@@ -42,7 +41,7 @@ interface MenuOrder {
 const readJson = <T = unknown>(file: string): T => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')) as T
 
 const guide = loadGuide()
-const { manifest, sections, menuTable, chunkValues, buildNodeIndex } = guide
+const { manifest, sections, menuTable, chunkValues } = guide
 
 // Live menus: the canonical card array is emitted in Steam choice order. The
 // verifier independently checks the rendered x positions against that order.
@@ -55,7 +54,6 @@ for (const menu of boundMenus(menuTable)) {
   if (choices.length >= 2) menuOrders.push({ parentId: menu.parentId, choices })
 }
 
-const choices = liveChoiceNodes(menuTable)
 // Match jumpTargetTitle: single-chapter routes use the route label.
 const targetKeys = new Map(
   manifest.routes.flatMap((route) =>
@@ -244,38 +242,20 @@ function verifyLayout(
   return problems
 }
 
-const derivedAsides = deriveSkillAsideKeys(sections.values(), menuTable)
 const eventMarks = manifest.assets?.eventMarks ?? []
 
 const langContexts = Object.fromEntries(
   LANGS.map((lang) => {
     const core = chunkValues(lang, 'core')
-    const index = buildNodeIndex(lang)
-    const context = {
-      choices,
-      derivedAsides,
-      core,
-      nodeIndex: new Map(Object.entries(index)),
-      routeText: routeTextResolver(core),
-      eventMarks: manifest.assets?.eventMarks,
-    }
     const messages = readJson<Record<string, MessageEntry>>(
       'packages/web/messages/' + (lang === 'zh' ? 'zh-CN' : lang) + '.json',
     )
-    return [lang, { core, context, messages }]
+    return [lang, { core, messages }]
   }),
 ) as Record<
   Lang,
   {
     core: Record<string, string>
-    context: {
-      choices: ReturnType<typeof liveChoiceNodes>
-      derivedAsides: ReturnType<typeof deriveSkillAsideKeys>
-      core: Record<string, string>
-      nodeIndex: Map<string, ReturnType<typeof buildNodeIndex>[string]>
-      routeText: ReturnType<typeof routeTextResolver>
-      eventMarks?: readonly string[]
-    }
     messages: Record<string, MessageEntry>
   }
 >
@@ -294,8 +274,8 @@ function getPreparedSection(lang: Lang, sectionId: string) {
   let entry = preparedSections.get(key)
   if (!entry) {
     const neutral = sections.get(sectionId)!
-    const values = chunkValues(lang, 'sections/' + sectionId)
-    const section = localizeSection(neutral, values, langContexts[lang].context)
+    const locale = readJson<SectionLocale>(`packages/web/src/generated/locales/${lang}/sections/${sectionId}.json`)
+    const section = localizeSectionChunk(neutral, locale, lang, langContexts[lang].core, eventMarks)
     entry = {
       section,
       contracted: contractHiddenNodes(section),
