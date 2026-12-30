@@ -531,15 +531,15 @@ function deriveEndingExclusionAsides(
             : [choiceSeg, routeSeg ?? [], excludedSegs],
         )
       }
+    } else if (reachableSegs && routeSeg) {
+      const tmpl = core['hint.endingExclusion.option']
+      if (tmpl) segments = renderTemplateSegments(tmpl, [routeSeg, excludedSegs, reachableSegs])
+    } else if (reachableSegs) {
+      const tmpl = core['hint.endingExclusion.optionReachable']
+      if (tmpl) segments = renderTemplateSegments(tmpl, [excludedSegs, reachableSegs])
     } else {
-      const tmpl =
-        reachableSegs && routeSeg ? core['hint.endingExclusion.option'] : core['hint.endingExclusion.optionOnly']
-      if (tmpl) {
-        segments = renderTemplateSegments(
-          tmpl,
-          reachableSegs && routeSeg ? [routeSeg, excludedSegs, reachableSegs] : [routeSeg ?? [], excludedSegs],
-        )
-      }
+      const tmpl = core['hint.endingExclusion.optionOnly']
+      if (tmpl) segments = renderTemplateSegments(tmpl, [routeSeg ?? [], excludedSegs])
     }
     if (segments?.length) entries.push({ text: selectSegmentText(segments), segments, choiceId: ex.choiceId })
   }

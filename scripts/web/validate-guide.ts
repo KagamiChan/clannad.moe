@@ -3,6 +3,7 @@
 // scripts/test/guide-canonical-validation.test.ts (Vitest).
 import { checkSkipCauses } from './validate-skip-causes.ts'
 import { boundMenus, choiceParents, findRouteCommit } from '@clannad/core/menu-table'
+import { routeIdForBadge } from '@clannad/core/node-labels'
 import { endingSummaryNodeRefs } from '@clannad/core/ending-projection'
 import { localizedNodeIndexes } from '../planner/guide-index.ts'
 import fs from 'node:fs'
@@ -671,6 +672,7 @@ export function validateLocalesAndUi(
     const commentEventNoteKeys = new Set<string>()
     const commentSelectKeys = new Set<string>()
     const asideNoteKeys = new Set<string>()
+    const routeIds = new Set(manifest.routes.map((route) => route.id))
     for (const section of sections.values())
       for (const node of section.nodes) {
         if (node.comment?.titleId) commentTitleKeys.add(node.comment.titleId)
@@ -705,6 +707,25 @@ export function validateLocalesAndUi(
             if (ex.choiceId) {
               const childOption = section.edges.some((edge) => edge.from === node.id && edge.to === ex.choiceId)
               check(childOption, `node ${node.id} endingExclusion choiceId ${ex.choiceId} is not a child option`)
+            }
+            if (ex.route !== undefined) {
+              const routeId = routeIdForBadge(ex.route)
+              check(
+                routeIds.has(routeId),
+                `node ${node.id} endingExclusion route ${ex.route} (${routeId}) is not a valid top-level route`,
+              )
+              check(
+                routeId !== section.route,
+                `node ${node.id} endingExclusion route ${ex.route} must differ from section route ${section.route}`,
+              )
+              for (const lang of LANGS) {
+                const core = chunkValues(lang, 'core')
+                const key = 'route.' + routeId
+                check(
+                  Boolean(core[key + '.title'] || core[key + '.name'] || core[key + '.label']),
+                  `node ${node.id} endingExclusion route ${ex.route} (${routeId}) has no localized route text in ${lang}`,
+                )
+              }
             }
             for (const excl of ex.excludedTargets) {
               const target = nodeIndex.get(excl.nodeId)

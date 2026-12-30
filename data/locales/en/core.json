@@ -184,6 +184,7 @@
     "hint.deadline.lastChance": "{0} is your last chance to enter {1}.",
     "hint.deadline.lastChanceWhen": "If you {2}, {0} is your last chance to enter {1}.",
     "hint.endingExclusion.option": "{1} is out of reach, but you can still enter {0} and reach {2}.",
+    "hint.endingExclusion.optionReachable": "{0} is out of reach, but you can still reach {1}.",
     "hint.endingExclusion.optionOnly": "{1} is out of reach.",
     "hint.endingExclusion.choice": "Choosing {0} rules out {2}, while keeping {3} reachable.",
     "hint.endingExclusion.choiceOnly": "Choosing {0} rules out {2}.",

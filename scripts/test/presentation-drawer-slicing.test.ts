@@ -326,10 +326,101 @@ test('choice warnings follow their declared owner across drawers, reading and Ma
         assert.equal(warning.length, 1, id)
         assert.ok(!warning[0].parts!.some((p) => p.target?.nodeId === id))
         const drawer = await fixture.getDrawerHtml(key, sectionId, id)
-        assert.equal(count(drawer.split('data-parent-menu-notes=')[0], 'node=' + target + '"'), 1, id)
-        assert.equal(count(sliceHtml(html, id), '#' + target + '"'), 1, id)
-        assert.equal(count(sliceMd(markdown, id), '#' + target + ')'), 1, id)
+        const drawerOwn = drawer.split('data-parent-menu-notes=')[0]
+        const readingSlice = sliceHtml(html, id)
+        const mdSlice = sliceMd(markdown, id)
+        assert.equal(count(drawerOwn, 'node=' + target + '"'), 1, id)
+        assert.equal(count(readingSlice, '#' + target + '"'), 1, id)
+        assert.equal(count(mdSlice, '#' + target + ')'), 1, id)
+        for (const reach of ex.reachableTargets) {
+          assert.ok(count(drawerOwn, 'node=' + reach.nodeId + '"') >= 1, `${id} reachable ${reach.nodeId}`)
+          assert.ok(count(readingSlice, '#' + reach.nodeId + '"') >= 1, `${id} reachable ${reach.nodeId}`)
+          assert.ok(count(mdSlice, '#' + reach.nodeId + ')') >= 1, `${id} reachable ${reach.nodeId}`)
+        }
       }
+    }
+
+    // In-chapter Nagisa options (nagisa_1640, nagisa_1650) use route-free optionReachable without raw koumura or route links.
+    const nagisaChapter = await fixture.getChapter(key, 'nagisa')
+    const nagisaHtml = await fixture.getReadingHtml(key, 'nagisa')
+    const nagisaMd = await fixture.getMarkdownHttp(key, 'nagisa')
+    const expectedNagisaCopy: Record<(typeof searchLocales)[number], Record<'nagisa_1640' | 'nagisa_1650', string>> = {
+      en: {
+        nagisa_1640:
+          'Nagisa’s Good Ending is out of reach, but you can still reach Nagisa’s Bad Ending 1, Koumura’s Good Ending.',
+        nagisa_1650: 'Koumura’s Good Ending is out of reach, but you can still reach Nagisa’s Good Ending.',
+      },
+      ja: {
+        nagisa_1640: '渚グッドエンドには到達できないが、渚バッドエンド 1・幸村グッドエンドには進める。',
+        nagisa_1650: '幸村グッドエンドには到達できないが、渚グッドエンドには進める。',
+      },
+      zh: {
+        nagisa_1640: '无法达成渚 Good Ending，仍可走向渚 Bad Ending 1、幸村 Good Ending。',
+        nagisa_1650: '无法达成幸村 Good Ending，仍可走向渚 Good Ending。',
+      },
+    }
+    for (const [id, excludedId, reachableIds] of [
+      ['nagisa_1640', 'nagisa_2010', ['nagisa_1700', 'nagisa_1710']],
+      ['nagisa_1650', 'nagisa_1710', ['nagisa_2010']],
+    ] as const) {
+      const facts = await fixture.getNodeFacts(key, 'nagisa', id)
+      const aside = facts.asideNotes.find((n) =>
+        n.segments?.some((s) => s.kind === 'ref' && s.ref.kind === 'node' && s.ref.nodeId === excludedId),
+      )
+      assert.ok(aside, `${key} ${id} missing ending exclusion aside`)
+      assert.equal(aside.text, expectedNagisaCopy[key][id], `${key} ${id} unexpected exclusion text`)
+      assert.ok(
+        !aside.segments!.some((s) => s.kind === 'ref' && s.ref.kind === 'route'),
+        `${key} ${id} must not emit a route ref`,
+      )
+      for (const reachId of reachableIds) {
+        assert.ok(
+          aside.segments!.some((s) => s.kind === 'ref' && s.ref.kind === 'node' && s.ref.nodeId === reachId),
+          `${key} ${id} missing reachable ref ${reachId}`,
+        )
+      }
+      const drawerOwn = (await fixture.getDrawerHtml(key, 'nagisa', id)).split('data-parent-menu-notes=')[0]
+      const readingSlice = sliceHtml(nagisaHtml, id)
+      const mdSlice = sliceMd(nagisaMd, id)
+      for (const surface of [aside.text, drawerOwn, readingSlice, mdSlice]) {
+        assert.ok(!surface.includes('koumura'), `${key} ${id} leaked raw koumura`)
+      }
+      const readingNote = nagisaChapter.byId
+        .get(id)!
+        .notes.find((n) => n.parts?.some((p) => p.target?.nodeId === excludedId))
+      assert.ok(readingNote, `${key} ${id} missing reading note`)
+      assert.equal(readingNote.text, aside.text)
+    }
+
+    // All 5 School-Life option exclusions preserve hint.endingExclusion.option with clickable route links.
+    for (const [sectionId, id, expectedRouteId, excludedId, reachableIds] of [
+      ['public/apr-20', 'apr20_0170', 'kappei', 'kappei_0270', ['kappei_0250', 'kappei_0260']],
+      ['public/apr-20', 'apr20_0190', 'kappei', 'kappei_0270', ['kappei_0250', 'kappei_0260']],
+      ['public/apr-20', 'apr20_0230', 'kappei', 'kappei_0270', ['kappei_0250', 'kappei_0260']],
+      ['public/apr-24', 'apr24_0800', 'fuuko', 'fuuko_1700', ['fuuko_1870']],
+      ['public/apr-26', 'apr26_0160', 'fuuko', 'fuuko_1700', ['fuuko_1870']],
+    ] as const) {
+      const facts = await fixture.getNodeFacts(key, sectionId, id)
+      const aside = facts.asideNotes.find((n) =>
+        n.segments?.some((s) => s.kind === 'ref' && s.ref.kind === 'node' && s.ref.nodeId === excludedId),
+      )
+      assert.ok(aside, `${key} ${id} missing School-Life ending exclusion aside`)
+      assert.ok(
+        aside.segments!.some((s) => s.kind === 'ref' && s.ref.kind === 'route' && s.ref.routeId === expectedRouteId),
+        `${key} ${id} missing route ref ${expectedRouteId}`,
+      )
+      for (const reachId of reachableIds) {
+        assert.ok(
+          aside.segments!.some((s) => s.kind === 'ref' && s.ref.kind === 'node' && s.ref.nodeId === reachId),
+          `${key} ${id} missing reachable ref ${reachId}`,
+        )
+      }
+      const drawerOwn = (await fixture.getDrawerHtml(key, sectionId, id)).split('data-parent-menu-notes=')[0]
+      const readingSlice = sliceHtml(await fixture.getReadingHtml(key, sectionId), id)
+      const mdSlice = sliceMd(await fixture.getMarkdownHttp(key, sectionId), id)
+      assert.ok(drawerOwn.includes('/' + expectedRouteId), `${key} ${id} drawer missing route link`)
+      assert.ok(readingSlice.includes('/' + expectedRouteId), `${key} ${id} reading missing route link`)
+      assert.ok(mdSlice.includes('/' + expectedRouteId), `${key} ${id} markdown missing route link`)
     }
     const condition = (await fixture.getChapter(key, 'public/apr-22')).cards.get('apr22_0820')!
     assert.ok(condition.comment?.caution)
