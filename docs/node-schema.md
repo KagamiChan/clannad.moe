@@ -188,7 +188,7 @@ planner graph checks within the boundaries in [architecture.md](architecture.md)
 
 Give each populated note its own section after the menu or parent context. Omit the section if only child events remain. For a node’s own note, append the distinct comment title to “注释”, “Note” or “注釈” with a middle dot. Never detach it under the drawer title. In a choice option drawer, label the parent menu disclosure “Other paths & menu notes” when it includes other paths and “Parent menu notes” otherwise. Follow the label with the distinct comment title or, if absent, the parent menu text.
 
-Sibling lists reuse the game menu rows, including extra choices, outcomes, retry tags and partner wording variants. The current option is a non-interactive reference. Keep scope headings and disclosures outside the list and omit the parent prompt and script note.
+Sibling lists reuse the game menu rows, including extra choices, outcomes, retry tags and partner wording variants, except when Direct outcome owns the retry trigger: in that case, the active row omits its outcome prose from both the row body and `aria-label` and keeps only the retry tag, while inactive rows and non-retry options retain their outcome text. The current option is a non-interactive reference. Keep scope headings and disclosures outside the list and omit the parent prompt and script note.
 
 A menu exclusion with a choice ID and no condition supplies both the menu warning and the targeted option’s own aside in all reading surfaces. Declare it once on the menu. Conditional exclusions stay on their condition as cautions. The parent disclosure includes menu-wide asides even without a comment and omits all choice-specific warnings.
 
