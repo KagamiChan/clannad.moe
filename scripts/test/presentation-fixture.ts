@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { presentationServer, renderSurface } from '../../packages/web/presentation-test.ts'
 import type { ChapterContent } from '../../packages/web/src/chapter-types.ts'
+import type { ActiveSavePoints } from '../../packages/web/src/save-points.ts'
 import type { SteamMenus } from '../../packages/web/src/localize-guide.ts'
 import { nodeFacts } from '../../packages/web/src/presentation.ts'
 import type { searchLocales } from '../../packages/web/src/search-types.ts'
@@ -32,7 +33,7 @@ type PlannerDomain = {
     progress: ReadonlySet<string>,
     nodeIndex: ReadonlyMap<string, NodeIndexEntry>,
     lang: Lang,
-  ) => Map<string, { missing: string[] }>
+  ) => ActiveSavePoints
 }
 
 type PresentationMods = {

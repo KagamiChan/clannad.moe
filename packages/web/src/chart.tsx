@@ -22,7 +22,8 @@ import type { GraphNode, Section } from '@clannad/core/types'
 import { coreValue, m, type Lang } from './i18n'
 import { FlowchartNodeCard } from './flowchart-node-card'
 import type { OptionAttribution } from '@clannad/core/option-events'
-import { cardSlots, type CardSlots } from './card-slots'
+import type { SteamMenus } from './localize-guide'
+import { cardSlots, type CardSlots, type SaveBadge } from './card-slots'
 import {
   CARD_W,
   MIN_CARD_W,
@@ -249,6 +250,7 @@ export function Chart({
   embedded = false,
   overlay,
   saveBadges,
+  steamMenus,
 }: {
   data: Section
   attribution: OptionAttribution
@@ -271,7 +273,8 @@ export function Chart({
   lang: Lang
   embedded?: boolean
   overlay?: PathOverlay
-  saveBadges?: ReadonlyMap<string, boolean>
+  saveBadges?: ReadonlyMap<string, SaveBadge>
+  steamMenus?: SteamMenus | null
 }) {
   const keyboardHintId = useId()
   const [fitMode, setFitMode] = useState<'full' | 'width'>('full')
@@ -319,7 +322,8 @@ export function Chart({
       data.nodes.map((node) => [
         node.id,
         cardSlots(data, node, attribution, {
-          save: saveBadges?.has(node.id) ?? false,
+          save: saveBadges?.get(node.id),
+          steamMenus,
           ui: (key) => m[key]({}, { locale: lang }),
           event: (mark) => coreValue(lang, 'event.' + mark + '.label', mark),
           count: (count) => m.ui_event_count({ count }, { locale: lang }),
@@ -329,7 +333,7 @@ export function Chart({
       ]),
     )
     return (node: GraphNode) => slots.get(node.id)!
-  }, [data, lang, attribution, saveBadges])
+  }, [data, lang, attribution, saveBadges, steamMenus])
 
   const wide = useMediaQuery('(min-width: 960px)')
   const mobile = !wide

@@ -78,8 +78,15 @@ test('unified semantic projection preserves corpus parity across reading and Mar
           entryWithSave?.groups.some((group) => group.kind === 'savePoint'),
           entry.id,
         )
-        assert.ok(sliceHtml(htmlWithSavePoints, entry.id).includes('data-group="savePoint"'), entry.id)
-        assert.ok(sliceMd(markdownWithSavePoints, entry.id).includes('**' + ui.ui_save_heading + '**'), entry.id)
+        const live = sliceHtml(htmlWithSavePoints, entry.id)
+        assert.ok(live.includes('data-group="savePoint" data-note-tier="emphasis"'), entry.id)
+        assert.ok(live.lastIndexOf('data-group="menu"') < live.indexOf('data-group="savePoint"'), entry.id)
+        if (entry.id === 'nagisa_1630')
+          assert.ok(
+            live.indexOf(esc(ui.ui_variants_title)) > 0 &&
+              live.indexOf(esc(ui.ui_variants_title)) < live.indexOf('data-group="savePoint"'),
+          )
+        assert.ok(sliceMd(markdownWithSavePoints, entry.id).includes('> **' + ui.ui_save_heading + '**'), entry.id)
       }
       if (entry.semanticKind === 'condition') {
         const hasRules = Boolean(node.derivedRules?.length)
@@ -173,5 +180,57 @@ test('retry outcomes precede notes and standalone event paths need no empty head
     for (const path of paths)
       assert.ok(path.items[0].groups?.some((g) => g.label === ui.ui_affected_events && g.items.length))
     assert.ok(!sliceMd(await fixture.getMarkdownHttp(key, 'nagisa'), id).includes('\n### '))
+  }
+})
+
+test('live reading keeps each destination linked and lists shared earlier and outcome checks once', async () => {
+  const fixture = await getSharedPresentationFixture()
+  const domain = await fixture.mods.loadPlannerDomain()
+  for (const key of ['en', 'ja', 'zh'] as const) {
+    const { lang, nodeIndex, steamMenus, ui, sep } = await fixture.getLocaleData(key)
+    const points = domain.savePointsForGuide(new Set(), nodeIndex, lang)
+    let sharedChecks = 0
+    for (const [id, point] of points) {
+      const { section, attribution } = await fixture.getChapter(key, point.section)
+      const chapter = fixture.mods.buildChapter(
+        section,
+        presentChapter(section, eventMarks).reading,
+        attribution,
+        lang,
+        steamMenus,
+        nodeIndex,
+        points,
+      )
+      const groups = chapter.nodes.find((n) => n.id === id)!.groups
+      const save = groups.find((g) => g.kind === 'savePoint')!
+      assert.equal(groups.indexOf(save), groups.map((g) => g.kind).lastIndexOf('menu') + 1, id)
+      for (const [i, arm] of point.arms.entries()) {
+        const rows = save.items[i].groups!
+        const destinations = new Map(arm.destinations.map((d) => [d.id, d]))
+        assert.equal(rows.length, new Set(arm.destinations.map((d) => JSON.stringify(d.prior))).size, id)
+        for (const row of rows) {
+          const lines = row.items.filter((item) => !item.parts.some((p) => p.target)).map((item) => item.parts[0].text)
+          for (const { target } of row.items.flatMap((item) => item.parts)) {
+            if (!target?.nodeId) continue
+            const dest = destinations.get(target.nodeId)!
+            assert.equal(target.sectionId, dest.section)
+            destinations.delete(target.nodeId)
+            const earlier = dest.prior.filter((r) => !r.outcome || r.alternatives.length === 1)
+            const outcome = dest.prior.filter((r) => r.outcome)
+            if (outcome.some((reason) => reason.alternatives.length === 1)) sharedChecks++
+            assert.deepEqual(
+              lines,
+              [
+                ...(earlier.length ? [[ui.ui_save_prior, ...earlier.map((r) => r.label)].join(sep)] : []),
+                ...(outcome.length ? [[ui.ui_save_outcome, ...outcome.map((r) => r.label)].join(sep)] : []),
+              ],
+              dest.id,
+            )
+          }
+        }
+        assert.equal(destinations.size, 0, id)
+      }
+    }
+    assert.equal(sharedChecks, 14)
   }
 })

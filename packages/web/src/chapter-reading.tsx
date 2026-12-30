@@ -7,7 +7,7 @@ import { getCachedChapter, loadChapter, withLiveSavePoint } from './chapter-cont
 import { useAsyncResource } from './use-async-resource'
 import type { ChapterContent, ChapterGroup, ChapterPart } from './chapter-types'
 import { CardKindPill, ReturnToMenuBadge } from './flowchart-node-card'
-import { activeSavePointForMenu, type ActiveSavePoints } from './save-points'
+import { resolveSavePointForMenu, type ActiveSavePoints } from './save-points'
 import { BookText, X } from 'lucide-react'
 import { localeSeparator, m, type Lang } from './i18n'
 import { Link, useHydrated, useLocation } from '@tanstack/react-router'
@@ -238,12 +238,7 @@ export function ChapterReading({
             <ol className="mt-4 list-none">
               {chapter.nodes.map((node) => {
                 const groups = savePoints
-                  ? withLiveSavePoint(
-                      node.groups,
-                      activeSavePointForMenu(savePoints, node.id) ??
-                        savePoints.returns.find((entry) => entry.menu === node.id),
-                      lang,
-                    )
+                  ? withLiveSavePoint(node.groups, resolveSavePointForMenu(savePoints, node.id), lang)
                   : node.groups
                 return (
                   <li

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { FlowchartNodeCard, type FlowchartNodeCardProps } from '../flowchart-node-card'
 import { m, coreValue } from '../i18n'
 import { jumpTargetTitle } from '../manifest'
-import { cardSlots } from '../card-slots'
+import { cardSlots, type SaveBadge } from '../card-slots'
 import { isReplay } from '../node-schema'
 import { displayKinds } from '../presentation'
 import { loadExamples, type Example } from './node-example-loader'
@@ -11,7 +11,9 @@ import { storyLocale } from './story-locale'
 
 export default { title: 'Guide/FlowchartNodeCard' } satisfies Meta
 
-type State = Pick<FlowchartNodeCardProps, 'visited' | 'met' | 'planner' | 'focused'> & { savePoint?: boolean }
+type State = Pick<FlowchartNodeCardProps, 'visited' | 'met' | 'planner' | 'focused'> & {
+  savePoint?: SaveBadge
+}
 const states: State[] = [
   {},
   { visited: true },
@@ -29,7 +31,8 @@ function SampleCard({ example, state }: { example: Example; state: State }) {
   const locale = { locale: lang }
   const onJump = () => {}
   const slots = cardSlots(data, node, attribution, {
-    save: Boolean(state.savePoint),
+    save: state.savePoint,
+    steamMenus: example.steamMenus,
     ui: (key) => m[key]({}, locale),
     event: (mark) => coreValue(lang, 'event.' + mark + '.label', mark),
     count: (count) => m.ui_event_count({ count }, locale),
@@ -74,7 +77,7 @@ function cards(name: keyof typeof cardStoryExamples, variantsOverride?: State[])
       <div className="flex flex-wrap items-start gap-3">
         {(loaded.examples as Example[]).flatMap((example) => {
           const { node } = example
-          const variants = variantsOverride ?? (name === 'States' ? states : [{ savePoint: name === 'SavePoints' }])
+          const variants = variantsOverride ?? (name === 'States' ? states : [{}])
           return variants.map((state, i) => <SampleCard key={node.id + i} example={example} state={state} />)
         })}
       </div>
@@ -83,7 +86,8 @@ function cards(name: keyof typeof cardStoryExamples, variantsOverride?: State[])
 }
 
 export const AllKinds = cards('AllKinds')
-export const SavePoints = cards('SavePoints')
+export const SavePoints = cards('SavePoints', [{ savePoint: 'save' }])
+export const ReturnCheckpoint = cards('ReturnCheckpoint', [{ savePoint: 'return' }])
 export const States = cards('States')
 export const PlannerStates = cards('States', plannerStates)
 export const BadgesAndActions = cards('BadgesAndActions')

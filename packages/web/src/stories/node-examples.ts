@@ -57,7 +57,7 @@ export const detailStoryExamples = {
     'apr18_0770',
     'yukine_0160',
     'after_story_0550',
-    'after_story_0660',
+    'after_story_0640',
     'apr25_0020',
     'sunohara_0180',
     'after_story_1620',
@@ -69,6 +69,7 @@ export const detailStoryExamples = {
     'apr14_0050',
   ],
   'condition-branch': [
+    'after_story_0660',
     'apr14_0060',
     'apr21_0540',
     'apr21_0550',
@@ -102,6 +103,7 @@ export const detailStoryExamples = {
 
 export const cardStoryExamples = {
   SavePoints: saveMenus,
+  ReturnCheckpoint: ['apr21_0080'],
   AllKinds: [
     'apr18_0520',
     'apr18_0530',

@@ -4,7 +4,12 @@ import { checkpointAnswers } from '@clannad/core/path-planner'
 import { initialState, forward } from '@clannad/core/planner-transition'
 import type { PlannerNode, SavePoint, HistoryGate } from '@clannad/core/planner-types'
 import { checkSaveTiming } from '../planner/generate-planner.ts'
-import { activeSavePoints, alternativeRecoveryForStep } from '../../packages/web/src/save-points.ts'
+import {
+  activeSavePoints,
+  alternativeRecoveryForStep,
+  projectSavePointCard,
+  resolveSavePointForMenu,
+} from '../../packages/web/src/save-points.ts'
 import { planner } from './planner-fixture.ts'
 import { data } from './planner-snapshot.ts'
 
@@ -117,4 +122,20 @@ test('recovery uses the strict prefix of this visit and intersects missing answe
   assert.notDeepEqual(at(3).wins, second.wins)
   assert.notDeepEqual(first.wins, second.wins)
   assert.notEqual(first.wins[2], first.wins[1] || first.wins[0])
+})
+
+test('a plan offers return copy only where no multi-arm reminder takes priority', () => {
+  const points = activeSavePoints(data, () => false, String, JSON.stringify, String, planner.plan('tomoyo_0940', []))
+  const point = resolveSavePointForMenu(points, 'apr21_0080')
+  assert.ok(point && point.kind === 'return')
+  const card = projectSavePointCard(point)
+  assert.equal(card.arms.length, 1)
+  assert.equal(card.heading, 'ui_save_return_heading')
+  assert.equal(card.intro, 'ui_save_return_intro')
+  assert.ok(points.size)
+  for (const [menu, fork] of points) {
+    assert.ok(points.returns.some((entry) => entry.menu === menu))
+    assert.equal(resolveSavePointForMenu(points, menu), fork)
+    assert.equal(projectSavePointCard(fork).heading, 'ui_save_heading')
+  }
 })

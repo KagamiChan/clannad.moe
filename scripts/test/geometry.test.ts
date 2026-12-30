@@ -97,7 +97,7 @@ function cardContent(
   const targetTitle = (id: string) => text(targetKeys.get(id)!) ?? id
   return (node) =>
     cardSlots(section, node, attribution, {
-      save: hints && saveMenus.has(node.id),
+      save: hints && saveMenus.has(node.id) ? 'save' : undefined,
       ui: (key) => text(key) ?? '',
       event: (mark) => text('event.' + mark + '.label') ?? mark,
       count: (count) => formatCountMessage(values.ui_event_count, count),
