@@ -132,10 +132,20 @@ test('conditions preserve branch identity, order and skip badges in each locale'
           continue
         }
         const choices = menus.length === 1 ? [...menus[0].choices].sort((a, b) => a.index - b.index) : []
-        const recalled = choices.flatMap((choice) =>
-          targets.filter((target) => target.choiceRef?.nodeId === choice.nodeId),
-        )
-        const ordered = recalled.length === targets.length ? recalled : targets
+        const choiceOrder = new Map(choices.map((choice) => [choice.nodeId, choice.index]))
+        const rankOf = (target: (typeof targets)[number]) =>
+          choiceOrder.get(target.id) ?? (target.choiceRef ? choiceOrder.get(target.choiceRef.nodeId) : undefined)
+        const matchedIndices: number[] = []
+        for (let i = 0; i < targets.length; i++) {
+          if (rankOf(targets[i]) !== undefined) matchedIndices.push(i)
+        }
+        const ordered = [...targets]
+        if (matchedIndices.length >= 2) {
+          const sortedMatched = matchedIndices.map((i) => targets[i]).sort((a, b) => rankOf(a)! - rankOf(b)!)
+          matchedIndices.forEach((slot, i) => {
+            ordered[slot] = sortedMatched[i]
+          })
+        }
         if (ordered.some((target, i) => target !== targets[i])) inverted++
         assert.deepEqual(
           continuations.map((t) => [t.nodeId, t.skipBadge]),
@@ -196,9 +206,24 @@ test('conditions preserve branch identity, order and skip badges in each locale'
     }
     assert.deepEqual(
       { merged, skipped, inverted, mergedSkipped },
-      { merged: 92, skipped: 119, inverted: 36, mergedSkipped: 59 },
+      { merged: 92, skipped: 119, inverted: 80, mergedSkipped: 59 },
       key,
     )
     assert.deepEqual(absentOnly.sort(), ['after_story_1140', 'gunfight_0360', 'gunfight_0430', 'sunohara_0180'])
+    assert.deepEqual(
+      (await fixture.getNodeFacts(key, 'after-story', 'after_story_1140')).continuations.map((t) => t.nodeId),
+      ['after_story_1150', 'after_story_1160', 'after_story_1170'],
+      `${key} after_story_1140`,
+    )
+    assert.deepEqual(
+      (await fixture.getNodeFacts(key, 'gunfight', 'gunfight_0360')).continuations.map((t) => t.nodeId),
+      ['gunfight_0370', 'gunfight_0390', 'gunfight_0380'],
+      `${key} gunfight_0360`,
+    )
+    assert.deepEqual(
+      (await fixture.getNodeFacts(key, 'sunohara', 'sunohara_0180')).continuations.map((t) => t.nodeId),
+      ['sunohara_0200', 'sunohara_0190'],
+      `${key} sunohara_0180`,
+    )
   }
 })

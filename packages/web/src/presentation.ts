@@ -247,8 +247,19 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     .map((edge) => section.nodes.find((target) => target.id === edge.to)!)
   if (model.semanticKind === 'condition' && menus.length === 1) {
     const order = new Map(menus[0].choices.map((choice) => [choice.nodeId, choice.index]))
-    if (targets.every((target) => target.choiceRef && order.has(target.choiceRef.nodeId)))
-      targets.sort((a, b) => order.get(a.choiceRef!.nodeId)! - order.get(b.choiceRef!.nodeId)!)
+    const rankOf = (target: (typeof targets)[number]) =>
+      order.get(target.id) ?? (target.choiceRef ? order.get(target.choiceRef.nodeId) : undefined)
+    const matched = targets
+      .map((target, index) => ({ target, index, rank: rankOf(target) }))
+      .filter(
+        (entry): entry is { target: (typeof targets)[number]; index: number; rank: number } => entry.rank !== undefined,
+      )
+    if (matched.length >= 2) {
+      const sorted = [...matched].sort((a, b) => a.rank - b.rank)
+      matched.forEach((entry, i) => {
+        targets[entry.index] = sorted[i].target
+      })
+    }
   }
   const continuations = targets.map(({ id, skipBadge }) => ({ sectionId: section.sectionId, nodeId: id, skipBadge }))
   const paths = [...(attribution.pathGroupsByParent.get(node.id) ?? [])]
