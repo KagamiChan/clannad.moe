@@ -47,7 +47,10 @@ export type SiblingVariantNote = {
   segments?: CommentSelectSegment[]
 }
 
-export type SiblingMenuGroup = Pick<SteamMenu, 'scriptMenuId' | 'parentId' | 'role' | 'choices' | 'variants'> & {
+export type SiblingMenuGroup = Pick<
+  SteamMenu,
+  'scriptMenuId' | 'parentId' | 'role' | 'choices' | 'variants' | 'variantNote' | 'variantNoteSegments'
+> & {
   key: string
   variantNotes: SiblingVariantNote[]
   scopePriority: SiblingScopePriority
@@ -195,9 +198,10 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
   const groupedSiblingMenus = new Map<string, Omit<SiblingMenuGroup, 'scopePriority'>>()
   for (const menu of parentMenus) {
     const signature = menuChoiceSignature(menu)
+    const hasVariants = Boolean(menu.variants?.length)
     let group = groupedSiblingMenus.get(signature)
     if (!group) {
-      const { scriptMenuId, parentId, role, choices, variants } = menu
+      const { scriptMenuId, parentId, role, choices, variants, variantNote, variantNoteSegments } = menu
       group = {
         key: signature,
         scriptMenuId,
@@ -205,11 +209,12 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
         role,
         choices,
         variants,
+        ...(hasVariants ? { variantNote, variantNoteSegments } : {}),
         variantNotes: [],
       }
       groupedSiblingMenus.set(signature, group)
     }
-    if (menu.variantNote && !group.variantNotes.some((note) => note.text === menu.variantNote)) {
+    if (!hasVariants && menu.variantNote && !group.variantNotes.some((note) => note.text === menu.variantNote)) {
       group.variantNotes.push({
         text: menu.variantNote,
         segments: menu.variantNoteSegments,
