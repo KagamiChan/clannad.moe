@@ -228,3 +228,15 @@ test('a single choice carries its event note without a position marker', async (
   await expect(note).toHaveText(/\S/)
   await expect(guide.drawer.locator('.choices .choice > span[aria-hidden], .choices .choice > .sr-only')).toHaveCount(0)
 })
+
+test('conditions with only rules still open their checks without a Note pill', async ({ guide }) => {
+  await guide.gotoChapter('en', 'public/apr-17')
+  await guide.openNode('apr17_0140')
+  await expect(guide.drawer.locator('[data-condition-basis]')).toBeVisible()
+  await expect(guide.chartCard('apr17_0140').locator('.comment')).toHaveCount(0)
+})
+
+test('a plain chapter shows script notes before opening any detail', async ({ guide }) => {
+  await guide.gotoChapter('en', 'fuuko')
+  await expect(guide.chartCard('fuuko_1690').locator('.comment')).toBeVisible()
+})

@@ -184,11 +184,57 @@ export function activeSavePointsBySection(points?: ActiveSavePoints) {
   return counts
 }
 
-export function activeSavePointForMenu(points: ActiveSavePoints | undefined, menu: string) {
-  return points?.get(menu)
+export function resolveSavePointForMenu(points: ActiveSavePoints | undefined, menu: string) {
+  return points?.get(menu) ?? points?.returns.find((entry) => entry.menu === menu)
 }
 
 export function alternativeRecoveryForStep(points: ActiveSavePoints | undefined, step: ChoiceStep) {
   const point = points?.get(step.menu)
   return point?.kind === 'reminder' && point.step === step ? point.arms.filter((a) => a.choice !== step.choice) : []
+}
+
+type SaveArmDestination = ActiveSavePoint['arms'][number]['destinations'][number]
+
+type PriorDestinationGroup = {
+  key: string
+  earlier: SaveReason[]
+  outcome: SaveReason[]
+  destinations: SaveArmDestination[]
+}
+
+function groupDestinationsByPrior(destinations: SaveArmDestination[]): PriorDestinationGroup[] {
+  const groups = new Map<string, PriorDestinationGroup>()
+  for (const dest of destinations) {
+    const earlier = dest.prior.filter((item) => item.alternatives.length === 1 || !item.outcome)
+    const outcome = dest.prior.filter((item) => item.outcome)
+    const key = JSON.stringify([
+      earlier.map((item) => [item.label, item.alternatives]),
+      outcome.map((item) => [item.label, item.alternatives]),
+    ])
+    const existing = groups.get(key)
+    if (existing) {
+      existing.destinations.push(dest)
+    } else {
+      groups.set(key, { key, earlier, outcome, destinations: [dest] })
+    }
+  }
+  return [...groups.values()]
+}
+
+export function projectSavePointCard(point: ActiveSavePoint) {
+  const returning = point.kind === 'return'
+  return {
+    scope: point.scope,
+    heading: returning ? 'ui_save_return_heading' : 'ui_save_heading',
+    intro: returning
+      ? 'ui_save_return_intro'
+      : point.replay
+        ? 'ui_save_replay'
+        : point.scope === 'cross-route'
+          ? 'ui_save_cross'
+          : 'ui_save_inside',
+    followUp: point.arms.some((arm) => arm.destinations.some((d) => d.followUp)),
+    missing: point.missing,
+    arms: point.arms.map((arm) => ({ ...arm, groups: groupDestinationsByPrior(arm.destinations) })),
+  } as const
 }

@@ -25,7 +25,12 @@ import {
 } from './i18n'
 import type { SteamMenu } from './localize-guide'
 import { eventMarks, manifest, routeEntry, sectionExists } from './manifest'
-import { activeSavePointForMenu, type ActiveSavePoint, type ActiveSavePoints } from './save-points'
+import {
+  projectSavePointCard,
+  resolveSavePointForMenu,
+  type ActiveSavePoint,
+  type ActiveSavePoints,
+} from './save-points'
 import type { OptionAttribution } from '@clannad/core/option-events'
 import type { CommentSelectSegment, GraphNode, Section } from '@clannad/core/types'
 
@@ -54,37 +59,30 @@ function proseItems(parts: ChapterPart[], id?: string): ChapterItem[] {
 export function buildSavePointGroup(savePoint: ActiveSavePoint, lang: Lang): ChapterGroup {
   const locale = { locale: lang }
   const sep = localeSeparator(lang)
-  const intro = (
-    savePoint.replay ? m.ui_save_replay : savePoint.scope === 'cross-route' ? m.ui_save_cross : m.ui_save_inside
-  )({}, locale)
-  const followUp = savePoint.arms.some((arm) => arm.destinations.some((d) => d.followUp))
-    ? m.ui_save_follow_up({}, locale)
-    : undefined
+  const card = projectSavePointCard(savePoint)
+  const intro = m[card.intro]({}, locale)
   return {
     kind: 'savePoint',
-    label: m.ui_save_heading({}, locale),
-    note: followUp ? localeSentenceJoin(lang, [intro, followUp]) : intro,
-    annotation: savePoint.missing.length ? m.ui_require({}, locale) + sep + savePoint.missing.join(sep) : undefined,
-    items: savePoint.arms.map((arm) => ({
+    tier: 'emphasis',
+    label: m[card.heading]({}, locale),
+    note: card.followUp ? localeSentenceJoin(lang, [intro, m.ui_save_follow_up({}, locale)]) : intro,
+    annotation: card.missing.length ? m.ui_require({}, locale) + sep + card.missing.join(sep) : undefined,
+    items: card.arms.map((arm) => ({
       parts: plain(arm.label),
-      groups: [
-        {
-          label: '',
-          items: arm.destinations.map(({ id, section, label, missing, prior }) => {
+      groups: arm.groups.map(({ destinations, earlier, outcome }) => ({
+        label: '',
+        items: [
+          ...destinations.map(({ id, section, label, missing }) => {
             const parts: ChapterPart[] = [{ text: '→ ' }, { text: label, target: { sectionId: section, nodeId: id } }]
             if (missing.length) parts.push({ text: localeParens(lang, missing.join(sep)) })
-            const earlier = prior.filter((entry) => entry.alternatives.length === 1 || !entry.outcome)
-            if (earlier.length) {
-              parts.push({ text: sep + m.ui_save_prior({}, locale) + sep + earlier.map((e) => e.label).join(sep) })
-            }
-            const outcome = prior.filter((entry) => entry.outcome)
-            if (outcome.length) {
-              parts.push({ text: sep + m.ui_save_outcome({}, locale) + sep + outcome.map((e) => e.label).join(sep) })
-            }
             return { parts }
           }),
-        },
-      ],
+          ...(earlier.length ? [item(m.ui_save_prior({}, locale) + sep + earlier.map((e) => e.label).join(sep))] : []),
+          ...(outcome.length
+            ? [item(m.ui_save_outcome({}, locale) + sep + outcome.map((e) => e.label).join(sep))]
+            : []),
+        ],
+      })),
     })),
   }
 }
@@ -102,8 +100,7 @@ export function withLiveSavePoint(
   if (existingIndex !== -1) {
     return groups.map((group, index) => (index === existingIndex ? next : group))
   }
-  const insertAt = groups.findIndex((group) => !group.ordered)
-  if (insertAt === -1) return [...groups, next]
+  const insertAt = groups.map((group) => group.kind).lastIndexOf('menu') + 1
   return [...groups.slice(0, insertAt), next, ...groups.slice(insertAt)]
 }
 
@@ -231,6 +228,7 @@ export function buildChapter(
     if (active) label += sep + active.partner + sep + m.ui_variant_active({}, locale)
     const groups: ChapterGroup[] = [
       {
+        kind: 'menu',
         label,
         note: menu.prompt,
         annotation: menu.note ?? undefined,
@@ -241,6 +239,7 @@ export function buildChapter(
     ]
     if (menu.variants?.length) {
       groups.push({
+        kind: 'menu',
         label: m.ui_variants_title({}, locale),
         items: [
           item(menu.variantNote ?? m.ui_variant_reference({}, locale)),
@@ -605,8 +604,7 @@ export function buildChapter(
         skipExplanation,
       })
       const qualifiedTitle = qualify(node.id, node.text)
-      const savePoint =
-        activeSavePointForMenu(savePoints, node.id) ?? savePoints?.returns.find((entry) => entry.menu === node.id)
+      const savePoint = resolveSavePointForMenu(savePoints, node.id)
       const projection = projectNodeSemantics(section, node, facts, { qualifiedTitle, savePoint })
       const groups = groupsFor(node, facts, projection)
       const kind = kindLabel(lang, kindById.get(node.id)!, projection.header.endingKind)

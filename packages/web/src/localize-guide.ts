@@ -30,6 +30,7 @@ import type {
   NeutralComment,
   OptionEventLinks,
   NeutralSection,
+  NodeIndexEntry,
   Section,
 } from '@clannad/core/types'
 import {
@@ -587,11 +588,44 @@ function deriveRouteCommitHint(
   return renderTemplateSegments(template, [optionSegment, routeSegment, publicSegment])
 }
 
+export type SectionLocale = {
+  values: Record<string, string>
+  references: Record<string, NodeIndexEntry & { parentId?: string; sourceKind: Section['nodes'][number]['sourceKind'] }>
+  externalLabels: Section['externalLabels']
+  liveMenuIds: string[]
+  visibleScriptNoteIds?: string[]
+  choiceIds: string[]
+  derivedAsides?: Record<string, string[]>
+  routeRules?: Record<string, RouteGuidance>
+}
+
+export function localizeSectionChunk(
+  section: NeutralSection,
+  locale: SectionLocale,
+  lang: LangKey,
+  core: Readonly<Record<string, string>>,
+  eventMarks: readonly string[],
+) {
+  return localizeSection({ ...section, externalLabels: locale.externalLabels }, locale.values, {
+    liveMenuIds: locale.liveMenuIds,
+    visibleScriptNoteIds: locale.visibleScriptNoteIds,
+    choices: new Set(locale.choiceIds),
+    derivedAsides: locale.derivedAsides,
+    routeRules: locale.routeRules,
+    lang,
+    nodeIndex: new Map(Object.entries(locale.references)),
+    core,
+    routeText: routeTextResolver(core),
+    eventMarks,
+  })
+}
+
 export function localizeSection(
   section: NeutralSection,
   values: Record<string, string>,
   context: CommentContext & {
     liveMenuIds?: string[]
+    visibleScriptNoteIds?: string[]
     choices?: ReadonlySet<string | null>
     derivedAsides?: Readonly<Record<string, readonly string[]>>
     routeRules?: Readonly<Record<string, RouteGuidance>>
@@ -705,6 +739,7 @@ export function localizeSection(
   }
   return {
     liveMenuIds: context.liveMenuIds,
+    visibleScriptNoteIds: context.visibleScriptNoteIds,
     sectionId: section.sectionId,
     externalLabels: section.externalLabels,
     route: section.route,
@@ -1037,6 +1072,10 @@ export function localizeMenus(
       localizeMenu(menu, values, enrichedIndex, exits, routeText, lang, core, scopeFormulas),
     ),
   }
+}
+
+export function hasScriptNote(note: ReturnType<typeof visibleScriptNote>) {
+  return Boolean(note.scriptNote || note.scriptNoteSegments?.length)
 }
 
 export function visibleScriptNote(

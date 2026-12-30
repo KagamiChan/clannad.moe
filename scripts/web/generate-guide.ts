@@ -12,7 +12,14 @@ import { checkSkipCauses } from './validate-skip-causes.ts'
 import { optionTopics } from '@clannad/core/option-events'
 import { classifyDetailNode } from '@clannad/core/node-schema'
 import { isReplay, visualKind, type ReferenceCard } from '../../packages/web/src/node-schema.ts'
-import { liveChoiceNodes, optionStyle } from '../../packages/web/src/localize-guide.ts'
+import {
+  hasScriptNote,
+  liveChoiceNodes,
+  localizeMenus,
+  localizeSectionChunk,
+  optionStyle,
+  visibleScriptNote,
+} from '../../packages/web/src/localize-guide.ts'
 import { sourceKind } from '../../packages/web/src/presentation.ts'
 import {
   buildScopeFormulaIndex,
@@ -58,8 +65,8 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   const endings = deriveClearEndings(planner.endingSummaries, guide.saves)
   emit('progress-bindings', deriveProgressBindings(planner, guide))
   emit('skip-paths', paths)
-  const scopeFormulas = Object.fromEntries(buildScopeFormulaIndex(sections.values()))
-  emit('menus', { ...menuTable, exits: guide.exits, scopeFormulas })
+  const scopeFormulas = buildScopeFormulaIndex(sections.values())
+  emit('menus', { ...menuTable, exits: guide.exits, scopeFormulas: Object.fromEntries(scopeFormulas) })
 
   const indexes = localizedNodeIndexes(guide, planner.endingSummaries)
   const search = generateSearchIndexes(guide, messages, indexes)
@@ -108,6 +115,15 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   for (const lang of languages) {
     const index = indexes[lang]
     const core = guide.chunkValues(lang, 'core')
+    const menus = localizeMenus(
+      menuTable,
+      guide.chunkValues(lang, 'menus'),
+      new Map(Object.entries(index)),
+      guide.exits,
+      core,
+      lang,
+      scopeFormulas,
+    )
     saveLabels[lang] = Object.fromEntries([...saveIds].map((id) => [id, index[id].text]))
     emit('node-index-' + lang, compactNodeIndex(index))
     emit('guide-search-' + lang, compactSearchIndex(search[lang]))
@@ -196,7 +212,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
             choiceRef: guide.nodeIndex.get(key)?.node.choiceRef,
             parentId: parents.get(key),
             sourceKind: sourceKind(guide.nodeIndex.get(key)!.node, sources.has(key)),
-          },
+          } as const,
         ]),
       )
       const liveMenuIds = section.nodes.filter((node) => live.has(node.id)).map((node) => node.id)
@@ -206,7 +222,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
       const rules = guide.routeRules.get(lang)!
       const routeRules = Object.fromEntries(section.nodes.flatMap(({ id }) => (rules[id] ? [[id, rules[id]]] : [])))
       const values = guide.chunkValues(lang, 'sections/' + sectionId)
-      emit('locales/' + lang + '/sections/' + sectionId, {
+      const locale = {
         values,
         liveMenuIds,
         references,
@@ -214,6 +230,14 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
         choiceIds,
         ...(Object.keys(derivedAsides).length ? { derivedAsides } : {}),
         ...(Object.keys(routeRules).length ? { routeRules } : {}),
+      }
+      const localized = localizeSectionChunk(section, locale, lang, core, guide.manifest.assets!.eventMarks!)
+      const visibleScriptNoteIds = localized.nodes
+        .filter((node) => hasScriptNote(visibleScriptNote(localized, node, menus.nodes[node.id])))
+        .map((node) => node.id)
+      emit('locales/' + lang + '/sections/' + sectionId, {
+        ...locale,
+        ...(visibleScriptNoteIds.length ? { visibleScriptNoteIds } : {}),
       })
     }
   }

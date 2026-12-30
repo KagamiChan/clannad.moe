@@ -30,7 +30,7 @@ import { cn } from '@/lib/utils'
 import { LightOrbMark } from './brand'
 import { EventIcon } from './icons'
 import { CARD_KIND_REGISTRY, LEGEND_CARD_KINDS, coreValue, kindLabel, localeSeparator, m, type Lang } from './i18n'
-import { shortEventLabel, type CardSlots } from './card-slots'
+import { shortEventLabel, type CardSlots, type SaveBadge } from './card-slots'
 
 type FlowchartNodeCardData = {
   node?: string
@@ -261,6 +261,7 @@ export function RouteEffectBadge({
 }
 
 const actionStyles = {
+  return: 'save-return-pill border-amber-300 bg-amber-50 text-amber-900',
   save: 'save-point-pill border-amber-300 bg-amber-100 text-amber-900',
   source: 'node-source border-[#e5cd90] bg-[#fdf4db] text-[#7a5110] enabled:hover:bg-[#f9e8bc]',
   note: 'comment border-[#c2ddf4] bg-[#eaf4fc] text-[#1f5c96] enabled:hover:bg-[#dcecfb]',
@@ -299,10 +300,13 @@ function CardPill({
   )
 }
 
-export function SavePointPill({ lang, label: slot }: { lang: Lang; label?: string }) {
-  const label = slot ?? m.ui_save_pill({}, { locale: lang })
+export function SavePointPill({
+  lang,
+  label = m.ui_save_pill({}, { locale: lang }),
+  kind = 'save',
+}: { lang: Lang } & ({ kind?: 'save'; label?: string } | { kind: SaveBadge; label: string })) {
   return (
-    <CardPill kind="save" accessibleLabel={label}>
+    <CardPill kind={kind} accessibleLabel={label}>
       <Bookmark size={11} aria-hidden />
       {label}
     </CardPill>
@@ -597,7 +601,8 @@ export const FlowchartNodeCard = memo(function FlowchartNodeCard({
             const props = { tabIndex, lang, label: action.label }
             switch (action.kind) {
               case 'save':
-                return <SavePointPill key={index} lang={lang} label={action.label} />
+              case 'return':
+                return <SavePointPill kind={action.kind} key={index} lang={lang} label={action.label} />
               case 'note':
                 return <NotePill key={index} {...props} dark={isDarkSurface} onComment={onComment} />
               case 'source':

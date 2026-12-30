@@ -16,6 +16,7 @@ const presentationSsr = [
   'scripts/test/presentation-drawer-slicing.test.ts',
   'scripts/test/presentation-script-notes-and-rules.test.ts',
   'scripts/test/card-slots-badges-ssr.test.ts',
+  'scripts/test/card-slots-and-badges.test.ts',
 ]
 const count = 5
 

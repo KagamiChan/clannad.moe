@@ -7,26 +7,16 @@ import {
   deduplicateVisibleMenus,
   menuChoiceSignature,
   menusForNode,
-  visibleScriptNote,
   type SteamMenu,
   type SteamMenus,
 } from './localize-guide.ts'
+import { hasOwnedDetailNote, ownedNoteFacts } from './owned-note.ts'
 import { reducedParent } from './card-slots.ts'
 import { buildOptionAttribution, hasRemainingCommentBody, type OptionAttribution } from '@clannad/core/option-events'
 import { computeLayout, contractHiddenNodes } from './layout.ts'
 import { localeSeparator, type Lang } from '@clannad/core/language'
 import type { ChoiceRef, CommentSelectSegment, GraphNode, GuidanceRule, Section } from '@clannad/core/types'
 import type { ActiveSavePoint } from './save-points.ts'
-
-export function hasNonCautionCommentBody(
-  node: GraphNode,
-  pathGroups: NonNullable<GraphNode['comment']>['optionGroups'],
-  includeMarks = false,
-): boolean {
-  const comment = node.comment
-  if (!comment) return false
-  return hasRemainingCommentBody({ ...node, comment: { ...comment, caution: '' } }, pathGroups, includeMarks)
-}
 
 export function distinctNoteTitle(node: GraphNode) {
   const title = node.comment?.title
@@ -292,17 +282,13 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
       }
     : undefined
   const caution = comment?.caution ? { text: comment.caution, segments: comment.cautionSegments } : undefined
-  const supplement =
-    model.semanticKind === 'condition' && comment
-      ? { ...node, derivedRules: undefined, comment: { ...comment, selectSegments: [] } }
-      : node
-  const hasCommentNoteBody = hasNonCautionCommentBody(supplement, paths, false)
+  const note = ownedNoteFacts(section, node, paths, steamMenus, model.semanticKind)
+  const { hasCommentNoteBody } = note
   const noteHeading = hasCommentNoteBody ? distinctNoteTitle(node) : undefined
   const rules = node.derivedRules?.map((rule, i) => ({ ...rule, id: node.id + ':rule:' + i }))
   const hint = owned?.comment.selectSegments.length
     ? { id: owned.id + ':hint', segments: owned.comment.selectSegments }
     : undefined
-  const { scriptNote, scriptNoteSegments } = visibleScriptNote(section, node, detail, model.semanticKind)
   return {
     model,
     source,
@@ -323,16 +309,14 @@ export function nodeFacts(section: Section, node: GraphNode, lang: Lang, context
     attributed,
     eventMarks,
     borrowed,
-    supplement,
+    ...note,
+    hasOwnedDetailNote: hasOwnedDetailNote(node, note),
     asideNotes,
     notes,
     readingNotes,
     commentSummary,
-    hasCommentNoteBody,
     noteHeading,
     caution,
-    scriptNote,
-    scriptNoteSegments,
     events: comment && !comment.optionGroups.length ? [...attributed, comment] : attributed,
     hint,
     rules,

@@ -1,5 +1,6 @@
 import type { NodeIndexEntry } from '@clannad/core/types'
-import { activeSavePointForMenu, activeSavePointsBySection } from './save-points'
+import type { SaveBadge } from './card-slots'
+import { resolveSavePointForMenu, activeSavePointsBySection } from './save-points'
 import {
   Activity,
   createContext,
@@ -82,7 +83,7 @@ declare module '@tanstack/react-router' {
 export const GuideChartContext = createContext<ComponentProps<typeof Chart> | null>(null)
 
 // Planner edits can change reminder details without changing any visible markers.
-function useStableMap<T extends number | boolean>(next: ReadonlyMap<string, T>) {
+function useStableMap<T extends number | SaveBadge>(next: ReadonlyMap<string, T>) {
   const [previous, setPrevious] = useState(next)
   if (
     previous === next ||
@@ -273,10 +274,11 @@ export function Guide({
   const saveCounts = useStableMap(useMemo(() => activeSavePointsBySection(savePoints), [savePoints]))
   const saveBadges = useStableMap(
     useMemo(() => {
-      const badges = new Map<string, boolean>()
+      const badges = new Map<string, SaveBadge>()
       if (savePoints)
         for (const { id } of data?.nodes ?? []) {
-          if (savePoints.has(id)) badges.set(id, true)
+          const point = resolveSavePointForMenu(savePoints, id)
+          if (point) badges.set(id, point.kind === 'return' ? 'return' : 'save')
         }
       return badges
     }, [data, savePoints]),
@@ -578,6 +580,7 @@ export function Guide({
             data,
             attribution,
             saveBadges,
+            steamMenus: menuResource.value ?? steamMenus,
             focus,
             focusSeq: repeat.seq,
             locateSeq,
@@ -603,6 +606,8 @@ export function Guide({
       data,
       attribution,
       saveBadges,
+      menuResource.value,
+      steamMenus,
       focus,
       repeat,
       locateSeq,
@@ -785,9 +790,7 @@ export function Guide({
                   data={data}
                   chapterHeading={chapterHeading ?? data.title}
                   node={n}
-                  savePoint={
-                    activeSavePointForMenu(savePoints, n.id) ?? savePoints?.returns.find((entry) => entry.menu === n.id)
-                  }
+                  savePoint={resolveSavePointForMenu(savePoints, n.id)}
                   lang={lang}
                   nodeIndex={nodeIndex}
                   steamMenus={steamMenus ?? menuResource.value}

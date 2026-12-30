@@ -1,5 +1,5 @@
 import { isDrawnEdge } from '@clannad/core/menu-table'
-import { cardSlots } from './card-slots.ts'
+import { cardSlots, type CardSlots } from './card-slots.ts'
 import type { OptionAttribution } from '@clannad/core/option-events'
 import type { GraphNode, Section } from '@clannad/core/types'
 
@@ -48,7 +48,7 @@ export interface CardContent {
   hasIcon?: boolean
   title: string
   badges: { label: string; kind: 'enter' | 'exit' | 'untrigger' | 'event' | 'count' | 'safeTag' }[]
-  actions: { label: string }[]
+  actions: Pick<CardSlots['actions'][number], 'label'>[]
 }
 
 type LayoutOptions = {
@@ -230,7 +230,7 @@ export function measureCardHeight(
   }
   if (rowHeight) height += 5 + rowHeight
 
-  // Each action (including the save marker) has an 11px icon, 4px gap, 14px optical padding (6 + 8) and two borders.
+  // Each action (including both save and return markers) has an 11px icon, 4px gap, 14px optical padding (6 + 8) and two borders.
   rowWidth = 0
   for (const action of content.actions) {
     const actionWidth = Math.min(inner, measure(action.label, 11, 500) + 31)

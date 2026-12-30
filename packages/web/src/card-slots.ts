@@ -1,5 +1,7 @@
 import { localeSeparator, type Lang, type LangKey } from '@clannad/core/language'
-import { hasRemainingCommentBody, type OptionAttribution } from '@clannad/core/option-events'
+import { hasOwnedDetailNote, ownedNoteFacts } from './owned-note.ts'
+import type { SteamMenus } from './localize-guide.ts'
+import type { OptionAttribution } from '@clannad/core/option-events'
 import type { GraphNode, RouteEffect, Section } from '@clannad/core/types'
 
 type Jump = GraphNode['jumps'][number]
@@ -9,8 +11,9 @@ type Badge = { label: string } & (
   | { kind: 'count' }
   | { kind: 'safeTag' }
 )
+export type SaveBadge = 'save' | 'return'
 type Action = { label: string } & (
-  | { kind: 'note' | 'save' }
+  | { kind: 'note' | SaveBadge }
   | { kind: 'source'; ref: NonNullable<GraphNode['conditionRef']> }
   | { kind: 'jump'; target: Jump['target'] }
 )
@@ -37,7 +40,8 @@ export function cardSlots(
   node: GraphNode,
   attribution: OptionAttribution,
   labels: {
-    save: boolean
+    save?: SaveBadge
+    steamMenus?: SteamMenus | null
     ui: (
       key:
         | 'ui_includes_skipped'
@@ -45,6 +49,7 @@ export function cardSlots(
         | 'ui_exit'
         | 'ui_untrigger'
         | 'ui_save_pill'
+        | 'ui_save_return_pill'
         | 'ui_note_short'
         | 'ui_reduced_return'
         | 'ui_chapter_return'
@@ -56,7 +61,6 @@ export function cardSlots(
     lang?: Lang | LangKey
   } = {
     // Chapter ordering needs the same slots before UI translations are available.
-    save: false,
     ui: () => '',
     event: (mark) => mark,
     count: String,
@@ -82,8 +86,13 @@ export function cardSlots(
   if (node.endingMeta?.safeTag) badges.push({ kind: 'safeTag', label: node.endingMeta.safeTag })
 
   const actions: Action[] = []
-  if (labels.save) actions.push({ kind: 'save', label: labels.ui('ui_save_pill') })
-  if (hasRemainingCommentBody(node, attribution.pathGroupsByParent.get(node.id) ?? [])) {
+  if (labels.save)
+    actions.push({
+      kind: labels.save,
+      label: labels.ui(labels.save === 'return' ? 'ui_save_return_pill' : 'ui_save_pill'),
+    })
+  const note = ownedNoteFacts(section, node, attribution.pathGroupsByParent.get(node.id) ?? [], labels.steamMenus)
+  if (hasOwnedDetailNote(node, note)) {
     actions.push({ kind: 'note', label: labels.ui('ui_note_short') })
   }
   if (node.conditionRef) {

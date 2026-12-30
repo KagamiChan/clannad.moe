@@ -20,6 +20,7 @@ export type ChapterGroup = {
     | 'source'
     | 'skip'
     | 'basis'
+    | 'menu'
     | 'savePoint'
     | 'commentNote'
   tier?: 'emphasis' | 'info'

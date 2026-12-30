@@ -106,7 +106,7 @@ Use the shared `CardKind` registry for the chart, drawer pill, chapter reading, 
 
 Selection hints for reduced menus, Master retries, room searches and direct returns come from the options, jumps and their continuation edges. Do not supply a manual `comment.selectId` on those cards. Lean replays the first subsequent decision after each detour and the automatic continuation after a second detour. It compares `searchRooms` and `retryAfter` with the first-visit flags tested by the script and checks the actual return address of the skill panel. The Steam text audit compares the remaining answers of each reduced menu with the original order after removing the chosen answer.
 
-Render only populated slots. A replay mark may replace the leading icon. Visited and met marks sit beside the title. Reserve `Check` for the visited state. Focus and planner path, recommended, free or trap states are overlays. Only show equal alternatives for a menu when the planner has verified them for the active goal. A shared destination alone is insufficient. Keep advice in live menu rows, leaving historical references and automatic conditions unchanged. Use the existing detail history to return to the chart position after inspecting a linked prerequisite. Show up to two event badges and a count for the rest. Use compact Note, Source and Jump actions. In `packages/web/src/card-slots.ts`, `cardSlots` adds the `note` slot only when `hasRemainingCommentBody` finds content after child event attribution. The Note pill reads “注”, “Note” or “注” without a numeric suffix, including its accessible action label. A date exit uses its arrow instead of repeating its jump.
+Render only populated slots. A replay mark may replace the leading icon. Visited and met marks sit beside the title. Reserve `Check` for the visited state. Focus and planner path, recommended, free or trap states are overlays. Only show equal alternatives for a menu when the planner has verified them for the active goal. A shared destination alone is insufficient. Keep advice in live menu rows, leaving historical references and automatic conditions unchanged. Use the existing detail history to return to the chart position after inspecting a linked prerequisite. Show up to two event badges and a count for the rest. Use compact Note, Source and Jump actions. Card slots and drawer facts share `hasOwnedDetailNote`. Show Note for an owned aside, ending guide note, caution, remaining comment body or visible script note. Exclude borrowed notes, attributed event marks alone and automatic condition rules and hints alone. Localized chapter chunks carry the derived `visibleScriptNoteIds` for first paint and layout. Use the menu detail when it contains the current node, including an explicit absence of a note. With save hints enabled, show a Save point pill for a multi-arm fork or an Earlier save pill for a return-only checkpoint. The drawer and live chapter use the corresponding heading and introduction after all menu variants. Group destinations with identical earlier choices and outcome checks within each arm, keeping the two lists distinct. Static chapters and Markdown omit live checkpoints. The Note pill reads “注”, “Note” or “注” without a numeric suffix, including its accessible action label. A date exit uses its arrow instead of repeating its jump.
 
 Chart rendering, geometry checks, Storybook and chapter ordering use `cardSlots`. Supply the section title resolver and localized labels for visible cards. Chapter ordering uses the same slot structure without UI translations. `layout.ts` estimates heights for initial rendering. Supply plain badge labels and the badge kind so padding, borders, gap and icon are counted once. The browser lays out cards at their intrinsic height. The chart observes unscaled border boxes and routes edges using the measured heights after fonts, locale or state change. Keep `scripts/test/geometry.test.ts` aligned with these slots. `pnpm test:e2e --project=chart` checks overflow, excess height, ordering and routing across the [representative matrix](architecture.md#verification-boundaries) by default. Set `FULL_CHART=1` to check every chapter, locale and viewport combination.
 
@@ -118,13 +118,14 @@ listing their options, after the game menu and before notes. Group by route and
 retain individual event requirements.
 Show shared chapter and replay requirements once.
 
-With a target, chart pills and chapter counts use only verified reminders
-on that plan. Place the instruction before the current answer, with the
-other option and further choices in collapsed details. Checking the step
-hides the instruction. A return entry links to the existing checklist row
-or opens its dated checks in the drawer. It never adds a pill or changes
-progress, start, answers or target. These are transient presentation facts
-and require no stored node fields.
+With a target, chapter counts include only verified multi-arm reminders on
+the plan. Chart cards show a Save point pill for those reminders and an
+Earlier save pill for return-only checkpoints. Place the reminder before
+the current answer, with the other option and further choices in collapsed
+details. Checking the step hides the instruction. A return entry links to
+the existing checklist row or opens its dated checks in the drawer. It
+never changes progress, start, answers or target. These transient facts
+require no stored node fields.
 
 The SideSheet header holds the title, localized Back and Forward buttons, and Close. Node details also provide an optional `locateAction` beside Close to center the current card in the visible chart without changing history. Disable unavailable directions. Guide records resolved section and node pairs, skips adjacent duplicates and truncates future entries on a new visit. Replaying an entry moves the cursor without appending it. Browser navigation remains available.
 

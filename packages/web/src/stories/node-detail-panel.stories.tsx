@@ -1,3 +1,4 @@
+import { resolveSavePointForMenu } from '../save-points'
 import { loadPlannerDomain, type PlannerDomain } from '../planner-domain'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { RouterContextProvider } from '@tanstack/react-router'
@@ -35,9 +36,15 @@ function gallery(kind: keyof typeof detailStoryExamples, ids = detailStoryExampl
                     {...props}
                     navigateNode={() => {}}
                     jumpToNode={() => {}}
-                    savePoint={(loaded.domain as PlannerDomain)
-                      .savePointsForGuide(new Set(), props.nodeIndex, lang)
-                      .get(node.id)}
+                    savePoint={resolveSavePointForMenu(
+                      (loaded.domain as PlannerDomain).savePointsForGuide(
+                        new Set(),
+                        props.nodeIndex,
+                        lang,
+                        loaded.plan && { plan: loaded.plan, full: true, replay: false },
+                      ),
+                      node.id,
+                    )}
                     planner={plannerState(displayKinds(props.data).get(node.id)!, node.id, loaded.plan?.overlay)}
                     plan={loaded.plan}
                   />
@@ -56,6 +63,7 @@ export const ReadingRoute = gallery(
   ['apr18_0290', 'apr18_0360', 'apr18_0380', 'apr18_0390'],
   'kotomi_0950',
 )
+export const ReturnCheckpoint = gallery('choice-menu', ['apr21_0080'], 'tomoyo_0940')
 export const SavePoints = gallery('choice-menu', saveMenus)
 export const ChoiceMenu = gallery('choice-menu')
 export const ChoiceOption = gallery('choice-option')

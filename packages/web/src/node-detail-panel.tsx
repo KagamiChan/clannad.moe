@@ -1,5 +1,5 @@
 import type { NodeIndexEntry } from '@clannad/core/types'
-import type { ActiveSavePoint, SaveReason } from './save-points'
+import { projectSavePointCard, type ActiveSavePoint, type SaveReason } from './save-points'
 import { skipExplanation } from './skip-explanation'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -507,42 +507,13 @@ function SavePrior({ lang, earlier, outcome }: { lang: Lang; earlier: SaveReason
   )
 }
 
-type SaveArmDestination = ActiveSavePoint['arms'][number]['destinations'][number]
-
-type PriorDestinationGroup = {
-  key: string
-  earlier: SaveReason[]
-  outcome: SaveReason[]
-  destinations: SaveArmDestination[]
-}
-
-function groupDestinationsByPrior(destinations: SaveArmDestination[]): PriorDestinationGroup[] {
-  const groups = new Map<string, PriorDestinationGroup>()
-  for (const dest of destinations) {
-    const earlier = dest.prior.filter((item) => item.alternatives.length === 1 || !item.outcome)
-    const outcome = dest.prior.filter((item) => item.outcome)
-    const key = JSON.stringify([
-      earlier.map((item) => [item.label, item.alternatives]),
-      outcome.map((item) => [item.label, item.alternatives]),
-    ])
-    const existing = groups.get(key)
-    if (existing) {
-      existing.destinations.push(dest)
-    } else {
-      groups.set(key, { key, earlier, outcome, destinations: [dest] })
-    }
-  }
-  return [...groups.values()]
-}
-
 function ChoiceMenuDetail(props: Props) {
   const { lang, jumpToNode } = props
-  const savePoint = props.projection.savePoint
+  const savePoint = props.projection.savePoint && projectSavePointCard(props.projection.savePoint)
   const locale = { locale: lang }
   const sep = localeSeparator(lang)
   const totalDestinations = savePoint?.arms.reduce((sum, arm) => sum + arm.destinations.length, 0) ?? 0
   const defaultOpen = totalDestinations <= 3
-  const hasFollowUp = Boolean(savePoint?.arms.some((arm) => arm.destinations.some((d) => d.followUp)))
   return (
     <>
       <MenuList {...props} />
@@ -554,15 +525,9 @@ function ChoiceMenuDetail(props: Props) {
           variant="warm"
           className="grid gap-2 p-3 text-sm"
         >
-          <h3 className="font-semibold text-amber-900">{m.ui_save_heading({}, locale)}</h3>
-          <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
-            {(savePoint.replay
-              ? m.ui_save_replay
-              : savePoint.scope === 'cross-route'
-                ? m.ui_save_cross
-                : m.ui_save_inside)({}, locale)}
-          </p>
-          {hasFollowUp && (
+          <h3 className="font-semibold text-amber-900">{m[savePoint.heading]({}, locale)}</h3>
+          <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">{m[savePoint.intro]({}, locale)}</p>
+          {savePoint.followUp && (
             <p data-save-follow-up className="text-xs leading-relaxed text-amber-900">
               {m.ui_save_follow_up({}, locale)}
             </p>
@@ -582,7 +547,7 @@ function ChoiceMenuDetail(props: Props) {
           )}
           <div className="grid gap-1.5">
             {savePoint.arms.map((arm) => {
-              const groups = groupDestinationsByPrior(arm.destinations)
+              const { groups } = arm
               const preview = arm.destinations.map((d) => d.label).join(sep)
               return (
                 <DisclosureCard
