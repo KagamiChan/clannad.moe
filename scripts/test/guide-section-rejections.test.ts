@@ -43,6 +43,8 @@ test('checked section resolution rejects conflicting rule and ending declaration
     )
     rejectGuide(file, raw, pattern)
   }
+  const [{ choiceId, ...lockout }] = guide.nodeIndex.get('apr20_0120')!.node.endingExclusions!
+  reject(choiceId!, { endingExclusions: [lockout] }, /duplicates an ending exclusion/)
   reject(
     'after_story_1540',
     { comment: { optionGroups: [], selectRefs: [{ kind: 'node', sectionId: 'nagisa', nodeId: 'nagisa_1600' }] } },

@@ -9,7 +9,7 @@ import { menusForNode } from '../../packages/web/src/localize-guide.ts'
 import { nodeFacts, presentChapter } from '../../packages/web/src/presentation.ts'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
 import { buildNodeIndex, eventMarks, guide, sections } from './guide-fixture.ts'
-import { count, getSharedPresentationFixture } from './presentation-fixture.ts'
+import { count, esc, sliceHtml, sliceMd, getSharedPresentationFixture } from './presentation-fixture.ts'
 
 test('title collisions preserve chapter identities, links, and drawer source targets', async () => {
   const fixture = await getSharedPresentationFixture()
@@ -230,5 +230,128 @@ test('loadSteamMenus, nodeFacts, and ChoiceOptionDetail group sibling menus and 
       assert.equal(count(item.siblingCard, '<h4 '), 0, choice.nodeId)
       assert.equal(count(item.siblingCard, 'data-sibling-scopes='), 0, choice.nodeId)
     }
+  }
+})
+
+test('sibling rows retain live menu outcomes, extra answers, navigation and partner variants', async () => {
+  const fixture = await getSharedPresentationFixture()
+  for (const key of searchLocales) {
+    const { ui, lang, steamMenus, nodeIndex } = await fixture.getLocaleData(key)
+    for (const parent of [
+      'fuuko_0190',
+      'fuuko_0490',
+      'fuuko_0660',
+      'nagisa_0300',
+      'nagisa_1630',
+      'kotomi_0060',
+      'apr17_0420',
+    ]) {
+      const sectionId = guide.owners.get(parent)!
+      const chapter = await fixture.getChapter(key, sectionId)
+      const [menu] = (await fixture.getNodeFacts(key, sectionId, parent)).menus
+      const reading = chapter.byId
+        .get(parent)!
+        .groups.find((group) => group.ordered && group.items.length === menu.choices.length)!
+      if (parent === 'fuuko_0190') {
+        assert.deepEqual(
+          menu.choices.map((choice) => choice.outcome?.kind),
+          ['conditional-retry', 'conditional-retry', 'retry', 'retry', 'exit'],
+        )
+        assert.ok(menu.choices[4].extra)
+      }
+      for (const nodeId of guide.menuTable.bindings.find(
+        (b) => b.parentId === parent && b.scriptMenuId === menu.scriptMenuId,
+      )!.choiceNodes) {
+        if (!nodeId) continue
+        const { siblingMenuGroups } = await fixture.getNodeFacts(key, sectionId, nodeId)
+        assert.equal(siblingMenuGroups.length, 1, nodeId)
+        const [group] = siblingMenuGroups
+        assert.equal(group.scopePriority, 'none', nodeId)
+        assert.deepEqual(group.choices, menu.choices)
+        assert.deepEqual(group.variants, menu.variants)
+        const drawer = renderSurface(fixture.mods.NodeDetailPanel, {
+          data: chapter.section,
+          node: chapter.cards.get(nodeId),
+          attribution: chapter.attribution,
+          lang,
+          nodeIndex,
+          steamMenus,
+          plan: { choices: [{ menu: parent, choice: nodeId, kind: 'critical' }] },
+        })
+        const card = drawer.split('data-sibling-options=')[1].split('data-parent-menu-notes=')[0]
+        assert.doesNotMatch(card, /menu-prompt|menu-note|data-sibling-scopes|<h4 /)
+        const rows = card.split('<ol class="menu-choices')[1].split('</ol>')[0].split('<li ').slice(1)
+        assert.equal(rows.length, menu.choices.length)
+        menu.choices.forEach((choice, i) => {
+          const row = rows[i]
+          assert.equal(row.includes('aria-current="true"'), choice.nodeId === nodeId)
+          assert.equal(row.includes('data-plan-answer='), choice.nodeId === nodeId)
+          assert.equal(row.includes('<button'), !!choice.nodeId && choice.nodeId !== nodeId)
+          const parts = reading.items[i].parts.map((p) => p.text).join('')
+          for (const text of [choice.extra && ui.ui_choice_extra, choice.outcome?.text]) {
+            if (!text) continue
+            assert.ok(row.includes(esc(text)) && parts.includes(text), nodeId)
+          }
+        })
+        if (parent === 'nagisa_1630') {
+          const [main, variants] = card.split('<details class="menu-variants')
+          assert.equal(menu.variants!.length, 5)
+          for (const v of menu.variants!) assert.ok((v.active ? main : variants).includes(esc(v.partner)))
+        }
+      }
+    }
+  }
+})
+
+test('choice warnings follow their declared owner across drawers, reading and Markdown', async () => {
+  const fixture = await getSharedPresentationFixture()
+  for (const key of searchLocales) {
+    for (const parent of ['nagisa_1630', 'apr20_0120', 'apr24_0780', 'apr26_0110']) {
+      const sectionId = guide.owners.get(parent)!
+      const chapter = await fixture.getChapter(key, sectionId)
+      const menu = chapter.cards.get(parent)!
+      const markdown = await fixture.getMarkdownHttp(key, sectionId)
+      const html = await fixture.getReadingHtml(key, sectionId)
+      for (const ex of menu.endingExclusions!) {
+        const id = ex.choiceId!
+        const target = ex.excludedTargets[0].nodeId
+        const facts = await fixture.getNodeFacts(key, sectionId, id)
+        assert.ok(menu.asideChoiceIds?.includes(id))
+        assert.ok(!chapter.cards.get(id)!.endingExclusions)
+        assert.deepEqual(
+          facts.borrowed?.asideNotes.map((n) => n.text) ?? [],
+          menu.asideNotes!.filter((_, i) => !menu.asideChoiceIds?.[i]),
+        )
+        const warning = chapter.byId.get(id)!.notes.filter((n) => n.parts?.some((p) => p.target?.nodeId === target))
+        assert.equal(warning.length, 1, id)
+        assert.ok(!warning[0].parts!.some((p) => p.target?.nodeId === id))
+        const drawer = await fixture.getDrawerHtml(key, sectionId, id)
+        assert.equal(count(drawer.split('data-parent-menu-notes=')[0], 'node=' + target + '"'), 1, id)
+        assert.equal(count(sliceHtml(html, id), '#' + target + '"'), 1, id)
+        assert.equal(count(sliceMd(markdown, id), '#' + target + ')'), 1, id)
+      }
+    }
+    const condition = (await fixture.getChapter(key, 'public/apr-22')).cards.get('apr22_0820')!
+    assert.ok(condition.comment?.caution)
+    assert.deepEqual(condition.asideNotes, [])
+    const earlier = await fixture.getNodeFacts(key, 'public/apr-21', 'apr21_0070')
+    assert.ok(
+      !earlier.asideNotes.some((n) =>
+        n.segments?.some((s) => s.kind === 'ref' && s.ref.kind === 'node' && s.ref.nodeId === 'kappei_0270'),
+      ),
+    )
+    const parent = (await fixture.getChapter(key, 'gunfight')).cards.get('gunfight_0300')!
+    assert.ok(!parent.comment)
+    const [aside] = parent.asideNotes!
+    for (const id of ['gunfight_0310', 'gunfight_0320']) {
+      const drawer = await fixture.getDrawerHtml(key, 'gunfight', id)
+      assert.ok(drawer.split('data-parent-menu-notes=')[1].includes(esc(aside)))
+    }
+    const html = await fixture.getReadingHtml(key, 'gunfight')
+    const md = await fixture.getMarkdownHttp(key, 'gunfight')
+    assert.equal(count(html, esc(aside)), 1)
+    assert.ok(sliceHtml(html, parent.id).includes(esc(aside)))
+    assert.equal(count(md, aside), 1)
+    assert.ok(sliceMd(md, parent.id).includes(aside))
   }
 })

@@ -80,6 +80,12 @@ test('skip causes, referenced choices, variants and advice focus their destinati
   await guide.drawer.locator('.menu-variants summary').click()
   await guide.drawer.locator('.menu-variants ol button').first().click()
   await focused('nagisa_1640')
+  const siblings = guide.drawer.locator('[data-sibling-options]')
+  await siblings.locator('.menu-choices button').click()
+  await focused('nagisa_1650')
+  await siblings.locator('.menu-variants summary').click()
+  await siblings.locator('.menu-variants ol button').first().click()
+  await focused('nagisa_1640')
 
   await guide.gotoChapter('zh', 'public/apr-21', 'apr21_0560')
   await guide.drawer.locator('.token-ref[href*="node=apr18_0600"]').click()

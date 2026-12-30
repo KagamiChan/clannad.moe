@@ -33,7 +33,7 @@ import {
   ReferenceToken,
 } from './comment-body'
 import { qualifyCommentLinks } from './comment-template'
-import { choiceHint, GameMenu, VariantNote } from './game-menu'
+import { GameMenu, VariantNote } from './game-menu'
 import {
   chapterTitles,
   distinctNoteTitle,
@@ -441,10 +441,14 @@ function DetailNotes({
   )
 }
 
-function MenuList({ referenced, ...props }: Props & { referenced?: boolean }) {
+function MenuList({
+  referenced,
+  sibling,
+  ...props
+}: Props & { referenced?: boolean; sibling?: Props['facts']['siblingMenuGroups'][number] }) {
   const { facts, lang, navigateNode, data } = props
   const { refs } = facts
-  const menus = referenced ? facts.referenced : facts.menus
+  const menus = sibling ? [sibling] : referenced ? facts.referenced : facts.menus
   if (!menus.length) {
     return referenced && refs?.length ? (
       <Alert variant="warm" className="referenced-missing">
@@ -455,7 +459,10 @@ function MenuList({ referenced, ...props }: Props & { referenced?: boolean }) {
   return (
     <GameMenu
       menus={menus}
-      branchBadges={!referenced && props.projection.menuCoversContinuations ? props.projection.branchBadges : undefined}
+      activeNodeId={sibling ? props.node.id : undefined}
+      branchBadges={
+        !sibling && !referenced && props.projection.menuCoversContinuations ? props.projection.branchBadges : undefined
+      }
       step={referenced ? undefined : props.step}
       lang={lang}
       mode={referenced ? 'referenced' : 'current'}
@@ -651,7 +658,7 @@ function ChoiceMenuDetail(props: Props) {
 }
 
 function ChoiceOptionDetail(props: Props) {
-  const { node: n, lang, projection } = props
+  const { lang, projection } = props
   const locale = { locale: lang }
   const { borrowed, attributed, siblingMenuGroups } = props.facts
   const optionPaths = borrowed?.optionPaths ?? []
@@ -698,37 +705,7 @@ function ChoiceOptionDetail(props: Props) {
                     <VariantNote menu={{ variantNote: note.text, variantNoteSegments: note.segments }} lang={lang} />
                   </h4>
                 ))}
-              <ol className="grid gap-1">
-                {group.choices.map((choice) => {
-                  const hint = choiceHint(props.step, choice.nodeId, lang)
-                  return (
-                    <li
-                      key={choice.index}
-                      aria-current={choice.nodeId === n.id || undefined}
-                      data-plan-answer={hint ? choice.nodeId : undefined}
-                      className="rounded-md px-2 py-1 aria-current:bg-[var(--accent-sky-soft)] aria-current:font-semibold"
-                    >
-                      {choice.index + 1}.{' '}
-                      {!choice.nodeId ? (
-                        choice.text
-                      ) : choice.nodeId === n.id ? (
-                        <ReferenceToken reference={{ nodeId: n.id }} className="no-underline font-semibold">
-                          {choice.text}
-                        </ReferenceToken>
-                      ) : (
-                        <button type="button" className="text-left" onClick={() => props.navigateNode(choice.nodeId!)}>
-                          <ReferenceToken reference={{ nodeId: choice.nodeId }}>{choice.text}</ReferenceToken>
-                        </button>
-                      )}
-                      {hint && (
-                        <Badge variant="leaf" size="compact" className="ml-1">
-                          {hint}
-                        </Badge>
-                      )}
-                    </li>
-                  )
-                })}
-              </ol>
+              <MenuList {...props} sibling={group} />
               {group.scopePriority === 'secondary' && group.variantNotes.length > 0 && (
                 <DisclosureCard
                   data-sibling-scopes
@@ -773,14 +750,17 @@ function ChoiceOptionDetail(props: Props) {
           }
         >
           <div className="mt-3 grid gap-3 text-sm leading-relaxed text-[var(--ink-secondary)] [&>*]:my-0">
-            <CommentBody
-              headerEvents={false}
-              comment={borrowed.node.comment!}
-              rules={borrowed.node.derivedRules}
-              lang={lang}
-              optionGroups={borrowed.otherMenuPaths.map((item) => item.group)}
-              pathsHeading={m.ui_other_choice_paths({}, locale)}
-            />
+            <AsideNotes asideNotes={borrowed.asideNotes} lang={lang} />
+            {borrowed.node.comment && (
+              <CommentBody
+                headerEvents={false}
+                comment={borrowed.node.comment}
+                rules={borrowed.node.derivedRules}
+                lang={lang}
+                optionGroups={borrowed.otherMenuPaths.map((item) => item.group)}
+                pathsHeading={m.ui_other_choice_paths({}, locale)}
+              />
+            )}
           </div>
         </DisclosureCard>
       )}

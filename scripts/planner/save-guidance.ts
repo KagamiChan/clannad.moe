@@ -1,3 +1,4 @@
+import { optionEndingExclusions } from '@clannad/core/option-events'
 import { formulaBranches } from '@clannad/core/condition-formula'
 import type { GuidanceContext } from './route-guidance.ts'
 
@@ -170,7 +171,7 @@ export function addSaveGuidance(ctx: GuidanceContext) {
   })
   for (const choice of choices) {
     const skip = ctx.sibling(choice)
-    check(skip.endingExclusions, 'Missing lodging outcomes after ' + skip.id)
+    one(optionEndingExclusions(skip, prev(skip.id)), 'lodging outcomes after ' + skip.id)
     note(skip.id, {
       kind: 'aside',
       key: 'lodging',
