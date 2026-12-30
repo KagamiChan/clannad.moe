@@ -45,6 +45,7 @@ export function choiceHint(step: ChoiceStep | undefined, id: string | null | und
 export function GameMenu({
   menus,
   activeNodeId,
+  suppressActiveOutcomeText = false,
   branchBadges,
   step,
   lang,
@@ -56,6 +57,7 @@ export function GameMenu({
 }: {
   menus: SteamMenu[]
   activeNodeId?: string
+  suppressActiveOutcomeText?: boolean
   branchBadges?: NodeSemanticProjection['branchBadges']
   step?: ChoiceStep
   lang: Lang
@@ -156,11 +158,12 @@ export function GameMenu({
                 'retry bg-[#eaf4fc] text-[#1f5c96]',
               ])
             const badge = choice.nodeId && branchBadges?.get(choice.nodeId)
+            const hideOutcomeText = Boolean(suppressActiveOutcomeText && activeNodeId && choice.nodeId === activeNodeId)
             const accessible = [
               choice.text,
               badge && m[badge]({}, locale),
               ...tags.map(([label]) => label),
-              choice.outcome?.text,
+              !hideOutcomeText && choice.outcome?.text,
             ]
               .filter(Boolean)
               .join(sep)
@@ -199,7 +202,7 @@ export function GameMenu({
                     </span>
                   ))}
                 </div>
-                {choice.outcome && (
+                {choice.outcome && !hideOutcomeText && (
                   <small className="mt-0.5 block text-[0.72rem] text-muted-foreground">{choice.outcome.text}</small>
                 )}
                 {target && (

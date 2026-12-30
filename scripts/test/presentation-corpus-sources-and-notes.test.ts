@@ -118,6 +118,21 @@ test('sources, retries, reduced menus, borrowed notes, rules, and ending notes m
       }
 
       if (facts.model.semanticKind === 'choice-option') {
+        if (facts.parentRetry) {
+          const inactiveMatches = facts.siblingMenuGroups.reduce(
+            (sum, group) =>
+              sum +
+              group.choices.filter(
+                (choice) => choice.nodeId !== id && choice.outcome?.text === facts.parentRetry!.trigger,
+              ).length,
+            0,
+          )
+          assert.equal(
+            count(drawer, esc(facts.parentRetry.trigger)),
+            1 + 2 * inactiveMatches,
+            `${id}: parentRetry.trigger should appear once outside inactive sibling rows`,
+          )
+        }
         if (groups.some((g) => g.kind === 'directOutcome')) {
           const directIdx = drawer.indexOf('data-option-direct-outcome=')
           assert.ok(directIdx >= 0, id)
