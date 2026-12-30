@@ -263,7 +263,7 @@ test('sibling rows retain live menu outcomes, extra answers, navigation and part
         (b) => b.parentId === parent && b.scriptMenuId === menu.scriptMenuId,
       )!.choiceNodes) {
         if (!nodeId) continue
-        const { siblingMenuGroups } = await fixture.getNodeFacts(key, sectionId, nodeId)
+        const { parentRetry, siblingMenuGroups } = await fixture.getNodeFacts(key, sectionId, nodeId)
         assert.equal(siblingMenuGroups.length, 1, nodeId)
         const [group] = siblingMenuGroups
         assert.equal(group.scopePriority, 'none', nodeId)
@@ -284,13 +284,24 @@ test('sibling rows retain live menu outcomes, extra answers, navigation and part
         assert.equal(rows.length, menu.choices.length)
         menu.choices.forEach((choice, i) => {
           const row = rows[i]
-          assert.equal(row.includes('aria-current="true"'), choice.nodeId === nodeId)
-          assert.equal(row.includes('data-plan-answer='), choice.nodeId === nodeId)
-          assert.equal(row.includes('<button'), !!choice.nodeId && choice.nodeId !== nodeId)
+          const isActive = choice.nodeId === nodeId
+          assert.equal(row.includes('aria-current="true"'), isActive)
+          assert.equal(row.includes('data-plan-answer='), isActive)
+          assert.equal(row.includes('<button'), !!choice.nodeId && !isActive)
           const parts = reading.items[i].parts.map((p) => p.text).join('')
-          for (const text of [choice.extra && ui.ui_choice_extra, choice.outcome?.text]) {
-            if (!text) continue
-            assert.ok(row.includes(esc(text)) && parts.includes(text), nodeId)
+          if (choice.extra) {
+            assert.ok(row.includes(esc(ui.ui_choice_extra)) && parts.includes(ui.ui_choice_extra), nodeId)
+          }
+          if (choice.outcome?.text) {
+            assert.ok(parts.includes(choice.outcome.text), nodeId)
+            if (isActive && parentRetry) {
+              assert.ok(!row.includes('<small'), `${nodeId}: active retry row omits <small>`)
+              assert.ok(!row.includes(esc(choice.outcome.text)), `${nodeId}: active retry row omits duplicate prose`)
+              const badge = choice.outcome.kind === 'retry' ? ui.ui_choice_retry : ui.ui_choice_conditional
+              assert.ok(row.includes(esc(badge)), `${nodeId}: active retry row keeps retry badge`)
+            } else {
+              assert.ok(row.includes('<small') && row.includes(esc(choice.outcome.text)), nodeId)
+            }
           }
         })
         if (parent === 'nagisa_1630') {
@@ -299,6 +310,103 @@ test('sibling rows retain live menu outcomes, extra answers, navigation and part
           for (const v of menu.variants!) assert.ok((v.active ? main : variants).includes(esc(v.partner)))
         }
       }
+    }
+  }
+})
+
+test('retry choice options suppress duplicate active-row prose across all locales while preserving non-retry and inactive rows', async () => {
+  const fixture = await getSharedPresentationFixture()
+  const retryNodes = [
+    'fuuko_0200',
+    'fuuko_0210',
+    'fuuko_0410',
+    'fuuko_0420',
+    'fuuko_0500',
+    'fuuko_0510',
+    'fuuko_0520',
+    'fuuko_0530',
+    'fuuko_0680',
+    'fuuko_0700',
+    'fuuko_0710',
+    'nagisa_0320',
+  ] as const
+  const nonRetryOutcomeNodes = ['fuuko_0540', 'fuuko_0690', 'fuuko_0720'] as const
+
+  for (const key of searchLocales) {
+    const { ui } = await fixture.getLocaleData(key)
+
+    for (const nodeId of retryNodes) {
+      const sectionId = guide.owners.get(nodeId)!
+      const facts = await fixture.getNodeFacts(key, sectionId, nodeId)
+      const parentRetry = facts.parentRetry
+      assert.ok(parentRetry, `${key}:${nodeId} should have parentRetry`)
+      const drawer = await fixture.getDrawerHtml(key, sectionId, nodeId)
+
+      const inactiveMatches = facts.siblingMenuGroups.reduce(
+        (sum, group) =>
+          sum +
+          group.choices.filter((choice) => choice.nodeId !== nodeId && choice.outcome?.text === parentRetry.trigger)
+            .length,
+        0,
+      )
+      assert.equal(
+        count(drawer, esc(parentRetry.trigger)),
+        1 + 2 * inactiveMatches,
+        `${key}:${nodeId} should render parentRetry.trigger once outside inactive sibling rows`,
+      )
+
+      const directCard = drawer.split('data-option-direct-outcome=')[1]?.split('data-detail-card')[0] ?? ''
+      assert.ok(directCard.includes('detail-retry-outcome'), `${key}:${nodeId} missing detail-retry-outcome`)
+      assert.equal(
+        count(directCard, esc(parentRetry.trigger)),
+        1,
+        `${key}:${nodeId} Direct outcome should render parentRetry.trigger once`,
+      )
+      assert.ok(
+        directCard.includes(`data-retry-target="${parentRetry.parentId}"`),
+        `${key}:${nodeId} missing data-retry-target`,
+      )
+
+      const siblingCard = drawer.split('data-sibling-options=')[1]?.split('data-parent-menu-notes=')[0] ?? ''
+      const rows = siblingCard.split('<ol class="menu-choices')[1].split('</ol>')[0].split('<li ').slice(1)
+      const activeRow = rows.find((row) => row.includes('aria-current="true"'))
+      assert.ok(activeRow, `${key}:${nodeId} missing active sibling row`)
+      const expectedBadge = parentRetry.kind === 'retry' ? ui.ui_choice_retry : ui.ui_choice_conditional
+      assert.ok(activeRow.includes(esc(expectedBadge)), `${key}:${nodeId} active row missing retry badge`)
+      assert.ok(!activeRow.includes('<small'), `${key}:${nodeId} active row should omit <small>`)
+      assert.ok(
+        !activeRow.includes(esc(parentRetry.trigger)),
+        `${key}:${nodeId} active row should omit duplicate prose in aria-label and body`,
+      )
+
+      if (nodeId === 'fuuko_0200' || nodeId === 'fuuko_0680') {
+        const [group] = facts.siblingMenuGroups
+        group.choices.forEach((choice, i) => {
+          if (choice.nodeId === nodeId || !choice.outcome?.text) return
+          const row = rows[i]
+          assert.ok(
+            row.includes('<small') && row.includes(esc(choice.outcome.text)),
+            `${key}:${nodeId} inactive sibling ${choice.nodeId ?? i} should keep <small> outcome text`,
+          )
+        })
+      }
+    }
+
+    for (const nodeId of nonRetryOutcomeNodes) {
+      const sectionId = guide.owners.get(nodeId)!
+      const facts = await fixture.getNodeFacts(key, sectionId, nodeId)
+      assert.equal(facts.parentRetry, undefined, `${key}:${nodeId} should not have parentRetry`)
+      const activeChoice = facts.siblingMenuGroups[0].choices.find((choice) => choice.nodeId === nodeId)
+      assert.ok(activeChoice?.outcome?.text, `${key}:${nodeId} should have choice.outcome.text`)
+      const drawer = await fixture.getDrawerHtml(key, sectionId, nodeId)
+      const siblingCard = drawer.split('data-sibling-options=')[1]?.split('data-parent-menu-notes=')[0] ?? ''
+      const rows = siblingCard.split('<ol class="menu-choices')[1].split('</ol>')[0].split('<li ').slice(1)
+      const activeRow = rows.find((row) => row.includes('aria-current="true"'))
+      assert.ok(activeRow, `${key}:${nodeId} missing active sibling row`)
+      assert.ok(
+        activeRow.includes('<small') && activeRow.includes(esc(activeChoice.outcome.text)),
+        `${key}:${nodeId} active row should keep <small> outcome text`,
+      )
     }
   }
 })

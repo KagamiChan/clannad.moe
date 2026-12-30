@@ -460,6 +460,7 @@ function MenuList({
     <GameMenu
       menus={menus}
       activeNodeId={sibling ? props.node.id : undefined}
+      suppressActiveOutcomeText={Boolean(sibling && props.projection.directOutcome?.parentRetry)}
       branchBadges={
         !sibling && !referenced && props.projection.menuCoversContinuations ? props.projection.branchBadges : undefined
       }
