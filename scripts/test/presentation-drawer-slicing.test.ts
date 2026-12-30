@@ -305,8 +305,14 @@ test('sibling rows retain live menu outcomes, extra answers, navigation and part
           }
         })
         if (parent === 'nagisa_1630') {
+          assert.equal(group.variantNote, menu.variantNote, nodeId)
+          assert.deepEqual(group.variantNoteSegments, menu.variantNoteSegments, nodeId)
+          assert.deepEqual(group.variantNotes, [], nodeId)
+          assert.equal(group.scopePriority, 'none', nodeId)
           const [main, variants] = card.split('<details class="menu-variants')
           assert.equal(menu.variants!.length, 5)
+          assert.ok(menu.variantNote && variants.includes(esc(menu.variantNote)), nodeId)
+          assert.ok(!variants.includes(esc(ui.ui_variant_reference)), nodeId)
           for (const v of menu.variants!) assert.ok((v.active ? main : variants).includes(esc(v.partner)))
         }
       }
