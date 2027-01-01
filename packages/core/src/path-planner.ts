@@ -1961,9 +1961,12 @@ export function createPathPlanner(data: PlannerGraph, ranking: Ranking = 'normal
   }
   function needsWish(progress: readonly string[]) {
     const { spend } = data
+    const target = data.clears[spend.flag]
     return (
+      Boolean(target) &&
       !progress.includes(plannerClearKey(spend.flag)) &&
-      spend.enables.some((flag) => !progress.includes(plannerClearKey(flag)))
+      spend.enables.some((flag) => !progress.includes(plannerClearKey(flag))) &&
+      feasible(target, progress)
     )
   }
   // An answer can rule out the goal, but must still admit a single run
