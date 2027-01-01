@@ -264,8 +264,12 @@ function hallway(ctx: GuidanceContext) {
   const embrace = sibling(wait.id)
   const question = prev(wait.id)
   const split = one(question.endingExclusions ?? [], question.id)
-  check(split.choiceId === embrace.id && split.route, 'Missing route split at ' + question.id)
   const keep = one(split.reachableTargets, question.id)
+  const splitRoute = section(keep.nodeId).route
+  check(
+    split.choiceId === embrace.id && splitRoute !== section(question.id).route,
+    'Missing route split at ' + question.id,
+  )
   const other = one(
     embrace.routeBadges.filter((b) => b.effect === 'enter'),
     embrace.id,
@@ -311,7 +315,7 @@ function hallway(ctx: GuidanceContext) {
       ref(sibling(ask).id),
       route(other.key),
       ref(ask),
-      route(split.route),
+      route(splitRoute),
       ref(keep.nodeId),
       ...calls.flatMap((c) => [ref(prev(c.id).id), ref(c.id)]),
       ref(loss.id),

@@ -202,33 +202,35 @@ test('orb tags and Illusionary World counts cannot detach from their checked inp
   }
 })
 
-test('endingExclusion.route rejects invalid top-level routes and same-chapter routes', () => {
-  const runWithRoute = (index: number, route: string) => {
-    const file = 'sections/nagisa.json'
-    const mutated = loadGuide((path) => {
-      const raw = readGuideJson(path)
-      if (path !== file) return raw
-      const section = raw as NeutralSection
-      const node = section.nodes.find((n) => n.id === 'nagisa_1630')!
-      node.endingExclusions![index].route = route
-      return section
-    })
-    return collect((check) => validateLocalesAndUi(mutated, planner, process.cwd(), check))
+test('endingExclusions rejects manual route fields and missing derived cross-route localization', () => {
+  for (const [file, nodeId] of [
+    ['sections/public/apr-20.json', 'apr20_0190'],
+    ['sections/public/apr-24.json', 'apr24_0780'],
+  ] as const) {
+    const raw = readGuideJson(file) as NeutralSection
+    const node = raw.nodes.find((n) => n.id === nodeId)!
+    Object.assign(node.endingExclusions![0], { route: 'tomoyo' })
+    rejectGuide(file, raw, /Unrecognized key/)
   }
 
-  const invalidRouteErrors = runWithRoute(1, 'koumura')
-  assert.ok(
-    invalidRouteErrors.some((msg) => /endingExclusion route koumura .*not a valid top-level route/.test(msg)),
-    `Expected invalid top-level route error, got: ${invalidRouteErrors.join('; ')}`,
-  )
-  assert.ok(
-    invalidRouteErrors.some((msg) => /endingExclusion route koumura .*has no localized route text/.test(msg)),
-    `Expected missing localized route text error, got: ${invalidRouteErrors.join('; ')}`,
-  )
-
-  const sameChapterErrors = runWithRoute(0, 'nagisa')
-  assert.ok(
-    sameChapterErrors.some((msg) => /endingExclusion route nagisa must differ from section route nagisa/.test(msg)),
-    `Expected same-chapter route error, got: ${sameChapterErrors.join('; ')}`,
-  )
+  const missingLocaleErrors = collect((check) => {
+    const mutated = loadGuide((path) => {
+      const raw = readGuideJson(path)
+      if (!/^locales\/(en|zh|ja)\/core\.json$/.test(path)) return raw
+      const core = raw as { values: Record<string, string> }
+      delete core.values['route.kappei.title']
+      delete core.values['route.kappei.name']
+      delete core.values['route.kappei.label']
+      return core
+    })
+    validateLocalesAndUi(mutated, planner, process.cwd(), check)
+  })
+  for (const lang of ['en', 'zh', 'ja']) {
+    assert.ok(
+      missingLocaleErrors.some((msg) =>
+        new RegExp(`endingExclusion derived route kappei has no localized route text in ${lang}`).test(msg),
+      ),
+      `Expected missing derived route localization error for ${lang}, got: ${missingLocaleErrors.join('; ')}`,
+    )
+  }
 })
