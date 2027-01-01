@@ -256,6 +256,11 @@ private def guideReloadTest : IO Unit := IO.FS.withTempDir fun dir => do
   IO.FS.writeFile (dir / "manifest.json") swapped.compress
   if (← (loadGuide dir).toBaseIO).isOk then
     throw (IO.userError "guide loader accepted reordered event marks")
+  let missingMasterLinks := mkObj (["Spell","Storage","FakeGF","Graduation","64HIT"].map fun k => (k, link))
+  let missingMaster := json% {assets: {eventMarks: $(Guide.eventMarkNames), optionLinks: $(missingMasterLinks)}}
+  IO.FS.writeFile (dir / "manifest.json") missingMaster.compress
+  if (← (loadGuide dir).toBaseIO).isOk then
+    throw (IO.userError "guide loader accepted optionLinks missing Master")
   -- Restore valid manifest and verify manual orb endings are rejected.
   IO.FS.writeFile (dir / "manifest.json") manifest.compress
   let orbBindings := json% {steamState: $(steamState), slotScenes: [], clears: [{flag: 3, kind: "orb", endings: ["tomoyo_0950"]}], targets: [], events: [],

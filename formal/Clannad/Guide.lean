@@ -497,6 +497,7 @@ structure OptionLinks where
   Spell : Ref
   Storage : Ref
   FakeGF : Ref
+  Master : Ref
   Graduation : Ref
   «64HIT» : Ref
   deriving FromJson, Repr, Inhabited

@@ -135,7 +135,7 @@ set_option compiler.extract_closed false in
 private def routeGuidanceNegativeTests (sections : Array Guide.Section) (table : Guide.Menus)
     (c : Catalog) (graph : Solver.Graph) (db : Corpus) : IO Unit := do
   let base := routeGuidanceFindings program graph c sections table db none
-  unless base.size == 16 && base.all (·.status == "PASS") do
+  unless base.size == 17 && base.all (·.status == "PASS") do
     throw (IO.userError s!"unexpected routeGuidance baseline: count={base.size}, failed={(base.filter (·.status != "PASS")).map (·.id)}")
   let some links := table.optionLinks | throw (IO.userError "missing optionLinks")
   let expectReject (label id : String) (c' : Catalog) (secs' : Array Guide.Section)
@@ -164,7 +164,7 @@ private def routeGuidanceNegativeTests (sections : Array Guide.Section) (table :
     | some ch => ch.edges.filterMap fun e => if e.fromId == nodeId then c.nodes[e.to]? else none
     | none => #[]
 
-  -- EventCast: storage, basketball, guests, story, combo.
+  -- EventCast: storage, basketball, guests, story, combo, master.
   expectReject "cast/storage wrong link" "cast/storage" c sections
     {table with optionLinks := some {links with Storage := links.Spell}}
     (some links.Spell.sectionId)
@@ -197,6 +197,12 @@ private def routeGuidanceNegativeTests (sections : Array Guide.Section) (table :
       | other => other}
   expectReject "cast/combo wrong clear flag" "cast/combo" badComboC sections table
     (some links.«64HIT».sectionId)
+  expectReject "cast/master wrong link (64HIT)" "cast/master" c sections
+    {table with optionLinks := some {links with Master := links.«64HIT»}}
+    (some links.«64HIT».sectionId)
+  expectReject "cast/master wrong link (Spell)" "cast/master" c sections
+    {table with optionLinks := some {links with Master := links.Spell}}
+    (some links.Spell.sectionId)
 
   -- EndingGuidance: forbidden, confession, lodging, cat, hallway.
   expectReject "endings/forbidden missing availability" "endings/forbidden" c sections
