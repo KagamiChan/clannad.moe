@@ -309,6 +309,34 @@ export function OptionPathSection({
   )
 }
 
+const bulletLineRe = /(?:^|\n)[•●▪][ \t]+/
+const leadingBulletRe = /^[•●▪][ \t]+/
+const splitBulletRe = /\n[•●▪][ \t]+/
+
+function parseSummaryBlocks(
+  summary: string,
+  segments?: CommentSelectSegment[],
+): { lead: CommentSelectSegment[]; bullets: CommentSelectSegment[][] } | null {
+  if (!bulletLineRe.test(summary)) return null
+  const items: CommentSelectSegment[][] = [[]]
+  const source: CommentSelectSegment[] = segments ?? [{ kind: 'text', text: summary }]
+  for (const segment of source) {
+    if (segment.kind === 'ref') {
+      items.at(-1)!.push(segment)
+      continue
+    }
+    const lines = segment.text.split(splitBulletRe)
+    for (const [index, line] of lines.entries()) {
+      if (index) items.push([])
+      const row = items.at(-1)!
+      const text = row.length ? line : line.replace(leadingBulletRe, '')
+      if (text) row.push({ kind: 'text', text })
+    }
+  }
+  const startsWithBullet = leadingBulletRe.test(summary)
+  return startsWithBullet ? { lead: [], bullets: items } : { lead: items[0], bullets: items.slice(1) }
+}
+
 export function CommentBody({
   comment,
   rules,
@@ -329,17 +357,35 @@ export function CommentBody({
   pathsHeading?: string | null
 }) {
   const secondary = rules?.length || comment.selectSegments.length || (includeCaution && comment.caution)
+  const summaryClass = cn(bodyParaClass, secondary && 'text-sm text-muted-foreground')
+  const summaryBlocks = comment.summary ? parseSummaryBlocks(comment.summary, comment.summarySegments) : null
   return (
     <>
-      {comment.summary && (
-        <p className={cn(bodyParaClass, secondary && 'text-sm text-muted-foreground')}>
-          {comment.summarySegments ? (
-            <CommentSegments segments={comment.summarySegments} lang={lang} />
-          ) : (
-            comment.summary
-          )}
-        </p>
-      )}
+      {comment.summary &&
+        (summaryBlocks ? (
+          <>
+            {summaryBlocks.lead.length > 0 && (
+              <p className={summaryClass}>
+                <CommentSegments segments={summaryBlocks.lead} lang={lang} />
+              </p>
+            )}
+            <ul className={cn(summaryClass, 'list-disc pl-5')}>
+              {summaryBlocks.bullets.map((item, index) => (
+                <li key={index}>
+                  <CommentSegments segments={item} lang={lang} />
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className={summaryClass}>
+            {comment.summarySegments ? (
+              <CommentSegments segments={comment.summarySegments} lang={lang} />
+            ) : (
+              comment.summary
+            )}
+          </p>
+        ))}
       <OptionPathSection optionGroups={optionGroups} lang={lang} heading={pathsHeading} />
       {!comment.optionGroups.length && (comment.events.some(Boolean) || comment.eventNote) && (
         <EventFlags group={headerEvents ? { ...comment, events: [] } : comment} lang={lang} />
