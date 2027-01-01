@@ -169,4 +169,43 @@ partial def initial (x : Nat) (flags : Array Nat) (orbs : Nat)
   let i := if k == "@0" then orbs else if flags.any (clearKey · == k) then 1 else 0
   initial xs[i]! flags orbs school anyProgress
 
+private def shadowSuffix := "\x01"
+
+/-- Constrain history key `k` to equal its interleaved shadow variable `k ++ "\x01"`
+across every value in `k`'s domain (including absence at index 0). Keeping each
+shadow immediately adjacent to `k` avoids exponential BDD blowup across keys. -/
+def shadowEq (dom : Domains) (k : String) : M Nat := do
+  let n := (dom[k]?.getD #[]).size + 1
+  let mut r := 0
+  for i in [:n] do
+    let mask := (Array.mkArray n 0).set! i 1
+    let eq ← both (← branch k mask) (← branch (k ++ shadowSuffix) mask)
+    r ← either r eq
+  return r
+
+private partial def projectShadowGo (x : Nat) : StateT (Std.HashMap Nat Nat) M Nat := do
+  if x < 2 then return x
+  if let some r := (← get)[x]? then return r
+  let (k,xs) := (← (get : M Diagram)).table[x]!
+  let r ←
+    if k.endsWith shadowSuffix then
+      let cs ← xs.mapM projectShadowGo
+      liftM (branch (k.dropRight shadowSuffix.length) cs)
+    else if k.startsWith "@" then
+      let mut acc := 0
+      for y in xs do
+        let py ← projectShadowGo y
+        acc ← liftM (either acc py)
+      pure acc
+    else
+      projectShadowGo xs[0]!
+  modify fun m => m.insert x r
+  return r
+
+/-- Project a root BDD onto the transferred school shadow variables: fix
+current-run history keys to absent (index 0), existentially quantify persistent
+progress (`"@0"` and `"@clear*"`), and rename each shadow variable back to `k`. -/
+def projectShadow (x : Nat) : M Nat :=
+  (projectShadowGo x).run' {}
+
 end Clannad.Verify.Planner.Save.Reach

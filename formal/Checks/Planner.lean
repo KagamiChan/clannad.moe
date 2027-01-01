@@ -194,16 +194,24 @@ def saveGateTest : IO Unit := do
   let g := {(default : Export) with
     sections := #["after-story"], roots := ⟨"school","entry"⟩
     questions := Lean.RBMap.empty.insert "q" #["yes","no"]
+    clears := Lean.RBMap.empty.insert "0" "school_end"
     transfers := ⟨#["q"],#[#[]]⟩
-    nodes := #[node "entry" #[] #["unlock"], node "unlock" #[clear] #["answer"],
+    nodes := #[node "school" #[] #["q_yes","q_no","school_end"],
+      {node "q_yes" #[] #["school_end"] with pick := some ("q","yes")},
+      {node "q_no" #[] #["school_end"] with pick := some ("q","no")},
+      node "school_end" #[] #[],
+      node "entry" #[] #["unlock"], node "unlock" #[clear] #["answer"],
       node "answer" #[history] #["cap","exact"], node "cap" #[cap] #[], node "exact" #[exactCount] #[]]
     targets := #["cap","exact"].map fun id => {id, kind := "good"}
     saveRequirements := (Lean.RBMap.empty.insert "cap" #[cap,history,clear]).insert "exact" #[clear,history,exactCount]}
   let pos : Cursor := ⟨1,0⟩
   let writer := {(default : Guide.Node) with id := "answer", dateRole := some "entry"}
-  let c := ({nodes := .ofList [("answer",writer)]} : Catalog).add "answer" {cursor := pos}
+  let schoolDay := {(default : Guide.Node) with id := "school", dateRole := some "entry"}
+  let c := ({nodes := .ofList [("answer",writer),("school",schoolDay)]} : Catalog).add "answer" {cursor := pos}
   let index := fun id => (default : Tags).withSites (.ofList [(pos,#[⟨"after-story",{id,site := {cursor := pos}},#[]⟩])])
-  let g := {g with saveDates := Lean.RBMap.empty.insert "answer" "answer", nodes := g.nodes.map fun n =>
+  let dates := (((Lean.RBMap.empty.insert "answer" "answer").insert "school" "school")
+    |>.insert "q_yes" "school").insert "q_no" "school"
+  let g := {g with saveDates := dates, nodes := g.nodes.map fun n =>
     if n.id == "answer" then {n with seen := some true} else n}
   let audit := fun candidate idx => Save.audit Generated.program c candidate {} {} {} {} idx
   let check := fun candidate => audit candidate (index "answer")
@@ -280,6 +288,31 @@ private def saveMetadataTest (idx : Tags) (c : Catalog) (table : Guide.Menus) (g
   unless results["save/apr24_0380"]?.any (fun row => row.status == "EVIDENCE_GAP" &&
       (row.message.splitOn "apr23_1120").length > 1 && (row.message.splitOn "apr23_1110").length > 1) do
     throw (IO.userError "empty corpus hid the catalog conflict or supplied a shared save")
+  -- Soundness, completeness, and key-set negative controls for School Life transfers.
+  if baseline.contains "save/transfers" then
+    throw (IO.userError "rejected exact School Life transfers on baseline")
+  let some baseRun := g.transfers.runs.find? (·.any fun k =>
+      k.key == some "nagisa_1250" && k.accepts == some #[some "nagisa_1250"])
+    | throw (IO.userError "missing nagisa_1250 transfer run")
+  let impossibleRun := baseRun.map fun k =>
+    if k.key == some "nagisa_1280" then {k with accepts := some #[some "nagisa_1280"]} else k
+  let some droppedIdx := g.transfers.runs.findIdx? (·.any fun k =>
+      k.key == some "nagisa_1280" && k.accepts == some #[some "nagisa_1280"])
+    | throw (IO.userError "missing nagisa_1280 transfer run")
+  let transferMutants : Array (String × Transfers) := #[
+    ("impossible joint nagisa_1250+nagisa_1280 run",
+      {g.transfers with runs := g.transfers.runs.push impossibleRun}),
+    ("omitted reachable transfer run",
+      {g.transfers with runs := g.transfers.runs.eraseIdx! droppedIdx}),
+    ("missing consumed transfer key",
+      {g.transfers with keys := g.transfers.keys.pop}),
+    ("extra unused transfer key",
+      {g.transfers with keys := g.transfers.keys.push "apr15_0050"})
+  ]
+  for (label, transfers) in transferMutants do
+    let r := Save.audit Generated.program c {g with transfers} table {} {} {} idx
+    unless r["save/transfers"]?.any (·.status == "ERROR") do
+      throw (IO.userError s!"accepted corrupted transfers: {label}")
 
 private def exportTests (c : Catalog) (table : Guide.Menus) (saves : Guide.SaveData) (g : Export) : IO Unit := do
   let check := checkExport c table saves
