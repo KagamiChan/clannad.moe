@@ -823,8 +823,29 @@ export function projectEndingSummaries(
   return summaries
 }
 
+type NodeRefLookup = ReadonlyMap<string, { conditionRef?: { nodeId: string }; choiceRef?: { nodeId: string } }>
+
+function matchesChoiceGate(
+  cardId: string,
+  branchId: string,
+  gates: readonly EndingSummaryGate[],
+  refs: NodeRefLookup,
+): boolean {
+  const menuId = refs.get(cardId)?.conditionRef?.nodeId
+  const choiceId = refs.get(branchId)?.choiceRef?.nodeId
+  if (!menuId || !choiceId) return false
+  return gates.some(
+    (gate) =>
+      gate.kind === 'choice' &&
+      gate.menuId === menuId &&
+      gate.choiceIds.length === 1 &&
+      gate.choiceIds[0] !== null &&
+      gate.choiceIds[0] === choiceId,
+  )
+}
+
 /** Collect all node IDs referenced by an ending summary projection. */
-export function endingSummaryNodeRefs(summary: EndingSummaryProjection): string[] {
+export function endingSummaryNodeRefs(summary: EndingSummaryProjection, refs?: NodeRefLookup): string[] {
   const ids = new Set<string>()
   const collectGate = (gate: EndingSummaryGate) => {
     if (gate.kind === 'choice') {
@@ -841,6 +862,8 @@ export function endingSummaryNodeRefs(summary: EndingSummaryProjection): string[
     for (const gate of branch) collectGate(gate)
   }
   for (const cc of summary.conditionCards) {
+    const branch = cc.alternative !== undefined ? summary.alternatives?.[cc.alternative] : undefined
+    if (branch && refs && matchesChoiceGate(cc.cardId, cc.branchId, branch, refs)) continue
     ids.add(cc.cardId)
     ids.add(cc.branchId)
   }
@@ -875,7 +898,15 @@ export function formatEndingSummary(
   lang: LangKey,
   index: ReadonlyMap<
     string,
-    { text: string; sectionId: string; kind: string; conditionFormula?: ConditionFormula; variantNote?: string }
+    {
+      text: string
+      sectionId: string
+      kind: string
+      conditionFormula?: ConditionFormula
+      conditionRef?: { nodeId: string }
+      choiceRef?: { nodeId: string }
+      variantNote?: string
+    }
   >,
   core: Readonly<Record<string, string>>,
 ): { text: string; segments: Segments } {
@@ -938,34 +969,32 @@ export function formatEndingSummary(
     }
   }
 
+  const matchesOrbConditionCard = (gate: EndingSummaryGate, cards: readonly EndingSummaryConditionCard[]) =>
+    gate.kind === 'orbs' &&
+    cards.some(({ cardId }) => {
+      const formula = index.get(cardId)?.conditionFormula
+      return (
+        formula?.kind === 'orbs' &&
+        ('minimum' in formula
+          ? formula.minimum === gate.minimum
+          : 'maximum' in formula
+            ? formula.maximum === gate.maximum
+            : formula.exact === gate.exact)
+      )
+    })
+
   const lines: Segments[] = []
   if (summary.repeatOnlyFlag !== undefined) lines.push(template('repeatOnly'))
+  const unscopedConditions = summary.conditionCards.filter((c) => c.alternative === undefined)
   for (const gate of summary.gates) {
     // A linked, single-bound condition already states this orb count.
-    if (
-      gate.kind === 'orbs' &&
-      gate.matches &&
-      summary.conditionCards.some(({ cardId, alternative }) => {
-        if (alternative !== undefined) return false
-        const formula = index.get(cardId)?.conditionFormula
-        return (
-          formula?.kind === 'orbs' &&
-          ('minimum' in formula
-            ? formula.minimum === gate.minimum
-            : 'maximum' in formula
-              ? formula.maximum === gate.maximum
-              : formula.exact === gate.exact)
-        )
-      })
-    )
-      continue
+    if (gate.kind === 'orbs' && gate.matches && matchesOrbConditionCard(gate, unscopedConditions)) continue
     lines.push(formatGate(gate))
     // One physical question can change its answers with the partner.
     const variant = gate.kind === 'choice' && index.get(gate.menuId)?.variantNote
     if (variant) lines.push([textSeg(variant)])
   }
-  for (const { cardId, branchId, alternative } of summary.conditionCards) {
-    if (alternative !== undefined) continue
+  for (const { cardId, branchId } of unscopedConditions) {
     lines.push(template('conditionBranch', { card: ref(cardId), branch: ref(branchId) }))
   }
   if (summary.alternatives) {
@@ -976,10 +1005,13 @@ export function formatEndingSummary(
       )
     }
     const paths = branches.map(([alternative, branch]) => {
-      const conditions = summary.conditionCards.filter((c) => c.alternative === alternative)
+      const conditions = summary.conditionCards.filter(
+        (c) => c.alternative === alternative && !matchesChoiceGate(c.cardId, c.branchId, branch, index),
+      )
+      const gates = branch.filter((gate) => !matchesOrbConditionCard(gate, conditions))
       const path = joinSegments(
         [
-          ...branch.map(formatGate),
+          ...gates.map(formatGate),
           ...conditions.map(({ cardId, branchId }) =>
             template('conditionBranch', { card: ref(cardId), branch: ref(branchId) }),
           ),

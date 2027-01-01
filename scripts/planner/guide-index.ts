@@ -18,8 +18,8 @@ export function localizedNodeIndexes(
     )
     const labels = new Map(
       Object.entries(index).map(([id, entry]) => {
-        const { kind, conditionFormula } = guide.nodeIndex.get(id)!.node
-        return [id, { ...entry, kind, conditionFormula, variantNote: variantNotes.get(id) }]
+        const { kind, conditionFormula, conditionRef, choiceRef } = guide.nodeIndex.get(id)!.node
+        return [id, { ...entry, kind, conditionFormula, conditionRef, choiceRef, variantNote: variantNotes.get(id) }]
       }),
     )
     const core = guide.chunkValues(lang, 'core')
