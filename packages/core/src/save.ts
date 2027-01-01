@@ -66,6 +66,10 @@ const derivedFukoClear = 'derived:' + fukoClear
 const steamFlag = (id: string) => catalog.find((a) => a.targetId === id)!.flag
 
 // Nagisa's Good Ending writes these answers at seen6514.ss:725–738.
+const schoolObservations = new Set(
+  bindings.school.records.filter((r) => r.answers.some((a) => a.value === r.question)).map((r) => r.question),
+)
+
 function schoolAnswers(g: number[]) {
   const { requires, records } = bindings.school
   const validFlag = (i: number) => g[i] === 0 || g[i] === 1
@@ -814,7 +818,12 @@ export function applySaveImport(current: string[], imported: SaveReport['import'
 }
 
 type SchoolHistory = NonNullable<SaveReport['import']['schoolHistory']>
-type AnswerChange = { question: string; before: string | null | undefined; after: string | null | undefined }
+type AnswerChange = {
+  question: string
+  before: string | null | undefined
+  after: string | null | undefined
+  observation: boolean
+}
 
 export type SaveChange = { key: string; conflict: boolean } & (
   | { kind: 'orbs'; before: number; after: number }
@@ -847,8 +856,15 @@ export function saveChanges(
     const answers: AnswerChange[] = []
     if (flag === bindings.school.requires && school !== transferred) {
       for (const question of new Set([...Object.keys(transferred ?? {}), ...Object.keys(school ?? {})])) {
-        if (school?.[question] !== transferred?.[question]) {
-          answers.push({ question, before: school?.[question], after: transferred?.[question] })
+        const beforeAnswer = school?.[question]
+        const afterAnswer = transferred?.[question]
+        if (beforeAnswer !== afterAnswer) {
+          answers.push({
+            question,
+            before: beforeAnswer,
+            after: afterAnswer,
+            observation: schoolObservations.has(question) || beforeAnswer === question || afterAnswer === question,
+          })
         }
       }
     }

@@ -238,8 +238,8 @@ test('reviewing a school overwrite binds the clear and its answers but leaves ot
   assert.deepEqual(
     school.answers.filter((a) => a.before !== undefined),
     [
-      { question: 'apr20_0210', before: null, after: 'apr20_0220' },
-      { question: 'nagisa_0520', before: 'nagisa_0520', after: null },
+      { question: 'apr20_0210', before: null, after: 'apr20_0220', observation: false },
+      { question: 'nagisa_0520', before: 'nagisa_0520', after: null, observation: true },
     ],
   )
   for (const keep of [true, false]) {

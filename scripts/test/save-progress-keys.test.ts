@@ -263,6 +263,43 @@ test('a school clear and its transferred choices share a review decision', () =>
   assert.equal(applySchoolHistoryImport(positive, reviewedSaveImport(replace, new Set([transfer.key]))), positive)
 })
 
+test('saveChanges marks boolean observations separately from choice questions', () => {
+  const observationIds = new Set(['nagisa_0520', 'nagisa_0930', 'nagisa_1250', 'nagisa_1280'])
+
+  // Fresh Nagisa-cleared import with all optional flags unset (before: undefined, after: null for observations and null-fallback choices).
+  const freshImport = realImport({ 1: 1 })
+  const [freshClear] = saveChanges([], undefined, freshImport)
+  assert.ok(freshClear.kind === 'clear')
+  const freshByQuestion = new Map(freshClear.answers.map((a) => [a.question, a]))
+  for (const id of observationIds) {
+    assert.deepEqual(freshByQuestion.get(id), { question: id, before: undefined, after: null, observation: true })
+  }
+  for (const id of ['apr20_0210', 'nagisa_0110']) {
+    assert.deepEqual(freshByQuestion.get(id), { question: id, before: undefined, after: null, observation: false })
+  }
+  for (const a of freshClear.answers) {
+    assert.equal(a.observation, observationIds.has(a.question), `fresh import observation flag for ${a.question}`)
+  }
+
+  // Overwrite diff from positive local history to unset Nagisa-cleared import (before: question, after: null).
+  const [overwriteClear] = saveChanges(['clear:1'], { ...positive, unbound_obs: 'unbound_obs' }, freshImport)
+  assert.ok(overwriteClear.kind === 'clear')
+  const overwriteByQuestion = new Map(overwriteClear.answers.map((a) => [a.question, a]))
+  for (const id of ['nagisa_0520', 'nagisa_0930', 'nagisa_1280']) {
+    assert.deepEqual(overwriteByQuestion.get(id), { question: id, before: id, after: null, observation: true })
+  }
+  for (const id of ['apr20_0210', 'nagisa_0110']) {
+    assert.equal(overwriteByQuestion.get(id)?.observation, false)
+    assert.equal(overwriteByQuestion.get(id)?.after, null)
+  }
+  assert.deepEqual(overwriteByQuestion.get('unbound_obs'), {
+    question: 'unbound_obs',
+    before: 'unbound_obs',
+    after: undefined,
+    observation: true,
+  })
+})
+
 test('removing clear:2 strips Fuko ending keys across toggle and save import', () => {
   const withDerived = toggleProgressMark([], 'fuuko_1700')
   assert.ok(

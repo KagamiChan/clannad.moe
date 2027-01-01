@@ -394,11 +394,11 @@ function SaveChanges({
   const trigger = useRef<HTMLButtonElement>(null)
   const projection = accepted && projectSaveReview(model.progress, review.school, report.import, changes, accepted)
   const count = changes.length - (projection?.kept.length ?? 0)
-  const answer = (id: string | null | undefined) =>
+  const answer = (id: string | null | undefined, observation = false) =>
     id === undefined
       ? m.ui_save_unmarked({}, locale)
       : id === null
-        ? m.ui_plan_history_skip({}, locale)
+        ? (observation ? m.ui_save_no : m.ui_plan_history_skip)({}, locale)
         : (saveTitle(lang, id) ?? m.ui_save_unmarked({}, locale))
   const rows = [...changes].sort((a, b) => Number(b.conflict) - Number(a.conflict))
   if (!changes.length) {
@@ -482,8 +482,8 @@ function SaveChanges({
                           <li key={a.question}>
                             <div className="text-muted-foreground">{answer(a.question)}</div>
                             <span>
-                              {a.before === a.question ? m.ui_save_yes({}, locale) : answer(a.before)} →{' '}
-                              {a.after === a.question ? m.ui_save_yes({}, locale) : answer(a.after)}
+                              {a.before === a.question ? m.ui_save_yes({}, locale) : answer(a.before, a.observation)} →{' '}
+                              {a.after === a.question ? m.ui_save_yes({}, locale) : answer(a.after, a.observation)}
                             </span>
                           </li>
                         ))}
