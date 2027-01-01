@@ -25,9 +25,10 @@ import {
   buildScopeFormulaIndex,
   deriveSkillAsideKeys,
   formulaFlags,
+  formulaParents,
   formulaRefs,
 } from '@clannad/core/condition-formula'
-import { boundMenus, choiceParents } from '@clannad/core/menu-table'
+import { boundMenus } from '@clannad/core/menu-table'
 import { buildResumeIndex, compactNodeIndex } from '../../packages/web/src/data-codec.ts'
 import { compactSearchIndex } from '../../packages/web/src/search-types.ts'
 
@@ -93,7 +94,7 @@ export function generateGuide(guide = loadGuide(), directory = output, compile =
   }
   emit('reference-cards', cards)
   const sources = new Set([...live, ...choices])
-  const parents = choiceParents(menuTable)
+  const parents = formulaParents(sections.values(), menuTable)
   const allDerivedAsides = deriveSkillAsideKeys(sections.values(), menuTable)
   // The installed reader can be offline before the planner or full node
   // index has ever loaded. Ship only labels and entry points used by saves.

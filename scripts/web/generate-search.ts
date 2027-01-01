@@ -11,9 +11,8 @@ import {
   visibleScriptNote,
   type SteamMenu,
 } from '../../packages/web/src/localize-guide.ts'
-import { buildScopeFormulaIndex } from '@clannad/core/condition-formula'
-import { boundMenus, choiceParents } from '@clannad/core/menu-table'
-import { deriveSkillAsideKeys } from '@clannad/core/condition-formula'
+import { buildScopeFormulaIndex, deriveSkillAsideKeys, formulaParents } from '@clannad/core/condition-formula'
+import { boundMenus } from '@clannad/core/menu-table'
 import {
   compactSearchIndex,
   searchLocales,
@@ -229,7 +228,7 @@ export function generateSearchIndexes(
     .filter((binding) => binding.role === 'live-choice')
     .map((binding) => binding.parentId)
   const choices = liveChoiceNodes(menuTable)
-  const parents = choiceParents(menuTable)
+  const parents = formulaParents(neutralSections, menuTable)
   const sources = {
     zh: loadSource(guide, 'zh', neutralSections, indexesByLocale.zh),
     en: loadSource(guide, 'en', neutralSections, indexesByLocale.en),

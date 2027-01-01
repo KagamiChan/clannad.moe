@@ -1,5 +1,5 @@
 import { localeParenPair, localeSeparator, localeSlash, type LangKey } from './language.ts'
-import { boundMenus, type MenuTable } from './menu-table.ts'
+import { boundMenus, choiceParents, type MenuTable } from './menu-table.ts'
 import { clearEndings } from './manifest-data.ts'
 import type {
   ChoiceRef,
@@ -112,6 +112,30 @@ export function formulaOutcomes(section: NeutralSection, ownerId: string, source
   if (!matchesYes && !matchesNo)
     throw Error(`Condition cascade from ${ownerId} to ${sourceId} does not share a downstream outcome`)
   return { yes: yesNext, no: noNext }
+}
+
+export function formulaParents(
+  sections: Iterable<Pick<NeutralSection, 'nodes' | 'edges'>>,
+  menuTable: MenuTable,
+): Map<string, string> {
+  const parents = choiceParents(menuTable)
+  for (const section of sections) {
+    const nodes = new Map(section.nodes.map((node) => [node.id, node]))
+    const incoming = new Map<string, string[]>()
+    for (const edge of section.edges) {
+      const list = incoming.get(edge.to)
+      if (list) list.push(edge.from)
+      else incoming.set(edge.to, [edge.from])
+    }
+    for (const node of section.nodes) {
+      if (node.kind !== 'selection' || parents.has(node.id)) continue
+      const sources = incoming.get(node.id)
+      if (sources?.length === 1 && nodes.get(sources[0])?.kind === 'condition') {
+        parents.set(node.id, sources[0])
+      }
+    }
+  }
+  return parents
 }
 
 export function formulaRefs(formula: ConditionFormula): ChoiceRef[] {
@@ -298,8 +322,6 @@ function createFormulaRenderer(
     const date = ref.sectionId.match(/^public\/apr-(\d+)$/)
     const segments = date ? [text('4/' + date[1] + localeSeparator(lang))] : []
     const observed = item.kind === 'observed'
-    const source = observed ? ref.nodeId : index.get(ref.nodeId)?.parentId
-    if (!source) throw Error('Missing formula menu for ' + ref.nodeId)
     if (observed && !negative && options?.previousVisit) {
       return [
         ...options.previousVisit.flatMap((step, i) => (i ? [text(' → '), step] : [step])),
@@ -307,11 +329,20 @@ function createFormulaRenderer(
         link(ref),
       ]
     }
+    const parentId = index.get(ref.nodeId)?.parentId
+    const source = observed ? (parentId ?? ref.nodeId) : parentId
+    if (!source) throw Error('Missing formula menu for ' + ref.nodeId)
     if (observed) segments.push(text(negative ? labels.absent : labels.observed))
     if (observed || !negative) {
       for (const step of options?.contextFor?.(source) ?? []) segments.push(step, text(' → '))
     }
-    if (observed) return [...segments, link(ref)]
+    if (observed) {
+      if (parentId) {
+        const parentSectionId = index.get(parentId)?.sectionId ?? ref.sectionId
+        segments.push(link({ sectionId: parentSectionId, nodeId: parentId }), text(' → '))
+      }
+      return [...segments, link(ref)]
+    }
     segments.push(link({ sectionId: ref.sectionId, nodeId: source }), text(' → '))
     if (negative && labels.exclude) segments.push(text(labels.exclude))
     segments.push(link(ref))
