@@ -128,10 +128,10 @@ export function Guide({
   const value = useAtomValue(progressAtom)
   const [sidebarCollapsed, setSidebarCollapsed] = useAtom(sidebarCollapsedAtom)
   const [companionTab, setCompanionTab] = useAtom(companionTabAtom)
-  const replayTarget = useAtomValue(plannerReplayAtom)
-  const target = useAtomValue(plannerTargetAtom)
-  const history = useAtomValue(plannerHistoryAtom)
-  const overlay = useAtomValue(plannerOverlayAtom)
+  const [replayTarget, setReplayTarget] = useAtom(plannerReplayAtom)
+  const [target, setTarget] = useAtom(plannerTargetAtom)
+  const [history, setHistory] = useAtom(plannerHistoryAtom)
+  const [overlay, setOverlay] = useAtom(plannerOverlayAtom)
   const [bookmark, setBookmark] = useAtom(readingBookmarkAtom)
 
   const [searchOpen, setSearchOpen] = useState(false)
@@ -207,6 +207,7 @@ export function Guide({
   // Repeating a jump to the current card does not change the URL.
   const [repeat, setRepeat] = useState<{ seq: number; key?: string; mode?: 'jump' | 'select' }>({ seq: 0 })
   const [locateSeq, setLocateSeq] = useState(0)
+  const [targetSelectSeq, setTargetSelectSeq] = useState(0)
 
   const sectionId = data?.sectionId ?? pendingSectionId ?? 'intro'
   // Observe resolved visits so router links, search and planner steps share the same stack.
@@ -429,6 +430,18 @@ export function Guide({
     setCompanionOpen(true)
   }
 
+  function openAchievement(achievementId: string) {
+    setTargetSelectSeq((seq) => seq + 1)
+    if (achievementId !== target) {
+      setHistory((old) => ({ school: old.school, start: undefined }))
+      const next = getSteamAchievement(achievementId)
+      setReplayTarget('')
+      setTarget(achievementId)
+      if (achievementId) setOverlay(!next || next.kind === 'target')
+    }
+    openCompanion('plan')
+  }
+
   const setZoom = useCallback(
     (next: number) => {
       const clamped = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(next * 100) / 100))
@@ -648,6 +661,7 @@ export function Guide({
         }
         lang={lang}
         companion={companion}
+        targetSelectSeq={targetSelectSeq}
         initialPreview={returning?.preview}
         savePoints={savePoints}
         retry={plannerResource.failed || indexResource.failed ? retryPlanner : undefined}
@@ -693,6 +707,7 @@ export function Guide({
         hasOverlay={hasOverlay}
         companionOpen={companionVisible}
         openCompanion={openCompanion}
+        openAchievement={openAchievement}
       />
       {wide && (
         <>

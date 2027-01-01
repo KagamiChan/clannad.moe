@@ -18,7 +18,7 @@ export const LocalizedSearch: StoryObj = {
           open={open}
           onOpenChange={setOpen}
           onJump={close}
-          onProgress={close}
+          onAchievement={close}
         />
       </RouterContextProvider>
     )

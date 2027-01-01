@@ -241,14 +241,45 @@ test.describe(() => {
   })
 })
 
-test('aggregate achievement search opens My Progress without jumping to a card', async ({ page, guide, search }) => {
+test('aggregate achievement search opens Route Plan with target selection without jumping to a card', async ({
+  page,
+  guide,
+  companion,
+  search,
+}) => {
   await guide.gotoChapter('en', 'public/apr-14')
   const url = page.url()
   await search.open()
   await search.query('CLANNAD')
-  await expect(search.options.first().locator('.result-context')).toBeVisible()
+  await expect(search.options.first().locator('.result-context')).toContainText('Route Plan')
   await search.input.press('Enter')
-  await expect(page.locator('[data-companion-tab=progress]')).toHaveAttribute('aria-selected', 'true')
+  await expect(companion.tab('plan')).toHaveAttribute('aria-selected', 'true')
+  const active = companion.panel.locator('[data-active-target="ACH_SCENARIO_CLEAR"]')
+  await expect(active).toBeVisible()
+  await expect(active.locator('[data-achievement-summary]')).toBeVisible()
+  await expect(page).toHaveURL(url)
+
+  // Selecting the same aggregate achievement while browsing targets exits picker mode.
+  await companion.change.click()
+  await expect(active).toHaveCount(0)
+  await search.open()
+  await search.query('CLANNAD')
+  await search.input.press('Enter')
+  await expect(active).toBeVisible()
+  await expect(active.locator('[data-achievement-summary]')).toBeVisible()
+  await expect(page).toHaveURL(url)
+
+  // Selecting an aggregate achievement clears any active route target overlay.
+  await companion.change.click()
+  await companion.panel.locator('[data-category=ending]').click()
+  await companion.panel.locator('[data-pick-target]').first().click()
+  await expect(page.locator('.companion-active-dot')).toHaveCount(1)
+  await search.open()
+  await search.query('CLANNAD')
+  await search.input.press('Enter')
+  await expect(active).toBeVisible()
+  await expect(active.locator('[data-achievement-summary]')).toBeVisible()
+  await expect(page.locator('.companion-active-dot')).toHaveCount(0)
   await expect(page).toHaveURL(url)
 })
 

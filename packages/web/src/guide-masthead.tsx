@@ -19,6 +19,7 @@ export function GuideMasthead({
   hasOverlay,
   companionOpen,
   openCompanion,
+  openAchievement,
 }: {
   lang: Lang
   panel: Panel
@@ -30,6 +31,7 @@ export function GuideMasthead({
   hasOverlay: boolean
   companionOpen: boolean
   openCompanion: (tab?: CompanionTab) => void
+  openAchievement: (achievementId: string) => void
 }) {
   const locale = { locale: lang }
   const [saveHints, setSaveHints] = useAtom(saveHintsAtom)
@@ -43,7 +45,7 @@ export function GuideMasthead({
         open={searchOpen}
         onOpenChange={onSearchChange}
         onJump={jumpToNode}
-        onProgress={() => openCompanion('progress')}
+        onAchievement={openAchievement}
       />
 
       <Button
