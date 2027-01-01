@@ -755,7 +755,7 @@ export function localizeSection(
           : undefined
       const formula = formulaSource?.conditionFormula
       if (formula && formulaSource && isDisplayableFormula(formula) && context.lang && context.nodeIndex) {
-        const { yes, no } = formulaOutcomes(section, node.id, formulaSource.id)
+        const outcomes = node.kind === 'condition' ? formulaOutcomes(section, node.id, formulaSource.id) : undefined
         // A self-reference records the first visit, before returning to the search menu.
         let previousVisit: CommentSelectSegment[] | undefined
         if (formula.kind === 'observed' && parent(formula.ref.nodeId) === formulaSource) {
@@ -765,8 +765,7 @@ export function localizeSection(
             previousVisit = [pathLink(menu), pathLink(option)]
         }
         formulaRules = formatConditionFormula(formula, context.lang, context.nodeIndex, core, {
-          trueBranch: label(yes),
-          falseBranch: label(no),
+          ...(outcomes ? { trueBranch: label(outcomes.yes), falseBranch: label(outcomes.no) } : {}),
           previousVisit,
           contextFor(id) {
             const previous = parent(id)

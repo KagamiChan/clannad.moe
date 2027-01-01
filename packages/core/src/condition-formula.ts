@@ -342,8 +342,8 @@ export function formatConditionFormula(
     contextFor,
     flagEndings,
   }: {
-    trueBranch: string
-    falseBranch: string
+    trueBranch?: string
+    falseBranch?: string
     previousVisit?: Segment[]
     contextFor?: (id: string) => Segment[]
     flagEndings?: ReadonlyMap<number, readonly string[]>
@@ -356,11 +356,13 @@ export function formatConditionFormula(
       kind: 'checklist',
       segments: render(item),
     }))
-    const outcome = core['formula.atLeastOutcome']
-      .replace('{minimum}', String(root.minimum))
-      .replace('{total}', String(root.items.length))
-      .replace(/\{(yes|no)\}/g, (_, branch) => (branch === 'yes' ? trueBranch : falseBranch))
-    rows.push({ kind: 'outcome', segments: [text(outcome)] })
+    if (trueBranch !== undefined && falseBranch !== undefined) {
+      const outcome = core['formula.atLeastOutcome']
+        .replace('{minimum}', String(root.minimum))
+        .replace('{total}', String(root.items.length))
+        .replace(/\{(yes|no)\}/g, (_, branch) => (branch === 'yes' ? trueBranch : falseBranch))
+      rows.push({ kind: 'outcome', segments: [text(outcome)] })
+    }
     return rows
   }
   const items = root.kind === 'all' || root.kind === 'any' ? (!root.routes?.length ? root.items : [root]) : [root]
@@ -369,10 +371,12 @@ export function formatConditionFormula(
     kind: root.kind === 'any' ? 'case' : 'require',
     segments: render(item),
   }))
-  const outcome = core[root.kind === 'any' ? 'formula.any' : 'formula.all'].replace(/\{(yes|no)\}/g, (_, branch) =>
-    branch === 'yes' ? trueBranch : falseBranch,
-  )
-  rows.push({ kind: 'outcome', segments: [text(outcome)] })
+  if (trueBranch !== undefined && falseBranch !== undefined) {
+    const outcome = core[root.kind === 'any' ? 'formula.any' : 'formula.all'].replace(/\{(yes|no)\}/g, (_, branch) =>
+      branch === 'yes' ? trueBranch : falseBranch,
+    )
+    rows.push({ kind: 'outcome', segments: [text(outcome)] })
+  }
   return rows
 }
 

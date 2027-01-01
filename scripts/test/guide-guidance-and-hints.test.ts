@@ -1,4 +1,4 @@
-import { formulaOutcomes } from '@clannad/core/condition-formula'
+import { formatConditionFormula, formulaOutcomes } from '@clannad/core/condition-formula'
 import { languageFromPrefix } from '@clannad/core/language'
 import { buildOptionAttribution } from '@clannad/core/option-events'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
@@ -256,6 +256,100 @@ test('cascaded condition formulaRef derives shared downstream outcomes instead o
   const { yes, no } = formulaOutcomes(guide.sections.get('fuuko')!, 'fuuko_1600', 'fuuko_1660')
   assert.equal(yes.id, 'fuuko_1700')
   assert.equal(no.id, 'fuuko_1850')
+})
+
+test('non-condition formulaRef omits condition branch outcome while condition nodes keep their branch outcomes', () => {
+  const nagisaNeutral = guide.sections.get('nagisa')!
+  const nagisa1600Branches = formulaOutcomes(nagisaNeutral, 'nagisa_1600')
+  const fuukoNeutral = guide.sections.get('fuuko')!
+  const fuuko1600Branches = formulaOutcomes(fuukoNeutral, 'fuuko_1600', 'fuuko_1660')
+
+  for (const lang of searchLocales) {
+    const nagisa = localize('nagisa', lang)
+    const nagisaCards = new Map(nagisa.nodes.map((node) => [node.id, node]))
+    const nagisa0290 = nagisaCards.get('nagisa_0290')!
+    const nagisa1600 = nagisaCards.get('nagisa_1600')!
+    const nagisa1600Rules = nagisa1600.derivedRules!
+    const nagisa0290Rules = nagisa0290.derivedRules!
+
+    assert.deepEqual(
+      nagisa1600Rules.map((rule) => rule.kind),
+      ['case', 'case', 'case', 'case', 'case', 'outcome'],
+      `${lang} nagisa_1600 rule kinds`,
+    )
+    const nagisa1600Outcome = selectSegmentText(nagisa1600Rules.at(-1)!.segments)
+    assert.ok(
+      nagisa1600Outcome.includes(nagisaCards.get(nagisa1600Branches.yes.id)!.text) &&
+        nagisa1600Outcome.includes(nagisaCards.get(nagisa1600Branches.no.id)!.text),
+      `${lang} nagisa_1600 outcome should name both localized branches`,
+    )
+
+    assert.deepEqual(
+      nagisa0290Rules.map((rule) => rule.kind),
+      ['case', 'case', 'case', 'case', 'case', 'outcome'],
+      `${lang} nagisa_0290 should keep 5 case rules and only its teamOverview outcome`,
+    )
+    assert.deepEqual(
+      nagisa0290Rules.slice(0, 5),
+      nagisa1600Rules.slice(0, 5),
+      `${lang} nagisa_0290 should keep the 5 borrowed teammate case rules`,
+    )
+    assert.deepEqual(
+      nagisa0290Rules.at(-1),
+      guide.routeRules.get(lang)!.nagisa_0290.rules![0],
+      `${lang} nagisa_0290 should keep its routeRules teamOverview outcome`,
+    )
+    assert.notEqual(
+      selectSegmentText(nagisa0290Rules.at(-1)!.segments),
+      nagisa1600Outcome,
+      `${lang} nagisa_0290 must not emit nagisa_1600 condition branch outcome`,
+    )
+
+    const fuuko = localize('fuuko', lang)
+    const fuukoCards = new Map(fuuko.nodes.map((node) => [node.id, node]))
+    const fuuko1600Rules = fuukoCards.get('fuuko_1600')!.derivedRules!
+    assert.deepEqual(
+      fuuko1600Rules.map((rule) => rule.kind),
+      ['case', 'case', 'case', 'outcome'],
+      `${lang} fuuko_1600 rule kinds`,
+    )
+    const fuuko1600Outcome = selectSegmentText(fuuko1600Rules.at(-1)!.segments)
+    assert.ok(
+      fuuko1600Outcome.includes(fuukoCards.get(fuuko1600Branches.yes.id)!.text) &&
+        fuuko1600Outcome.includes(fuukoCards.get(fuuko1600Branches.no.id)!.text),
+      `${lang} fuuko_1600 outcome should name both cascaded localized branches`,
+    )
+  }
+
+  // Direct formatConditionFormula coverage when branch labels are omitted vs provided (both any and atLeast).
+  const context = commentContext('en')
+  const anyFormula = nagisaNeutral.nodes.find((n) => n.id === 'nagisa_1600')!.conditionFormula!
+  const anyWithoutOutcome = formatConditionFormula(anyFormula, 'en', context.nodeIndex, context.core, {})
+  assert.deepEqual(
+    anyWithoutOutcome.map((rule) => rule.kind),
+    ['case', 'case', 'case', 'case', 'case'],
+  )
+
+  const atLeastNode = [...guide.sections.values()]
+    .flatMap((section) => section.nodes)
+    .find((node) => node.conditionFormula?.kind === 'atLeast')!
+  assert.ok(atLeastNode?.conditionFormula?.kind === 'atLeast')
+  const atLeastWithoutOutcome = formatConditionFormula(
+    atLeastNode.conditionFormula,
+    'en',
+    context.nodeIndex,
+    context.core,
+    {},
+  )
+  assert.ok(atLeastWithoutOutcome.length > 0 && atLeastWithoutOutcome.every((rule) => rule.kind === 'checklist'))
+  const atLeastWithOutcome = formatConditionFormula(
+    atLeastNode.conditionFormula,
+    'en',
+    context.nodeIndex,
+    context.core,
+    { trueBranch: 'Yes', falseBranch: 'No' },
+  )
+  assert.equal(atLeastWithOutcome.at(-1)?.kind, 'outcome')
 })
 
 test('path-scoped optionGroups menus keep empty header eventMarks', () => {
