@@ -443,6 +443,18 @@ private def combo (ev : Evidence) (links : Guide.OptionLinks) : Check String := 
   witness ev #[lunch.id,guardCard.id] #[(← branch ev.c guardCard false).id] #[bonus.id]
   return "checked Koumura's combo contribution with and without the prior clear"
 
+private def master (ev : Evidence) (links : Guide.OptionLinks) : Check String := do
+  let entry ← resolve ev.c links.Master
+  atSite ev entry 1421 145
+  let cur ← pos ev 1421 145
+  unless (ev.p.fetch cur).map (·.op) == some (.call 1001 0) do
+    invalid "wrong Fuko Master call site"
+  unless links.Master.sectionId == "public/apr-21" &&
+      (ev.c.chapters[links.Master.sectionId]?.map (·.route)) == some "public" &&
+      (eventTargets "Master").contains entry.id do
+    invalid "wrong Fuko Master day, route or target"
+  return "checked Fuko Master option link against scene 1421:145 calling scene 1001"
+
 def findings (ev : Evidence) (table : Guide.Menus) (sectionId : Option String)
     (wanted : String → Bool := fun _ => true) : Array Finding := Id.run do
   let some links := table.optionLinks | return #[]
@@ -464,6 +476,8 @@ def findings (ev : Evidence) (table : Guide.Menus) (sectionId : Option String)
     rows := pushReport rows wanted "cast/story" (fun _ => (story ev links))
   if sectionId.all (· == links.«64HIT».sectionId) then
     rows := pushReport rows wanted "cast/combo" (fun _ => (combo ev links))
+  if sectionId.all (· == links.Master.sectionId) then
+    rows := pushReport rows wanted "cast/master" (fun _ => (master ev links))
   return rows
 
 end Clannad.Verify.RouteGuidance.EventCast
