@@ -648,6 +648,7 @@ export function Chart({
       cancelAnimationFrame(resizeFrame)
       element.removeEventListener('scroll', onScroll)
       observer.disconnect()
+      onReadingNode?.(undefined)
     }
   }, [layout, effectiveZoom, embedded, focus, sheet, desktopSheet, overlay, onReadingNode, readingOrder])
 
