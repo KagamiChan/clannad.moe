@@ -721,7 +721,6 @@
       "endingExclusions": [
         {
           "choiceId": "apr24_0800",
-          "route": "fuko",
           "excludedTargets": [
             {
               "sectionId": "fuuko",

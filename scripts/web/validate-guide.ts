@@ -3,7 +3,7 @@
 // scripts/test/guide-canonical-validation.test.ts (Vitest).
 import { checkSkipCauses } from './validate-skip-causes.ts'
 import { boundMenus, choiceParents, findRouteCommit } from '@clannad/core/menu-table'
-import { routeIdForBadge } from '@clannad/core/node-labels'
+import { endingExclusionRoute } from '@clannad/core/option-events'
 import { endingSummaryNodeRefs } from '@clannad/core/ending-projection'
 import { localizedNodeIndexes } from '../planner/guide-index.ts'
 import fs from 'node:fs'
@@ -708,22 +708,18 @@ export function validateLocalesAndUi(
               const childOption = section.edges.some((edge) => edge.from === node.id && edge.to === ex.choiceId)
               check(childOption, `node ${node.id} endingExclusion choiceId ${ex.choiceId} is not a child option`)
             }
-            if (ex.route !== undefined) {
-              const routeId = routeIdForBadge(ex.route)
+            const derivedRoute = endingExclusionRoute(ex, section.route, (id) => sections.get(id)?.route)
+            if (derivedRoute !== undefined) {
               check(
-                routeIds.has(routeId),
-                `node ${node.id} endingExclusion route ${ex.route} (${routeId}) is not a valid top-level route`,
-              )
-              check(
-                routeId !== section.route,
-                `node ${node.id} endingExclusion route ${ex.route} must differ from section route ${section.route}`,
+                routeIds.has(derivedRoute),
+                `node ${node.id} endingExclusion derived route ${derivedRoute} is not a valid top-level route`,
               )
               for (const lang of LANGS) {
                 const core = chunkValues(lang, 'core')
-                const key = 'route.' + routeId
+                const key = 'route.' + derivedRoute
                 check(
                   Boolean(core[key + '.title'] || core[key + '.name'] || core[key + '.label']),
-                  `node ${node.id} endingExclusion route ${ex.route} (${routeId}) has no localized route text in ${lang}`,
+                  `node ${node.id} endingExclusion derived route ${derivedRoute} has no localized route text in ${lang}`,
                 )
               }
             }

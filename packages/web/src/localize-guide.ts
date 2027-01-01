@@ -11,7 +11,7 @@ import {
   scopeFormulaKey,
   type ScopeFormulaIndex,
 } from '@clannad/core/condition-formula'
-import { optionEndingExclusions, optionTopics } from '@clannad/core/option-events'
+import { endingExclusionRoute, optionEndingExclusions, optionTopics } from '@clannad/core/option-events'
 import { manifest } from '@clannad/core/manifest-data'
 import {
   boundMenus,
@@ -488,6 +488,11 @@ function deriveDeadlineHint(
 
 type AsideEntry = { text: string; segments?: CommentSelectSegment[]; choiceId?: string }
 
+const sectionRouteById = new Map(
+  manifest.routes.flatMap((route) => route.sections.map((item) => [item.sectionId, route.id] as const)),
+)
+const routeForSection = (sectionId: string) => sectionRouteById.get(sectionId)
+
 function deriveEndingExclusionAsides(
   section: NeutralSection,
   node: NeutralSection['nodes'][number],
@@ -503,7 +508,8 @@ function deriveEndingExclusionAsides(
   const entries: AsideEntry[] = []
   for (const ex of exclusions) {
     if (ex.when) continue
-    const routeSeg = ex.route ? routeSegmentFor(ex.route, core, context.routeText) : undefined
+    const routeId = endingExclusionRoute(ex, section.route, routeForSection)
+    const routeSeg = routeId ? routeSegmentFor(routeId, core, context.routeText) : undefined
     const excludedSegs = joinSegmentLists(
       ex.excludedTargets.map((ref) => [nodeSegmentFor(ref, context)]),
       listSep,
@@ -547,6 +553,7 @@ function deriveEndingExclusionAsides(
 }
 
 function deriveEndingExclusionCaution(
+  section: NeutralSection,
   node: NeutralSection['nodes'][number],
   context: CommentContext,
   core: Readonly<Record<string, string>>,
@@ -557,7 +564,8 @@ function deriveEndingExclusionCaution(
   if (!tmpl) return undefined
   const listSep = core['hint.listSep'] ?? ', '
   const condSegs = formatSimpleCondition(ex.when, context, core)
-  const routeSeg = ex.route ? routeSegmentFor(ex.route, core, context.routeText) : []
+  const routeId = endingExclusionRoute(ex, section.route, routeForSection)
+  const routeSeg = routeId ? routeSegmentFor(routeId, core, context.routeText) : []
   const excludedSegs = joinSegmentLists(
     ex.excludedTargets.map((ref) => [nodeSegmentFor(ref, context)]),
     listSep,
@@ -846,7 +854,7 @@ export function localizeSection(
         if (derivedSegments?.length) ensureComment().selectSegments = derivedSegments
       }
       if (!comment?.caution && node.endingExclusions?.some((item) => item.when)) {
-        const derivedCaution = deriveEndingExclusionCaution(node, context, core)
+        const derivedCaution = deriveEndingExclusionCaution(section, node, context, core)
         if (derivedCaution) {
           const target = ensureComment()
           target.caution = derivedCaution.text

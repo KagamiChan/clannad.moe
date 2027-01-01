@@ -131,7 +131,6 @@ structure EndingExclusion where
   choiceId : Option String := none
   excludedTargets : Array Ref
   reachableTargets : Array Ref
-  route : Option String := none
   «when» : Option ConditionFormula := none
   deriving FromJson, Repr, Inhabited
 

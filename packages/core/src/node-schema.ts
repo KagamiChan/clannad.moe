@@ -179,7 +179,6 @@ export function nodeSchemas(zod: typeof z) {
           choiceId: id.optional(),
           excludedTargets: z.array(ref).min(1),
           reachableTargets: z.array(ref).min(1),
-          route: id.optional(),
           when: hintCondition.optional(),
         }),
       )

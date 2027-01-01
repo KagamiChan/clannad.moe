@@ -133,12 +133,27 @@ export function buildOptionAttribution(data: Section, eventMarks: readonly strin
 
 export function sameEndingExclusion(a: EndingExclusion, b: EndingExclusion) {
   return (
-    a.route === b.route &&
     a.excludedTargets.length === b.excludedTargets.length &&
     a.excludedTargets.every((ref) =>
       b.excludedTargets.some((other) => ref.sectionId === other.sectionId && ref.nodeId === other.nodeId),
     )
   )
+}
+
+export function endingExclusionRoute(
+  ex: Pick<EndingExclusion, 'reachableTargets'>,
+  sectionRoute: string,
+  routeForSection: (sectionId: string) => string | undefined,
+): string | undefined {
+  const routes = new Set<string>()
+  for (const target of ex.reachableTargets) {
+    const route = routeForSection(target.sectionId)
+    if (!route) return undefined
+    routes.add(route)
+  }
+  if (routes.size !== 1) return undefined
+  const [route] = routes
+  return route !== sectionRoute ? route : undefined
 }
 
 type ExclusionOwner = Pick<GraphNode, 'id' | 'kind' | 'endingExclusions'>

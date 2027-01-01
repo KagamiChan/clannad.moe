@@ -1809,7 +1809,6 @@
       },
       "endingExclusions": [
         {
-          "route": "kappei",
           "when": {
             "kind": "picked",
             "ref": {
