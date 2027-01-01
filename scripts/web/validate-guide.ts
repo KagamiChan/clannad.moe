@@ -926,11 +926,12 @@ export function validateLocalesAndUi(
       `expected ${endingMetaNodes.length} projected ending summaries, got ${projectedSummaries.length}`,
     )
     const projectedById = new Map(projectedSummaries.map((s) => [s.id, s]))
+    const summaryRefs = new Map([...nodeIndex].map(([id, { node }]) => [id, node]))
     for (const node of endingMetaNodes) {
       const summary = projectedById.get(node.id)
       check(!!summary, `missing projected ending summary for ${node.id}`)
       if (!summary) continue
-      const expected = endingSummaryNodeRefs(summary)
+      const expected = endingSummaryNodeRefs(summary, summaryRefs)
       for (const lang of LANGS) {
         const label = lang + '/' + node.id
         const note = nodeIndices[lang][node.id]?.endingMeta

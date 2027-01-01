@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
+import { formatEndingSummary } from '@clannad/core/ending-projection'
+import { formatOrbBound } from '@clannad/core/condition-formula'
+import type { EndingSummaryProjection } from '@clannad/core/planner-types'
+import { localizedNodeIndexes } from '../planner/guide-index.ts'
+import { guide } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
 
 test('an ending may bypass a condition even when only one arm reaches it', () => {
@@ -72,4 +77,96 @@ test('losing the basketball match does not require seeing the final shot menu', 
   const ending = data.endingSummaries.find((s) => s.id === 'nagisa_1710')!
   assert.deepEqual(ending.gates, [{ kind: 'choice', menuId: 'nagisa_1630', choiceIds: [null, 'nagisa_1640'] }])
   assert.deepEqual(ending.conditionCards, [{ cardId: 'nagisa_1660', branchId: 'nagisa_1670' }])
+})
+
+test('scoped condition cards are deduplicated in ending summaries without stripping planner data', () => {
+  const fuuko = data.endingSummaries.find((s) => s.id === 'fuuko_1700')!
+  assert.deepEqual(fuuko.conditionCards, [{ cardId: 'fuuko_1660', branchId: 'fuuko_1670', alternative: 2 }])
+
+  const afterStory = data.endingSummaries.find((s) => s.id === 'after_story_1860')!
+  assert.deepEqual(afterStory.conditionCards, [
+    { cardId: 'after_story_1620', branchId: 'after_story_1630', alternative: 0 },
+    { cardId: 'after_story_1620', branchId: 'after_story_1640', alternative: 1 },
+  ])
+
+  const indexes = localizedNodeIndexes(guide, data.endingSummaries)
+  for (const lang of ['en', 'zh', 'ja'] as const) {
+    const core = guide.chunkValues(lang, 'core')
+
+    const fuukoMeta = indexes[lang].fuuko_1700.endingMeta!
+    const fuukoRefs = new Set(
+      fuukoMeta.guideNoteSegments!.flatMap((s) => (s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : [])),
+    )
+    assert.ok(fuukoRefs.has('apr25_0110') && fuukoRefs.has('apr25_0120'), lang)
+    assert.ok(!fuukoRefs.has('fuuko_1660') && !fuukoRefs.has('fuuko_1670'), lang)
+    assert.ok(!fuukoMeta.guideNote!.includes(core['formula.and']), lang)
+
+    const afterStoryMeta = indexes[lang].after_story_1860.endingMeta!
+    const afterStoryRefs = new Set(
+      afterStoryMeta.guideNoteSegments!.flatMap((s) =>
+        s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : [],
+      ),
+    )
+    for (const id of [
+      'after_story_1620',
+      'after_story_1630',
+      'after_story_1640',
+      'after_story_1680',
+      'after_story_1700',
+    ]) {
+      assert.ok(afterStoryRefs.has(id), `${lang} missing ${id}`)
+    }
+    assert.ok(!afterStoryMeta.guideNote!.includes(formatOrbBound(core, 'notExact', 13)), lang)
+    const armLines = afterStoryMeta.guideNote!.split('\n').filter((line) => line.startsWith('– '))
+    assert.equal(armLines.length, 2, lang)
+    assert.ok(!armLines[0].includes(core['formula.and']), `${lang} arm 1 should not repeat orb gate`)
+    assert.ok(armLines[1].includes(core['formula.and']), `${lang} arm 0 should keep choice and orb condition`)
+  }
+})
+
+test('scoped choice deduplication only applies to single-choice gates and scoped orb deduplication handles positive bounds', () => {
+  const core = guide.chunkValues('en', 'core')
+  const summary: EndingSummaryProjection = {
+    id: 'end',
+    sectionId: 'test',
+    endingKind: 'ending',
+    gates: [],
+    alternatives: [
+      [{ kind: 'choice', menuId: 'menu1', choiceIds: ['c1', 'c2'] }],
+      [{ kind: 'choice', menuId: 'menu1', choiceIds: [null, 'c1'] }],
+      [{ kind: 'orbs', minimum: 5, matches: true }],
+    ],
+    conditionCards: [
+      { cardId: 'cond1', branchId: 'br1', alternative: 0 },
+      { cardId: 'cond1', branchId: 'br1', alternative: 1 },
+      { cardId: 'orbCard', branchId: 'orbYes', alternative: 2 },
+    ],
+    awards: [],
+  }
+  const index = new Map([
+    ['menu1', { text: 'Menu 1', sectionId: 'test', kind: 'selection' }],
+    ['c1', { text: 'Choice 1', sectionId: 'test', kind: 'option' }],
+    ['c2', { text: 'Choice 2', sectionId: 'test', kind: 'option' }],
+    ['cond1', { text: 'Check Menu 1', sectionId: 'test', kind: 'condition', conditionRef: { nodeId: 'menu1' } }],
+    ['br1', { text: 'Picked 1', sectionId: 'test', kind: 'selection', choiceRef: { nodeId: 'c1' } }],
+    [
+      'orbCard',
+      {
+        text: 'Orb Check',
+        sectionId: 'test',
+        kind: 'condition',
+        conditionFormula: { kind: 'orbs' as const, minimum: 5 },
+      },
+    ],
+    ['orbYes', { text: 'Yes', sectionId: 'test', kind: 'selection' }],
+  ])
+
+  const { text, segments } = formatEndingSummary(summary, [summary], 'en', index, core)
+  const armLines = text.split('\n').filter((line) => line.startsWith('– '))
+  assert.equal(armLines.length, 3)
+  assert.ok(armLines[0].includes('Check Menu 1'), 'multi-choice gate should keep scoped condition card')
+  assert.ok(armLines[1].includes('Check Menu 1'), 'skip-optional gate should keep scoped condition card')
+  assert.ok(!armLines[2].includes(formatOrbBound(core, 'minimum', 5)), 'positive orb gate should be deduplicated')
+  const refs = new Set(segments.flatMap((s) => (s.kind === 'ref' && s.ref.kind === 'node' ? [s.ref.nodeId] : [])))
+  assert.ok(refs.has('orbCard') && refs.has('orbYes'))
 })
