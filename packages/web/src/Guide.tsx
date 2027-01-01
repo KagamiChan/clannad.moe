@@ -143,7 +143,7 @@ export function Guide({
   const effectiveSidebarCollapsed = hydrated && sidebarCollapsed
   const inlineDetail = tablet && !effectiveSidebarCollapsed
   const [sheet, setSheet] = useState<HTMLElement | null>(null)
-  const [readingNode, setReadingNode] = useState<string>()
+  const [readingNode, setReadingNode] = useState<{ sectionId: string; id: string }>()
   const [suppressedStep, setSuppressedStep] = useState<{ id: string; index: number } | null>(null)
 
   const menu = panel === 'menu'
@@ -564,10 +564,20 @@ export function Guide({
     return raw?.text ?? ''
   }, [target, nodeIndex, data?.nodes, lang])
 
+  const dataSectionId = data?.sectionId
+  const reportReadingNode = useCallback(
+    (id: string | undefined) =>
+      setReadingNode((previous) => {
+        if (!id || !dataSectionId) return undefined
+        if (previous?.sectionId === dataSectionId && previous.id === id) return previous
+        return { sectionId: dataSectionId, id }
+      }),
+    [dataSectionId],
+  )
   const navigation = { lang, sectionId, saveCounts, route: branch?.id, switchPanel }
   const chartOverlay = overlay ? plan?.overlay : undefined
   const readingRoute =
-    companionOpen && !(wide && effectiveSidebarCollapsed) && companionTab === 'plan' && !!chartOverlay
+    Boolean(data) && companionOpen && !(wide && effectiveSidebarCollapsed) && companionTab === 'plan' && !!chartOverlay
   const hasOverlay = Boolean(target && chartOverlay)
   const rail = useMemo(
     () => (effectiveSidebarCollapsed ? { open: railPublicOpen, onOpenChange: setRailPublicOpen } : undefined),
@@ -589,7 +599,7 @@ export function Guide({
             mode: repeat.mode && repeat.key === locationKey ? repeat.mode : guideSelect ? 'select' : 'jump',
             zoom,
             onZoomChange: setZoom,
-            onReadingNode: readingRoute ? setReadingNode : undefined,
+            onReadingNode: readingRoute ? reportReadingNode : undefined,
             readView,
             returnView: returning?.view,
             selection: guideCursor === undefined ? undefined : guideSelect,
@@ -625,6 +635,7 @@ export function Guide({
       lang,
       chartOverlay,
       readingRoute,
+      reportReadingNode,
       wide,
       inlineDetail,
       returning,
@@ -654,7 +665,9 @@ export function Guide({
         focus={focus || data?.nodes.find((node) => node.dateRole === 'entry')?.id || ''}
         plan={plan}
         sectionId={sectionId}
-        readingNode={readingRoute ? readingNode : undefined}
+        readingNode={
+          readingRoute && readingNode && readingNode.sectionId === dataSectionId ? readingNode.id : undefined
+        }
         onJumpStep={jumpToStep}
         onFindScene={() => {
           switchPanel(null)

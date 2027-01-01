@@ -292,3 +292,33 @@ test('planner overlay edges clear without layout shift and fit tablet and mobile
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
 })
+
+test('leaving an on-route chapter for Introduction hides nearby choices and restores them on return', async ({
+  page,
+  guide,
+  companion,
+}) => {
+  const nearby = companion.active.locator('[data-plan-nearby]')
+  const routeStart = companion.active.locator('[data-route-start]')
+
+  await guide.gotoChapter('en', 'intro')
+  await companion.open()
+  await companion.pickTarget('nagisa_1710')
+  await expect(routeStart).toBeVisible()
+  await expect(nearby).toHaveCount(0)
+
+  await routeStart.click()
+  await expect(page).toHaveURL(/\/en\/guide\/public\/apr-14\?node=/)
+  await expect(nearby).toBeVisible()
+  await expect(routeStart).toHaveCount(0)
+
+  await page.goBack()
+  await expect(page).toHaveURL(/\/en\/guide\/intro$/)
+  await expect(routeStart).toBeVisible()
+  await expect(nearby).toHaveCount(0)
+
+  await page.goForward()
+  await expect(page).toHaveURL(/\/en\/guide\/public\/apr-14\?node=/)
+  await expect(nearby).toBeVisible()
+  await expect(routeStart).toHaveCount(0)
+})

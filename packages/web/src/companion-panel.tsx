@@ -241,14 +241,16 @@ function ActivePlanView({ model, planner, chosen, activePlan }: ActiveProps) {
   const section = readingNode && pathPlanner.sectionOf(readingNode)
   const first = activePlan.path[0]
   const outsideRoute = first && !activePlan.path.some((id) => pathPlanner.sectionOf(id) === planner.sectionId)
-  const position = readingNode ? activePlan.path.indexOf(readingNode) : -1
+  const activeReadingSection = !outsideRoute && section === planner.sectionId ? section : undefined
+  const position = activeReadingSection && readingNode ? activePlan.path.indexOf(readingNode) : -1
   const nearby =
     position < 0
       ? []
       : activePlan.choices
           .filter(
             (step) =>
-              (step.visit >= position || step.choice === readingNode) && pathPlanner.sectionOf(step.menu) === section,
+              (step.visit >= position || step.choice === readingNode) &&
+              pathPlanner.sectionOf(step.menu) === activeReadingSection,
           )
           .slice(0, 3)
   function nearbyAnswer(step: Plan['choices'][number]) {
@@ -338,7 +340,7 @@ function ActivePlanView({ model, planner, chosen, activePlan }: ActiveProps) {
         {chosen.kind === 'orb' && !effectiveAchieved && (
           <OrbRoute item={chosen} model={model} school={history.school} active={activePlan} />
         )}
-        {outsideRoute && activePlan.overlay && (
+        {outsideRoute && activePlan.overlay ? (
           <button
             type="button"
             data-route-start
@@ -347,43 +349,45 @@ function ActivePlanView({ model, planner, chosen, activePlan }: ActiveProps) {
           >
             {m.ui_plan_route_start({ chapter: model.chapterTitle(pathPlanner.sectionOf(first)) }, locale)}
           </button>
-        )}
-        {section && nearby.length > 0 && (
-          <section className="mt-2" data-plan-nearby>
-            <h3 className="mb-1 text-xs font-semibold text-[var(--ink-secondary)]">
-              {m.ui_plan_nearby({ chapter: model.chapterTitle(section) }, locale)}
-            </h3>
-            <ol className="divide-y divide-[var(--border-soft)] overflow-hidden rounded-lg border border-[var(--border-soft)] bg-white">
-              {nearby.map((step) => (
-                <li key={step.visit}>
-                  <button
-                    type="button"
-                    className="group flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs transition-colors wrap-anywhere hover:bg-[var(--accent-sky-soft)]"
-                    data-read-menu={step.menu}
-                    onClick={() => planner.onJumpStep(section, step.menu)}
-                  >
-                    <span className="grid min-w-0 flex-1 gap-0.5">
-                      <span className="text-[var(--ink-secondary)]">{displayTitle(step.menu)}</span>
-                      <span className="font-semibold text-[var(--accent-leaf)]">
-                        {step.conditional === true && (
-                          <span>
-                            {m.ui_plan_pick_if_shown({}, locale)}
-                            {localeSeparator(lang)}
-                          </span>
-                        )}
-                        {nearbyAnswer(step)}
+        ) : (
+          activeReadingSection &&
+          nearby.length > 0 && (
+            <section className="mt-2" data-plan-nearby>
+              <h3 className="mb-1 text-xs font-semibold text-[var(--ink-secondary)]">
+                {m.ui_plan_nearby({ chapter: model.chapterTitle(activeReadingSection) }, locale)}
+              </h3>
+              <ol className="divide-y divide-[var(--border-soft)] overflow-hidden rounded-lg border border-[var(--border-soft)] bg-white">
+                {nearby.map((step) => (
+                  <li key={step.visit}>
+                    <button
+                      type="button"
+                      className="group flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs transition-colors wrap-anywhere hover:bg-[var(--accent-sky-soft)]"
+                      data-read-menu={step.menu}
+                      onClick={() => planner.onJumpStep(activeReadingSection, step.menu)}
+                    >
+                      <span className="grid min-w-0 flex-1 gap-0.5">
+                        <span className="text-[var(--ink-secondary)]">{displayTitle(step.menu)}</span>
+                        <span className="font-semibold text-[var(--accent-leaf)]">
+                          {step.conditional === true && (
+                            <span>
+                              {m.ui_plan_pick_if_shown({}, locale)}
+                              {localeSeparator(lang)}
+                            </span>
+                          )}
+                          {nearbyAnswer(step)}
+                        </span>
                       </span>
-                    </span>
-                    <ChevronRight
-                      size={13}
-                      aria-hidden="true"
-                      className="shrink-0 text-[var(--ink-muted)]/60 transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--accent-sky-deep)]"
-                    />
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </section>
+                      <ChevronRight
+                        size={13}
+                        aria-hidden="true"
+                        className="shrink-0 text-[var(--ink-muted)]/60 transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--accent-sky-deep)]"
+                      />
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )
         )}
         {note && (
           <p
