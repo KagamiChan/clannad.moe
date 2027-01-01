@@ -297,7 +297,7 @@ export function TargetPicker({ model, picker, school, focus }: PickerProps) {
         </ToggleGroup>
       </div>
       {group !== 'achievement' && !visibleTargets.length && <p>{m.ui_plan_no_results({}, locale)}</p>}
-      {idle && <ChapterGoals model={model} focus={focus} />}
+      {idle && <ChapterGoals model={model} focus={focus} school={school} />}
       <div className="space-y-3" data-target-picker={group}>
         {group === 'achievement' && (
           <AchievementList model={model} query={query} incomplete={filter === 'incomplete'} />
@@ -367,10 +367,10 @@ export function TargetPicker({ model, picker, school, focus }: PickerProps) {
   )
 }
 
-export function ChapterGoals({ model, focus }: Pick<PickerProps, 'model' | 'focus'>) {
-  const { lang, choose, displayTitle } = model
+export function ChapterGoals({ model, focus, school }: Pick<PickerProps, 'model' | 'focus' | 'school'>) {
+  const { lang, choose, displayTitle, progress } = model
   const domain = model.domain!
-  const { pathPlanner, chapterGoals } = domain
+  const { pathPlanner, chapterGoals, canStartChapterGoal } = domain
   const goals = chapterGoals(focus)
   const locale = { locale: lang }
   if (!goals.length) return null
@@ -396,14 +396,16 @@ export function ChapterGoals({ model, focus }: Pick<PickerProps, 'model' | 'focu
             >
               {(pathPlanner.sectionOf(item.id) === 'after-story' ? m.ui_plan_entry_after : m.ui_plan_entry)({}, locale)}
             </button>
-            <button
-              type="button"
-              className={linkClass}
-              data-here-target={item.id}
-              onClick={() => choose(item.id, 'focus')}
-            >
-              {m.ui_plan_here({ card: displayTitle(focus) }, locale)}
-            </button>
+            {canStartChapterGoal(focus, item, progress, school) && (
+              <button
+                type="button"
+                className={linkClass}
+                data-here-target={item.id}
+                onClick={() => choose(item.id, 'focus')}
+              >
+                {m.ui_plan_here({ card: displayTitle(focus) }, locale)}
+              </button>
+            )}
           </div>
         </div>
       ))}

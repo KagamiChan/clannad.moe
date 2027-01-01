@@ -238,7 +238,10 @@ export function CompanionTabs({
     focusAfterChange.current = 'plan'
     showPlan()
     if (id !== target || from) {
-      onHistory({ school: history.school, start: from === 'focus' ? planner.focus : undefined })
+      onHistory({
+        school: history.school,
+        start: from === 'focus' ? domain?.normalizeStart(id, planner.focus) : undefined,
+      })
     }
     if (id === target) return
     const next = getSteamAchievement(id)

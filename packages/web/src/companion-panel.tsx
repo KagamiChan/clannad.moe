@@ -37,7 +37,7 @@ export function PlannerTab({ model, planner, picker }: PlannerTabProps) {
           </Alert>
         )}
         <SmartRecommendations model={model} school={planner.history.school} />
-        <ChapterGoals model={model} focus={planner.focus} />
+        <ChapterGoals model={model} focus={planner.focus} school={planner.history.school} />
         <Button
           data-open-catalog
           className="h-auto w-full justify-start py-2 text-left whitespace-normal"
