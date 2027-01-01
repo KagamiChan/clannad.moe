@@ -240,3 +240,124 @@ test('detail panel aligns orb gating, rule order, and non-condition note order w
     )
   }
 })
+
+test('CommentBody parses bulleted summaries into semantic lists while preserving links and hierarchy', async () => {
+  const fixture = await getSharedPresentationFixture()
+
+  // 1. apr15_0320 (en, ja, zh): lead <p> + two-item <ul> in primary styling with clickable Nagisa route ReferenceLink.
+  for (const locale of ['en', 'ja', 'zh'] as const) {
+    const { lang } = await fixture.getUi(locale)
+    const { cards } = await fixture.getChapter(locale, 'public/apr-15')
+    const comment = cards.get('apr15_0320')!.comment!
+    const html = renderSurface(fixture.mods.CommentBody, { comment, lang })
+    const pMatch = html.match(/<p class="([^"]*)">(.*?)<\/p>/s)
+    const ulMatch = html.match(/<ul class="([^"]*)">(.*?)<\/ul>/s)
+    assert.ok(pMatch, `apr15_0320 (${locale}) should render lead <p>`)
+    assert.ok(ulMatch, `apr15_0320 (${locale}) should render bulleted <ul>`)
+    assert.ok(!pMatch[1].includes('text-muted-foreground'), `apr15_0320 (${locale}) lead <p> keeps primary styling`)
+    assert.ok(!ulMatch[1].includes('text-muted-foreground'), `apr15_0320 (${locale}) <ul> keeps primary styling`)
+    assert.ok(
+      ulMatch[1].includes('list-disc') && ulMatch[1].includes('pl-5'),
+      `apr15_0320 (${locale}) <ul> hanging indent`,
+    )
+    const items = [...ulMatch[2].matchAll(/<li>(.*?)<\/li>/gs)].map((m) => m[1])
+    assert.equal(items.length, 2, `apr15_0320 (${locale}) should have 2 bullet items`)
+    assert.ok(!html.includes('• '), `apr15_0320 (${locale}) should strip literal bullet prefixes`)
+    assert.match(
+      items[0],
+      /<a [^>]*href="[^"]*nagisa[^"]*"[^>]*>/,
+      `apr15_0320 (${locale}) preserves Nagisa route link`,
+    )
+    const leadPlain = pMatch[2].replace(/<[^>]+>/g, '')
+    const itemsPlain = items.map((item) => item.replace(/<[^>]+>/g, ''))
+    const resolvedSummary = (comment.summarySegments ?? [{ kind: 'text', text: comment.summary }])
+      .map((segment) => segment.text)
+      .join('')
+    const expectedLines = resolvedSummary.split('\n').map((line) => line.replace(/^[•●▪][ \t]+/, ''))
+    assert.equal(leadPlain, expectedLines[0], `apr15_0320 (${locale}) lead text preserved`)
+    assert.deepEqual(itemsPlain, expectedLines.slice(1), `apr15_0320 (${locale}) bullet texts preserved`)
+  }
+
+  // 2. apr23_1030 (en, ja, zh): bullet prefix with inline ReferenceLink preserved (including leading • {1} in en/ja).
+  for (const locale of ['en', 'ja', 'zh'] as const) {
+    const { lang } = await fixture.getUi(locale)
+    const { cards } = await fixture.getChapter(locale, 'public/apr-23')
+    const comment = cards.get('apr23_1030')!.comment!
+    const html = renderSurface(fixture.mods.CommentBody, { comment, lang })
+    const pMatch = html.match(/<p class="([^"]*)">(.*?)<\/p>/s)
+    const ulMatch = html.match(/<ul class="([^"]*)">(.*?)<\/ul>/s)
+    assert.ok(pMatch, `apr23_1030 (${locale}) should render lead <p>`)
+    assert.ok(ulMatch, `apr23_1030 (${locale}) should render bulleted <ul>`)
+    const items = [...ulMatch[2].matchAll(/<li>(.*?)<\/li>/gs)].map((m) => m[1])
+    assert.equal(items.length, 2, `apr23_1030 (${locale}) should have 2 bullet items`)
+    assert.match(
+      items[0],
+      /<a [^>]*href="[^"]*apr18_0610[^"]*"[^>]*>/,
+      `apr23_1030 (${locale}) preserves apr18_0610 link`,
+    )
+    if (locale !== 'zh') {
+      assert.match(items[0], /^<a [^>]*>/, `apr23_1030 (${locale}) keeps ReferenceLink right after stripped bullet`)
+    }
+    assert.ok(!ulMatch[2].includes('• '), `apr23_1030 (${locale}) should strip literal bullet prefixes`)
+  }
+
+  // 3. nagisa_0390 (en, zh): lead <p> + two-item <ul> both keep secondary muted styling when rules follow.
+  for (const locale of ['en', 'zh'] as const) {
+    const { lang } = await fixture.getUi(locale)
+    const { cards } = await fixture.getChapter(locale, 'nagisa')
+    const facts = await fixture.getNodeFacts(locale, 'nagisa', 'nagisa_0390')
+    assert.ok(facts.rules?.length, `nagisa_0390 (${locale}) should have rules`)
+    const comment = cards.get('nagisa_0390')!.comment!
+    const html = renderSurface(fixture.mods.CommentBody, { comment, rules: facts.rules, lang })
+    const pMatch = html.match(/<p class="([^"]*)">(.*?)<\/p>/s)
+    const ulMatch = html.match(/<ul class="([^"]*)">(.*?)<\/ul>/s)
+    assert.ok(pMatch, `nagisa_0390 (${locale}) should render lead <p>`)
+    assert.ok(ulMatch, `nagisa_0390 (${locale}) should render bulleted <ul>`)
+    assert.ok(pMatch[1].includes('text-muted-foreground'), `nagisa_0390 (${locale}) lead <p> keeps muted styling`)
+    assert.ok(ulMatch[1].includes('text-muted-foreground'), `nagisa_0390 (${locale}) <ul> keeps muted styling`)
+    const items = [...ulMatch[2].matchAll(/<li>(.*?)<\/li>/gs)].map((m) => m[1])
+    assert.equal(items.length, 2, `nagisa_0390 (${locale}) should have 2 bullet items`)
+    assert.match(
+      items[0],
+      /<a [^>]*href="[^"]*nagisa_0330[^"]*"[^>]*>/,
+      `nagisa_0390 (${locale}) first bullet keeps link`,
+    )
+    assert.match(items[1], /<a [^>]*href="[^"]*nagisa_[^"]*"[^>]*>/, `nagisa_0390 (${locale}) second bullet keeps link`)
+    if (locale === 'en') {
+      assert.match(items[0], /^<a [^>]*>/, `nagisa_0390 (${locale}) first bullet keeps leading ReferenceLink`)
+      assert.match(items[1], /^<a [^>]*>/, `nagisa_0390 (${locale}) second bullet keeps leading ReferenceLink`)
+    }
+  }
+
+  // 4. Plain non-bullet summary stays a single <p> with no <ul>.
+  {
+    const { cards } = await fixture.getChapter('en', 'public/apr-15')
+    const comment = cards.get('apr15_0290')!.comment!
+    const html = renderSurface(fixture.mods.CommentBody, { comment, lang: 'en' })
+    assert.match(html, /^<p /, 'apr15_0290 should render a plain <p>')
+    assert.ok(!html.includes('<ul'), 'apr15_0290 should not render a <ul>')
+  }
+
+  // 5. Bullet-first summary (no lead prose) omits <p> and renders only <ul> with intact inline ref.
+  {
+    const { cards } = await fixture.getChapter('en', 'public/apr-15')
+    const base = cards.get('apr15_0320')!.comment!
+    const refSeg = base.summarySegments!.find((s) => s.kind === 'ref')!
+    const bulletOnlyComment = {
+      ...base,
+      summary: `• ${refSeg.text} first item\n• Second item`,
+      summarySegments: [
+        { kind: 'text' as const, text: '• ' },
+        refSeg,
+        { kind: 'text' as const, text: ' first item\n• Second item' },
+      ],
+    }
+    const html = renderSurface(fixture.mods.CommentBody, { comment: bulletOnlyComment, lang: 'en' })
+    assert.ok(!html.includes('<p '), 'bullet-first summary should omit empty <p>')
+    const ulMatch = html.match(/<ul class="([^"]*)">(.*?)<\/ul>/s)
+    assert.ok(ulMatch, 'bullet-first summary should render <ul>')
+    const items = [...ulMatch[2].matchAll(/<li>(.*?)<\/li>/gs)].map((m) => m[1])
+    assert.equal(items.length, 2, 'bullet-first summary should render 2 items')
+    assert.match(items[0], /^<a [^>]*>/, 'bullet-first summary preserves leading ReferenceLink')
+  }
+})
