@@ -143,12 +143,17 @@ export function OrbRoute({
           )
         })}
       {inherited.map((gate) => (
-        <div key={gate.key}>
+        <div key={gate.key} data-goal-inherited={gate.key}>
           <div className="font-semibold text-[var(--ink-secondary)]">{m.ui_goal_inherited({}, locale)}</div>
+          {reference(gate.key)} →{' '}
           {gate.accepts.map((answer, i) => (
             <span key={answer ?? 'skip'}>
               {i > 0 && localeSlash(lang)}
-              {answer ? reference(answer) : m.ui_plan_history_skip({}, locale)}
+              {answer === null
+                ? m.ui_plan_history_skip({}, locale)
+                : answer === gate.key
+                  ? m.ui_plan_menu_exit({}, locale)
+                  : reference(answer)}
             </span>
           ))}
         </div>

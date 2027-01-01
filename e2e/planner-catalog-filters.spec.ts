@@ -228,6 +228,29 @@ test('previewing a cross-route Light Orb separates a prior clear from this run a
   expect(await companion.readProgress()).toEqual(['clear:13'])
 })
 
+test('inherited Light Orb choices show parent menu before choice in preview and active plan', async ({
+  guide,
+  companion,
+}) => {
+  await guide.gotoChapter('en', 'public/apr-14')
+  await companion.open('plan')
+  await companion.openCatalog()
+  const panel = companion.panel
+  await panel.locator('[data-category=orb]').click()
+  await panel.locator('[data-preview-target=after_story_0970]').click()
+  const previewInherited = panel.locator('[data-orb-route=after_story_0970] [data-goal-inherited=apr20_0210]')
+  await expect(previewInherited).toContainText('→')
+  await expect(previewInherited.locator('a')).toHaveCount(2)
+  await expect(previewInherited.locator('a').first()).toHaveAttribute('href', /apr-20\?node=apr20_0210$/)
+  await expect(previewInherited.locator('a').last()).toHaveAttribute('href', /apr-20\?node=apr20_0220$/)
+  await companion.pickTarget('after_story_0970')
+  const activeInherited = companion.active.locator('[data-orb-route=after_story_0970] [data-goal-inherited=apr20_0210]')
+  await expect(activeInherited).toContainText('→')
+  await expect(activeInherited.locator('a')).toHaveCount(2)
+  await expect(activeInherited.locator('a').first()).toHaveAttribute('href', /apr-20\?node=apr20_0210$/)
+  await expect(activeInherited.locator('a').last()).toHaveAttribute('href', /apr-20\?node=apr20_0220$/)
+})
+
 test('event picker restores completed targets and supports mobile replay', async ({ page, guide, companion }) => {
   await guide.gotoChapter('en', 'public/apr-14')
   await companion.open()
