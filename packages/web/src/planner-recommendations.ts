@@ -1,6 +1,12 @@
 import type { createPathPlanner, RunHistory } from '@clannad/core/path-planner'
 import type { PlannerData, PlannerTarget } from '@clannad/core/planner-types'
 import { MAX_ORBS, plannerClearKey } from '@clannad/core/progress-keys'
+import { getSteamAchievement } from '@clannad/core/progress-rules'
+
+export function resolveTargetId(id: string) {
+  const a = getSteamAchievement(id)
+  return a?.kind === 'target' ? a.targetId : id
+}
 
 export function createRecommendations(plannerData: PlannerData, pathPlanner: ReturnType<typeof createPathPlanner>) {
   const { targets: plannerTargets, clears: plannerClears, campaignPolicy: policy } = plannerData
@@ -87,5 +93,38 @@ export function createRecommendations(plannerData: PlannerData, pathPlanner: Ret
     return { mode: 'explore' as const, left: 0, items: explore }
   }
 
-  return { completionKeys, isCompleted, feasibleOrb, nextOrbs, recommendations, orbTargets }
+  function sameEra(id: string, targetId: string) {
+    const from = pathPlanner.sectionOf(id)
+    const to = pathPlanner.sectionOf(targetId)
+    return Boolean(from && to && (from === 'after-story') === (to === 'after-story'))
+  }
+
+  function rootOf(targetId: string) {
+    return pathPlanner.sectionOf(resolveTargetId(targetId)) === 'after-story'
+      ? plannerData.roots.after
+      : plannerData.roots.school
+  }
+
+  function normalizeStart(targetId: string, start?: string) {
+    if (!start) return undefined
+    return start === rootOf(targetId) ? undefined : start
+  }
+
+  function canStartChapterGoal(focus: string, item: PlannerTarget, progress: string[], school?: RunHistory['school']) {
+    const start = normalizeStart(item.id, focus)
+    if (!start || start === item.id || !sameEra(start, item.id)) return false
+    return pathPlanner.feasible(item.id, progress, { start, school }, isCompleted(item, progress))
+  }
+
+  return {
+    completionKeys,
+    isCompleted,
+    feasibleOrb,
+    nextOrbs,
+    recommendations,
+    orbTargets,
+    sameEra,
+    normalizeStart,
+    canStartChapterGoal,
+  }
 }

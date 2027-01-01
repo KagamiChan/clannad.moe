@@ -1,6 +1,6 @@
 import type { NodeIndexEntry } from '@clannad/core/types'
 import { cachedLoad, loadPlannerData } from './data'
-import { createRecommendations } from './planner-recommendations'
+import { createRecommendations, resolveTargetId } from './planner-recommendations'
 import { getSteamAchievement, isAchievementUnlocked } from './steam-achievements'
 import { activeSavePoints } from './save-points'
 import { coreValue, m, routeLabel, type Lang } from './i18n'
@@ -24,10 +24,7 @@ export const targetGroups = ['ending', 'orb', 'event', 'achievement'] as const
 export type TargetGroup = (typeof targetGroups)[number]
 
 export const AFTER_STORY_CLEAR_SET = new Set(AFTER_STORY_CLEAR_FLAGS)
-export function resolveTargetId(id: string) {
-  const a = getSteamAchievement(id)
-  return a?.kind === 'target' ? a.targetId : id
-}
+export { resolveTargetId }
 
 export function groupOf(target: PlannerTarget): TargetGroup {
   return target.kind === 'orb' || target.kind === 'event' || target.kind === 'achievement' ? target.kind : 'ending'
@@ -62,10 +59,16 @@ export function createPlannerDomain(plannerData: PlannerData) {
   const plannerTargets = plannerData.targets
   const plannerClears = plannerData.clears
   const schoolOrder = plannerData.campaignPolicy.schoolOrder
-  const { completionKeys, isCompleted, nextOrbs, recommendations, orbTargets } = createRecommendations(
-    plannerData,
-    pathPlanner,
-  )
+  const {
+    completionKeys,
+    isCompleted,
+    nextOrbs,
+    recommendations,
+    orbTargets,
+    sameEra,
+    normalizeStart,
+    canStartChapterGoal,
+  } = createRecommendations(plannerData, pathPlanner)
   const endingTargets = plannerTargets.filter((item) => groupOf(item) === 'ending')
   const eventTargets = plannerTargets.filter((item) => item.kind === 'event')
 
@@ -94,18 +97,16 @@ export function createPlannerDomain(plannerData: PlannerData) {
     )
   }
 
-  function sameEra(id: string, target: string) {
-    const from = pathPlanner.sectionOf(id)
-    const to = pathPlanner.sectionOf(target)
-    return Boolean(from && to && (from === 'after-story') === (to === 'after-story'))
-  }
-
   function canContinue(focus: string, target: string, history: RunHistory, plan?: Plan) {
     const achievement = getSteamAchievement(target)
     if (achievement && achievement.kind !== 'target') return false
     target = resolveTargetId(target)
-    const root = pathPlanner.sectionOf(target) === 'after-story' ? plannerData.roots.after : plannerData.roots.school
-    return plan?.status !== 'collected' && focus !== root && focus !== history.start && sameEra(focus, target)
+    return (
+      plan?.status !== 'collected' &&
+      normalizeStart(target, focus) !== undefined &&
+      focus !== history.start &&
+      sameEra(focus, target)
+    )
   }
 
   function recoveryDetails(plan: Plan, id: string, progress: string[], history: RunHistory, replay: boolean) {
@@ -243,7 +244,9 @@ export function createPlannerDomain(plannerData: PlannerData) {
     nextOrbs,
     recommendations,
     orbTargets,
+    normalizeStart,
     canContinue,
+    canStartChapterGoal,
     buildActivePlan,
     groupOf,
     endingTargets,

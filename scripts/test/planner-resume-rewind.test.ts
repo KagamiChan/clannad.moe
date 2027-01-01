@@ -1,4 +1,5 @@
 import type { History } from '@clannad/core/planner-transition'
+import { createRecommendations } from '../../packages/web/src/planner-recommendations.ts'
 import { activeSavePoints } from '../../packages/web/src/save-points.ts'
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
@@ -6,7 +7,7 @@ import type { RunHistory } from '@clannad/core/path-planner'
 import type { Gate } from '@clannad/core/planner-types'
 import { setOrbCount } from '@clannad/core/save'
 import { data } from './planner-snapshot.ts'
-import { planner, unlocked, sharedHistorySets, saveHints } from './planner-fixture.ts'
+import { planner, prerequisites, unlocked, sharedHistorySets, saveHints } from './planner-fixture.ts'
 
 test('both observation answers require a single compatible prefix', () => {
   const start = 'apr21_0371'
@@ -234,4 +235,76 @@ test('resumed plans fall back to saveChoices order for selected-arm reasons abse
     selected.prior.map((reason) => reason.alternatives[0][0][1]),
     expectedIds.map((id) => data.saveChoices[id].pick[1]),
   )
+})
+
+test('normalizeStart clears planner roots and preserves save-point returns on AFTER STORY goals', () => {
+  const { normalizeStart } = createRecommendations(data, planner)
+  assert.equal(data.roots.after, 'after_story_0010')
+  assert.equal(normalizeStart('after_story_0560', 'after_story_0010'), undefined)
+  assert.equal(normalizeStart('after_story_0560', ''), undefined)
+  assert.equal(normalizeStart('after_story_0560', undefined), undefined)
+  assert.equal(normalizeStart('tomoyo_0950', data.roots.school), undefined)
+  assert.equal(normalizeStart('after_story_0560', 'after_story_0430'), 'after_story_0430')
+  assert.equal(normalizeStart('tomoyo_0950', 'tomoyo_0010'), 'tomoyo_0010')
+
+  for (const id of ['after_story_0560', 'after_story_0590', 'after_story_1740']) {
+    const { progress, school } = prerequisites(id)
+    const start = normalizeStart(id, 'after_story_0010')
+    assert.equal(start, undefined, id)
+    const plan = planner.plan(id, progress, { school, start })
+    const normalized = activeSavePoints(
+      data,
+      () => false,
+      (nodeId) => nodeId,
+      JSON.stringify,
+      String,
+      { choices: plan.choices },
+      !start,
+    )
+    assert.ok(normalized.returns.length > 0, id)
+    const unnormalized = activeSavePoints(
+      data,
+      () => false,
+      (nodeId) => nodeId,
+      JSON.stringify,
+      String,
+      { choices: plan.choices },
+      false,
+    )
+    assert.equal(unnormalized.returns.length, 0, id)
+  }
+})
+
+test('canStartChapterGoal guards root, self, unreachable, and locked starts while allowing reachable mid-route starts', () => {
+  const { canStartChapterGoal } = createRecommendations(data, planner)
+  const target = (id: string) => data.targets.find((item) => item.id === id)!
+
+  // Root starts are excluded because entry already starts from the root.
+  const after560 = prerequisites('after_story_0560')
+  assert.equal(
+    canStartChapterGoal('after_story_0010', target('after_story_0560'), after560.progress, after560.school),
+    false,
+  )
+  assert.equal(canStartChapterGoal(data.roots.school, target('tomoyo_0950'), []), false)
+
+  // Self-targets are excluded.
+  const tomoyoOrb = prerequisites('tomoyo_0930')
+  assert.equal(canStartChapterGoal('tomoyo_0930', target('tomoyo_0930'), tomoyoOrb.progress), false)
+
+  // Unreachable later/divergent nodes are excluded.
+  assert.equal(canStartChapterGoal('tomoyo_0940', target('tomoyo_0930'), tomoyoOrb.progress), false)
+  assert.equal(canStartChapterGoal('tomoyo_0950', target('tomoyo_0940'), []), false)
+  assert.equal(
+    canStartChapterGoal('after_story_0440', target('after_story_0560'), after560.progress, after560.school),
+    false,
+  )
+
+  // Locked persistent goals (un-unlocked AFTER STORY) are excluded.
+  assert.equal(canStartChapterGoal('after_story_0430', target('after_story_0560'), []), false)
+
+  // Reachable mid-route starts that require history questions remain allowed.
+  const midRoutePlan = planner.plan('tomoyo_0940', [], { start: 'tomoyo_0010' })
+  assert.equal(midRoutePlan.status, 'blocked')
+  assert.ok(midRoutePlan.missing.length > 0 && midRoutePlan.missing.every((gate) => gate.kind === 'history'))
+  assert.equal(canStartChapterGoal('tomoyo_0010', target('tomoyo_0940'), []), true)
 })
