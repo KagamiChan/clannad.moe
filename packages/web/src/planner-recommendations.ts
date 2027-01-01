@@ -1,6 +1,6 @@
-import type { createPathPlanner, RunHistory } from '@clannad/core/path-planner'
+import type { createPathPlanner, Plan, RunHistory } from '@clannad/core/path-planner'
 import type { PlannerData, PlannerTarget } from '@clannad/core/planner-types'
-import { MAX_ORBS, plannerClearKey } from '@clannad/core/progress-keys'
+import { countOrbs, MAX_ORBS, plannerClearKey, setOrbCount } from '@clannad/core/progress-keys'
 
 export function createRecommendations(plannerData: PlannerData, pathPlanner: ReturnType<typeof createPathPlanner>) {
   const { targets: plannerTargets, clears: plannerClears, campaignPolicy: policy } = plannerData
@@ -87,5 +87,58 @@ export function createRecommendations(plannerData: PlannerData, pathPlanner: Ret
     return { mode: 'explore' as const, left: 0, items: explore }
   }
 
-  return { completionKeys, isCompleted, feasibleOrb, nextOrbs, recommendations, orbTargets }
+  function orbPreview(target: PlannerTarget, progress: string[], school: RunHistory['school'], active?: Plan) {
+    const { required, locked } = pathPlanner.requirements(progress)
+    const gates = required?.[target.id] ?? []
+    const earlier = gates.flatMap((gate) => (gate.kind === 'clear' && gate.matches ? [gate.flag] : []))
+    const inherited = gates.flatMap((gate) => (gate.kind === 'history' && gate.school ? [gate] : []))
+    const after = pathPlanner.sectionOf(target.id) === pathPlanner.sectionOf(plannerData.roots.after)
+    const unlock = after ? locked : undefined
+
+    // A conditional example can show what to do after prerequisite unlocks,
+    // clears, orb thresholds, or School Life carryover choices. Keep those
+    // assumptions out of the player's progress and overlay.
+    let example: Plan
+    if (active && active.path.length > 0) {
+      example = active
+    } else {
+      const neededClears = [...(after && unlock !== undefined ? policy.schoolOrder : []), ...earlier].map(
+        plannerClearKey,
+      )
+      const pending = [...new Set(neededClears)].filter((key) => !progress.includes(key))
+      let previewProgress = [...progress, ...pending]
+      const minOrbs = gates.reduce(
+        (max, gate) =>
+          gate.kind === 'progress' && gate.requirement.kind === 'orbs' && 'minimum' in gate.requirement
+            ? Math.max(max, gate.requirement.minimum)
+            : max,
+        0,
+      )
+      if (countOrbs(previewProgress) < minOrbs) {
+        previewProgress = setOrbCount(previewProgress, minOrbs)
+      }
+      const replay = isCompleted(target, progress)
+      example = pathPlanner.plan(target.id, previewProgress, { school }, replay)
+      if (example.status === 'blocked' && example.missing.length > 0) {
+        const extraClears: string[] = []
+        let previewSchool = school
+        for (const gate of example.missing) {
+          if (gate.kind === 'clear' && gate.matches) {
+            const key = plannerClearKey(gate.flag)
+            if (!previewProgress.includes(key) && !extraClears.includes(key)) extraClears.push(key)
+          } else if (gate.kind === 'history' && gate.school && gate.accepts.length > 0) {
+            if (previewSchool?.[gate.key] === undefined) {
+              previewSchool = { ...previewSchool, [gate.key]: gate.accepts[0] }
+            }
+          }
+        }
+        if (extraClears.length > 0 || previewSchool !== school) {
+          example = pathPlanner.plan(target.id, [...previewProgress, ...extraClears], { school: previewSchool }, replay)
+        }
+      }
+    }
+    return { earlier, inherited, unlock, gates, ...pathPlanner.routeLandmarks(example) }
+  }
+
+  return { completionKeys, isCompleted, feasibleOrb, nextOrbs, recommendations, orbTargets, orbPreview }
 }

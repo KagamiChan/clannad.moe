@@ -12,6 +12,7 @@ import {
   plannerClearKey,
   setOrbCount,
 } from '@clannad/core/save'
+import { createRecommendations } from '../../packages/web/src/planner-recommendations.ts'
 import { describeSave } from '../../packages/web/src/steam-achievements.ts'
 import { guide } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
@@ -299,4 +300,119 @@ test('first and repeat awards follow different paths, with prerequisite pivots b
     'sunohara_0543',
     'sunohara_0570',
   ])
+})
+
+test('orbPreview resolves on-route choices across all Light Orbs and After Story gate states', () => {
+  const { orbPreview, orbTargets } = createRecommendations(data, planner)
+  assert.equal(orbTargets.length, 14)
+
+  const expectedChoices: Record<string, { menu: string; choice: string } | undefined> = {
+    tomoyo_0930: { menu: 'tomoyo_0870', choice: 'tomoyo_0880' },
+    tomoyo_0940: { menu: 'tomoyo_0440', choice: 'tomoyo_0460' },
+    yukine_0590: { menu: 'yukine_0560', choice: 'yukine_0580' },
+    fujibayashi_0660: { menu: 'fujibayashi_0510', choice: 'fujibayashi_0520' },
+    kappei_0240: { menu: 'kappei_0180', choice: 'kappei_0200' },
+    sunohara_0550: undefined,
+    kotomi_0880: { menu: 'kotomi_0850', choice: 'kotomi_0870' },
+    nagisa_1690: undefined,
+    after_story_0560: { menu: 'after_story_0430', choice: 'after_story_0450' },
+    after_story_0630: undefined,
+    after_story_0970: undefined,
+    after_story_1760: undefined,
+    after_story_1830: { menu: 'after_story_1800', choice: 'after_story_1810' },
+    after_story_1840: { menu: 'after_story_1800', choice: 'after_story_1810' },
+  }
+
+  const states: Array<{ name: string; progress: string[]; expectedUnlock: number | undefined }> = [
+    { name: 'fresh', progress: [], expectedUnlock: 0 },
+    {
+      name: 'mid-school',
+      progress: setOrbCount([plannerClearKey(13), plannerClearKey(3), plannerClearKey(4)], 4),
+      expectedUnlock: 3,
+    },
+    { name: 'after-8', progress: setOrbCount(unlocked, 8), expectedUnlock: undefined },
+    { name: 'after-11', progress: setOrbCount(unlocked, 11), expectedUnlock: undefined },
+    { name: 'after-12', progress: setOrbCount(unlocked, 12), expectedUnlock: undefined },
+    { name: 'after-13', progress: setOrbCount(unlocked, 13), expectedUnlock: undefined },
+  ]
+
+  for (const { name, progress, expectedUnlock } of states) {
+    const beforeProgress = [...progress]
+    for (const orb of orbTargets) {
+      const preview = orbPreview(orb, progress, undefined)
+      const label = `${name}:${orb.id}`
+      const expected = expectedChoices[orb.id]
+      assert.deepEqual(
+        preview.choice ? { menu: preview.choice.menu, choice: preview.choice.choice } : undefined,
+        expected,
+        label,
+      )
+      if (orb.id === 'tomoyo_0930') {
+        assert.deepEqual(
+          preview.observations.map((o) => o.event),
+          ['apr20_0810'],
+          label,
+        )
+      }
+      const isAfter = planner.sectionOf(orb.id) === planner.sectionOf(data.roots.after)
+      assert.equal(preview.unlock, isAfter ? expectedUnlock : undefined, label)
+      const expectedGates = planner.requirements(progress).required?.[orb.id] ?? []
+      assert.deepEqual(preview.gates, expectedGates, label)
+      assert.deepEqual(
+        preview.earlier,
+        expectedGates.flatMap((g) => (g.kind === 'clear' && g.matches ? [g.flag] : [])),
+        label,
+      )
+    }
+    assert.deepEqual(progress, beforeProgress, `${name} progress must not be mutated`)
+  }
+
+  // A blocked active plan must not suppress synthetic landmark lookup.
+  for (const id of ['after_story_0560', 'after_story_1830', 'after_story_1840'] as const) {
+    const orb = orbTargets.find((t) => t.id === id)!
+    const blockedActive = planner.plan(id, setOrbCount(unlocked, 8))
+    assert.equal(blockedActive.status, 'blocked')
+    assert.deepEqual(blockedActive.path, [])
+    const preview = orbPreview(orb, setOrbCount(unlocked, 8), undefined, blockedActive)
+    assert.deepEqual(
+      preview.choice ? { menu: preview.choice.menu, choice: preview.choice.choice } : undefined,
+      expectedChoices[id],
+      `blocked active:${id}`,
+    )
+  }
+
+  // Already-collected After Story orbs still preview their landmark choice.
+  const collected = setOrbCount(
+    [
+      ...unlocked,
+      plannerClearKey(7),
+      plannerClearKey(8),
+      plannerClearKey(11),
+      plannerClearKey(14),
+      plannerClearKey(32),
+      plannerClearKey(33),
+      plannerClearKey(10),
+      plannerClearKey(43),
+    ],
+    13,
+  )
+  for (const id of ['after_story_0560', 'after_story_1830', 'after_story_1840'] as const) {
+    const orb = orbTargets.find((t) => t.id === id)!
+    const preview = orbPreview(orb, collected, undefined)
+    assert.deepEqual(
+      preview.choice ? { menu: preview.choice.menu, choice: preview.choice.choice } : undefined,
+      expectedChoices[id],
+      `collected:${id}`,
+    )
+  }
+
+  // Fallback pass must not mutate caller school history or overwrite explicit player answers.
+  const explicitSchool = { nagisa_1780: 'nagisa_1800' }
+  const after1830 = orbTargets.find((t) => t.id === 'after_story_1830')!
+  const withExplicit = orbPreview(after1830, setOrbCount(unlocked, 11), explicitSchool)
+  assert.deepEqual(explicitSchool, { nagisa_1780: 'nagisa_1800' })
+  assert.deepEqual(
+    withExplicit.choice ? { menu: withExplicit.choice.menu, choice: withExplicit.choice.choice } : undefined,
+    expectedChoices.after_story_1830,
+  )
 })

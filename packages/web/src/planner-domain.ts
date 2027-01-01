@@ -6,7 +6,7 @@ import { activeSavePoints } from './save-points'
 import { coreValue, m, routeLabel, type Lang } from './i18n'
 import { createPathPlanner, type Plan, type RunHistory } from '@clannad/core/path-planner'
 import type { Gate, PersistentGate, PlannerData, PlannerTarget } from '@clannad/core/planner-types'
-import { AFTER_STORY_CLEAR_FLAGS, countOrbs, MAX_ORBS, plannerClearKey } from '@clannad/core/save'
+import { AFTER_STORY_CLEAR_FLAGS, countOrbs, MAX_ORBS } from '@clannad/core/save'
 
 const disjunctionFormatters = new Map<Lang, Intl.ListFormat>()
 
@@ -62,7 +62,7 @@ export function createPlannerDomain(plannerData: PlannerData) {
   const plannerTargets = plannerData.targets
   const plannerClears = plannerData.clears
   const schoolOrder = plannerData.campaignPolicy.schoolOrder
-  const { completionKeys, isCompleted, nextOrbs, recommendations, orbTargets } = createRecommendations(
+  const { completionKeys, isCompleted, nextOrbs, recommendations, orbTargets, orbPreview } = createRecommendations(
     plannerData,
     pathPlanner,
   )
@@ -147,24 +147,6 @@ export function createPlannerDomain(plannerData: PlannerData) {
       canReplay,
       recovery: () => (details ??= recoveryDetails(plan, id, progress, history, replay && canReplay)),
     }
-  }
-
-  function orbPreview(target: PlannerTarget, progress: string[], school: RunHistory['school'], active?: Plan) {
-    const { required, locked } = pathPlanner.requirements(progress)
-    const gates = required?.[target.id] ?? []
-    const earlier = gates.flatMap((gate) => (gate.kind === 'clear' && gate.matches ? [gate.flag] : []))
-    const inherited = gates.flatMap((gate) => (gate.kind === 'history' && gate.school ? [gate] : []))
-    const after = pathPlanner.sectionOf(target.id) === pathPlanner.sectionOf(plannerData.roots.after)
-    const unlock = after ? locked : undefined
-
-    // A conditional example can show what to do after the prerequisite
-    // clear. Keep that assumption out of the player's progress and overlay.
-    const pending = earlier.map(plannerClearKey).filter((key) => !progress.includes(key))
-    const example =
-      active && !pending.length
-        ? active
-        : pathPlanner.plan(target.id, [...progress, ...pending], { school }, isCompleted(target, progress))
-    return { earlier, inherited, unlock, gates, ...pathPlanner.routeLandmarks(example) }
   }
 
   // Only pair awards whose sole continuation is an ending. Misae’s Light
