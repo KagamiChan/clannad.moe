@@ -631,6 +631,7 @@ export function buildChapter(
         endingKind: projection.header.endingKind,
         positiveEnding: projection.header.positiveEnding || undefined,
         returnsToMenu: projection.header.returnsToMenu || undefined,
+        returnsToMenuLabel: projection.header.returnsToMenu ? m.ui_chapter_return({}, locale) : undefined,
         safeTag: projection.header.safeTag,
         isOption: node.kind === 'option',
         parentLink,

@@ -45,6 +45,7 @@ export type ChapterContent = {
     endingKind?: GraphNode['endingKind']
     positiveEnding?: boolean
     returnsToMenu?: boolean
+    returnsToMenuLabel?: string
     safeTag?: string
     isOption: boolean
     title: string
