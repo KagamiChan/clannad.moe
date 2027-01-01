@@ -240,3 +240,36 @@ test('detail panel aligns orb gating, rule order, and non-condition note order w
     )
   }
 })
+
+test('EventFlags notes preserve line breaks with whitespace-pre-line', async () => {
+  const fixture = await getSharedPresentationFixture()
+  await fixture.getUi('en')
+  for (const [sectionId, menuId, optionId] of [
+    ['public/apr-17', 'apr17_0110', 'apr17_0120'],
+    ['nagisa', 'nagisa_0110', 'nagisa_0120'],
+  ] as const) {
+    const { cards } = await fixture.getChapter('en', sectionId)
+    const comment = cards.get(menuId)!.comment!
+    const multiLineGroups = comment.optionGroups.filter((g) => g.eventNote?.includes('\n'))
+    assert.ok(multiLineGroups.length > 0, `${menuId} should have a multi-line eventNote`)
+
+    const commentHtml = renderSurface(fixture.mods.CommentBody, { comment, lang: 'en' })
+    const drawerHtml = await fixture.getDrawerHtml('en', sectionId, optionId)
+    for (const [surface, html] of [
+      [`CommentBody(${menuId})`, commentHtml],
+      [`NodeDetailPanel(${optionId})`, drawerHtml],
+    ] as const) {
+      const eventFlagParas = [
+        ...html.matchAll(/class="eventflags[^"]*"[^>]*>[\s\S]*?<p class="([^"]*)"[^>]*>([\s\S]*?)<\/p>/g),
+      ]
+      assert.ok(eventFlagParas.length > 0, `${surface} should render .eventflags note paragraph`)
+      const multiLinePara = eventFlagParas.find(([, , body]) => body.includes('\n'))
+      assert.ok(multiLinePara, `${surface} should preserve newline separators between clauses`)
+      assert.match(
+        multiLinePara[1],
+        /\bwhitespace-pre-line\b/,
+        `${surface} .eventflags note <p> must include whitespace-pre-line`,
+      )
+    }
+  }
+})

@@ -38,7 +38,7 @@ function EventFlags({
         </div>
       )}
       {note && (
-        <p className="m-0 text-[0.84rem] leading-[1.6] text-muted-foreground">
+        <p className="m-0 whitespace-pre-line text-[0.84rem] leading-[1.6] text-muted-foreground">
           {eventNoteSegments ? <CommentSegments segments={eventNoteSegments} lang={lang} /> : note}
         </p>
       )}
