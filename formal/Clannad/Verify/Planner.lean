@@ -3386,6 +3386,46 @@ private def twinsRoots (p : Program) (c : Catalog) (g : Export) (idx : TargetInd
   return true
 
 open Reach in
+private def verifyTransfers (g : Export) (idx : TargetIndex) (dom : Domains)
+    (archive : Nat) : M Bool := do
+  let mut consumed : Std.HashSet String := {}
+  let collect := fun (acc : Std.HashSet String) (gs : Array Gate) =>
+    gs.foldlM (m := Option) (fun s gate =>
+      if gate.kind == "history" && gate.school == some true then
+        gate.key.map s.insert
+      else some s) acc
+  for n in g.nodes do
+    let some next := collect consumed (n.gates.getD #[]) | return false
+    consumed := next
+    for e in n.edges do
+      let some next := collect consumed (e.gates.getD #[]) | return false
+      consumed := next
+  for t in g.targets do
+    let some next := collect consumed (t.routes.getD #[]).flatten | return false
+    consumed := next
+  unless distinct g.transfers.keys && g.transfers.keys.size == consumed.size &&
+      g.transfers.keys.all (fun k => consumed.contains k && dom.contains k && !k.startsWith "@") do
+    return false
+  for run in g.transfers.runs do
+    for gate in run do
+      let some k := gate.key | return false
+      let some values := gate.accepts | return false
+      let some domain := dom[k]? | return false
+      unless gate.kind == "history" && g.transfers.keys.contains k &&
+          gate.school.isNone && gate.flag.isNone && gate.matches.isNone &&
+          gate.requirement.isNone && !values.isEmpty &&
+          values.all (·.all domain.contains) do
+        return false
+  let some schoolEnd := g.clears.find? (toString g.schoolClear) | return false
+  unless idx.nodes.contains schoolEnd do return false
+  let mut goal := 1
+  for k in g.transfers.keys do
+    goal ← both goal (← shadowEq dom k)
+  let wins ← backward idx dom schoolEnd goal
+  let expectedArchive ← projectShadow (wins[idx.root]?.getD 0)
+  return expectedArchive == archive
+
+open Reach in
 private def semanticAudit (p : Program) (c : Catalog) (g : Export) (idx : TargetIndex) : M Results := do
   let mut dom := Std.HashMap.ofList g.questions.toList
   for n in g.nodes do
@@ -3401,6 +3441,8 @@ private def semanticAudit (p : Program) (c : Catalog) (g : Export) (idx : Target
       continue
     circuits := circuits.insert point.menu roots
   let archive ← disjunction dom g.transfers.runs
+  unless ← verifyTransfers g idx dom archive do
+    out := record out "save/transfers" false "school transfers differ from School Life reachability"
   for point in g.savePoints do
     if point.section != "after-story" then continue
     inventory := inventory.insert point.menu
