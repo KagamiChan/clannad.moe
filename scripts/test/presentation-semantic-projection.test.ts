@@ -62,13 +62,14 @@ test('unified semantic projection preserves corpus parity across reading and Mar
       const node = rawNodes.get(entry.id)!
       const nodeHtml = sliceHtml(html, entry.id)
       const nodeMd = sliceMd(markdown, entry.id)
+      const headerBlock = nodeMd.split('\n\n')[1]
       assert.ok(!entry.groups.some((group) => group.kind === 'savePoint'), entry.id + ' static content omits savePoint')
+      assert.equal(headerBlock.includes(ui.ui_chapter_return), Boolean(entry.returnsToMenu), entry.id)
 
       if (entry.semanticKind === 'ending') {
         const safeTag = node.endingMeta?.safeTag
         assert.ok(safeTag, entry.id + ' missing safeTag')
         assert.equal(nodeHtml.split(esc(safeTag)).length - 1, 1, entry.id + ' safeTag once in reading')
-        const headerBlock = nodeMd.split('\n\n')[1]
         const titleHasTag = entry.title.includes(safeTag)
         assert.equal(headerBlock.includes(safeTag), !titleHasTag, entry.id)
       }

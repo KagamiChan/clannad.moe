@@ -134,6 +134,7 @@ export function renderChapterMarkdown(chapter: ChapterContent, edges: Edge[]) {
         node.id +
         '` · ' +
         markdownText(node.kind) +
+        (node.returnsToMenuLabel ? ' · ' + markdownText(node.returnsToMenuLabel) : '') +
         (node.safeTag ? ' · ' + markdownText(node.safeTag) : '') +
         ' · ' +
         markdownLink('Markdown', source + '#' + node.id),

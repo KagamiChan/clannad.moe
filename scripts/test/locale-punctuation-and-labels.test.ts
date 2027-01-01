@@ -196,7 +196,14 @@ test('chapter Markdown pairs answers with forks and keeps variants and retries n
     groups: [],
   }
   chapter.nodes.push(
-    { ...answer, id: 'yes', title: 'Yes' },
+    {
+      ...answer,
+      id: 'yes',
+      title: 'Yes',
+      returnsToMenu: true,
+      returnsToMenuLabel: 'Return [to] *menu*',
+      safeTag: 'Safe',
+    },
     { ...answer, id: 'no', title: 'No' },
     {
       id: 'next',
@@ -230,6 +237,8 @@ test('chapter Markdown pairs answers with forks and keeps variants and retries n
   assert.doesNotMatch(cards.join('\n'), /\]\([^)]*\/guide\//)
   const next = markdown.split('<a id="next"></a>')[1]
   const url = 'https://clannad.moe/en/guide-markdown/example#'
+  assert.ok(markdown.includes(`\`yes\` · Answer · Return \\[to\\] \\*menu\\* · Safe · [Markdown](${url}yes)`))
+  assert.ok(markdown.includes(`\`no\` · Answer · [Markdown](${url}no)`))
   assert.ok(next.includes(`[Decide](${url}example_0010) → [Yes](${url}yes)`))
   assert.ok(!next.includes(url + 'no)'))
   assert.ok(markdown.startsWith('# Example \\[April 20\\]\n'))
