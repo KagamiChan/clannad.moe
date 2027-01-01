@@ -185,7 +185,11 @@ the import replaces all ten answers only if every field below is binary.
 Missing or invalid values for `G[1]` or, on a cleared save, any required
 field leave the stored answers unchanged.
 
-A dash represents a skipped choice stored as `null`.
+A dash stores `null`—a skipped choice for choice records (`apr20_0210`,
+`nagisa_0110`) or an unobserved flag for boolean observation records
+(`nagisa_0520`, `nagisa_0930`, `nagisa_1250`, `nagisa_1280`). In Save Review,
+`null` renders with the skipped-choice label for choice records and as No
+(matching Yes when set) for observation records.
 On every accepted archive, `G[57] = 1` holds exactly when one of `G[60]`
 and `G[61]` is set. The positive answer must take precedence over the
 `G[57]` fallback. This makes it equivalent to the ceremony test
