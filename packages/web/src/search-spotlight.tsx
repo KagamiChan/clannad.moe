@@ -52,7 +52,7 @@ type Props = {
   lang: Lang
   open: boolean
   onOpenChange: (open: boolean) => void
-  onProgress: () => void
+  onAchievement: (achievementId: string) => void
   onJump: (section: string, node: string) => void
 }
 
@@ -77,7 +77,7 @@ export function SearchSpotlight({ open, onOpenChange, ...props }: Props) {
   )
 }
 
-function SearchPanel({ lang, onJump, onProgress, onOpenChange }: Omit<Props, 'open'>) {
+function SearchPanel({ lang, onJump, onAchievement, onOpenChange }: Omit<Props, 'open'>) {
   const locale = { locale: lang }
   const label = m.ui_search_label({}, locale)
   const input = useRef<HTMLInputElement>(null)
@@ -149,7 +149,7 @@ function SearchPanel({ lang, onJump, onProgress, onOpenChange }: Omit<Props, 'op
     resetSelection()
   }
   function openResult(hit: SearchResult) {
-    if (hit.kind === 'achievement') onProgress()
+    if (hit.kind === 'achievement') onAchievement(hit.achievementId)
     else onJump(hit.sectionId, hit.nodeId)
   }
   function navigate(event: KeyboardEvent<HTMLInputElement>) {
@@ -399,7 +399,7 @@ const ResultContent = memo(function ResultContent({
         <span className="result-context block text-xs text-muted-foreground">
           {hit.routeLabel}
           {localeSeparator(lang)}
-          {m.ui_companion_tab_progress({}, { locale: lang })}
+          {m.ui_companion_tab_plan({}, { locale: lang })}
         </span>
         {hit.snippet && <span className="block text-xs">{highlight(hit.snippet, highlightPattern)}</span>}
       </>

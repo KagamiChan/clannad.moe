@@ -70,6 +70,7 @@ type GuideCompanionProps = Pick<
   lang: Lang
   sidebar?: Sidebar
   companion?: CompanionBundle
+  targetSelectSeq?: number
   initialPreview?: OrbPreview
   onFindScene: () => void
   retry?: () => void
@@ -79,6 +80,7 @@ export function GuideCompanion({
   sidebar,
   lang,
   companion,
+  targetSelectSeq,
   retry,
   onFindScene,
   initialPreview,
@@ -106,6 +108,7 @@ export function GuideCompanion({
     <CompanionTabs
       lang={lang}
       companion={companion}
+      targetSelectSeq={targetSelectSeq}
       initialPreview={initialPreview}
       retry={retry}
       tab={tab}
@@ -143,6 +146,7 @@ export function CompanionTabs({
   tracking,
   save,
   retry,
+  targetSelectSeq = 0,
   initialGroup,
   initialPreview,
 }: {
@@ -154,6 +158,7 @@ export function CompanionTabs({
   planner: PlannerControls
   tracking: ProgressControls
   save: SaveControls
+  targetSelectSeq?: number
   initialGroup?: TargetGroup
   initialPreview?: OrbPreview
   retry?: () => void
@@ -175,6 +180,14 @@ export function CompanionTabs({
   const [filter, setFilter] = useState<OrbPreview['filter']>(initialPreview?.filter ?? 'all')
   const [browsing, setBrowsing] = useState<TargetGroup | 'next' | undefined>(initialPreview ? 'orb' : initialGroup)
   const [previewId, setPreviewId] = useState(initialPreview?.id)
+  const [lastSelectSeq, setLastSelectSeq] = useState(targetSelectSeq)
+  if (targetSelectSeq !== lastSelectSeq) {
+    setLastSelectSeq(targetSelectSeq)
+    setPreviewId(undefined)
+    setBrowsing(undefined)
+    setQuery('')
+    setFilter('all')
+  }
   const home = browsing === 'next' || (!chosen && !browsing)
   const picking = !chosen || browsing !== undefined
   const switching = !!chosen && picking
