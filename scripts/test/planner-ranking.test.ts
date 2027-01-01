@@ -143,8 +143,8 @@ test('feasibleOrb and nextOrbs match full plan() feasibility across progress sta
       .filter((item) => item.flag !== undefined && !progress.includes(plannerClearKey(item.flag)))
       .filter((item) => cachedExpectedFeasible(item.id))
       .slice(0, 3)
-    if (!expected.length && planner.needsWish(progress))
-      expected.push(data.targets.find((t) => t.id === 'nagisa_1330')!)
+    if (!expected.length && planner.needsWish(progress) && cachedExpectedFeasible(data.campaignPolicy.wish))
+      expected.push(data.targets.find((t) => t.id === data.campaignPolicy.wish)!)
     assert.deepEqual(
       nextOrbs(progress, {}).map((item) => item.id),
       expected.map((item) => item.id),
@@ -194,4 +194,29 @@ test("feasibleOrb rejects clear-blocked orbs without invoking run('all') while p
     )
     assert.deepEqual(resumed.missing, full.missing, id)
   }
+})
+
+test('nextOrbs and recommendations only suggest Fuko wish when feasible and never as a self-pivot', () => {
+  const { nextOrbs, recommendations } = createRecommendations(data, planner)
+  const schoolClears = data.campaignPolicy.schoolOrder.map(plannerClearKey)
+  const afterWithoutWish = [7, 8, 11, 14].map(plannerClearKey)
+
+  const zeroOrbAfter = setOrbCount([...schoolClears, ...afterWithoutWish], 0)
+  assert.deepEqual(nextOrbs(zeroOrbAfter, {}), [])
+  const zeroOrbAdvice = recommendations(zeroOrbAfter, {}, countOrbs(zeroOrbAfter))
+  assert.equal(zeroOrbAdvice.mode, 'orbs')
+  assert.equal(zeroOrbAdvice.reconcile, false)
+  assert.deepEqual(zeroOrbAdvice.items, [])
+
+  for (const orbs of [7, 8]) {
+    const missingFuko = setOrbCount([...schoolClears.filter((key) => key !== 'clear:2'), ...afterWithoutWish], orbs)
+    assert.deepEqual(nextOrbs(missingFuko, {}), [])
+  }
+
+  const feasibleWish = setOrbCount([...schoolClears, ...afterWithoutWish], 12)
+  assert.deepEqual(
+    nextOrbs(feasibleWish, {}).map((item) => item.id),
+    ['nagisa_1330'],
+  )
+  assert.deepEqual(nextOrbs(feasibleWish, {}, 'nagisa_1330'), [])
 })

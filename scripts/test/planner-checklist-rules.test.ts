@@ -39,6 +39,8 @@ test('award prerequisites prefer satisfied flags and merge upper-bounded counter
     assert.deepEqual(planner.plan(id, twelve).missing, [{ kind: 'clear', flag: 32, matches: true }])
   }
   assert.equal(planner.needsWish(twelve), true)
+  assert.equal(planner.needsWish(twelve.filter((key) => key !== 'clear:2')), false)
+  assert.equal(planner.needsWish(setOrbCount(twelve, 0)), false)
   assert.equal(planner.needsWish([...twelve, 'clear:32']), false)
   assert.equal(planner.needsWish([...twelve, 'clear:33', 'clear:10']), false)
   const lowArm = withTarget('after_story_0480').plan('after_story_0480', twelve, { start: 'after_story_0460' })

@@ -24,18 +24,23 @@ export function createRecommendations(plannerData: PlannerData, pathPlanner: Ret
 
   function nextOrbs(progress: string[], school: RunHistory['school'], exclude?: string) {
     const items: PlannerTarget[] = []
-    let remaining = false
+    const blocked: PlannerTarget[] = []
     for (const item of orderedOrbs) {
       if (isCompleted(item, progress)) continue
-      remaining = true
       if (feasibleOrb(item, progress, school)) {
         items.push(item)
         if (items.length === 3) break
+      } else {
+        blocked.push(item)
       }
     }
     if (!items.length) {
-      if (pathPlanner.needsWish(progress)) items.push(target(policy.wish))
-      else if (remaining) items.push(target(policy.refresh))
+      if (pathPlanner.needsWish(progress)) {
+        const wish = target(policy.wish)
+        if (feasibleOrb(wish, progress, school)) items.push(wish)
+      } else if (school && Object.keys(school).length > 0 && blocked.some((item) => feasibleOrb(item, progress, {}))) {
+        items.push(target(policy.refresh))
+      }
     }
     return items.filter((item) => item.id !== exclude)
   }

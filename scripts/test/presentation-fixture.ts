@@ -27,8 +27,15 @@ type PlannerDomain = {
   pathPlanner: { requirements: (progress: string[], school?: unknown) => { missing: Map<string, unknown[]> } }
   plannerData: { savePoints: Array<{ menu: string }> }
   plannerTargets: Array<{ id: string }>
+  schoolOrder: number[]
   completionKeys: (target: unknown) => string[]
   clearRequirementLabel: (flag: number, lang: Lang, title: (id: string) => string, target?: unknown) => string
+  buildActivePlan: (
+    id: string,
+    progress: string[],
+    history: { school?: Record<string, string | null> },
+    replay: boolean,
+  ) => { recovery: () => { nextOrb?: { id: string } } } | undefined
   savePointsForGuide: (
     progress: ReadonlySet<string>,
     nodeIndex: ReadonlyMap<string, NodeIndexEntry>,

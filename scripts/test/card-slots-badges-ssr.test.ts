@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { onTestFinished, test } from 'vitest'
+import { plannerClearKey, setOrbCount } from '@clannad/core/save'
 import { renderSurface } from '../../packages/web/presentation-test.ts'
 import { cardSlots } from '../../packages/web/src/card-slots.ts'
 import { measureCardHeight } from '../../packages/web/src/layout.ts'
@@ -223,4 +224,25 @@ test('NodeDetailHeader planner badges and ending safeTag card slots', async () =
     endingCardHtml.includes('data-placement="corner"'),
     'FlowchartNodeCard PathBadge should preserve corner placement',
   )
+})
+
+test('buildActivePlan recovery().nextOrb omits blocked and self-referential Fuko wish pivots', async () => {
+  const fixture = await getSharedPresentationFixture()
+  const { buildActivePlan, schoolOrder } = await fixture.mods.loadPlannerDomain()
+  const schoolClears = schoolOrder.map(plannerClearKey)
+  const afterWithoutWish = [7, 8, 11, 14].map(plannerClearKey)
+
+  const zeroOrbAfter = setOrbCount([...schoolClears, ...afterWithoutWish], 0)
+  assert.equal(buildActivePlan('after_story_1740', zeroOrbAfter, { school: {} }, false)?.recovery().nextOrb, undefined)
+  assert.equal(buildActivePlan('nagisa_1330', zeroOrbAfter, { school: {} }, false)?.recovery().nextOrb, undefined)
+
+  const missingFuko = setOrbCount([...schoolClears.filter((key) => key !== 'clear:2'), ...afterWithoutWish], 7)
+  assert.equal(buildActivePlan('after_story_1740', missingFuko, { school: {} }, false)?.recovery().nextOrb, undefined)
+
+  const feasibleWish = setOrbCount([...schoolClears, ...afterWithoutWish], 12)
+  assert.equal(
+    buildActivePlan('after_story_1740', feasibleWish, { school: {} }, false)?.recovery().nextOrb?.id,
+    'nagisa_1330',
+  )
+  assert.equal(buildActivePlan('nagisa_1330', feasibleWish, { school: {} }, false)?.recovery().nextOrb, undefined)
 })

@@ -4,7 +4,7 @@ import { test } from 'vitest'
 import { generateGraph, generatePlanner, historySets } from '../planner/generate-planner.ts'
 import { createPathPlanner } from '@clannad/core/path-planner'
 import type { Gate, PlannerGraph } from '@clannad/core/planner-types'
-import { plannerClearKey } from '@clannad/core/save'
+import { plannerClearKey, setOrbCount } from '@clannad/core/save'
 import { guide } from './guide-fixture.ts'
 import { data } from './planner-snapshot.ts'
 
@@ -125,7 +125,9 @@ test('replay, orb, spend and event targets follow a replacement catalog', () => 
   assert.equal(compiled.targets.find((t) => t.id === 'fuuko_0850')?.eventKey, 'changed')
   assert.equal(compiled.targets.find((t) => t.id === 'after_story_1830')?.flag, 34)
   const game = createPathPlanner(compiled)
-  assert.equal(game.needsWish(['clear:34', 'clear:10']), false)
-  assert.equal(game.needsWish(['clear:34']), true)
-  assert.equal(game.needsWish(['clear:33', 'clear:10']), true)
+  const ready = setOrbCount(['clear:2'], 1)
+  assert.equal(game.needsWish(['clear:34']), false)
+  assert.equal(game.needsWish([...ready, 'clear:34', 'clear:10']), false)
+  assert.equal(game.needsWish([...ready, 'clear:34']), true)
+  assert.equal(game.needsWish([...ready, 'clear:33', 'clear:10']), true)
 })
