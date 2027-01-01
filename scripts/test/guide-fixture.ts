@@ -1,8 +1,8 @@
-import { deriveSkillAsideKeys } from '@clannad/core/condition-formula'
+import { deriveSkillAsideKeys, formulaParents } from '@clannad/core/condition-formula'
 import { registerCatalog } from '../../packages/web/src/catalog.ts'
 import { loadGuide, readGuideJson } from '../planner/guide-loader.ts'
 import { routeTextResolver } from '../../packages/web/src/localize-guide.ts'
-import { boundMenus, choiceParents } from '@clannad/core/menu-table'
+import { boundMenus } from '@clannad/core/menu-table'
 import assert from 'node:assert/strict'
 import { searchLocales } from '../../packages/web/src/search-types.ts'
 import type { Check } from '../planner/validate-fields.ts'
@@ -58,7 +58,7 @@ export function rejectGuide(file: string, replacement: unknown, reason: RegExp) 
 }
 
 export function commentContext(lang: (typeof searchLocales)[number]) {
-  const parents = choiceParents(menuTable)
+  const parents = formulaParents(sections, menuTable)
   const index = buildNodeIndex(lang)
   const nodeIndex = new Map(Object.entries(index).map(([id, entry]) => [id, { ...entry, parentId: parents.get(id) }]))
   const core = readLocale(lang, 'core.json').values

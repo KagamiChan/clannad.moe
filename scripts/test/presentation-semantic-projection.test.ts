@@ -234,3 +234,61 @@ test('live reading keeps each destination linked and lists shared earlier and ou
     assert.equal(sharedChecks, 14)
   }
 })
+
+test('observed condition branches prepend parent condition links without altering revisit or option event leaves', async () => {
+  const fixture = await getSharedPresentationFixture()
+  const nodeRefs = (segments: readonly { kind: string; ref?: { kind: string; nodeId?: string } }[]) =>
+    segments.flatMap((s) => (s.kind === 'ref' && s.ref?.kind === 'node' && s.ref.nodeId ? [s.ref.nodeId] : []))
+
+  for (const key of ['zh', 'en', 'ja'] as const) {
+    const { nodeIndex } = await fixture.getLocaleData(key)
+    const afterStory = await fixture.getChapter(key, 'after-story')
+    const afterStoryMd = sliceMd(await fixture.getMarkdownHttp(key, 'after-story'), 'after_story_1540')
+    const rules = afterStory.cards.get('after_story_1540')!.derivedRules!
+    const cases = rules.filter((rule) => rule.kind === 'case')
+    assert.deepEqual(
+      cases.map((rule) => nodeRefs(rule.segments)),
+      [
+        ['nagisa_1210', 'nagisa_1250'],
+        ['nagisa_1260', 'nagisa_1280'],
+      ],
+      `${key} after_story_1540 derivedRules should prepend parent condition refs`,
+    )
+    for (const [parentId, branchId] of [
+      ['nagisa_1210', 'nagisa_1250'],
+      ['nagisa_1260', 'nagisa_1280'],
+    ] as const) {
+      const parentText = nodeIndex.get(parentId)!.text
+      const branchText = nodeIndex.get(branchId)!.text
+      assert.ok(
+        afterStoryMd.includes(
+          `[${parentText}](https://clannad.moe/${key}/guide-markdown/nagisa#${parentId}) → [${branchText}](https://clannad.moe/${key}/guide-markdown/nagisa#${branchId})`,
+        ),
+        `${key} after_story_1540 Markdown should include ${parentId} → ${branchId}`,
+      )
+    }
+
+    const nagisa = await fixture.getChapter(key, 'nagisa')
+    for (const [checkId, expectedRefs] of [
+      ['nagisa_0390', ['nagisa_0330', 'nagisa_0350', 'nagisa_0400']],
+      ['nagisa_0540', ['nagisa_0330', 'nagisa_0360', 'nagisa_0550']],
+      ['nagisa_0690', ['nagisa_0340', 'nagisa_0370', 'nagisa_0700']],
+      ['nagisa_0800', ['nagisa_0340', 'nagisa_0380', 'nagisa_0810']],
+    ] as const) {
+      const requireRule = nagisa.cards.get(checkId)!.derivedRules!.find((rule) => rule.kind === 'require')!
+      assert.deepEqual(
+        nodeRefs(requireRule.segments),
+        expectedRefs,
+        `${key} ${checkId} revisit refs must stay unchanged`,
+      )
+    }
+
+    const yukine = await fixture.getChapter(key, 'yukine')
+    const yukineCases = yukine.cards.get('yukine_0160')!.derivedRules!.filter((rule) => rule.kind === 'case')
+    assert.deepEqual(
+      yukineCases.map((rule) => nodeRefs(rule.segments)),
+      [['apr23_0820'], ['apr16_0410', 'apr16_0420']],
+      `${key} yukine_0160 option event observed leaf must not prepend a parent link`,
+    )
+  }
+})
